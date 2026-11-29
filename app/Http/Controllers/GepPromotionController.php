@@ -18,7 +18,8 @@ class GepPromotionController
     public function index(Request $request)
     {
         $this->authorize($request);
-        $filters=$request->validate(['source_term'=>['nullable','integer'],'campus_id'=>['nullable','integer'],'level_id'=>['nullable','integer'],'class_id'=>['nullable','integer'],'group_id'=>['nullable','integer'],'search'=>['nullable','string','max:100']]);
+        $filters=$request->validate(['source_term'=>['nullable','integer'],'destination_term'=>['nullable','integer'],'campus_id'=>['nullable','integer'],'level_id'=>['nullable','integer'],'class_id'=>['nullable','integer'],'group_id'=>['nullable','integer'],'search'=>['nullable','string','max:100'],'student_ids'=>['nullable','array','max:50'],'student_ids.*'=>['required','integer','distinct']]);
+        $historyFilters=$request->validate(['history_term'=>['nullable','integer'],'history_campus'=>['nullable','integer'],'history_level'=>['nullable','integer'],'history_class'=>['nullable','integer'],'history_group'=>['nullable','integer'],'history_search'=>['nullable','string','max:100']]);
         $campuses=Access::campuses($request->user());
         $terms=GepTermAssignment::with(['academicYear','term'])->get()->sortByDesc(fn($t)=>sprintf('%s-%06d',$t->academicYear->academic_year,$t->sort_order))->values();
         $sourceTerm=$terms->firstWhere('id',$filters['source_term']??null);
@@ -42,11 +43,26 @@ class GepPromotionController
             }
             if(!empty($filters[$field]))$query->where($field,$filters[$field]);
         }
+        // Keep source filters available even when every student has already progressed.
+        $nextTerm=$terms->filter(fn($term)=>$sourceTerm && [$term->academicYear->academic_year,(int)$term->sort_order]>[$sourceTerm->academicYear->academic_year,(int)$sourceTerm->sort_order])->last();
+        $destination=$targetTerms->firstWhere('id',(int)($filters['destination_term']??0));
+        if(!$destination)unset($filters['destination_term']);
+        $excludedTerm=$destination?->id??$nextTerm?->id;
+        if($excludedTerm)$query->whereNotIn('gep_student_id',GepEnrollment::where('term_assignment_id',$excludedTerm)->select('gep_student_id'));
+        $studentFilterReady=collect(['source_term','campus_id','level_id','class_id','group_id'])->every(fn($key)=>!empty($filters[$key]));
+        $sourceOptions['students']=$studentFilterReady ? GepStudent::whereIn('id',(clone $query)->select('gep_student_id'))->get(['id','student_identifier','profile'])->sortBy(fn($student)=>mb_strtolower($student->profile['full_name_en']??$student->student_identifier))->values() : collect();
+        if($resetChildren || !$studentFilterReady)unset($filters['student_ids']);
+        if(!empty($filters['student_ids'])){
+            $filters['student_ids']=array_values(array_intersect(array_map('intval',$filters['student_ids']),$sourceOptions['students']->pluck('id')->all()));
+            if($filters['student_ids'])$query->whereIn('gep_student_id',$filters['student_ids']);else unset($filters['student_ids']);
+        }
         if($search=trim($filters['search']??''))$query->whereHas('gepStudent',fn($q)=>$q->where(fn($q)=>$q->where('student_identifier','like','%'.$search.'%')->orWhere('profile->full_name_en','like','%'.$search.'%')->orWhere('profile->full_name_kh','like','%'.$search.'%')));
         $records=$query->orderBy('gep_student_id')->paginate(50)->withQueryString();
         $canPromote=Access::allows($request->user(),'promote');
         if($request->expectsJson())return response()->json([
             'total'=>$records->total(),
+            'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
+            'selected_ids'=>$filters['student_ids']??[],
             'students'=>$records->getCollection()->take(8)->map(fn($row)=>[
                 'id'=>$row->gepStudent->student_identifier,'name'=>$row->gepStudent->profile['full_name_en']??'Student',
                 'name_kh'=>$row->gepStudent->profile['full_name_kh']??'', 'photo'=>$row->gepStudent->photo_url,
@@ -55,12 +71,51 @@ class GepPromotionController
             'rows'=>view('gep._promotion-rows',compact('records','canPromote','filters'))->render(),
             'pagination'=>$records->links()->toHtml(),
         ]);
+        $historyOptions=[];$history=$this->history($request,$historyFilters,$historyOptions);
         return view('gep.promotions',[
-            'filters'=>$filters,'campuses'=>$campuses,'sourceOptions'=>$sourceOptions,'targetCampuses'=>Access::campuses($request->user(),'promote'),'terms'=>$terms,'targetTerms'=>$targetTerms,
+            'studentFilterReady'=>$studentFilterReady,'filters'=>$filters,'campuses'=>$campuses,'sourceOptions'=>$sourceOptions,'targetCampuses'=>Access::campuses($request->user(),'promote'),'terms'=>$terms,'targetTerms'=>$targetTerms,
             'levels'=>GepLevel::where('status',1)->orderBy('sort_order')->get(),'classes'=>GepClass::where('status',1)->orderBy('sort_order')->get(),
             'types'=>GepClassType::where('status',1)->orderBy('sort_order')->get(),'groups'=>GepGroup::where('status',1)->orderBy('sort_order')->get(),
-            'records'=>$records,'canPromote'=>$canPromote,
+            'records'=>$records,'canPromote'=>$canPromote,'history'=>$history,'historyOptions'=>$historyOptions,
+            'historyFilters'=>$historyFilters,'openPromotion'=>$request->boolean('open_promotion') || ($request->hasSession() && $request->session()->has('errors')),
         ]);
+    }
+
+    private function history(Request $request,array &$filters,array &$options)
+    {
+        $campuses=Access::campuses($request->user())->pluck('id');
+        $query=DB::table('tb_gep_enrollment_history as h')->join('tb_gep_enrollment as e','e.id','=','h.enrollment_id')
+            ->where('h.action','promoted')->whereIn('e.campus_id',$campuses)
+            ->when($filters['history_term']??null,fn($q,$id)=>$q->where('e.term_assignment_id',$id));
+        $options['campuses']=Access::campuses($request->user())->whereIn('id',(clone $query)->distinct()->pluck('e.campus_id'))->values();
+        if(!empty($filters['history_campus']))$query->where('e.campus_id',$filters['history_campus']);
+        $clearChildren=false;
+        foreach([
+            ['history_level','level_id','levels',GepLevel::class,'level_name'],
+            ['history_class','class_id','classes',GepClass::class,'class_name'],
+            ['history_group','group_id','groups',GepGroup::class,'session_name'],
+        ] as [$filter,$column,$list,$model,$label]){
+            $ids=(clone $query)->distinct()->pluck('e.'.$column);
+            $options[$list]=$model::whereIn('id',$ids)->orderBy('sort_order')->orderBy($label)->get();
+            if($clearChildren || (!empty($filters[$filter]) && !$options[$list]->contains('id',(int)$filters[$filter]))){unset($filters[$filter]);$clearChildren=true;}
+            if(!empty($filters[$filter]))$query->where('e.'.$column,$filters[$filter]);
+        }
+        if($search=trim($filters['history_search']??'')){
+            $query->whereIn('e.gep_student_id',GepStudent::where(fn($q)=>$q->where('student_identifier','like','%'.$search.'%')->orWhere('profile->full_name_en','like','%'.$search.'%')->orWhere('profile->full_name_kh','like','%'.$search.'%'))->select('id'));
+        }
+        $history=$query->leftJoin('users as u','u.id','=','h.changed_by')->orderByDesc('h.created_at')->orderByDesc('h.id')
+            ->paginate(25,['h.id','h.enrollment_id','h.after_values','h.created_at','u.name as promoted_by'],'history_page')->withQueryString();
+        $targets=GepEnrollment::withTrashed()->with(['gepStudent','termAssignment.academicYear','termAssignment.term','campus','level','schoolClass','classType','group'])
+            ->whereIn('id',$history->pluck('enrollment_id'))->get()->keyBy('id');
+        $sourceIds=$history->map(fn($h)=>json_decode($h->after_values,true)['source_enrollment_id']??null)->filter();
+        $sources=GepEnrollment::withTrashed()->with(['termAssignment.academicYear','termAssignment.term','level','schoolClass','classType','group'])->whereIn('id',$sourceIds)->whereIn('campus_id',$campuses)->get()->keyBy('id');
+        $history->getCollection()->transform(function($event)use($targets,$sources){
+            $event->target=$targets->get($event->enrollment_id);
+            $snapshot=json_decode($event->after_values,true)??[];
+            $event->source=$sources->get($snapshot['source_enrollment_id']??null);
+            $event->snapshot=$snapshot;return $event;
+        });
+        return $history;
     }
 
     public function store(Request $request)

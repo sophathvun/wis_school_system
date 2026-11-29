@@ -22,6 +22,10 @@ class GepStudentPermissions
         $rows=[['code'=>'gep-students.view','module'=>'gep-students','action'=>'view','name'=>'View GEP Students']];
         foreach(self::SECTIONS as $key=>$item)$rows[]=['code'=>'gep-students.'.$key.'.view','module'=>'gep-students.'.$key,'action'=>'view','name'=>'View '.$item['label']];
         $rows[]=['code'=>'gep-students.promotion.promote','module'=>'gep-students.promotion','action'=>'promote','name'=>'Promote GEP students within permitted campuses'];
+        $rows[]=['code'=>'gep-students.transfer.transfer','module'=>'gep-students.transfer','action'=>'transfer','name'=>'Transfer GEP students between permitted campuses or classes'];
+        $rows[]=['code'=>'gep-students.withdrawal.withdraw','module'=>'gep-students.withdrawal','action'=>'withdraw','name'=>'Withdraw GEP students within permitted campuses'];
+        $rows[]=['code'=>'gep-students.reentry.reenter','module'=>'gep-students.reentry','action'=>'reenter','name'=>'Re-enter GEP students within permitted source and destination campuses'];
+        foreach(GepIdCardPermissions::catalog() as $action=>$label)$rows[]=['code'=>'gep-students.id-card.'.$action,'module'=>'gep-students.id-card','action'=>$action,'name'=>$label];
         return $rows;
     }
     public static function registerMissing():void

@@ -8,9 +8,14 @@ class GepStudent extends Model
     protected $table = 'tb_gep_student';
     protected $fillable = ['student_id', 'source', 'photo_path','profile','student_identifier'];
     protected $casts = ['profile'=>'array'];
+    protected $hidden = ['id_card_qr_code'];
     protected $appends = ['gep_code', 'photo_url'];
     protected static function booted(): void
     {
+        static::creating(function(self $student){
+            if(\Illuminate\Support\Facades\Schema::hasColumn('tb_gep_student','id_card_qr_code'))
+                $student->id_card_qr_code=\Illuminate\Support\Str::random(48);
+        });
         static::saving(function(self $student){
             if($student->exists && $student->isDirty('student_identifier') && filled($student->getRawOriginal('student_identifier')))
                 throw \Illuminate\Validation\ValidationException::withMessages(['student_identifier'=>'A student keeps their existing GEP Student ID.']);

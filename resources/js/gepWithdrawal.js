@@ -1,0 +1,156 @@
+import Swal from 'sweetalert2';
+import {initPremiumDatePicker} from './premiumDatePicker.js';
+import {dropdownOptionMatches} from './helpers/dropdownSearch.js';
+import {createSeatPicker} from './scholarshipSeatPicker.js';
+
+const page=document.querySelector('.gep-withdrawal');
+if(page){
+    const modalElement=page.querySelector('#gep-withdrawal-modal');
+    const modal=bootstrap.Modal.getOrCreateInstance(modalElement);
+    const scrollArea=modalElement.querySelector('.modal-body');
+    const topButton=modalElement.querySelector('[data-withdrawal-top]');
+    const syncTopButton=()=>{topButton.hidden=scrollArea.scrollTop<180;};
+    scrollArea.addEventListener('scroll',syncTopButton,{passive:true});
+    modalElement.addEventListener('shown.bs.modal',syncTopButton);
+    modalElement.addEventListener('hidden.bs.modal',()=>{topButton.hidden=true;});
+    topButton.addEventListener('click',()=>{
+        scrollArea.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        const heading=modalElement.querySelector('#transfer-source-title');
+        heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});
+    });
+    if(modalElement.dataset.open==='true')modal.show();
+    const historyFilters=page.querySelector('[data-history-filters]');
+    historyFilters.addEventListener('change',event=>{
+        if(!event.target.matches('select'))return;
+        const chain=['history_term','history_campus','history_level','history_class','history_class_type','history_group','history_student'];
+        const parent=chain.indexOf(event.target.name);
+        if(parent>=0)chain.slice(parent+1).forEach(name=>{historyFilters.elements[name].value='';});
+        historyFilters.requestSubmit();
+    });
+    page.querySelectorAll('[data-withdrawal-details]').forEach(button=>button.addEventListener('click',()=>{
+        const data=JSON.parse(button.dataset.withdrawalDetails),content=document.createElement('div');content.className='promotion-review';
+        for(const [key,value] of Object.entries(data)){
+            const line=document.createElement('p'),label=document.createElement('strong');label.textContent=key.replaceAll('_',' ')+': ';line.append(label,document.createTextNode(value||'—'));content.append(line);
+        }
+        Swal.fire({title:'Withdrawal details',html:content,width:650,confirmButtonText:'Close'});
+    }));
+    page.querySelectorAll('select').forEach(select=>{
+        select.dataset.placeholder='';
+        const picker=createSeatPicker(select);
+        select._transferPicker=picker;
+        const field=select.closest('.scholarship-field');
+        const search=field.querySelector('.scholarship-select-menu>input');
+        search.removeAttribute('placeholder');
+        search.id=select.id+'Search';
+        const wrapper=document.createElement('div');wrapper.className='transfer-floating-field';
+        const label=document.createElement('label');label.htmlFor=search.id;
+        const studentPicker=['filter-student_id','history-student'].includes(select.id);
+        label.textContent=studentPicker?'Search ID or name':'Search';
+        if(studentPicker)search.setAttribute('aria-label','Search student ID, English name or Khmer name');
+        search.before(wrapper);wrapper.append(label,search);
+        if(select.multiple){
+            const menu=field.querySelector('.scholarship-select-menu');
+            const footer=document.createElement('div');footer.className='d-flex align-items-center justify-content-between gap-2 pt-2 border-top mt-2';
+            const count=document.createElement('small');count.className='text-secondary';count.setAttribute('aria-live','polite');
+            const selectAll=document.createElement('button');selectAll.type='button';selectAll.className='btn btn-outline-primary btn-sm';selectAll.textContent='Select all';selectAll.dataset.selectAllStudents='';
+            const clear=document.createElement('button');clear.type='button';clear.className='btn btn-outline-secondary btn-sm';clear.textContent='Clear selection';
+            const actions=document.createElement('div');actions.className='d-flex gap-2 mb-2';actions.append(selectAll,clear);wrapper.after(actions);
+            selectAll.addEventListener('click',()=>{
+                const matches=[...select.options].filter(option=>!option.disabled && dropdownOptionMatches(option,search.value));
+                const chosen=new Set([...select.selectedOptions,...matches]);
+                if(chosen.size>50){count.textContent='More than 50 matches. Narrow your filters or search.';return;}
+                matches.forEach(option=>option.selected=true);picker.refresh();select.dispatchEvent(new Event('change',{bubbles:true}));
+            });
+            clear.addEventListener('click',()=>{[...select.options].forEach(option=>option.selected=false);picker.refresh();select.dispatchEvent(new Event('change',{bubbles:true}));});
+            const refreshCount=()=>{
+                const total=select.selectedOptions.length;count.textContent=total+' / '+[...select.options].filter(o=>!o.disabled).length+' selected';
+                picker.button.textContent=total?total+' students selected':'';
+            };
+            select.addEventListener('change',refreshCount);
+            picker.button.addEventListener('click',refreshCount);
+            footer.append(count);menu.append(footer);refreshCount();
+        }
+    });
+    const withdrawalDate=initPremiumDatePicker(page.querySelector('[data-premium-date-picker]'));
+    const floatingFields=[...page.querySelectorAll('.scholarship-field,.transfer-floating-field')];
+    const syncFloatingLabels=()=>floatingFields.forEach(field=>{
+        const input=[...field.children].find(child=>child.matches('input:not([type=hidden]),select,textarea'));
+        field.classList.toggle('has-value',Boolean(input?.value));
+    });
+    page.addEventListener('input',syncFloatingLabels,true);
+    page.addEventListener('change',syncFloatingLabels,true);
+    page.addEventListener('focusin',syncFloatingLabels);
+    page.addEventListener('focusout',syncFloatingLabels);
+    window.addEventListener('pageshow',syncFloatingLabels);
+    syncFloatingLabels();
+    const filters=page.querySelector('[data-source-filters]');
+    filters.addEventListener('change',event=>{
+        if(!event.target.matches('select') || event.target.multiple)return;
+        const chain=['source_term','campus_id','level_id','class_id','group_id','student_ids[]'];
+        const parent=chain.indexOf(event.target.name);
+        if(parent>=0)chain.slice(parent+1).forEach(name=>{const child=filters.elements[name];if(child.multiple)[...child.options].forEach(option=>option.selected=false);else child.value='';});
+        HTMLFormElement.prototype.submit.call(filters);
+    });
+    const form=page.querySelector('[data-withdrawal-form]');
+    let checks=[...form.querySelectorAll('[name="enrollments[]"]')];
+    const selected=()=>checks.filter(check=>!check.disabled);
+    const update=()=>{
+        const count=selected().length;
+        form.querySelectorAll('[data-selection-count]').forEach(el=>el.textContent=count);
+        form.querySelector('[data-selected-empty]').hidden=count>0;
+    };
+    form.addEventListener('click',event=>{
+        const button=event.target.closest('[data-remove-student]');if(!button)return;
+        const row=button.closest('tr');row.querySelectorAll('input').forEach(input=>input.disabled=true);row.hidden=true;
+        const select=document.getElementById('filter-student_id');
+        [...select.options].filter(option=>option.value===button.dataset.removeStudent).forEach(option=>option.selected=false);
+        select._transferPicker.refresh();select.dispatchEvent(new Event('change',{bubbles:true}));update();
+    });update();
+    const students=document.getElementById('filter-student_id');
+    const review=form.querySelector('[data-review]');
+    const selectionStatus=document.createElement('p');selectionStatus.className='small text-secondary px-4';selectionStatus.setAttribute('role','status');
+    form.querySelector('.promotion-students').append(selectionStatus);
+    let selectionRequest,selectionVersion=0,selectionReady=true;
+    students.addEventListener('change',async()=>{
+        selectionRequest?.abort();const current=++selectionVersion;
+        selectionReady=false;review.disabled=true;
+        if(students.selectedOptions.length>50){selectionStatus.textContent='Select at most 50 students.';return;}
+        selectionRequest=new AbortController();selectionStatus.textContent='Updating selected students...';
+        const url=new URL(filters.action);url.search=new URLSearchParams(new FormData(filters)).toString();
+        try{
+            const response=await fetch(url,{headers:{Accept:'application/json'},signal:selectionRequest.signal});
+            if(!response.ok || response.redirected)throw new Error('Unable to update students. Change the selection to retry.');
+            const data=await response.json();if(current!==selectionVersion)return;
+            form.querySelector('tbody').innerHTML=data.rows;
+            checks=[...form.querySelectorAll('[name="enrollments[]"]')];update();
+            history.replaceState(null,'',url);selectionReady=true;review.disabled=!page.querySelector('[data-review]').hasAttribute('data-withdrawal-allowed');
+            selectionStatus.textContent=selected().length+' students selected';
+        }catch(error){if(error.name!=='AbortError' && current===selectionVersion)selectionStatus.textContent=error.message;}
+    });
+    // Custom searchable selects are hidden; validate them explicitly before opening review.
+    form.noValidate=true;
+    form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if(!selectionReady)return;
+        withdrawalDate.sync();
+        if(!selected().length){await Swal.fire({target:modalElement,icon:'info',title:'Select students first',text:'Choose students in the Student Name dropdown.'});return;}
+        const invalid=[...form.querySelectorAll('[required]')].find(field=>!field.checkValidity());
+        if(invalid){await Swal.fire({target:modalElement,icon:'info',title:'Complete withdrawal details',text:`Please select or enter ${invalid.closest('.scholarship-field').querySelector('label').textContent.replace('*','').trim()}.`});(invalid.hidden?document.getElementById(invalid.id+'Toggle'):invalid)?.focus();return;}
+        const content=document.createElement('div');content.className='promotion-review';
+        const add=(label,value)=>{const line=document.createElement('p');const strong=document.createElement('strong');strong.textContent=label+': ';line.append(strong,document.createTextNode(value));content.append(line);};
+        add('Students',String(selected().length));
+        form.querySelectorAll('select').forEach(select=>add(select.closest('.scholarship-field').querySelector('label').textContent.replace('*','').trim(),select.selectedOptions[0].textContent));
+        add('Withdrawal date',form.querySelector('[data-premium-date-input]').value);
+        add('Result','Selected enrollments become Withdrawn. Other terms and student profiles are preserved.');
+        add('Reason',form.elements.reason.value);
+        for(const name of ['requested_by','contact_phone','new_school','notes'])if(form.elements[name].value)add(form.elements[name].closest('.scholarship-field').querySelector('label').textContent,form.elements[name].value);
+        const list=document.createElement('p');list.textContent=selected().map(check=>check.dataset.studentName).join(', ');content.append(list);
+        const result=await Swal.fire({target:modalElement,title:'Review student withdrawal',html:content,icon:'question',showCancelButton:true,confirmButtonText:`Withdraw ${selected().length} students`,cancelButtonText:'Back to selection',confirmButtonColor:'#b14b62',width:650});
+        if(!result.isConfirmed)return;
+        const button=form.querySelector('[data-review]');button.disabled=true;button.textContent='Saving withdrawal…';form.setAttribute('aria-busy','true');
+        Swal.fire({target:modalElement,title:'Recording withdrawal',text:'Saving enrollments and activity history. Please wait.',allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
+        HTMLFormElement.prototype.submit.call(form);
+    });
+    if(page.dataset.success)Swal.fire({icon:'success',title:'Withdrawal recorded',text:page.dataset.success,confirmButtonText:'Done'});
+    window.addEventListener('pageshow',()=>{const button=form.querySelector('[data-review]');if(form.hasAttribute('aria-busy')){form.removeAttribute('aria-busy');button.disabled=false;button.textContent='Review withdrawal';Swal.close();}});
+}

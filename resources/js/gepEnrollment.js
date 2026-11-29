@@ -8,6 +8,7 @@ import { dateKhmer } from './helpers/staffProfileFields.js';
 import intlTelInput from 'intl-tel-input';
 import 'intl-tel-input/styles';
 import { formatGepCambodiaPhone, gepPhoneValue } from './helpers/gepEnrollmentPhone.js';
+import {gepEnrollmentFilterChain,gepEnrollmentFilterChoices} from './helpers/gepEnrollmentFilters.js';
 import '../css/pages/gep-enrollment.css';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,7 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const historyModal = bootstrap.Modal.getOrCreateInstance(get('gep-history-modal'));
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const date = value => { if (!value) return '—'; const [y,m,d] = value.slice(0,10).split('-'); return `${d}-${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m)-1]}-${y}`; };
-    const fields = ['academic_year_id','term_assignment_id','campus_id','level_id','class_type_id','class_id','group_id','enrollment_status'];
+    const fields = [...gepEnrollmentFilterChain,'enrollment_status'];
     const pickers = new Map(); let rows = [], editing = null, source = 'existing', page = 1, timer, searchTimer, loading, searching;
     const sync = element => {
         if (!element) return;
@@ -47,7 +48,19 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const [field,[list,label]] of Object.entries(courseOptions)) setOptions(get(`${prefix}${field}`), options[list].filter(v => !forForm || v.status || v.id === editing?.[field]).map(v => ({value:v.id,label:field==='group_id'?`${v.session_name} · ${v.group_code}`:v[label]})), field==='group_id'?'Groups':field==='class_type_id'?'Class Types':field==='level_id'?'Levels':'Classes');
         setOptions(get(`${prefix}enrollment_status`),statusOptions(forForm?['active','pending']:['active','pending','completed','withdrawn','graduated']),'Statuses');
     };
-    fill('gep-filter-'); fill('gep-form-',true);
+    const syncFilters=()=>{
+        const selections=Object.fromEntries(gepEnrollmentFilterChain.map(field=>[field,get(`gep-filter-${field}`).value]));
+        const {values,choices}=gepEnrollmentFilterChoices(options.filterScopes||[],selections);
+        const permitted=(field,items)=>items.filter(item=>choices[field].includes(String(item.id)));
+        setOptions(get('gep-filter-term_assignment_id'),termOptions(permitted('term_assignment_id',options.assignments)),'Terms',values.term_assignment_id);
+        setOptions(get('gep-filter-campus_id'),permitted('campus_id',options.campuses).map(c=>({value:c.id,label:c.campus_name_en})),'Campuses',values.campus_id);
+        for(const field of ['level_id','class_id','class_type_id','group_id']){
+            const [list,label]=courseOptions[field];
+            setOptions(get(`gep-filter-${field}`),permitted(field,options[list]).map(item=>({value:item.id,label:field==='group_id'?`${item.session_name} · ${item.group_code}`:item[label]})),{level_id:'Levels',class_id:'Classes',class_type_id:'Class Types',group_id:'Groups'}[field],values[field]);
+        }
+        return gepEnrollmentFilterChain.some(field=>(selections[field]||'')!==(values[field]||''));
+    };
+    fill('gep-filter-');syncFilters();fill('gep-form-',true);
     setOptions(get('gep-lookup-academic_year_id'),options.lookupYears.map(y=>({value:y.id,label:y.academic_year})),'Academic Years');
     setOptions(get('gep-lookup-campus_id'),options.campuses.map(c=>({value:c.id,label:c.campus_name_en})),'Campuses');
     const fillLookupClasses=()=>{
@@ -167,6 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const filters=Object.fromEntries(fields.map(field => [field,get(`gep-filter-${field}`).value]));
         try {
             const result=await request(`/data?${new URLSearchParams({...filters,search:get('gep-enrollment-search').value.trim(),page:target,perPage:get('gep-enrollment-per-page').value})}`,'GET',undefined,loading.signal);
+            options.filterScopes=result.filterScopes;if(syncFilters())return load(1);
             rows=result.records.data; page=result.records.current_page; showError('gep-list-error',null);
             for (const [key,value] of Object.entries(result.summary)) {
                 const counter=get(`gep-total-${key}`);if(counter)counter.textContent=Number(value).toLocaleString();
@@ -189,11 +203,13 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch(error) { if(error.name!=='AbortError')showError('gep-list-error',error); }
     };
     fields.forEach(field => get(`gep-filter-${field}`).addEventListener('change',() => {
-        if(field==='academic_year_id')setOptions(get('gep-filter-term_assignment_id'),termOptions(assignments(get('gep-filter-academic_year_id').value,false)),'Terms');
+        const parent=gepEnrollmentFilterChain.indexOf(field);
+        if(parent>=0)gepEnrollmentFilterChain.slice(parent+1).forEach(child=>{get(`gep-filter-${child}`).value='';});
+        syncFilters();
         load();
     }));
     get('gep-enrollment-search').addEventListener('input',() => {clearTimeout(timer);timer=setTimeout(() => load(),300);});
-    get('gep-filter-reset').addEventListener('click',() => {fill('gep-filter-');get('gep-enrollment-search').value='';sync(get('gep-enrollment-search'));load();});
+    get('gep-filter-reset').addEventListener('click',() => {fill('gep-filter-');syncFilters();get('gep-enrollment-search').value='';sync(get('gep-enrollment-search'));load();});
     const filterBody=get('gep-filter-body'), filterToggle=get('gep-filter-toggle');
     const collapse = closed => {filterBody.hidden=closed;filterToggle.setAttribute('aria-expanded',String(!closed));filterToggle.querySelector('span').textContent=closed?'Expand':'Collapse';};
     collapse(window.matchMedia('(max-width: 767px)').matches);

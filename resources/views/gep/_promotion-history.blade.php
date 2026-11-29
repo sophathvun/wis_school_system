@@ -1,0 +1,29 @@
+@if(session('promotion_success'))<div class="alert alert-success" role="status">{{ session('promotion_success') }}</div>@endif
+<section class="card promotion-history-card">
+    <div class="card-header flex-wrap gap-3"><h2 class="card-title">PROMOTION HISTORY</h2><div class="ms-auto d-flex align-items-center flex-wrap gap-3"><span class="promotion-chip">{{ number_format($history->total()) }} promotions</span><button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#gep-promotion-modal" @disabled(!$canPromote)><i class="ti ti-plus me-2"></i>New Promotion</button></div></div>
+    <form method="GET" class="card-body border-bottom promotion-history-filters" data-history-filters>
+        <div class="scholarship-field"><label for="history-term">Destination year / term</label><select id="history-term" class="form-select" name="history_term"><option value="">All years / terms</option>@foreach($terms as $term)<option value="{{ $term->id }}" @selected(($historyFilters['history_term']??'')==$term->id)>{{ $term->academicYear->academic_year }} · {{ $term->term->term_name }}</option>@endforeach</select></div>
+        <div class="scholarship-field"><label for="history-campus">Campus</label><select id="history-campus" class="form-select" name="history_campus"><option value="">All permitted campuses</option>@foreach($historyOptions['campuses'] as $campus)<option value="{{ $campus->id }}" @selected(($historyFilters['history_campus']??'')==$campus->id)>{{ $campus->campus_name_en }}</option>@endforeach</select></div>
+        @foreach([['history_level','Level','levels','level_name'],['history_class','Class','classes','class_name'],['history_group','Group','groups','session_name']] as [$key,$label,$list,$name])
+            <div class="scholarship-field"><label for="{{ $key }}">{{ $label }}</label><select id="{{ $key }}" name="{{ $key }}" class="form-select"><option value="">All {{ strtolower($label) }}</option>@foreach($historyOptions[$list] as $item)<option value="{{ $item->id }}" @selected(($historyFilters[$key]??'')==$item->id)>{{ $item->$name }}</option>@endforeach</select></div>
+        @endforeach
+        <div class="scholarship-field"><label for="history-search">Search student</label><input type="search" id="history-search" name="history_search" class="form-control" maxlength="100" value="{{ $historyFilters['history_search']??'' }}"></div>
+        <a class="btn btn-outline-secondary" href="{{ route('gep.students.section',['studentSection'=>'promotion']) }}">Reset</a>
+    </form>
+    <div class="table-responsive"><table class="table table-vcenter card-table"><thead><tr><th>No.</th><th>Photo</th><th>Student ID / Name</th><th>Promotion From</th><th>Promotion To</th><th>Campus</th><th>Action</th><th>Status</th><th>Promoted Date</th><th>Promoted By</th><th>Details</th></tr></thead><tbody>
+        @forelse($history as $event)
+        @php($target=$event->target) @php($source=$event->source) @php($student=$target?->gepStudent)
+        <tr>
+            <td><span class="badge bg-primary-lt text-nowrap">{{ $history->firstItem()+$loop->index }}</span></td>
+            <td>@if($student?->photo_url)<img class="promotion-history-photo" src="{{ $student->photo_url }}" alt="" loading="lazy">@else<span class="promotion-avatar"><i class="ti ti-user"></i></span>@endif</td>
+            <td><strong class="text-primary">{{ $student?->student_identifier??'—' }}</strong><div class="fw-semibold">{{ $student?->profile['full_name_en']??'Student' }}</div><small class="school-profile-khmer text-secondary">{{ $student?->profile['full_name_kh']??'' }}</small></td>
+            <td><strong>{{ $source?->termAssignment?->academicYear?->academic_year??'—' }} · {{ $source?->termAssignment?->term?->term_name??'—' }}</strong><small class="d-block text-secondary">{{ $source?->level?->level_name }} · {{ $source?->schoolClass?->class_name }} · {{ $source?->group?->session_name }}</small></td>
+            <td><strong>{{ $target?->termAssignment?->academicYear?->academic_year }} · {{ $target?->termAssignment?->term?->term_name }}</strong><small class="d-block text-secondary">{{ $target?->level?->level_name }} · {{ $target?->schoolClass?->class_name }} · {{ $target?->group?->session_name }}</small></td>
+            <td>{{ $target?->campus?->campus_name_en }}</td><td><span class="badge bg-blue-lt text-nowrap">Promotion</span></td>
+            <td><span class="promotion-status {{ $target?->enrollment_status }}">{{ $target?->trashed()?'Deleted enrollment':ucfirst($target?->enrollment_status??'Saved') }}</span></td>
+            <td class="text-nowrap">{{ \Carbon\Carbon::parse($event->created_at)->format('d-M-Y H:i') }}</td><td>{{ $event->promoted_by??'—' }}</td>
+            <td><button type="button" class="btn btn-sm btn-outline-primary" data-promotion-details="{{ json_encode(['student'=>($student?->student_identifier??'').' · '.($student?->profile['full_name_en']??''),'from'=>($source?->termAssignment?->academicYear?->academic_year??'').' · '.($source?->termAssignment?->term?->term_name??''),'to'=>($target?->termAssignment?->academicYear?->academic_year??'').' · '.($target?->termAssignment?->term?->term_name??''),'level'=>$target?->level?->level_name,'class'=>$target?->schoolClass?->class_name,'class_type'=>$target?->classType?->type_name,'group'=>$target?->group?->session_name,'enrolled_on'=>$event->snapshot['enrolled_on']??'','notes'=>$event->snapshot['notes']??'','promoted_by'=>$event->promoted_by]) }}"><i class="ti ti-eye me-1"></i>View</button></td>
+        </tr>
+        @empty<tr><td colspan="11"><div class="promotion-empty"><i class="ti ti-history"></i><h3>No promotion history yet</h3><p>Completed promotions will appear here. Use New Promotion to move students to their next term.</p></div></td></tr>@endforelse
+    </tbody></table></div><div class="card-footer">{{ $history->links() }}</div>
+</section>

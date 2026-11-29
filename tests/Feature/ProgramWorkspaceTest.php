@@ -473,8 +473,8 @@ it('opens authorized GEP student submenus and renders their breadcrumbs',functio
     foreach(['gep-students.view','gep-students.'.$section.'.view'] as $code)DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>DB::table('access_permissions')->where('code',$code)->value('id')]);
     $this->actingAs($user);$request=($this->workspaceRequest)('/gep/students/'.$section,$user,'gep');
     $route=app('router')->getRoutes()->match($request);$request->setRouteResolver(fn()=>$route);
-    if($section==='promotion'){
-        // Promotion now reads enrollment data and also requires enrollment view access.
+    if(in_array($section,['promotion','transfer','withdrawal','reentry','id-card'],true)){
+        // Enrollment workflows require enrollment view access as well as their own menu grant.
         expect(fn()=>(new \App\Http\Controllers\GepStudentController)->index($request,$section))->toThrow(HttpException::class);
     }else{
         $view=(new \App\Http\Controllers\GepStudentController)->index($request,$section);

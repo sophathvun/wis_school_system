@@ -134,6 +134,7 @@ Route::withoutMiddleware([
     \App\Http\Middleware\TrackUserPresence::class,
 ])->group(function(){
 Route::get('/student-card/{qr}', [StudentIdCardQrController::class, 'publicCard'])->where('qr','[A-Za-z0-9_-]{1,100}')->middleware('throttle:60,1')->name('student-id-card.public');
+Route::get('/gep-student-card/{token}', [\App\Http\Controllers\GepIdCardController::class, 'publicCard'])->where('token','[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('gep.id-cards.public');
 Route::get('/student-card/{qr}/qr.svg', [StudentIdCardQrController::class, 'publicQr'])->where('qr','[A-Za-z0-9_-]{1,100}')->middleware('throttle:60,1')->name('student-id-card.public.qr');
 Route::get('/certificates/g9/{token}', [\App\Http\Controllers\G9CertificateVerificationController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('g9-certificate.verify');
@@ -142,6 +143,12 @@ Route::get('/certificates/k3/{token}', [\App\Http\Controllers\K3CertificateVerif
 Route::get('/certificates/g12/{token}', [\App\Http\Controllers\G12CertificateVerificationController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('g12-certificate.verify');
 });
+
+Route::post('/gep/id-cards/generate', [\App\Http\Controllers\GepIdCardController::class, 'generate'])->middleware('auth')->name('gep.id-cards.generate');
+Route::post('/gep/id-cards/generate-all', [\App\Http\Controllers\GepIdCardController::class, 'generateAll'])->middleware('auth')->name('gep.id-cards.generate-all');
+Route::post('/gep/id-cards/template', [\App\Http\Controllers\GepIdCardController::class, 'saveTemplate'])->middleware('auth')->name('gep.id-cards.template');
+Route::get('/gep/id-cards/print', [\App\Http\Controllers\GepIdCardController::class, 'printCards'])->middleware('auth')->name('gep.id-cards.print');
+Route::get('/gep/id-cards/{enrollment}/qr.svg', [\App\Http\Controllers\GepIdCardController::class, 'qr'])->whereNumber('enrollment')->middleware('auth')->name('gep.id-cards.qr');
 
 Route::prefix('placement-test/{token}')->name('placement-test.')
     ->controller(\App\Http\Controllers\PlacementTestController::class)->group(function () {
@@ -344,6 +351,8 @@ Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
 Route::get('/gep/{academicMenu}',[\App\Http\Controllers\GepAcademicController::class,'index'])->where('academicMenu','attendance|grading|student-schedule')->middleware('auth')->name('gep.academic.index');
 Route::get('/gep/reports',[\App\Http\Controllers\GepReportController::class,'index'])->middleware('auth')->name('gep.reports.index');
 Route::get('/gep/reports/{reportSection}',[\App\Http\Controllers\GepReportController::class,'index'])->where('reportSection','student-list|student-contact-list|withdrawn-students|graduated-certificates|student-statistics-detail|student-statistics|student-photos|customize-student-list')->middleware('auth')->name('gep.reports.section');
+Route::post('/gep/students/withdrawal',[\App\Http\Controllers\GepWithdrawalController::class,'store'])->middleware('auth')->name('gep.withdrawals.store');
+Route::post('/gep/students/transfer',[\App\Http\Controllers\GepStudentTransferController::class,'store'])->middleware('auth')->name('gep.student-transfers.store');
 Route::get('/gep/students/{studentSection}',[\App\Http\Controllers\GepStudentController::class,'index'])->where('studentSection','enrollment|promotion|graduation|transfer|withdrawal|reentry|id-card|import-export|help-guide')->middleware('auth')->name('gep.students.section');
 Route::get('/gep/settings/{section}', [\App\Http\Controllers\GepSettingsController::class, 'index'])->where('section','academic-years|terms|assign-terms|levels|classes|class-types|groups')->middleware('auth')->name('gep.settings.section');
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -950,6 +959,7 @@ Route::post('/student-withdrawals/withdraw', [\App\Http\Controllers\StudentWithd
 Route::post('/student-withdrawals/withdraw-selected', [\App\Http\Controllers\StudentWithdrawalController::class, 'withdrawSelected'])->name('student-withdrawals.withdraw-selected');
 Route::post('/student-withdrawals/withdraw-class', [\App\Http\Controllers\StudentWithdrawalController::class, 'withdrawClass'])->name('student-withdrawals.withdraw-class');
 Route::get('/students/re-entry', [StudentReentryController::class, 'index'])->middleware('auth')->name('student-reentry.index');
+Route::post('/gep/student-reentry', [\App\Http\Controllers\GepReentryController::class, 'store'])->middleware('auth')->name('gep.reentries.store');
 Route::get('/student-reentry/options', [StudentReentryController::class, 'options'])->middleware('auth')->name('student-reentry.options');
 Route::post('/student-reentry', [StudentReentryController::class, 'reenter'])->middleware('auth')->name('student-reentry.save');
 Route::get('/students/data-transfer', [StudentDataTransferController::class, 'index'])->name('student-data-transfer.index');

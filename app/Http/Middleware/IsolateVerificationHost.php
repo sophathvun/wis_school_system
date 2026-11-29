@@ -18,7 +18,8 @@ class IsolateVerificationHost
         if(!$host||$host===$main||parse_url($base,PHP_URL_SCHEME)!=='https')abort(503);
         $path=$request->getPathInfo();
         $certificate=preg_match('#^/certificates/(k3|g9|g12)/[A-Za-z0-9]{40}$#D',$path);
-        $card=preg_match('#^/student-card/[A-Za-z0-9_-]{1,100}(?:/qr\.svg)?$#D',$path);
+        $card=preg_match('#^/student-card/[A-Za-z0-9_-]{1,100}(?:/qr\.svg)?$#D',$path)
+            || preg_match('#^/gep-student-card/[A-Za-z0-9]{48}$#D',$path);
         $verification=($certificate||$card)&&in_array($request->method(),['GET','HEAD'],true);
         if(strtolower($request->getHost())===$host){
             abort_unless($verification,404);

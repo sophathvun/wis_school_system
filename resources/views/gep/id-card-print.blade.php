@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GEP Student ID Cards</title>@vite(['resources/css/app.css','resources/css/pages/student-id-card-qr.css'])</head><body class="student-id-print-body">
+<div class="d-print-none p-3"><button type="button" class="btn btn-primary" onclick="window.print()">Print GEP ID Cards</button><p class="small text-secondary mt-2">Card size: 54 × 90 mm. Print at 100% scale with browser headers and footers turned off.</p></div>
+<div class="student-id-page-shell is-print-class"><div class="student-id-print-sheet">@foreach($printRows as $cardRow)<div class="student-id-print-card-page">@include('gep._id-card')</div>@endforeach</div></div>
+<script>window.addEventListener('load',async()=>{await document.fonts.ready;document.querySelectorAll('[data-id-card]').forEach(card=>{if(card.clientWidth)card.style.setProperty('--id-card-scale',card.clientWidth/(54*96/25.4));});window.print();});</script>
+</body></html>

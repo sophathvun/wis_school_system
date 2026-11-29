@@ -33,6 +33,7 @@ class GepEnrollmentController
     private function options(Request $request): array
     {
         return [
+            'filterScopes'=>$this->filterScopes($request),
             'campuses'=>Access::campuses($request->user()),'createCampuses'=>Access::campuses($request->user(),'create'),
             'editCampuses'=>Access::campuses($request->user(),'edit'),
             'years'=>GepAcademicYear::orderByDesc('academic_year')->get(),
@@ -50,6 +51,13 @@ class GepEnrollmentController
                 ->where('y.period_type','regular')->whereIn('e.campus_id',Access::campuses($request->user())->pluck('id'))->distinct()->orderBy('g.grade_order')->orderBy('c.class_name')->get(['c.id','e.academic_year_id','e.campus_id','e.grade_id','g.grade','g.grade_short_name','g.grade_order','c.class_name']),
             'today'=>now('Asia/Phnom_Penh')->toDateString(),
         ];
+    }
+
+    private function filterScopes(Request $request)
+    {
+        return GepEnrollment::query()->join('tb_gep_term_assignment as a','a.id','=','tb_gep_enrollment.term_assignment_id')
+            ->whereIn('tb_gep_enrollment.campus_id',Access::campuses($request->user())->pluck('id'))
+            ->distinct()->get(['a.academic_year_id',...array_map(fn($key)=>'tb_gep_enrollment.'.$key,['term_assignment_id','campus_id','level_id','class_id','class_type_id','group_id'])]);
     }
 
     public function fetch(Request $request)
@@ -85,7 +93,7 @@ class GepEnrollmentController
             $editable=in_array($row->enrollment_status,['active','pending'],true) && $row->termAssignment->lifecycle_status!=='finished';
             $row->setAttribute('permissions',collect(['edit','delete','history'])->mapWithKeys(fn($a)=>[$a=>($a==='history'||$editable)&&Access::allows($request->user(),$a,(int)$row->campus_id)])->all());
         });
-        return response()->json(['records'=>$result,'summary'=>$summary]);
+        return response()->json(['records'=>$result,'summary'=>$summary,'filterScopes'=>$this->filterScopes($request)]);
     }
 
     public function students(Request $request)

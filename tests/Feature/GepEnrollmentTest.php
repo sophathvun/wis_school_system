@@ -51,6 +51,9 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_26_000001_create_gep_student_id_sequence.php'))->up();
     (require database_path('migrations/2026_11_26_000002_add_gep_enrollment_student_type.php'))->up();
     (require database_path('migrations/2026_11_26_000004_create_gep_families.php'))->up();
+    (require database_path('migrations/2026_11_29_000002_add_gep_withdrawal_details.php'))->up();
+    (require database_path('migrations/2026_11_29_000003_register_gep_reentry_permission.php'))->up();
+    (require database_path('migrations/2026_11_29_000004_create_gep_id_cards.php'))->up();
     $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
     $this->request=function(array $data=[],string $method='POST'){$r=Request::create('/gep/students/enrollment',$method,$data);app()->instance('request',$r);$r->setUserResolver(fn()=>$this->user);return $r;};
     $this->payload=['source'=>'existing','student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_type_id'=>1,'class_id'=>1,'group_id'=>1,'enrollment_status'=>'active','enrolled_on'=>'2026-11-24'];
@@ -161,6 +164,52 @@ it('loads only eligible promotion candidates and requires an explicit source ter
     expect($controller->index(($this->request)(['source_term'=>1],'GET'))->getData()['records']->total())->toBe(0);
 });
 
+it('shows campus scoped promotion history with source destination and promoter and opens the new promotion modal on request',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();
+    $controller=app(App\Http\Controllers\GepPromotionController::class);
+    $controller->store(($this->request)([...$this->payload,'source_term'=>1,'term_assignment_id'=>2,'enrollments'=>[$source->id]]));
+    $data=$controller->index(($this->request)([],'GET'))->getData();
+    expect($data['history']->total())->toBe(1)->and($data['history'][0]->source->id)->toBe($source->id)
+        ->and($data['history'][0]->target->term_assignment_id)->toBe(2)->and($data['history'][0]->promoted_by)->toBe('GEP Registrar')->and($data['openPromotion'])->toBeFalse();
+    $html=view('gep._promotion-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('PROMOTION HISTORY','New Promotion','gep-promotion-modal','GEP Registrar','Promotion From','Promotion To');
+    expect($controller->index(($this->request)(['open_promotion'=>1,'source_term'=>1],'GET'))->getData()['openPromotion'])->toBeTrue();
+    expect($controller->index(($this->request)(['history_search'=>'NOT FOUND'],'GET'))->getData()['history']->total())->toBe(0);
+    expect($controller->index(($this->request)(['history_term'=>1],'GET'))->getData()['history']->total())->toBe(0);
+    expect($controller->index(($this->request)(['history_term'=>2],'GET'))->getData()['history']->total())->toBe(1);
+    ($this->campusUser)();
+    expect($controller->index(($this->request)(['history_campus'=>2],'GET'))->getData()['history']->total())->toBe(0);
+    GepEnrollment::where('term_assignment_id',2)->update(['campus_id'=>2]);
+    expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(0);
+});
+
+it('cascades promotion history campus level class and group options using destination enrollments',function(){
+    foreach(['level'=>['level_name'=>'Level 2'],'class'=>['class_name'=>'B'],'group'=>['session_name'=>'Evening','group_code'=>'E']] as $table=>$values)
+        DB::table('tb_gep_'.$table)->insert(['id'=>2,...$values]);
+    $controller=app(App\Http\Controllers\GepPromotionController::class);
+    foreach([[1,1,1,1],[1,1,2,2],[1,2,2,1],[2,2,2,2]] as $i=>[$campus,$level,$class,$group]){
+        $this->controller->save(($this->request)([...$this->payload,'source'=>'new','student_id'=>null,'full_name_en'=>'HISTORY STUDENT '.$i,'campus_id'=>$campus]));
+        $source=GepEnrollment::orderByDesc('id')->first();
+        $controller->store(($this->request)([...$this->payload,'source_term'=>1,'term_assignment_id'=>2,'enrollments'=>[$source->id],'campus_id'=>$campus,'level_id'=>$level,'class_id'=>$class,'group_id'=>$group]));
+    }
+    $data=$controller->index(($this->request)(['history_term'=>2,'history_campus'=>1,'history_level'=>1,'history_class'=>2],'GET'))->getData();
+    expect($data['historyOptions']['campuses']->pluck('id')->all())->toBe([1,2])
+        ->and($data['historyOptions']['levels']->pluck('id')->all())->toBe([1,2])
+        ->and($data['historyOptions']['classes']->pluck('id')->all())->toBe([1,2])
+        ->and($data['historyOptions']['groups']->pluck('id')->all())->toBe([2])->and($data['history']->total())->toBe(1);
+    $data=$controller->index(($this->request)(['history_term'=>2,'history_campus'=>1,'history_level'=>2,'history_class'=>1,'history_group'=>2],'GET'))->getData();
+    expect(isset($data['historyFilters']['history_class']))->toBeFalse()->and(isset($data['historyFilters']['history_group']))->toBeFalse()
+        ->and($data['historyOptions']['classes']->pluck('id')->all())->toBe([2])->and($data['historyOptions']['groups']->pluck('id')->all())->toBe([1])
+        ->and($data['history']->total())->toBe(1);
+    $data=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($data['historyOptions']['levels']->count())->toBe(0)->and($data['history']->total())->toBe(0);
+    ($this->campusUser)();
+    $data=$controller->index(($this->request)(['history_term'=>2],'GET'))->getData();
+    expect($data['historyOptions']['campuses']->pluck('id')->all())->toBe([1])->and($data['history']->total())->toBe(3);
+    $html=view('gep._promotion-history',$data)->render();
+    expect($html)->toContain('history_level','history_class','history_group');
+});
+
 it('lists promotion source years newest first and terms in descending order within each year',function(){
     DB::table('tb_gep_academic_year')->insert([['id'=>2,'academic_year'=>'2027'],['id'=>3,'academic_year'=>'2025']]);
     DB::table('tb_gep_term_assignment')->insert([
@@ -187,7 +236,7 @@ it('returns live promotion search results and rows scoped to the term filters an
     expect($query(['source_term'=>1,'search'=>'OTHER CAMPUS'])['total'])->toBe(0);
     $view=$controller->index(($this->request)(['source_term'=>1],'GET'))->getData();
     $html=view('gep._promotion-content',$view)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
-    expect($html)->toContain('promotionSearchResults','role="combobox"')->not->toContain('>Find students</button>');
+    expect($html)->toContain('name="student_ids[]"','multiple')->not->toContain('promotionSearchResults','name="search"','>Find students</button>');
 });
 
 it('cascades promotion source options by term campus level class and group using eligible enrollments',function(){
@@ -337,6 +386,18 @@ it('blocks changes and deletion after the term has finished',function(){
 it('renders enrollment page data with campus scoped permissions',function(){
     ($this->campusUser)();$view=$this->controller->index(($this->request)([],'GET'));
     expect($view->name())->toBe('gep.enrollments')->and($view->getData()['options']['campuses']->pluck('id')->all())->toBe([1]);
+});
+
+it('provides current enrollment filter scopes only for permitted campuses without student data',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'campus_id'=>2,'student_id'=>2]));
+    ($this->campusUser)();
+    $options=$this->controller->index(($this->request)([],'GET'))->getData()['options'];
+    expect($options['filterScopes']->count())->toBe(1);
+    $scopes=$this->controller->fetch(($this->request)([],'GET'))->getData(true)['filterScopes'];
+    expect($scopes)->toHaveCount(1)->and($scopes[0])->toBe(['academic_year_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1]);
+    GepEnrollment::where('campus_id',1)->first()->delete();
+    expect($this->controller->fetch(($this->request)([],'GET'))->getData(true)['filterScopes'])->toBe([]);
 });
 
 it('filters student lookup by year campus and class on the same permitted enrollment',function(){
@@ -944,4 +1005,523 @@ it('distinguishes grades sharing a class and returns only the selected campus en
         ->and($options['lookupClasses']->where('campus_id',2)->pluck('grade_id')->all())->toBe([2]);
     expect($this->controller->students(($this->request)(['academic_year_id'=>1,'campus_id'=>2,'grade_id'=>1,'class_id'=>1],'GET'))->getData(true)['data'])->toBe([]);
     expect(array_column($this->controller->students(($this->request)(['academic_year_id'=>1,'campus_id'=>2,'grade_id'=>2,'class_id'=>1],'GET'))->getData(true)['data'],'id'))->toBe([2]);
+});
+
+it('transfers GEP students in place and preserves identity family status and original enrollment date',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $profile=$row->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();
+    $data=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],
+        'campus_id'=>2,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'effective_on'=>'2026-11-24','reason'=>'Family moved','notes'=>'Transfer note'];
+    app(App\Http\Controllers\GepStudentTransferController::class)->store(($this->request)($data));
+    expect(GepEnrollment::count())->toBe(1)->and($row->fresh()->campus_id)->toBe(2)->and($row->fresh()->enrollment_status)->toBe('active')
+        ->and($row->fresh()->enrolled_on->format('Y-m-d'))->toBe('2026-11-24')->and($row->gepStudent->fresh()->toArray())->toBe($profile)
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis);
+    $event=DB::table('tb_gep_enrollment_history')->where('action','transferred')->first();
+    expect(json_decode($event->before_values,true)['display']['campus'])->toBe('BKK')
+        ->and(json_decode($event->after_values,true)['display']['campus'])->toBe('STD')
+        ->and(json_decode($event->after_values,true)['reason'])->toBe('Family moved');
+});
+
+it('rejects a stale or repeated transfer and rolls back a batch when any student is ineligible',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$versions=$rows->mapWithKeys(fn($r)=>[$r->id=>hash('sha256',json_encode($r->getAttributes()))])->all();
+    $data=['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$versions,'campus_id'=>2,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'effective_on'=>'2026-11-24','reason'=>'Moved'];
+    $rows->last()->update(['enrollment_status'=>'withdrawn']);
+    $controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    expect(GepEnrollment::where('campus_id',2)->count())->toBe(0)->and(DB::table('tb_gep_enrollment_history')->where('action','transferred')->count())->toBe(0);
+    $data['enrollments']=[$rows->first()->id];$controller->store(($this->request)($data));
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    expect(DB::table('tb_gep_enrollment_history')->where('action','transferred')->count())->toBe(1);
+});
+
+it('requires the dedicated transfer grant on both campuses and rejects unauthorized students',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $data=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'campus_id'=>2,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'effective_on'=>'2026-11-24','reason'=>'Moved'];
+    $controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    ($this->campusUser)();expect(fn()=>$controller->store(($this->request)($data)))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-students.transfer.transfer']);$data['campus_id']=1;
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(HttpException::class);
+    expect(GepEnrollment::first()->campus_id)->toBe(1);
+});
+
+it('keeps transfer history snapshots after subsequent transfers and scopes history to either endpoint',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    foreach([2,1] as $campus){$row->refresh();$controller->store(($this->request)(['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'campus_id'=>$campus,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'effective_on'=>'2026-11-24','reason'=>'Moved']));}
+    ($this->campusUser)();$data=$controller->index(($this->request)(['open_transfer'=>1,'source_term'=>1],'GET'))->getData();
+    expect($data['history']->total())->toBe(2)->and($data['openTransfer'])->toBeTrue();
+    $old=$data['history']->last();expect($old->before['display']['campus'])->toBe('BKK')->and($old->after['display']['campus'])->toBe('STD');
+    $html=view('gep._student-transfer-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('TRANSFER HISTORY','New Transfer','Transfer From','Transfer To','data-student-transfer-form','open_transfer','family')->not->toContain('Destination year / term');
+    DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'THIRD']);
+    DB::table('tb_gep_enrollment_history')->where('action','transferred')->update(['before_values'=>json_encode(['campus_id'=>2]),'after_values'=>json_encode(['campus_id'=>3])]);
+    expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(0);
+});
+
+it('rejects unchanged settings disabled targets and closed source terms for transfers',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $data=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'effective_on'=>'2026-11-24','reason'=>'Moved'];
+    $controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    $data['campus_id']=2;DB::table('tb_gep_level')->update(['status'=>0]);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    DB::table('tb_gep_level')->update(['status'=>1]);DB::table('tb_gep_term_assignment')->where('id',1)->update(['lifecycle_status'=>'finished']);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    expect($controller->index(($this->request)(['source_term'=>1],'GET'))->getData()['records']->total())->toBe(0);
+});
+
+it('registers transfer permission without granting it to campus roles automatically',function(){
+    $migration=require database_path('migrations/2026_11_29_000001_add_gep_student_transfer_permission.php');$migration->up();$migration->up();
+    $id=DB::table('access_permissions')->where('code','gep-students.transfer.transfer')->value('id');
+    expect($id)->not->toBeNull()->and(DB::table('access_role_permissions')->where('permission_id',$id)->where('role_id',1)->count())->toBe(1)
+        ->and(DB::table('access_role_permissions')->where('permission_id',$id)->where('role_id',2)->count())->toBe(0);
+});
+
+it('filters transfer history by destination class type and cascades the available groups',function(){
+    DB::table('tb_gep_class_type')->insert(['id'=>2,'type_name'=>'Part-Time']);
+    DB::table('tb_gep_group')->insert(['id'=>2,'session_name'=>'Evening','group_code'=>'E']);
+    $controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    foreach([1,2] as $id){
+        $this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+        $row=GepEnrollment::orderByDesc('id')->first();
+        $controller->store(($this->request)(['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],
+            'campus_id'=>2,'level_id'=>1,'class_id'=>1,'class_type_id'=>$id,'group_id'=>$id,'effective_on'=>'2026-11-24','reason'=>'Moved']));
+    }
+    DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'No transfers']);
+    $available=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($available['historyOptions']['campuses']->pluck('id')->all())->toBe([1,2]);
+    $empty=$controller->index(($this->request)(['history_term'=>2,'history_campus'=>1,'history_level'=>1,'history_class'=>1,'history_class_type'=>1,'history_group'=>1],'GET'))->getData();
+    expect($empty['historyOptions']['campuses'])->toHaveCount(0)->and($empty['history']->total())->toBe(0)
+        ->and($empty['historyFilters'])->not->toHaveKey('history_campus')->not->toHaveKey('history_level')->not->toHaveKey('history_class')->not->toHaveKey('history_class_type')->not->toHaveKey('history_group');
+    ($this->campusUser)();
+    $scoped=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($scoped['historyOptions']['campuses']->pluck('id')->all())->toBe([1]);
+    $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $filters=['history_term'=>1,'history_campus'=>2,'history_level'=>1,'history_class'=>1,'history_class_type'=>2];
+    $data=$controller->index(($this->request)($filters,'GET'))->getData();
+    expect($data['history']->total())->toBe(1)->and($data['history']->first()->after['class_type_id'])->toBe(2)
+        ->and($data['historyOptions']['types']->pluck('id')->all())->toBe([1,2])
+        ->and($data['historyOptions']['groups']->pluck('id')->all())->toBe([2]);
+    $html=view('gep._student-transfer-history',$data)->render();
+    expect(strpos($html,'name="history_class"'))->toBeLessThan(strpos($html,'name="history_class_type"'));
+    expect(strpos($html,'name="history_class_type"'))->toBeLessThan(strpos($html,'name="history_group"'));
+    $data=$controller->index(($this->request)([...$filters,'history_group'=>1],'GET'))->getData();
+    expect($data['historyFilters'])->not->toHaveKey('history_group')->and($data['history']->total())->toBe(1);
+    $data=$controller->index(($this->request)([...$filters,'history_class_type'=>999,'history_group'=>2],'GET'))->getData();
+    expect($data['historyFilters'])->not->toHaveKey('history_class_type')->not->toHaveKey('history_group')->and($data['history']->total())->toBe(2);
+});
+
+it('scopes the transfer student name dropdown to source filters and filters the student list by its selection',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepStudentTransferController::class);
+    $multiple=$controller->index(($this->request)(['source_term'=>1,'student_ids'=>$rows->pluck('gep_student_id')->all()],'GET'))->getData();
+    $selectedHtml=view('gep._student-transfer-content',$multiple)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($selectedHtml)->toContain('Selected students','data-remove-student=','type="hidden" name="enrollments[]"')->not->toContain('data-select-all aria-label');
+    expect(substr_count($selectedHtml,'data-remove-student='))->toBe(2);
+    expect($multiple['records']->total())->toBe(2)->and($multiple['filters']['student_ids'])->toHaveCount(2);
+    expect(fn()=>$controller->index(($this->request)(['source_term'=>1,'student_ids'=>range(1,51)],'GET')))->toThrow(ValidationException::class);
+    $data=$controller->index(($this->request)(['source_term'=>1,'student_ids'=>[$rows->last()->gep_student_id]],'GET'))->getData();
+    expect($data['sourceOptions']['students'])->toHaveCount(2)->and($data['records']->total())->toBe(1)
+        ->and($data['records']->first()->gep_student_id)->toBe($rows->last()->gep_student_id);
+    $data=$controller->index(($this->request)(['source_term'=>1,'campus_id'=>1,'student_id'=>$rows->last()->gep_student_id],'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id])
+        ->and($data['filters'])->not->toHaveKey('student_ids')->and($data['records']->total())->toBe(1);
+    ($this->campusUser)();
+    $data=$controller->index(($this->request)(['source_term'=>1],'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id]);
+    $html=view('gep._student-transfer-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    $modal=substr($html,strpos($html,'id="gep-student-transfer-modal"'));
+    expect($modal)->toContain('Student Name','name="student_ids[]"')->not->toContain('name="search"','>Reset</a>');
+    expect(strpos($modal,'name="group_id"'))->toBeLessThan(strpos($modal,'name="student_ids[]"'));
+});
+
+it('loads promotion student names only after every source filter is selected',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>1]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepPromotionController::class);
+    $ids=$rows->pluck('gep_student_id')->all();
+    $parents=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1];
+    foreach(array_keys($parents) as $missing){
+        $params=$parents;unset($params[$missing]);
+        $data=$controller->index(($this->request)([...$params,'student_ids'=>$ids],'GET'))->getData();
+        expect($data['studentFilterReady'])->toBeFalse()->and($data['sourceOptions']['students'])->toHaveCount(0)
+            ->and($data['filters'])->not->toHaveKey('student_ids');
+    }
+    $data=$controller->index(($this->request)([...$parents,'student_ids'=>$ids],'GET'))->getData();
+    expect($data['studentFilterReady'])->toBeTrue()->and($data['records']->total())->toBe(2)->and($data['sourceOptions']['students'])->toHaveCount(2);
+    $html=view('gep._promotion-rows',$data)->render();expect(substr_count($html,'checked'))->toBe(2);
+    $rows->last()->update(['campus_id'=>2]);
+    $data=$controller->index(($this->request)([...$parents,'student_ids'=>$ids],'GET'))->getData();
+    expect($data['filters']['student_ids'])->toBe([$ids[0]])->and($data['records']->total())->toBe(1);
+    ($this->campusUser)();
+    $request=($this->request)([...$parents,'student_ids'=>[$ids[1]]],'GET');$request->headers->set('Accept','application/json');
+    $json=$controller->index($request)->getData(true);
+    expect($json['rows'])->not->toContain('OTHER CAMPUS STUDENT')->and($json['total'])->toBe(1);
+    expect(fn()=>$controller->index(($this->request)(['student_ids'=>range(1,51)],'GET')))->toThrow(ValidationException::class);
+});
+
+it('excludes students already enrolled in the next or selected promotion destination term',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepPromotionController::class);
+    $controller->store(($this->request)([...$this->payload,'source_term'=>1,'term_assignment_id'=>2,'enrollments'=>[$rows->first()->id]]));
+    $parents=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1];
+    $data=$controller->index(($this->request)($parents,'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->last()->gep_student_id]);
+    $request=($this->request)([...$parents,'student_ids'=>[$rows->first()->gep_student_id]],'GET');$request->headers->set('Accept','application/json');
+    $json=$controller->index($request)->getData(true);
+    expect($json['selected_ids'])->toBe([])->and(array_column($json['student_options'],'id'))->toBe([$rows->last()->gep_student_id])
+        ->and($json['rows'])->not->toContain('EXISTING STUDENT');
+    DB::table('tb_gep_term_assignment')->insert(['id'=>3,'academic_year_id'=>1,'term_id'=>1,'sort_order'=>3,'lifecycle_status'=>'pending']);
+    $data=$controller->index(($this->request)([...$parents,'destination_term'=>3],'GET'))->getData();
+    expect($data['sourceOptions']['students'])->toHaveCount(2);
+    $controller->store(($this->request)([...$this->payload,'source_term'=>1,'term_assignment_id'=>3,'enrollments'=>[$rows->last()->id]]));
+    $data=$controller->index(($this->request)([...$parents,'destination_term'=>3],'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id]);
+    $data=$controller->index(($this->request)([...$parents,'destination_term'=>999],'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->last()->gep_student_id]);
+    $target=GepEnrollment::where('gep_student_id',$rows->first()->gep_student_id)->where('term_assignment_id',2)->first();$target->active_slot=null;$target->save();$target->delete();
+    expect($controller->index(($this->request)($parents,'GET'))->getData()['sourceOptions']['students'])->toHaveCount(2);
+});
+
+it('withdraws GEP enrollments with date reason and history while preserving profiles families other terms and WIS',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    $profile=$row->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();
+    $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],
+        'withdrawn_on'=>'2026-11-24','reason'=>'Family moved','notes'=>'Follow-up complete','requested_by'=>'Parent','contact_phone'=>'+85512345678','new_school'=>'Other school'];
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);$controller->store(($this->request)($payload));
+    expect($row->fresh()->enrollment_status)->toBe('withdrawn')->and($row->fresh()->withdrawn_on->format('Y-m-d'))->toBe('2026-11-24')
+        ->and($row->fresh()->withdrawal_reason)->toBe('Family moved')->and($row->fresh()->withdrawal_notes)->toBe('Follow-up complete')
+        ->and($row->gepStudent->fresh()->toArray())->toBe($profile)->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis)
+        ->and(GepEnrollment::where('term_assignment_id',2)->value('enrollment_status'))->toBe('pending');
+    $event=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->first();
+    expect(json_decode($event->before_values,true)['enrollment_status'])->toBe('active')
+        ->and(json_decode($event->after_values,true)['requested_by'])->toBe('Parent');
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    expect(DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->count())->toBe(1);
+    $data=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($data['history']->total())->toBe(1);
+    $html=view('gep._withdrawal-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('WITHDRAWAL HISTORY','New Withdrawal','Family moved','GEP Registrar','data-premium-date-today','Withdrawal details')->not->toContain('placeholder=');
+});
+
+it('rejects withdrawal dates before enrollment future dates and stale or ineligible batches atomically',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();
+    $data=['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($r)=>[$r->id=>hash('sha256',json_encode($r->getAttributes()))])->all(),'withdrawn_on'=>'2026-11-23','reason'=>'Moved'];
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    $data['withdrawn_on']='2099-01-01';expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    $data['withdrawn_on']='2026-11-24';$rows->last()->update(['enrollment_status'=>'completed']);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+    expect($rows->first()->fresh()->enrollment_status)->toBe('active')->and(DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->count())->toBe(0);
+    $rows->last()->update(['enrollment_status'=>'active','notes'=>'Changed']);
+    expect(fn()=>$controller->store(($this->request)($data)))->toThrow(ValidationException::class);
+});
+
+it('restricts withdrawal action and history to the authorized campus and requires a dedicated grant',function(){
+    $this->controller->save(($this->request)([...$this->payload,'campus_id'=>2]));$row=GepEnrollment::firstOrFail();
+    $data=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'withdrawn_on'=>'2026-11-24','reason'=>'Moved'];
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    ($this->campusUser)();expect(fn()=>$controller->store(($this->request)($data)))->toThrow(HttpException::class);
+    $row->update(['campus_id'=>1]);$data['versions'][$row->id]=hash('sha256',json_encode($row->fresh()->getAttributes()));
+    ($this->campusUser)(['gep-students.withdrawal.withdraw']);expect(fn()=>$controller->store(($this->request)($data)))->toThrow(HttpException::class);
+    expect($controller->index(($this->request)([],'GET'))->getData()['canWithdraw'])->toBeFalse();
+    ($this->campusUser)();$controller->store(($this->request)($data));
+    expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(1);
+    DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->update(['before_values'=>json_encode(['campus_id'=>2]),'after_values'=>json_encode(['campus_id'=>2])]);
+    expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(0);
+});
+
+it('lists only active withdrawal candidates after all source filters and excludes withdrawn students',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$rows->last()->update(['enrollment_status'=>'withdrawn']);
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    $params=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1];
+    $data=$controller->index(($this->request)($params,'GET'))->getData();
+    expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id]);
+    unset($params['group_id']);expect($controller->index(($this->request)($params,'GET'))->getData()['sourceOptions']['students'])->toHaveCount(0);
+    $permission=DB::table('access_permissions')->where('code','gep-students.withdrawal.withdraw')->value('id');
+    expect(DB::table('access_role_permissions')->where('permission_id',$permission)->where('role_id',2)->count())->toBe(0);
+});
+
+it('filters withdrawal history by student with names scoped to the selected parents and permitted campus',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    $controller->store(($this->request)(['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),
+        'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),
+        'withdrawn_on'=>'2026-11-24','reason'=>'Moved']));
+    $studentId=$rows->last()->gep_student_id;
+    $data=$controller->index(($this->request)(['history_term'=>1,'history_student'=>$studentId],'GET'))->getData();
+    expect($data['historyOptions']['students'])->toHaveCount(2)->and($data['history']->total())->toBe(1)
+        ->and($data['history']->first()->student->id)->toBe($studentId);
+    $html=view('gep._withdrawal-history',$data)->render();
+    expect($html)->toContain('name="history_student"','Student Name')->not->toContain('name="history_search"','>Reset</a>');
+    expect(strpos($html,'name="history_group"'))->toBeLessThan(strpos($html,'name="history_student"'));
+    $data=$controller->index(($this->request)(['history_term'=>1,'history_campus'=>1,'history_student'=>$studentId],'GET'))->getData();
+    expect($data['historyOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id])
+        ->and($data['historyFilters'])->not->toHaveKey('history_student')->and($data['history']->total())->toBe(1);
+    ($this->campusUser)();
+    $data=$controller->index(($this->request)(['history_student'=>$studentId],'GET'))->getData();
+    expect($data['historyOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id])
+        ->and($data['historyFilters'])->not->toHaveKey('history_student');
+    $data=$controller->index(($this->request)(['history_term'=>2],'GET'))->getData();
+    expect($data['historyOptions']['students'])->toHaveCount(0)->and($data['history']->total())->toBe(0);
+});
+
+it('reenters a withdrawn GEP student in the same term preserving identity family withdrawal and WIS records',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();
+    $source->update(['enrollment_status'=>'withdrawn','withdrawn_on'=>'2026-11-25','withdrawal_reason'=>'Moved']);
+    $profile=$source->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    $data=$controller->index(($this->request)(['target_term'=>1],'GET'))->getData();
+    expect($data['candidates'])->toHaveCount(1);
+    $html=view('gep._reentry-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('RETURNING STUDENTS','Create Student Re-Entry','RE-ENTRY HISTORY','data-premium-date-today')->not->toContain('placeholder=');
+    $payload=[...$this->payload,'source_enrollment_id'=>$source->id,'version'=>hash('sha256',json_encode($source->getAttributes())),'enrolled_on'=>'2026-11-26','notes'=>'Returned'];
+    $controller->store(($this->request)($payload));$new=GepEnrollment::orderByDesc('id')->first();
+    expect($new->id)->not->toBe($source->id)->and($new->gep_student_id)->toBe($source->gep_student_id)
+        ->and($new->enrollment_status)->toBe('active')->and($new->student_type)->toBe('old')
+        ->and($source->fresh()->enrollment_status)->toBe('withdrawn')->and($source->fresh()->withdrawal_reason)->toBe('Moved')
+        ->and($source->fresh()->active_slot)->toBeNull()->and($new->active_slot)->toBe(1)
+        ->and($source->gepStudent->fresh()->toArray())->toBe($profile)->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis);
+    $event=DB::table('tb_gep_enrollment_history')->where('action','reentered')->first();
+    expect(json_decode($event->after_values,true)['source_enrollment_id'])->toBe($source->id)
+        ->and(json_decode($event->before_values,true)['enrollment_status'])->toBe('withdrawn')
+        ->and($controller->index(($this->request)(['target_term'=>1],'GET'))->getData()['candidates'])->toHaveCount(0);
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    expect(GepEnrollment::count())->toBe(2);
+});
+
+it('creates pending GEP reentries and rejects stale dates disabled settings or closed targets without partial changes',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();
+    $source->update(['enrollment_status'=>'withdrawn','withdrawn_on'=>'2026-11-25']);
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    $payload=[...$this->payload,'source_enrollment_id'=>$source->id,'version'=>hash('sha256',json_encode($source->getAttributes())),'term_assignment_id'=>2,'enrolled_on'=>'2026-11-24'];
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    $payload['enrolled_on']='2026-11-26';$payload['version']=str_repeat('a',64);
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    $payload['version']=hash('sha256',json_encode($source->getAttributes()));
+    DB::table('tb_gep_group')->where('id',1)->update(['status'=>0]);
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    DB::table('tb_gep_group')->where('id',1)->update(['status'=>1]);
+    DB::table('tb_gep_term_assignment')->where('id',2)->update(['lifecycle_status'=>'completed']);
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    expect(GepEnrollment::count())->toBe(1)->and(DB::table('tb_gep_enrollment_history')->where('action','reentered')->count())->toBe(0);
+    DB::table('tb_gep_term_assignment')->where('id',2)->update(['lifecycle_status'=>'pending']);
+    $controller->store(($this->request)($payload));
+    expect(GepEnrollment::orderByDesc('id')->first()->enrollment_status)->toBe('pending')->and($source->fresh()->active_slot)->toBe(1);
+});
+
+it('offers study gap returns only after a missed term and excludes a later or live enrollment across all campuses',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();$source->update(['enrollment_status'=>'completed']);
+    DB::table('tb_gep_term_assignment')->insert(['id'=>3,'academic_year_id'=>1,'term_id'=>1,'sort_order'=>3,'lifecycle_status'=>'pending']);
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    expect($controller->index(($this->request)(['target_term'=>2],'GET'))->getData()['candidates'])->toHaveCount(0)
+        ->and($controller->index(($this->request)(['target_term'=>3],'GET'))->getData()['candidates'])->toHaveCount(1);
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'campus_id'=>2,'enrollment_status'=>'pending']));
+    ($this->campusUser)();
+    expect($controller->index(($this->request)(['target_term'=>3],'GET'))->getData()['candidates'])->toHaveCount(0);
+    GepEnrollment::where('term_assignment_id',2)->update(['enrollment_status'=>'withdrawn']);
+    expect($controller->index(($this->request)(['target_term'=>3],'GET'))->getData()['candidates'])->toHaveCount(0);
+});
+
+it('requires dedicated GEP reentry grants on both campuses and scopes candidate and history access',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();$source->update(['enrollment_status'=>'withdrawn']);
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    $payload=[...$this->payload,'source_enrollment_id'=>$source->id,'version'=>hash('sha256',json_encode($source->getAttributes())),'term_assignment_id'=>2];
+    ($this->campusUser)(['gep-students.reentry.reenter']);
+    expect($controller->index(($this->request)([],'GET'))->getData()['canReenter'])->toBeFalse();
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(HttpException::class);
+    ($this->campusUser)();
+    expect(fn()=>$controller->store(($this->request)([...$payload,'campus_id'=>2])))->toThrow(HttpException::class);
+    $source->update(['campus_id'=>2]);$payload['version']=hash('sha256',json_encode($source->fresh()->getAttributes()));
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(HttpException::class);
+    $scoped=$controller->index(($this->request)([],'GET'))->getData();
+    expect($scoped['candidates'])->toHaveCount(0)->and($scoped['searchStudents'])->toHaveCount(0);
+    $source->update(['campus_id'=>1]);$payload['version']=hash('sha256',json_encode($source->fresh()->getAttributes()));
+    $controller->store(($this->request)($payload));
+    expect($controller->index(($this->request)(['target_term'=>2],'GET'))->getData()['history']->total())->toBe(1);
+    $id=DB::table('access_permissions')->where('code','gep-students.reentry.reenter')->value('id');
+    expect(DB::table('access_role_permissions')->where('permission_id',$id)->where('role_id',2)->count())->toBe(0);
+});
+
+it('reenters a completed student after a term gap across academic years and searches by identifier or name',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();$source->update(['enrollment_status'=>'completed']);
+    DB::table('tb_gep_academic_year')->insert(['id'=>2,'academic_year'=>'2027']);
+    DB::table('tb_gep_term_assignment')->insert(['id'=>3,'academic_year_id'=>2,'term_id'=>1,'sort_order'=>1,'lifecycle_status'=>'pending']);
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    foreach([$source->gepStudent->student_identifier,'existing student'] as $search){
+        $data=$controller->index(($this->request)(['target_term'=>3,'search'=>$search],'GET'))->getData();
+        expect($data['records']->total())->toBe(1);
+    }
+    expect($controller->index(($this->request)(['target_term'=>3,'search'=>'NO MATCH'],'GET'))->getData()['records']->total())->toBe(0);
+    $controller->store(($this->request)([...$this->payload,'source_enrollment_id'=>$source->id,'version'=>hash('sha256',json_encode($source->getAttributes())),
+        'term_assignment_id'=>3,'enrolled_on'=>'2027-01-01']));
+    expect(GepEnrollment::orderByDesc('id')->first()->enrollment_status)->toBe('pending')->and($source->fresh()->enrollment_status)->toBe('completed')
+        ->and(json_decode(DB::table('tb_gep_enrollment_history')->where('action','reentered')->value('after_values'),true)['return_reason'])->toBe('Returned after a study gap');
+});
+
+it('paginates returning GEP students and reentry history with fifteen by default and all supported sizes',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();$source->update(['enrollment_status'=>'withdrawn']);
+    for($i=1;$i<=30;$i++){
+        $student=$source->gepStudent->replicate();$student->student_id=null;$student->student_identifier='PAGE'.str_pad((string)$i,5,'0',STR_PAD_LEFT);$student->save();
+        $row=$source->replicate();$row->gep_student_id=$student->id;$row->save();
+    }
+    for($i=0;$i<31;$i++)DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$source->id,'action'=>'reentered',
+        'before_values'=>json_encode(['campus_id'=>1]),'after_values'=>json_encode(['campus_id'=>1,'term_assignment_id'=>1]),'changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    $controller=app(App\Http\Controllers\GepReentryController::class);
+    $data=$controller->index(($this->request)(['target_term'=>1],'GET'))->getData();
+    expect($data['records']->total())->toBe(31)->and($data['records']->count())->toBe(15)->and($data['records']->lastPage())->toBe(3)
+        ->and($data['history']->perPage())->toBe(15)->and($data['pageSize'])->toBe(15);
+    $data=$controller->index(($this->request)(['target_term'=>1,'page'=>3],'GET'))->getData();
+    expect($data['records']->count())->toBe(1)->and($data['records']->firstItem())->toBe(31);
+    foreach(['all',15,25,50,75,100] as $size){
+        $data=$controller->index(($this->request)(['target_term'=>1,'perPage'=>$size,'historyPerPage'=>$size],'GET'))->getData();
+        expect($data['records']->count())->toBe($size==='all'?31:min(31,$size))->and($data['history']->count())->toBe($size==='all'?31:min(31,$size));
+    }
+    $data=$controller->index(($this->request)(['target_term'=>1,'perPage'=>'all','page'=>99],'GET'))->getData();
+    expect($data['records']->currentPage())->toBe(1)->and($data['records']->count())->toBe(31);
+    $data=$controller->index(($this->request)(['target_term'=>1,'search'=>'NO MATCH','perPage'=>'all'],'GET'))->getData();
+    expect($data['records']->count())->toBe(0)->and($data['records']->lastPage())->toBe(1);
+    expect(fn()=>$controller->index(($this->request)(['perPage'=>100000],'GET')))->toThrow(ValidationException::class);
+});
+
+it('cascades GEP ID card filters from permitted enrollments and requires a complete class selection',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepIdCardController::class);
+    $data=$controller->index(($this->request)([],'GET'))->getData();expect($data['rows'])->toHaveCount(0)->and($data['ready'])->toBeFalse();
+    $params=['term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1];
+    $data=$controller->index(($this->request)($params,'GET'))->getData();
+    expect($data['rows'])->toHaveCount(1)->and($data['selected']->id)->toBe($rows->first()->id)->and($data['options']['group_id']->pluck('id')->all())->toBe([1]);
+    $html=view('gep._id-card-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('CARD PREVIEW','Full Preview','Generate QR','GEP CARD TEMPLATE','data-id-template-editor')->not->toContain('placeholder=');
+    expect(fn()=>$controller->index(($this->request)([...$params,'enrollment_id'=>$rows->last()->id],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)();
+    expect(fn()=>$controller->index(($this->request)([...$params,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    $data=$controller->index(($this->request)($params,'GET'))->getData();expect($data['options']['campus_id']->pluck('id')->all())->toBe([1]);
+});
+
+it('generates stable separate GEP QR tokens for a student or exact class without changing WIS or profiles',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>1]));
+    DB::table('tb_gep_student')->update(['id_card_qr_code'=>null]); // Legacy profiles created before automatic QR generation.
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepIdCardController::class);
+    $profile=$rows->first()->gepStudent->profile;$wis=DB::table('tb_student')->get()->toJson();
+    $controller->generate(($this->request)(['enrollment_id'=>$rows->first()->id]));$token=$rows->first()->gepStudent->fresh()->id_card_qr_code;
+    expect(strlen($token))->toBe(48)->and($rows->last()->gepStudent->fresh()->id_card_qr_code)->toBeNull();
+    $controller->generate(($this->request)(['enrollment_id'=>$rows->first()->id,'print_scope'=>'class']));
+    expect($rows->first()->gepStudent->fresh()->id_card_qr_code)->toBe($token)
+        ->and($rows->last()->gepStudent->fresh()->id_card_qr_code)->not->toBe($token)->not->toBeNull()
+        ->and($rows->first()->gepStudent->fresh()->profile)->toBe($profile)->and(DB::table('tb_student')->get()->toJson())->toBe($wis)
+        ->and($rows->first()->gepStudent->fresh()->toArray())->not->toHaveKey('id_card_qr_code');
+    expect($controller->qr(($this->request)([],'GET'),$rows->first()->id)->headers->get('Content-Type'))->toBe('image/svg+xml');
+    expect($controller->qr(($this->request)([],'GET'),$rows->first()->id)->getContent())->toContain('<svg');
+    ($this->campusUser)(['gep-students.id-card.generate-qr']);
+    expect(fn()=>$controller->generate(($this->request)(['enrollment_id'=>$rows->first()->id])))->toThrow(HttpException::class);
+    $rows->last()->update(['campus_id'=>2]);($this->campusUser)();
+    expect(fn()=>$controller->generate(($this->request)(['enrollment_id'=>$rows->last()->id])))->toThrow(HttpException::class);
+    expect(fn()=>$controller->qr(($this->request)([],'GET'),$rows->last()->id))->toThrow(HttpException::class);
+});
+
+it('prints only the scoped GEP class with prepared QR codes and the matching print permission',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>1]));
+    DB::table('tb_gep_student')->update(['id_card_qr_code'=>null]);
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepIdCardController::class);
+    $params=['term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'enrollment_id'=>$rows->first()->id];
+    expect(fn()=>$controller->printCards(($this->request)($params,'GET')))->toThrow(ValidationException::class);
+    $controller->generate(($this->request)(['enrollment_id'=>$rows->first()->id,'print_scope'=>'class']));
+    $view=$controller->printCards(($this->request)($params,'GET'));expect($view->getData()['printRows'])->toHaveCount(1);
+    expect($view->render())->toContain('Print GEP ID Cards','student-id-print-card-page');
+    expect($controller->printCards(($this->request)([...$params,'print_scope'=>'class'],'GET'))->getData()['printRows'])->toHaveCount(2);
+    ($this->campusUser)(['gep-students.id-card.print-class']);
+    expect(fn()=>$controller->printCards(($this->request)([...$params,'print_scope'=>'class'],'GET')))->toThrow(HttpException::class);
+    expect($controller->printCards(($this->request)($params,'GET'))->getData()['printRows'])->toHaveCount(1);
+});
+
+it('saves a separate validated versioned GEP card layout without changing the WIS template',function(){
+    Schema::create('tb_student_id_card_template',function(Blueprint $t){$t->id();$t->json('layout');});
+    DB::table('tb_student_id_card_template')->insert(['id'=>1,'layout'=>'{"wis":"unchanged"}']);
+    $controller=app(App\Http\Controllers\GepIdCardController::class);$layout=App\Support\GepIdCardLayout::defaults();
+    $layout['fields']['program']['text']='{{program}} / {{term}}';
+    $payload=['template_version'=>1,'template_data'=>json_encode($layout)];$controller->saveTemplate(($this->request)($payload));
+    expect(DB::table('tb_gep_id_card_template')->value('version'))->toBe(2)->and(DB::table('tb_student_id_card_template')->value('layout'))->toBe('{"wis":"unchanged"}');
+    expect(fn()=>$controller->saveTemplate(($this->request)($payload)))->toThrow(ValidationException::class);
+    $layout['fields']['program']['text']='{{not_a_valid_field}}';
+    expect(fn()=>$controller->saveTemplate(($this->request)(['template_version'=>2,'template_data'=>json_encode($layout)])))->toThrow(ValidationException::class);
+    expect(fn()=>$controller->saveTemplate(($this->request)(['template_version'=>2,'template_data'=>'5'])))->toThrow(ValidationException::class);
+    ($this->campusUser)(['gep-students.id-card.edit-template']);
+    expect(fn()=>$controller->saveTemplate(($this->request)($payload)))->toThrow(HttpException::class);
+});
+
+it('verifies opaque GEP QR links with current enrollment status and no private contact or family information',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$controller=app(App\Http\Controllers\GepIdCardController::class);
+    $student=$row->gepStudent;$student->profile=[...$student->profile,'home_phone'=>'PRIVATE-PHONE','current_address_en'=>'PRIVATE-ADDRESS','family_number'=>'PRIVATE-FAMILY'];$student->save();
+    $controller->generate(($this->request)(['enrollment_id'=>$row->id]));$token=$student->fresh()->id_card_qr_code;
+    $response=$controller->publicCard($token);$html=$response->getContent();
+    expect($html)->toContain('GEP Student Card Verification','EXISTING STUDENT','Active')->not->toContain('PRIVATE-PHONE','PRIVATE-ADDRESS','PRIVATE-FAMILY','2010-01-01');
+    expect($response->headers->get('X-Robots-Tag'))->toBe('noindex, nofollow');
+    DB::table('tb_gep_term')->insert(['id'=>2,'term_name'=>'Future Term']);
+    DB::table('tb_gep_term_assignment')->where('id',2)->update(['term_id'=>2]);
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    expect($controller->publicCard($token)->getContent())->toContain('Active')->not->toContain('Future Term');
+    GepEnrollment::where('term_assignment_id',2)->delete();
+    $row->update(['enrollment_status'=>'withdrawn']);expect($controller->publicCard($token)->getContent())->toContain('Withdrawn');
+    $row->update(['enrollment_status'=>'completed']);expect($controller->publicCard($token)->getContent())->toContain('Inactive');
+    expect(fn()=>$controller->publicCard(str_repeat('x',48)))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    config(['services.verification_url'=>'https://verify.example.test']);
+    expect(App\Http\Controllers\GepIdCardController::verificationUrl($token))->toBe('https://verify.example.test/gep-student-card/'.$token);
+});
+
+it('keeps GEP card actions session-backed and returns QR generation to the selected card with its filters',function(){
+    app(Illuminate\Contracts\Http\Kernel::class);
+    $router=app('router');
+    foreach(['gep.id-cards.generate','gep.id-cards.generate-all','gep.id-cards.template','gep.id-cards.print','gep.id-cards.qr'] as $name){
+        $middleware=$router->gatherRouteMiddleware($router->getRoutes()->getByName($name));
+        expect($middleware)->toContain(Illuminate\Session\Middleware\StartSession::class,Illuminate\Cookie\Middleware\EncryptCookies::class,Illuminate\Auth\Middleware\Authenticate::class);
+    }
+    $publicMiddleware=$router->gatherRouteMiddleware($router->getRoutes()->getByName('gep.id-cards.public'));
+    expect($publicMiddleware)->not->toContain(Illuminate\Session\Middleware\StartSession::class,Illuminate\Auth\Middleware\Authenticate::class);
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $params=['term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'enrollment_id'=>$row->id,'print_scope'=>'student'];
+    $this->withoutMiddleware(App\Http\Middleware\TrackUserPresence::class);
+    $this->actingAs($this->user)->withSession(['selected_program'=>'gep'])->post(route('gep.id-cards.generate'),$params)
+        ->assertRedirect(route('gep.students.section',['studentSection'=>'id-card',...$params]))->assertSessionHas('id_card_success');
+    expect($row->gepStudent->fresh()->id_card_qr_code)->not->toBeNull();
+});
+
+it('automatically gives new GEP students QR codes and repairs legacy profiles when creating an enrollment without rotating saved QR codes',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();
+    $student=$source->gepStudent;$token=$student->id_card_qr_code;
+    expect(strlen($token))->toBe(48);
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    expect($student->fresh()->id_card_qr_code)->toBe($token);
+    GepEnrollment::where('term_assignment_id',2)->forceDelete();
+    DB::table('tb_gep_student')->where('id',$student->id)->update(['id_card_qr_code'=>null]);
+    $profile=$student->profile;
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    expect(strlen($student->fresh()->id_card_qr_code))->toBe(48)->and($student->fresh()->profile)->toBe($profile);
+    $independent=GepStudent::create(['source'=>'new','student_identifier'=>'26199999','profile'=>['full_name_en'=>'NEW IMPORT PROFILE']]);
+    expect(strlen($independent->id_card_qr_code))->toBe(48)->and($independent->id_card_qr_code)->not->toBe($student->fresh()->id_card_qr_code);
+});
+
+it('generates all missing QR codes across permitted campuses independent of filters while keeping existing codes and student information',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();
+    $unassigned=GepStudent::create(['source'=>'new','student_identifier'=>'26199998','profile'=>['full_name_en'=>'AWAITING ENROLLMENT']]);
+    DB::table('tb_gep_student')->update(['id_card_qr_code'=>null]);
+    $controller=app(App\Http\Controllers\GepIdCardController::class);$wis=DB::table('tb_student')->get()->toJson();
+    ($this->campusUser)(['gep-students.id-card.generate-qr']);
+    expect(fn()=>$controller->generateAll(($this->request)([])))->toThrow(HttpException::class);
+    ($this->campusUser)();
+    expect($controller->index(($this->request)([],'GET'))->getData()['missingQrCount'])->toBe(1);
+    $response=$controller->generateAll(($this->request)(['campus_id'=>2]));
+    $savedToken=$rows->first()->gepStudent->fresh()->id_card_qr_code;
+    expect(strlen($savedToken))->toBe(48)->and($rows->last()->gepStudent->fresh()->id_card_qr_code)->toBeNull()->and($unassigned->fresh()->id_card_qr_code)->toBeNull();
+    $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $controller->generateAll(($this->request)(['campus_id'=>1]));
+    expect($rows->first()->gepStudent->fresh()->id_card_qr_code)->toBe($savedToken)
+        ->and(strlen($rows->last()->gepStudent->fresh()->id_card_qr_code))->toBe(48)->and(strlen($unassigned->fresh()->id_card_qr_code))->toBe(48)
+        ->and($controller->index(($this->request)([],'GET'))->getData()['missingQrCount'])->toBe(0)
+        ->and(DB::table('tb_student')->get()->toJson())->toBe($wis);
+    $tokens=DB::table('tb_gep_student')->pluck('id_card_qr_code')->all();$controller->generateAll(($this->request)([]));
+    expect(DB::table('tb_gep_student')->pluck('id_card_qr_code')->all())->toBe($tokens);
 });

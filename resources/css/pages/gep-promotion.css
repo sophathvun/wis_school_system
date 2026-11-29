@@ -29,3 +29,146 @@
 .promotion-search-spinner{position:absolute;right:17px;top:16px;width:16px;height:16px;border:2px solid #dce5fa;border-top-color:#4169cf;border-radius:50%;animation:promotion-search-spin .7s linear infinite;pointer-events:none}
 @keyframes promotion-search-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.promotion-search-results{animation:none}}
+.promotion-history-filters{display:grid;grid-template-columns:minmax(210px,1.4fr) repeat(4,minmax(125px,1fr));gap:14px;align-items:end}
+.promotion-history-filters>.scholarship-field:has(#history-search){grid-column:span 4}
+@media(max-width:1100px){.promotion-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.promotion-history-filters>.scholarship-field:has(#history-search){grid-column:auto}}
+@media(max-width:767px){.promotion-history-filters>.scholarship-field:has(#history-search){grid-column:span 2}}
+.promotion-history-card{border-radius:14px;overflow:visible}.promotion-history-card .card-header{background:#233753;color:#fff;border-radius:14px 14px 0 0}.promotion-history-card .card-title{color:#fff;font-size:16px}
+.promotion-history-card th{font-size:11px;white-space:nowrap;background:#f1f5fa;color:#65758e}.promotion-history-card td{font-size:12px;min-width:90px}.promotion-history-card td:nth-child(3){min-width:185px}.promotion-history-card td:nth-child(4),.promotion-history-card td:nth-child(5){min-width:185px}.promotion-history-photo{width:36px;height:46px;object-fit:cover;border-radius:7px}
+.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-content{border-radius:18px;border:0}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-header{background:#233753;border-radius:18px 18px 0 0;color:white}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-header small{color:#d3dff2!important}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .btn-close{filter:brightness(0) invert(1)}
+.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-body{background:#f4f7fb;padding:20px}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .promotion-steps{padding:0 0 18px}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .promotion-panel{padding:20px;margin-bottom:16px}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .promotion-students{padding:0}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .promotion-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:767px){.promotion-history-filters{grid-template-columns:1fr 1fr}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .promotion-grid{grid-template-columns:1fr 1fr}.gep-promotion :is(#gep-promotion-modal,#gep-student-transfer-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-body{padding:12px}}
+
+@media(min-width:1101px){.gep-student-transfer .promotion-history-filters{grid-template-columns:minmax(190px,1.4fr) repeat(5,minmax(110px,1fr))}.gep-student-transfer .promotion-history-filters>.scholarship-field:has(#history-search){grid-column:span 5}}
+
+/* GEP Transfer uses the same labels inside fields as student enrollment. */
+:is(.gep-student-transfer,.gep-promotion-form) :is(.scholarship-field,.transfer-floating-field){position:relative;min-width:0}
+:is(.gep-student-transfer,.gep-promotion-form) :is(.scholarship-field,.transfer-floating-field)>label{position:absolute;top:50%;left:14px;transform:translateY(-50%);margin:0;pointer-events:none;font-size:13px;font-weight:400;color:var(--tblr-secondary-color,#718096);z-index:2;max-width:calc(100% - 44px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:top .15s,font-size .15s,transform .15s}
+:is(.gep-student-transfer,.gep-promotion-form) :is(.scholarship-field,.transfer-floating-field):is(.has-value,:focus-within,.is-open)>label{top:6px;transform:none;font-size:10px;font-weight:600;color:var(--tblr-primary,#4169cf)}
+:is(.gep-student-transfer,.gep-promotion-form) :is(.scholarship-field,.transfer-floating-field)>:is(.form-control,.form-select){height:56px;min-height:56px;padding:23px 14px 7px;font-size:13px}
+:is(.gep-student-transfer,.gep-promotion-form) .scholarship-field>.form-select{padding-right:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.gep-student-transfer,.gep-promotion-form) .scholarship-field:not(.has-value):not(:focus-within) input[type=date]::-webkit-datetime-edit{opacity:0}
+:is(.gep-student-transfer,.gep-promotion-form) .promotion-autocomplete>label{left:38px}
+:is(.gep-student-transfer,.gep-promotion-form) .promotion-autocomplete>.form-control{padding-left:38px}
+:is(.gep-student-transfer,.gep-promotion-form) .promotion-autocomplete>.ti-search{top:20px}
+:is(.gep-student-transfer,.gep-promotion-form) .promotion-search-spinner{top:20px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-floating-field{margin-bottom:8px}
+@media(prefers-reduced-motion:reduce){:is(.gep-student-transfer,.gep-promotion-form) :is(.scholarship-field,.transfer-floating-field)>label{transition:none}}
+@media(min-width:992px){.gep-promotion #gep-student-transfer-modal [data-source-filters] .promotion-grid{grid-template-columns:minmax(175px,1.3fr) repeat(5,minmax(0,1fr))}}
+@media(min-width:1200px){.gep-promotion #gep-student-transfer-modal [data-student-transfer-form] .promotion-grid{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(175px,1.2fr)}.gep-promotion #gep-student-transfer-modal [data-student-transfer-form] .promotion-note{grid-column:span 3}}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-date-picker>.form-control{padding-right:38px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-date-picker>.transfer-calendar-toggle{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:30px;height:30px;min-height:30px;justify-content:center;padding:0;border:0;background:transparent;border-radius:8px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-calendar-footer{padding:10px 14px;border-top:1px solid var(--tblr-border-color,#e5ecf7);text-align:right}
+
+/* Transfer workflow cards: consistent hierarchy without repeating a step navigator. */
+.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-body{background:var(--tblr-bg-surface-secondary,#f3f6fb);padding:24px}
+.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .transfer-step-card{--transfer-accent:#4169cf;--transfer-tint:#eef3ff;padding:0;margin-bottom:20px;border:1px solid var(--tblr-border-color,#dfe6f0);border-radius:16px;background:var(--tblr-bg-surface,#fff);box-shadow:0 4px 16px #20365706}
+.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .transfer-destination-card{--transfer-accent:#207e79;--transfer-tint:#edf8f5}
+.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .transfer-review-card{--transfer-accent:#7058bc;--transfer-tint:#f3effc;margin-bottom:0}
+.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .transfer-step-header{padding:20px 22px;margin:0;border-bottom:1px solid var(--tblr-border-color,#e7ecf4);gap:16px;border-radius:16px 16px 0 0;background:linear-gradient(110deg,var(--transfer-tint),transparent 75%)}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-intro{display:flex;align-items:center;gap:14px;min-width:0}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-number{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:13px;color:var(--transfer-accent);background:var(--tblr-bg-surface,#fff);border:1px solid var(--tblr-border-color,#dfe6f0);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 2px 5px #20365705}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-eyebrow{display:block;font-size:9px;font-weight:700;letter-spacing:1.2px;line-height:1.5;color:var(--transfer-accent);margin-bottom:4px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-header h2{font-size:16px;font-weight:650;line-height:1.4;margin:0 0 4px;color:var(--tblr-body-color,#233753)}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-header p{font-size:12px;line-height:1.6;color:var(--tblr-secondary-color,#718096)}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-header .promotion-chip{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;background:var(--tblr-bg-surface,#fff);border:1px solid var(--tblr-border-color,#e1e8f4);color:var(--transfer-accent);font-size:11px;padding:7px 11px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--transfer-tint);color:var(--transfer-accent);font-size:21px;flex-shrink:0}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-source-card>[data-source-filters]{padding:22px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-destination-card>.promotion-grid{padding:22px 22px 0}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-destination-card>.promotion-info{margin:16px 22px 22px;background:var(--transfer-tint);color:var(--transfer-accent);border:1px solid #207e7917;font-size:11px;line-height:1.7}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-card .form-control,:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-card .scholarship-select-toggle{box-shadow:0 2px 4px #20365704;border-color:var(--tblr-border-color,#dce3ef)}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-card .form-control:focus,:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-card .scholarship-select-toggle:focus-visible{border-color:var(--transfer-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--transfer-accent) 12%,transparent);outline:none}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card .promotion-empty{padding:32px 16px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card .promotion-empty>i{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--transfer-tint);color:var(--transfer-accent);font-size:25px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card .promotion-action{background:var(--tblr-bg-surface-secondary,#f8faff);border-radius:0;padding:18px 22px}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card>p{margin:0;padding-top:12px;padding-bottom:12px;font-size:11px;line-height:1.6}
+:is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card>p:empty{display:none}
+[data-bs-theme="dark"] :is(.gep-student-transfer,.gep-promotion-form) .transfer-step-card{--transfer-tint:#24324a}
+[data-bs-theme="dark"] :is(.gep-student-transfer,.gep-promotion-form) .transfer-destination-card{--transfer-accent:#75ccc0;--transfer-tint:#203c3b}
+[data-bs-theme="dark"] :is(.gep-student-transfer,.gep-promotion-form) .transfer-review-card{--transfer-accent:#b4a0eb;--transfer-tint:#342d47}
+@media(max-width:767px){.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .modal-body{padding:12px}.gep-promotion :is(#gep-student-transfer-modal,#gep-promotion-modal,#gep-withdrawal-modal,#gep-reentry-modal) .transfer-step-header{padding:16px;align-items:flex-start}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-intro{gap:10px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-number{flex-basis:34px;height:34px;border-radius:10px;font-size:13px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-header h2{font-size:15px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-header p{font-size:11px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-eyebrow{font-size:8px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-step-icon{display:none}:is(.gep-student-transfer,.gep-promotion-form) .transfer-source-card>[data-source-filters]{padding:16px}:is(.gep-student-transfer,.gep-promotion-form) .transfer-destination-card>.promotion-grid{padding:16px 16px 0}:is(.gep-student-transfer,.gep-promotion-form) .transfer-destination-card>.promotion-info{margin:14px 16px 16px}}
+.gep-student-transfer .transfer-back-to-top{position:absolute;right:22px;bottom:18px;z-index:5;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:10px 14px;border:1px solid #ffffff60;border-radius:24px;background:#4169cf;color:#fff;font-size:12px;font-weight:600;box-shadow:0 5px 18px #23375330;cursor:pointer}
+.gep-student-transfer .transfer-back-to-top[hidden]{display:none}
+.gep-student-transfer .transfer-back-to-top:hover{background:#3258b8}
+.gep-student-transfer .transfer-back-to-top:focus-visible{outline:3px solid #a9c2ff;outline-offset:3px}
+@media(max-width:767px){.gep-student-transfer .transfer-back-to-top{right:14px;bottom:12px}}
+
+.gep-promotion-form .scholarship-field:has(>small)>label{top:28px}.gep-promotion-form .scholarship-field:has(>small):is(.has-value,:focus-within,.is-open)>label{top:6px}
+@media(min-width:992px){.gep-promotion #gep-promotion-modal [data-source-filters] .promotion-grid{grid-template-columns:minmax(175px,1.3fr) repeat(5,minmax(0,1fr))}}
+@media(min-width:1200px){.gep-promotion #gep-promotion-modal [data-promotion-form] .promotion-grid{grid-template-columns:minmax(190px,1.5fr) repeat(5,minmax(0,1fr)) minmax(160px,1.2fr);align-items:start}.gep-promotion #gep-promotion-modal [data-promotion-form] .promotion-note{grid-column:1/-1}}
+/* Compact Promotion filters and fields, retaining space for floating labels. */
+.gep-promotion-form :is(.scholarship-field,.transfer-floating-field)>:is(.form-control,.form-select){height:44px;min-height:44px;padding:17px 12px 4px;font-size:12px;border-radius:10px}
+.gep-promotion-form .scholarship-field>.form-select{padding-right:32px}
+.gep-promotion-form :is(.scholarship-field,.transfer-floating-field)>label{left:12px;font-size:12px}
+.gep-promotion-form :is(.scholarship-field,.transfer-floating-field):is(.has-value,:focus-within,.is-open)>label{top:4px;font-size:10px}
+.gep-promotion-form .promotion-search-spinner{top:14px}
+
+.gep-promotion-form .transfer-date-picker>.form-control{padding-right:38px}
+
+.gep-promotion #gep-withdrawal-modal [data-source-filters] .promotion-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gep-promotion #gep-withdrawal-modal .transfer-destination-card>.promotion-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gep-promotion #gep-withdrawal-modal .promotion-note{grid-column:span 2}
+.gep-withdrawal .transfer-destination-card{--transfer-accent:#b14b62;--transfer-tint:#fff2f4}
+.gep-promotion #gep-withdrawal-modal [data-withdrawal-form] .promotion-info{border-color:#b14b621c}
+@media(min-width:1200px){.gep-promotion #gep-withdrawal-modal [data-source-filters] .promotion-grid{grid-template-columns:minmax(175px,1.3fr) repeat(5,minmax(0,1fr))}}
+@media(max-width:767px){.gep-promotion #gep-withdrawal-modal :is([data-source-filters],.transfer-destination-card) .promotion-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gep-withdrawal .transfer-date-picker>.form-control{padding-right:38px}
+.gep-withdrawal .transfer-date-picker>.transfer-calendar-toggle{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:30px;height:30px;min-height:30px;justify-content:center;padding:0;border:0;background:transparent;border-radius:8px}
+.gep-withdrawal .transfer-calendar-footer{padding:10px 14px;border-top:1px solid var(--tblr-border-color);text-align:right}
+.gep-withdrawal [data-withdrawal-top]{position:absolute;right:22px;bottom:18px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border:0;border-radius:24px;background:#4169cf;color:#fff;box-shadow:0 5px 18px #23375330}
+.gep-withdrawal [data-withdrawal-top][hidden]{display:none}
+
+.gep-promotion #gep-withdrawal-modal .transfer-destination-card{--transfer-accent:#b14b62;--transfer-tint:#fff2f4}
+[data-bs-theme="dark"] .gep-promotion #gep-withdrawal-modal .transfer-destination-card{--transfer-accent:#eea0b1;--transfer-tint:#412c36}
+.gep-withdrawal [data-review]{background:#b14b62;border-color:#b14b62}
+.gep-withdrawal [data-review]:hover{background:#983e53;border-color:#983e53}
+.gep-withdrawal [data-withdrawal-top]:focus-visible{outline:3px solid #a9c2ff;outline-offset:3px}
+@media(min-width:1101px){.gep-withdrawal .promotion-history-filters{grid-template-columns:minmax(160px,1.3fr) repeat(5,minmax(0,1fr)) minmax(160px,1.4fr)}}
+.gep-reentry .reentry-list-filters{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px}
+.gep-reentry .reentry-section-body{padding:22px}
+.gep-reentry .reentry-student-card{display:flex;align-items:center;gap:16px;padding:18px;margin-top:16px;border:1px solid var(--tblr-border-color,#dfe6f0);background:var(--tblr-bg-surface-secondary,#f4f7fb);border-radius:12px}
+.gep-reentry .reentry-student-card[hidden]{display:none}
+.gep-reentry .reentry-student-card .promotion-avatar{flex:0 0 42px}
+.gep-reentry .reentry-notes{grid-column:1/-1}
+.gep-reentry .reentry-notes>.form-control{height:auto;min-height:66px}
+.gep-reentry .reentry-student-search>label{left:40px;max-width:calc(100% - 80px)}
+.gep-reentry .reentry-student-search>.form-control{padding-left:40px;padding-right:38px;background:var(--tblr-bg-surface,#fff);box-shadow:0 2px 8px #23375305}
+.gep-reentry .reentry-student-search>.form-control:focus{border-color:#829cdf;box-shadow:0 0 0 4px #4169cf10}
+.gep-reentry .reentry-search-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:18px;color:#8391a7;pointer-events:none}
+.gep-reentry .reentry-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:8px;background:var(--tblr-bg-surface-secondary,#f3f6fb);color:var(--tblr-secondary-color,#718096);display:grid;place-items:center}
+.gep-reentry .reentry-search-clear[hidden]{display:none}
+.gep-reentry .reentry-search-summary{font-size:11px;font-weight:600;color:var(--tblr-secondary-color,#718096);padding:8px 10px;border-bottom:1px solid var(--tblr-border-color,#e3eaf4);margin-bottom:4px}
+.gep-reentry .reentry-search-person{min-width:0;flex:1;overflow-wrap:anywhere}
+.gep-reentry .reentry-search-identifier{color:var(--tblr-primary,#4169cf)}
+.gep-reentry .reentry-search-action{flex-shrink:0;font-size:10px;font-weight:600;background:#edf2ff;color:#4169cf;padding:5px 8px;border-radius:7px}
+.gep-reentry .promotion-search-student{padding:10px 8px}
+.gep-reentry .promotion-search-results{max-height:min(420px,60vh)}
+.gep-id-cards .gep-id-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.gep-id-cards .gep-id-student-filter{grid-column:span 4}
+.gep-id-cards .gep-id-workspace{display:grid;grid-template-columns:minmax(280px,1fr) minmax(350px,1.3fr);gap:20px;align-items:start}
+.gep-id-cards .gep-id-list-body{max-height:650px;overflow-y:auto;padding:10px;scrollbar-width:thin}
+.gep-id-cards .gep-id-student{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid transparent;border-radius:12px;text-decoration:none;color:inherit;margin-bottom:4px}
+.gep-id-cards .gep-id-student:hover,.gep-id-cards .gep-id-student.is-selected{background:var(--tblr-primary-lt,#edf3ff);border-color:#d5e1fa}
+.gep-id-cards .gep-id-student-info{flex:1;min-width:0;overflow-wrap:anywhere}
+.gep-id-cards .gep-id-student-info :is(strong,small){display:block;line-height:1.7}
+.gep-id-cards .gep-id-student-info strong{font-size:12px}
+.gep-id-cards .gep-id-student-info small{font-size:11px}
+.gep-id-cards .gep-id-student>.promotion-avatar,.gep-id-cards .gep-id-student>img{flex:0 0 36px}
+.gep-id-cards .gep-id-preview .student-id-card-preview-wrap{min-height:450px;background:linear-gradient(130deg,#f4f7ff,#f2faf8)}
+.gep-id-cards .student-id-template-card{width:270px;height:450px;min-height:450px;max-width:100%}
+.gep-id-cards .gep-id-selected-meta{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--tblr-secondary-color,#718096);margin-top:18px}
+.gep-id-cards .gep-id-card-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.gep-id-cards .gep-id-editor .student-id-template-editor{border:0;padding:0;background:transparent}
+.gep-id-cards .gep-id-editor .student-id-editor-tools>.scholarship-field{display:block}
+.gep-id-cards .gep-id-editor .student-id-editor-tools>.scholarship-field>label{display:block}
+.gep-id-cards .gep-id-editor .student-id-editor-tools>.scholarship-field>textarea{height:70px}
+.gep-id-cards #gep-id-preview-modal .modal-content{border:0;border-radius:18px}
+.gep-id-cards #gep-id-preview-modal .modal-header{background:#233753;color:#fff;border-radius:18px 18px 0 0}
+.gep-id-cards #gep-id-preview-modal .modal-header small{color:#d3dff2}
+.gep-id-cards #gep-id-preview-modal .btn-close{filter:brightness(0) invert(1)}
+.gep-id-cards #gep-id-preview-modal .student-id-card-preview-wrap{padding:16px}
+@media(max-width:1100px){.gep-id-cards .gep-id-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.gep-id-cards .gep-id-student-filter{grid-column:span 2}}
+@media(max-width:767px){.gep-id-cards .gep-id-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.gep-id-cards .gep-id-workspace{grid-template-columns:minmax(0,1fr)}.gep-id-cards .gep-id-list-body{max-height:360px}.gep-id-cards .student-id-template-card{width:240px;height:400px;min-height:400px}.gep-id-cards .gep-id-preview .student-id-card-preview-wrap{min-height:430px;padding:12px}}
+.gep-reentry #gep-reentry-modal .modal-body{padding:22px}
+@media(min-width:1200px){.gep-reentry #gep-reentry-modal .reentry-destination{grid-template-columns:minmax(170px,1.4fr) repeat(5,minmax(0,1fr)) minmax(150px,1.1fr)}}
+@media(max-width:767px){.gep-reentry .reentry-list-filters{grid-template-columns:1fr 1fr}.gep-reentry .reentry-list-filters>.scholarship-field:last-child{grid-column:1/-1}.gep-reentry .reentry-section-body{padding:16px}.gep-reentry .reentry-student-card{align-items:flex-start;padding:12px}}

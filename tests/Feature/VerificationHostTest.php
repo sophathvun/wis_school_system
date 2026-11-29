@@ -15,11 +15,13 @@ it('blocks SIS pages and file routes on the verification hostname',function(stri
 it('redirects existing SIS certificate and student card links without altering their tokens',function(string $path){
     $this->get('https://registrar.western.edu.kh'.$path)->assertRedirect('https://verify.western.edu.kh'.$path);
     $this->get('https://unrecognized.example'.$path)->assertNotFound();
-})->with(['/certificates/k3/'.str_repeat('a',40),'/certificates/g9/'.str_repeat('b',40),'/certificates/g12/'.str_repeat('c',40),'/student-card/SID-LEGACY123','/student-card/SID-LEGACY123/qr.svg']);
+})->with(['/certificates/k3/'.str_repeat('a',40),'/certificates/g9/'.str_repeat('b',40),'/certificates/g12/'.str_repeat('c',40),'/student-card/SID-LEGACY123','/student-card/SID-LEGACY123/qr.svg','/gep-student-card/'.str_repeat('a',48)]);
 
 it('rejects malformed tokens and non-read methods on verification endpoints',function(){
     $this->get('https://verify.western.edu.kh/certificates/g12/123')->assertNotFound();
     $this->get('https://verify.western.edu.kh/student-card/invalid.token')->assertNotFound();
+    $this->get('https://verify.western.edu.kh/gep-student-card/123')->assertNotFound();
+    $this->post('https://verify.western.edu.kh/gep-student-card/'.str_repeat('a',48))->assertNotFound();
     $this->post('https://verify.western.edu.kh/certificates/g12/'.str_repeat('a',40))->assertNotFound();
 });
 

@@ -13,6 +13,10 @@ class GepStudentController
         abort_unless(isset(GepStudentPermissions::SECTIONS[$studentSection]),404);
         abort_unless(isset($sections[$studentSection]),403);
         if($studentSection==='enrollment')return app(GepEnrollmentController::class)->index($request);
+        if($studentSection==='withdrawal')return app(GepWithdrawalController::class)->index($request);
+        if($studentSection==='reentry')return app(GepReentryController::class)->index($request);
+        if($studentSection==='id-card')return app(GepIdCardController::class)->index($request);
+        if($studentSection==='transfer')return app(GepStudentTransferController::class)->index($request);
         if($studentSection==='promotion')return app(GepPromotionController::class)->index($request);
         if($studentSection==='import-export')return app(GepDataTransferController::class)->index($request);
         return view('gep.students',['current'=>GepStudentPermissions::SECTIONS[$studentSection]]);
