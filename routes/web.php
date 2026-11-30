@@ -353,6 +353,9 @@ Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
 Route::get('/gep/{academicMenu}',[\App\Http\Controllers\GepAcademicController::class,'index'])->where('academicMenu','attendance|grading|student-schedule')->middleware('auth')->name('gep.academic.index');
 Route::middleware('auth')->prefix('gep/attendance')->name('gep.attendance.')->controller(\App\Http\Controllers\GepAttendanceController::class)->group(function(){
     Route::post('/marks','save')->name('save');
+    Route::post('/present','present')->name('present');
+    Route::post('/leaves','leave')->name('leave');
+    Route::post('/leaves/{leave}/cancel','cancelLeave')->whereNumber('leave')->name('leave.cancel');
     Route::delete('/marks/{attendance}','delete')->whereNumber('attendance')->name('delete');
     Route::get('/marks/{attendance}/history','history')->whereNumber('attendance')->name('history');
     Route::post('/calendar','calendar')->name('calendar');

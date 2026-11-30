@@ -11,6 +11,8 @@ class GepAttendancePermissions
         'delete'=>'Delete GEP attendance with a reason (audit retained)',
         'settings'=>'Manage GEP school weekdays and public holidays',
         'export'=>'Export GEP attendance records',
+        'leave-create'=>'Record approved GEP student leave across multiple days',
+        'leave-cancel'=>'Cancel remaining GEP student leave (audit retained)',
     ];
     public static function allows(?User $user,string $action='view',?int $campus=null): bool
     {
