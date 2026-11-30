@@ -18,22 +18,11 @@ class AccessManagementController
 {
     public function index(Request $request)
     {
-        \App\Support\StudentEnrollmentPermissions::registerMissing();
-        \App\Support\WmiPermissions::registerMissing();
-        \App\Support\AdditionalMenuPermissions::registerMissing();
-        \App\Support\ProgramWorkspace::registerMissing();
-        \App\Support\GepSettingsPermissions::registerMissing();
-        \App\Support\GepStudentPermissions::registerMissing();
-        \App\Support\GepEnrollmentPermissions::registerMissing();
-        \App\Support\GepReportPermissions::registerMissing();
-        \App\Support\GepAcademicPermissions::registerMissing();
-        \App\Support\ScholarshipPermissions::registerMissing();
-        \App\Support\G12NationalExamPermissions::registerMissing();
-        \App\Support\G9NationalExamPermissions::register();
+        \App\Support\AccessPermissionCatalog::repair();
         $role = Role::with('permissions')->find($request->integer('role_id')) ?? Role::with('permissions')->orderBy('name')->first();
         $departments = \App\Support\DepartmentHierarchy::options();
         $department = Department::with('permissions')->find($request->integer('department_id')) ?? Department::where('status', 1)->orderBy('name')->first();
-        $selectedUser = User::with('permissionOverrides')->find($request->integer('user_id')) ?? User::where('status', 1)->orderBy('name')->first();
+        $selectedUser = User::with(['permissionOverrides','roles.permissions','department.permissions'])->find($request->integer('user_id')) ?? User::where('status', 1)->orderBy('name')->first();
         $permissionList = Permission::orderBy('module')->orderBy('action')->get();
         $permissionSearch = trim((string) $request->input('permission_search', ''));
         $permissionSortBy = in_array($request->query('permissionSortBy', 'module'), ['module', 'code', 'name', 'action'], true)
@@ -66,8 +55,8 @@ class AccessManagementController
             ->paginate($userPerPage, ['*'], 'users_page')
             ->withQueryString();
 
-        $userPermissionStates = $userList->getCollection()->mapWithKeys(fn ($user) => [$user->id => UserPermissionState::forUser($user, $permissionList)]);
-        $selectedUserPermissionState = $selectedUser ? ($userPermissionStates->get($selectedUser->id) ?? UserPermissionState::forUser($selectedUser, $permissionList)) : null;
+        $userPermissionStates = $userList->getCollection()->mapWithKeys(fn ($user) => [$user->id => UserPermissionState::forUser($user, $permissionList, $fullAccessPermissionIds)]);
+        $selectedUserPermissionState = $selectedUser ? ($userPermissionStates->get($selectedUser->id) ?? UserPermissionState::forUser($selectedUser, $permissionList, $fullAccessPermissionIds)) : null;
 
         return view('access-management', [
             'departments' => $departments,
@@ -91,6 +80,19 @@ class AccessManagementController
             'department' => $department,
             'selectedUser' => $selectedUser,
         ]);
+    }
+
+    public function userPermissionEditor(Request $request, User $user)
+    {
+        $actor=$request->user();
+        abort_unless($actor && ($actor->isSuperAdmin() || $actor->hasPermission('settings.manage', $actor->active_campus_id)),403);
+        $permissions=Permission::orderBy('module')->orderBy('action')->get();
+        $user->load(['department.permissions','roles.permissions','campuses','permissionOverrides']);
+        return response()->view('partials.access-user-permissions',[
+            'listedUser'=>$user,'userPermissionState'=>UserPermissionState::forUser($user,$permissions),
+            'permissionHierarchy'=>PermissionHierarchy::tree($permissions),
+            'campuses'=>SchoolInfo::where('status',1)->orderBy('campus_name_en')->get(),
+        ])->header('Cache-Control','private, no-store');
     }
 
     public function createRole(Request $request)

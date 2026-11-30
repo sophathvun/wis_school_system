@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 /** Configured grants shown to administrators; record and campus restrictions still apply at runtime. */
 class UserPermissionState
 {
-    public static function forUser(User $user, Collection $catalog): array
+    public static function forUser(User $user, Collection $catalog, ?Collection $visibleIds = null): array
     {
         $user->loadMissing(['roles.permissions', 'department.permissions', 'permissionOverrides']);
         $sources = [];
@@ -26,7 +26,7 @@ class UserPermissionState
         $direct = $user->permissionOverrides->filter(fn ($permission) => (bool) $permission->pivot?->allowed)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $inherited = array_map('intval', array_keys($sources));
         $ids = array_unique([...$direct, ...$inherited]);
-        $visible = PermissionHierarchy::visibleIds($catalog);
+        $visible = $visibleIds ?? PermissionHierarchy::visibleIds($catalog);
         return [
             'permissions' => $catalog->whereIn('id', $ids)->values(), 'sources' => $sources,
             'direct_ids' => $direct, 'inherited_ids' => $inherited,

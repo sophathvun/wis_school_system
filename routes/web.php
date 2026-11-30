@@ -804,6 +804,7 @@ Route::post('/settings/database-backups', [DatabaseBackupController::class, 'cre
 Route::get('/settings/database-backups/{filename}/download', [DatabaseBackupController::class, 'download'])->where('filename', '[A-Za-z0-9_.-]+')->name('database-backups.download');
 Route::delete('/settings/database-backups/{filename}', [DatabaseBackupController::class, 'delete'])->where('filename', '[A-Za-z0-9_.-]+')->name('database-backups.delete');
 Route::get('/settings/access', [AccessManagementController::class, 'index'])->name('access-management.index');
+Route::get('/settings/access/users/{user}/permissions', [AccessManagementController::class, 'userPermissionEditor'])->middleware('auth')->name('access-management.users.editor');
 Route::get('/settings/access/reports/{type}/print', [AccessManagementController::class, 'printReport'])->where('type', 'permissions|departments|roles|users')->name('access-management.reports.print');
 Route::get('/settings/access/reports/{type}/excel', [AccessManagementController::class, 'exportReportExcel'])->where('type', 'permissions|departments|roles|users')->name('access-management.reports.excel');
 Route::post('/settings/access/roles', [AccessManagementController::class, 'saveRole'])->name('access-management.roles.save');

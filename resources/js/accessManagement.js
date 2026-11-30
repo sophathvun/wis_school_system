@@ -143,30 +143,34 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     };
 
-    document.querySelectorAll("[data-permission-form]").forEach((form) => {
-        form.querySelectorAll("[data-permission-toggle]:not([data-full-access])").forEach((button) =>
-            button.addEventListener("click", (event) => {
-                event.preventDefault();
-                if (button.disabled) return;
-                setToggle(button, button.dataset.status !== "1");
-                refreshHierarchy(form);
-            }),
-        );
-        refreshHierarchy(form);
-        const fullAccess = form.querySelector("[data-full-access]");
-        fullAccess?.addEventListener("click", (event) => {
-            event.preventDefault();
-            const enabled = fullAccess.dataset.status !== "1";
-            setToggle(fullAccess, enabled);
-            form.querySelectorAll("[data-permission-toggle]:not([data-full-access])").forEach((button) => setToggle(button, enabled));
+    const initPermissionForms = (scope=document) => {
+        scope.querySelectorAll("[data-permission-form]").forEach((form) => {
+            form.querySelectorAll("[data-permission-toggle]:not([data-full-access])").forEach((button) =>
+                button.addEventListener("click", (event) => {
+                    event.preventDefault();
+                    if (button.disabled) return;
+                    setToggle(button, button.dataset.status !== "1");
+                    refreshHierarchy(form);
+                }),
+            );
             refreshHierarchy(form);
+            const fullAccess = form.querySelector("[data-full-access]");
+            fullAccess?.addEventListener("click", (event) => {
+                event.preventDefault();
+                const enabled = fullAccess.dataset.status !== "1";
+                setToggle(fullAccess, enabled);
+                form.querySelectorAll("[data-permission-toggle]:not([data-full-access])").forEach((button) => setToggle(button, enabled));
+                refreshHierarchy(form);
+            });
         });
-    });
+
+    };
+    initPermissionForms();
 
     // Collapse action lists on phones so large permission trees stay readable.
     const mobilePermissionQuery = window.matchMedia("(max-width: 767px)");
-    const setupMobilePermissionModules = () => {
-        document.querySelectorAll("[data-permission-module]").forEach((module) => {
+    const setupMobilePermissionModules = (scope=document) => {
+        scope.querySelectorAll("[data-permission-module]").forEach((module) => {
             const header = module.querySelector("[data-permission-module-toggle]");
             if (!header || header.dataset.mobileReady === "1") return;
             header.dataset.mobileReady = "1";
@@ -178,93 +182,113 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     };
     setupMobilePermissionModules();
-    mobilePermissionQuery.addEventListener?.("change", setupMobilePermissionModules);
+    mobilePermissionQuery.addEventListener?.("change", () => setupMobilePermissionModules());
 
     document.querySelectorAll("[data-user-permissions-toggle]").forEach((button) =>
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
             const row = document.getElementById(button.dataset.userPermissionsToggle);
             if (!row) return;
             const hidden = row.classList.toggle("d-none");
             button.querySelector(".user-permissions-toggle-label").textContent = hidden ? "Show Permissions" : "Hide Permissions";
             button.querySelector("i").className = hidden ? "ti ti-chevron-down me-1" : "ti ti-chevron-up me-1";
+            const editor=row.querySelector('[data-user-permission-editor]');
+            if(hidden||!editor||editor.dataset.loaded==='true'||editor.dataset.loading==='true')return;
+            editor.dataset.loading='true';editor.setAttribute('aria-busy','true');
+            editor.innerHTML='<div class="p-4 text-secondary" role="status"><span class="spinner-border spinner-border-sm me-2"></span>Loading permissions...</div>';
+            try{
+                const response=await fetch(editor.dataset.editorUrl,{headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}});
+                if(!response.ok||response.redirected)throw new Error('Unable to load permissions. Please refresh and try again.');
+                editor.innerHTML=await response.text();initPermissionForms(editor);setupMobilePermissionModules(editor);initPermissionSearch(editor);initCampusPickers(editor);
+                editor.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(element=>new bootstrap.Tooltip(element));editor.dataset.loaded='true';
+            }catch(error){editor.replaceChildren();const message=document.createElement('div');message.className='alert alert-danger m-3';message.textContent=error.message+' Close and reopen to retry.';editor.append(message);}
+            finally{editor.dataset.loading='false';editor.removeAttribute('aria-busy');}
+
         }),
     );
 
-    document.querySelectorAll("[data-permission-module-search]").forEach((search) => {
-        const form = search.closest("[data-permission-form]");
-        if (!form) return;
-        const collapsedBeforeSearch = new Map();
-        search.addEventListener("input", () => {
-            const term = search.value.toLowerCase().trim();
-            form.querySelectorAll("[data-permission-group]").forEach((group) => {
-                const groupMatches = !term || dropdownTextMatches(group.dataset.permissionGroupLabel || "", term);
-                let visibleModules = 0;
-                group.querySelectorAll("[data-permission-module]").forEach((module) => {
-                    const moduleMatches = groupMatches || !term || dropdownTextMatches(module.dataset.permissionModuleLabel || "", term);
-                    const matches =
-                        moduleMatches ||
-                        dropdownTextMatches(module.textContent.toLowerCase(), term);
-                    module.classList.toggle("d-none", !matches);
-                    module.querySelectorAll('[data-permission-tab]').forEach(tab => {
-                        const header = tab.firstElementChild;
-                        const tabMatches = moduleMatches || dropdownTextMatches(header?.textContent.toLowerCase(), term);
-                        let matchingActions = 0;
-                        tab.querySelectorAll('.permission-action').forEach(action => {
-                            if (action === header) return;
-                            const actionMatches = tabMatches || dropdownTextMatches(action.textContent.toLowerCase(), term);
-                            action.classList.toggle('d-none', !actionMatches);
-                            if (actionMatches) matchingActions++;
+    const initPermissionSearch = (scope=document) => {
+        scope.querySelectorAll("[data-permission-module-search]").forEach((search) => {
+            const form = search.closest("[data-permission-form]");
+            if (!form) return;
+            const collapsedBeforeSearch = new Map();
+            search.addEventListener("input", () => {
+                const term = search.value.toLowerCase().trim();
+                form.querySelectorAll("[data-permission-group]").forEach((group) => {
+                    const groupMatches = !term || dropdownTextMatches(group.dataset.permissionGroupLabel || "", term);
+                    let visibleModules = 0;
+                    group.querySelectorAll("[data-permission-module]").forEach((module) => {
+                        const moduleMatches = groupMatches || !term || dropdownTextMatches(module.dataset.permissionModuleLabel || "", term);
+                        const matches =
+                            moduleMatches ||
+                            dropdownTextMatches(module.textContent.toLowerCase(), term);
+                        module.classList.toggle("d-none", !matches);
+                        module.querySelectorAll('[data-permission-tab]').forEach(tab => {
+                            const header = tab.firstElementChild;
+                            const tabMatches = moduleMatches || dropdownTextMatches(header?.textContent.toLowerCase(), term);
+                            let matchingActions = 0;
+                            tab.querySelectorAll('.permission-action').forEach(action => {
+                                if (action === header) return;
+                                const actionMatches = tabMatches || dropdownTextMatches(action.textContent.toLowerCase(), term);
+                                action.classList.toggle('d-none', !actionMatches);
+                                if (actionMatches) matchingActions++;
+                            });
+                            tab.classList.toggle('d-none', !tabMatches && matchingActions === 0);
                         });
-                        tab.classList.toggle('d-none', !tabMatches && matchingActions === 0);
+                        if (term) {
+                            if (!collapsedBeforeSearch.has(module)) collapsedBeforeSearch.set(module, module.classList.contains("is-collapsed"));
+                            if (matches) module.classList.remove("is-collapsed");
+                        } else if (collapsedBeforeSearch.has(module)) {
+                            module.classList.toggle("is-collapsed", collapsedBeforeSearch.get(module));
+                            collapsedBeforeSearch.delete(module);
+                        }
+                        if (matches) visibleModules += 1;
                     });
-                    if (term) {
-                        if (!collapsedBeforeSearch.has(module)) collapsedBeforeSearch.set(module, module.classList.contains("is-collapsed"));
-                        if (matches) module.classList.remove("is-collapsed");
-                    } else if (collapsedBeforeSearch.has(module)) {
-                        module.classList.toggle("is-collapsed", collapsedBeforeSearch.get(module));
-                        collapsedBeforeSearch.delete(module);
-                    }
-                    if (matches) visibleModules += 1;
+                    group.closest(".col-md-6")?.classList.toggle("d-none", Boolean(term) && !groupMatches && visibleModules === 0);
                 });
-                group.closest(".col-md-6")?.classList.toggle("d-none", Boolean(term) && !groupMatches && visibleModules === 0);
-            });
-            form.querySelectorAll('[data-gep-permission-card]').forEach(card => {
-                const hasVisibleGroup = Array.from(card.querySelectorAll('[data-permission-group]')).some(group => !group.closest('.col-md-6')?.classList.contains('d-none'));
-                card.classList.toggle('d-none', !hasVisibleGroup);
+                form.querySelectorAll('[data-gep-permission-card]').forEach(card => {
+                    const hasVisibleGroup = Array.from(card.querySelectorAll('[data-permission-group]')).some(group => !group.closest('.col-md-6')?.classList.contains('d-none'));
+                    card.classList.toggle('d-none', !hasVisibleGroup);
+                });
             });
         });
-    });
+
+    };
+    initPermissionSearch();
 
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => new bootstrap.Tooltip(element));
 
-    document.querySelectorAll("[data-campus-picker]").forEach((picker) => {
-        const toggle = picker.querySelector("[data-campus-picker-toggle]");
-        const menu = picker.querySelector("[data-campus-picker-menu]");
-        const search = picker.querySelector("[data-campus-picker-search]");
-        const label = picker.querySelector("[data-campus-picker-label]");
-        const updateLabel = () => {
-            const selected = [...picker.querySelectorAll('input[type="checkbox"]:checked')]
-                .map((input) => input.closest("label")?.querySelector("span")?.textContent.trim())
-                .filter(Boolean);
-            picker.classList.toggle("has-value", selected.length > 0);
-            label.textContent = selected.join(", ");
-        };
-        toggle?.addEventListener("click", () => {
-            const open = menu.classList.toggle("d-none");
-            toggle.setAttribute("aria-expanded", String(!open));
-            toggle.querySelector("i")?.classList.toggle("ti-chevron-up", !open);
-            toggle.querySelector("i")?.classList.toggle("ti-chevron-down", open);
-            if (!open) search?.focus();
-        });
-        search?.addEventListener("input", () => {
-            const term = search.value.toLowerCase().trim();
-            picker.querySelectorAll("[data-campus-name]").forEach((option) => {
-                option.classList.toggle("d-none", Boolean(term) && !dropdownTextMatches(option.dataset.campusName, term));
+    const initCampusPickers = (scope=document) => {
+        scope.querySelectorAll("[data-campus-picker]").forEach((picker) => {
+            const toggle = picker.querySelector("[data-campus-picker-toggle]");
+            const menu = picker.querySelector("[data-campus-picker-menu]");
+            const search = picker.querySelector("[data-campus-picker-search]");
+            const label = picker.querySelector("[data-campus-picker-label]");
+            const updateLabel = () => {
+                const selected = [...picker.querySelectorAll('input[type="checkbox"]:checked')]
+                    .map((input) => input.closest("label")?.querySelector("span")?.textContent.trim())
+                    .filter(Boolean);
+                picker.classList.toggle("has-value", selected.length > 0);
+                label.textContent = selected.join(", ");
+            };
+            toggle?.addEventListener("click", () => {
+                const open = menu.classList.toggle("d-none");
+                toggle.setAttribute("aria-expanded", String(!open));
+                toggle.querySelector("i")?.classList.toggle("ti-chevron-up", !open);
+                toggle.querySelector("i")?.classList.toggle("ti-chevron-down", open);
+                if (!open) search?.focus();
             });
+            search?.addEventListener("input", () => {
+                const term = search.value.toLowerCase().trim();
+                picker.querySelectorAll("[data-campus-name]").forEach((option) => {
+                    option.classList.toggle("d-none", Boolean(term) && !dropdownTextMatches(option.dataset.campusName, term));
+                });
+            });
+            picker.querySelectorAll('input[type="checkbox"]').forEach((input) => input.addEventListener("change", updateLabel));
+            updateLabel();
         });
-        picker.querySelectorAll('input[type="checkbox"]').forEach((input) => input.addEventListener("change", updateLabel));
-        updateLabel();
-    });
+
+    };
+    initCampusPickers();
 
     document.querySelectorAll("[data-department-picker]").forEach((picker) => {
         const toggle = picker.querySelector("[data-department-picker-toggle]"), menu = picker.querySelector("[data-department-picker-menu]"), search = picker.querySelector("[data-department-picker-search]"), value = picker.querySelector("[data-department-picker-value]"), label = picker.querySelector("[data-department-picker-label]");

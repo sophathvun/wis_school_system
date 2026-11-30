@@ -104,6 +104,28 @@ the first frame of `top` as a steady-state measurement. Confirm the PHP-FPM pool
 used by the site's Nginx configuration before reloading or disabling any service;
 the live inventory currently includes both PHP 8.3 and PHP 8.4 services.
 
+### Roles and Permissions page
+
+Deploy `AccessPermissionCatalog`, the updated access controller and
+`UserPermissionState`, the access Blade views, the new user-editor route, and
+rebuilt Vite assets together. Run `php artisan optimize` after the release is in
+place so route/view caches include the on-demand user editor. No database
+migration or permission reassignment is needed.
+
+Catalog repair now checks definitions in one read and writes only missing or
+changed definitions in batches. Existing role/department/user grants are left
+alone. Custom labels are preserved for catalogs that previously used
+register-missing behavior; G9 retains its existing canonical-label refresh.
+Listed users' permission trees load only when Show Permissions is opened and
+remain available when the same editor is reopened on that page. Inherited-grant
+and campus controls follow the existing save flow. Requests for an editor require
+authentication and Settings Manage or super-admin access and are private/no-store.
+
+An isolated ten-user fixture reduced page queries from 217 to 24 and generated
+HTML from approximately 5.5 MB to 0.95 MB. These are local comparisons, not a
+prediction of live-server response time. Verify initial page load, role selection,
+Show Permissions, and saving role/department/user permissions after deployment.
+
 Web Push key generation requires a working OpenSSL configuration. The isolated
 Windows test runner uses the installed PHP distribution's `extras/ssl/openssl.cnf`
 when `OPENSSL_CONF` is unset. Configure OpenSSL explicitly for the actual server
