@@ -5,7 +5,13 @@
     $attendanceHolidays=$calendar['holidays']??[];
 @endphp
 <nav class="card gep-attendance-days" aria-label="Daily attendance dates">
-    <div class="gep-attendance-days-heading"><div><strong>Attendance by Date</strong><span>{{ $attendanceSelected->format('F Y') }}</span></div><div class="d-flex align-items-center gap-2">
+    <div class="gep-attendance-days-heading"><div><strong>Attendance by Date</strong><span>{{ $attendanceSelected->format('F Y') }}</span></div>
+        <div class="gep-attendance-inline-counts" aria-label="Attendance totals" aria-live="polite">
+            @foreach(['P'=>'Present','T'=>'Tardy','E'=>'Excused Absent','U'=>'Unexcused Absent'] as $code=>$label)
+            <span class="gep-attendance-count att-status-{{ $code }}">{{ $code }} · {{ $label }}: <b data-summary="{{ $code }}">{{ number_format($summary[$code]??0) }}</b></span>
+            @endforeach
+        </div>
+        <div class="d-flex align-items-center gap-2">
         <button type="button" class="btn btn-icon btn-outline-secondary" data-attendance-date="{{ $attendanceSelected->subMonthNoOverflow()->toDateString() }}" aria-label="Previous month"><i class="ti ti-chevron-left"></i></button>
         <button type="button" class="btn btn-outline-primary" data-attendance-date="{{ now('Asia/Phnom_Penh')->toDateString() }}">Today</button>
         <button type="button" class="btn btn-icon btn-outline-secondary" data-attendance-date="{{ $attendanceSelected->addMonthNoOverflow()->toDateString() }}" aria-label="Next month"><i class="ti ti-chevron-right"></i></button>

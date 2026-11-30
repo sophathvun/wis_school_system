@@ -11,17 +11,18 @@ use Illuminate\Validation\{Rule,ValidationException};
 class GepAttendanceController
 {
     public const STATUSES=['P'=>'Present','T'=>'Tardy','E'=>'Excused Absence','U'=>'Unexcused Absence'];
-    private const FIELDS=['campus_id','level_id','class_id','class_type_id','group_id'];
+    protected const FIELDS=['campus_id','level_id','class_id','class_type_id','group_id'];
 
-    private function filters(Request $request): array
+    protected function filters(Request $request): array
     {
         return $request->validate(array_fill_keys(['term_assignment_id',...self::FIELDS,'student_id'],['nullable','integer'])+[
             'date'=>['nullable','date_format:Y-m-d'],'from'=>['nullable','date_format:Y-m-d'],'to'=>['nullable','date_format:Y-m-d','after_or_equal:from'],
             'tab'=>['nullable',Rule::in(['daily','records','settings'])],'status'=>['nullable',Rule::in(array_keys(self::STATUSES))],
             'perPage'=>['nullable',Rule::in(['all',15,25,50,75,100])],
+            'report'=>['nullable',Rule::in(['detail','statistics'])],
         ]);
     }
-    private function enrollmentQuery(array $f,$campusIds)
+    protected function enrollmentQuery(array $f,$campusIds)
     {
         return GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group'])
             ->whereIn('campus_id',$campusIds)->where('term_assignment_id',$f['term_assignment_id']??0);
@@ -49,7 +50,7 @@ class GepAttendanceController
         elseif($f['date']>now('Asia/Phnom_Penh')->toDateString())$reason='Future attendance cannot be recorded.';
         return ['allowed'=>$reason===null,'reason'=>$reason];
     }
-    private function options($query,array &$filters,$campuses): array
+    protected function options($query,array &$filters,$campuses): array
     {
         $options=[];$clear=false;
         foreach(self::FIELDS as $field){
@@ -68,7 +69,7 @@ class GepAttendanceController
         if($clear||(!empty($filters['student_id'])&&!$options['students']->contains('id',(int)$filters['student_id'])))unset($filters['student_id']);
         return $options;
     }
-    private function records(array $f,$campuses)
+    protected function records(array $f,$campuses)
     {
         $q=DB::table('tb_gep_attendance as a')->join('tb_gep_student as s','s.id','=','a.gep_student_id')->leftJoin('users as u','u.id','=','a.updated_by')
             ->leftJoin('tb_school_info as c','c.id','=','a.campus_id')->leftJoin('tb_gep_level as l','l.id','=','a.level_id')
@@ -80,6 +81,7 @@ class GepAttendanceController
     }
     public function index(Request $request)
     {
+        if($request->input('tab')==='records')return app(GepAttendanceReportController::class)->index($request);
         abort_unless(Access::allows($request->user()),403);
         $filters=$this->filters($request);$tab=$filters['tab']??'daily';$campuses=Access::campuses($request->user());
         $calendarCampuses=Access::campuses($request->user(),'settings');
@@ -109,7 +111,7 @@ class GepAttendanceController
         $availability=$calendar&&!$allCampuses?$this->availability($filters):['allowed'=>false,'reason'=>null];
         $students=$ready?$this->rosterQuery($filters)->get()->unique('gep_student_id')->sortBy(fn($e)=>$e->gepStudent->profile['full_name_en']??'')->values():collect();
         if(!empty($filters['student_id']))$students=$students->where('gep_student_id',(int)$filters['student_id'])->values();
-        $marks=DB::table('tb_gep_attendance')->where('attendance_date',$filters['date'])->whereIn('gep_student_id',$students->pluck('gep_student_id'))->get()->keyBy('gep_student_id');
+        $marks=DB::table('tb_gep_attendance as a')->leftJoin('users as author','author.id','=','a.created_by')->where('a.attendance_date',$filters['date'])->whereIn('a.gep_student_id',$students->pluck('gep_student_id'))->select('a.*','author.name as added_by_name')->get()->keyBy('gep_student_id');
         $flags=collect(['view',...array_keys(Access::ACTIONS)])->mapWithKeys(fn($action)=>[$action=>!empty($filters['campus_id'])&&Access::allows($request->user(),$action,(int)$filters['campus_id'])])->all();
         if($allCampuses)$flags['settings']=true;
         $perPage=$filters['perPage']??15;$recordQuery=$this->records($filters,$campuses->pluck('id'));$size=$perPage==='all'?max(1,(clone $recordQuery)->count()):(int)$perPage;
@@ -172,9 +174,10 @@ class GepAttendanceController
                 else $id=DB::table('tb_gep_attendance')->insertGetId($values+['created_by'=>$request->user()->id,'created_at'=>now()]);
                 $this->event($old,DB::table('tb_gep_attendance')->where('id',$id)->first(),$old?($old->deleted_at?'restored':'updated'):'created',$request);
             }
-        return DB::table('tb_gep_attendance')->where('attendance_date',$f['date'])->where('campus_id',$f['campus_id'])->where('term_assignment_id',$f['term_assignment_id'])
-            ->whereIn('enrollment_id',array_column($data['marks'],'enrollment_id'))->whereNull('deleted_at')->get()->map(fn($mark)=>[
+        return DB::table('tb_gep_attendance as a')->leftJoin('users as author','author.id','=','a.created_by')->where('a.attendance_date',$f['date'])->where('a.campus_id',$f['campus_id'])->where('a.term_assignment_id',$f['term_assignment_id'])
+            ->whereIn('a.enrollment_id',array_column($data['marks'],'enrollment_id'))->whereNull('a.deleted_at')->select('a.*','author.name as added_by_name')->get()->map(fn($mark)=>[
                 'enrollment_id'=>(int)$mark->enrollment_id,'version'=>(int)$mark->version,
+                'added_by'=>['name'=>$mark->added_by_name??'Former user','at'=>CarbonImmutable::parse($mark->created_at)->format('d-M-Y H:i')],
                 'can_edit'=>!$mark->leave_id&&Access::allows($request->user(),'edit',(int)$mark->campus_id),
                 'history_url'=>route('gep.attendance.history',$mark->id),
                 'delete_url'=>!$mark->leave_id&&Access::allows($request->user(),'delete',(int)$mark->campus_id)?route('gep.attendance.delete',$mark->id):null,

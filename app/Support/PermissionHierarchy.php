@@ -56,7 +56,7 @@ class PermissionHierarchy
             ],
             ...collect(GepAcademicPermissions::MENUS)->mapWithKeys(fn($menu,$key)=>['gep-'.$key=>[
                 'label'=>$menu['label'],'permission'=>'gep-'.$key.'.view','modules'=>[],'actions'=>$key==='attendance'?array_map(fn($action)=>'gep-attendance.'.$action,array_keys(GepAttendancePermissions::ACTIONS)):[],
-                'description'=>$key==='attendance'?'GEP workspace access is required. Staff can view and record attendance only in permitted campuses. Enable separate Create, Edit (including past dates), Delete, Calendar Settings and Export actions. GEP attendance is separate from WIS.':'GEP workspace access is also required.',
+                'description'=>$key==='attendance'?'GEP workspace access is required. Staff can view and record attendance only in permitted campuses. Enable separate Create, Edit (including past dates), Delete, Calendar Settings, Leave and Export actions. Attendance Reports requires Detail or Statistics permission, with separate Print, Excel and PDF actions for the same campuses. GEP attendance is separate from WIS.':'GEP workspace access is also required.',
             ]])->all(),
             'gep-reports'=>[
                 'label'=>'GEP Reports','permission'=>'gep-reports.view',

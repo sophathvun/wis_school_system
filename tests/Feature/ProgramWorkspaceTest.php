@@ -863,3 +863,30 @@ it('supports unknown historical term dates without false schedule reminders',fun
     $this->putJson($base.'/'.$id,[...$payload,'start_date'=>null,'end_date'=>null])->assertOk();
     $this->postJson($base.'/'.$id.'/start')->assertOk();$this->postJson($base.'/'.$id.'/finish')->assertOk();
 });
+
+it('manages the GEP report logo independently and resolves only valid local report images',function(){
+    Schema::create('tb_branding_setting',function(Blueprint $table){
+        $table->id();$table->string('report_logo_1_path')->nullable();$table->string('footer_text')->nullable();$table->timestamps();
+    });
+    $migration=require database_path('migrations/2026_11_30_000006_add_gep_report_logo_to_branding_settings.php');$migration->up();
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $disk=\Illuminate\Support\Facades\Storage::disk('public');$disk->put('branding/wis.png','wis');
+    $branding=\App\Models\BrandingSetting::create(['report_logo_1_path'=>'branding/wis.png','footer_text'=>'School']);
+    $logo=app(\App\Support\GepReportBranding::class);expect($logo->logo())->toBeNull();
+    $save=function($files=[],$data=[]) {
+        $request=Request::create('/branding-settings','POST',['footer_text'=>'School',...$data],[],$files);
+        $request->setLaravelSession(app('session')->driver());
+        return app(\App\Http\Controllers\BrandingSettingController::class)->save($request);
+    };
+    $save(['gep_report_logo'=>\Illuminate\Http\UploadedFile::fake()->image('gep-report.png')]);
+    $first=$branding->fresh()->gep_report_logo_path;$disk->assertExists($first);
+    expect($logo->logo())->toBe('data:image/png;base64,'.base64_encode($disk->get($first)));
+    $save(['gep_report_logo'=>\Illuminate\Http\UploadedFile::fake()->image('gep-report-new.png')]);
+    $second=$branding->fresh()->gep_report_logo_path;$disk->assertMissing($first);$disk->assertExists($second);
+    expect(fn()=>$save(['gep_report_logo'=>\Illuminate\Http\UploadedFile::fake()->create('invalid.txt',1,'text/plain')]))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($branding->fresh()->gep_report_logo_path)->toBe($second);
+    $save([],['remove_gep_report_logo'=>1]);$disk->assertMissing($second);$disk->assertExists('branding/wis.png');
+    expect($logo->logo())->toBeNull()->and($branding->fresh()->report_logo_1_path)->toBe('branding/wis.png');
+    foreach(['missing.png','branding/wis.png','../outside.png'] as $path){$branding->update(['gep_report_logo_path'=>$path]);expect($logo->logo())->toBeNull();}
+    $migration->down();expect(Schema::hasColumn('tb_branding_setting','gep_report_logo_path'))->toBeFalse();
+});

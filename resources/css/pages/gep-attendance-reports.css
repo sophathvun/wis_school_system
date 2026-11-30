@@ -1,0 +1,35 @@
+@import '../components/premium-date-range.css';
+.gep-attendance-reports{display:grid;grid-template-columns:265px minmax(0,1fr);align-items:start;gap:22px}.gep-report-navigation{position:sticky;top:20px;overflow:hidden!important}.gep-report-navigation nav{padding:12px}.gep-report-tab{display:flex;align-items:center;gap:12px;padding:16px 12px;border-radius:13px;color:var(--att-ink);text-decoration:none;margin-bottom:7px;transition:background .15s,box-shadow .15s}.gep-report-tab>span:nth-child(2){flex:1;min-width:0}.gep-report-tab strong{display:block;font-size:13px;line-height:1.5}.gep-report-tab small{display:block;font-size:11px;color:var(--att-muted);line-height:1.6;margin-top:4px}.gep-report-tab-icon{display:grid;place-items:center;width:38px;height:42px;flex-shrink:0;border-radius:11px;background:#edf2fc;color:#5574bd;font-size:21px}.gep-report-tab:hover{background:#f2f5fc;color:#3c61bd}.gep-report-tab.is-active{background:linear-gradient(110deg,#4b6fc6,#7462bf);color:#fff;box-shadow:0 5px 14px #425dad20}.gep-report-tab.is-active small{color:#e0e8ff}.gep-report-tab.is-active .gep-report-tab-icon{background:#ffffff24;color:#fff}.gep-report-navigation-note{display:flex;gap:8px;margin:8px 20px 22px;padding-top:16px;border-top:1px solid var(--att-border);font-size:11px;color:var(--att-muted);line-height:1.7}.gep-report-main{display:grid;gap:20px;min-width:0}.gep-attendance-reports .gep-attendance-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;padding:20px}.gep-report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.gep-report-context{padding:22px 24px 8px}.gep-report-student{display:flex;align-items:center;gap:16px}.gep-report-student>img{width:60px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--att-border)}.gep-report-student small{display:block;color:var(--att-muted);font-size:12px;line-height:1.7;margin-top:5px}.gep-report-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px 24px 22px}.gep-report-total{padding:13px 15px;background:var(--att-tint);border-radius:12px;color:var(--att-color)}.gep-report-total small{display:block;font-size:11px}.gep-report-total strong{display:block;font-size:24px;margin-top:3px}.gep-report-table{min-width:760px}.gep-report-table small{line-height:1.7}.gep-report-reason{white-space:pre-wrap;min-width:180px;max-width:400px;overflow-wrap:anywhere}.gep-report-absence-total{font-weight:700;color:#b84158}.gep-report-note{display:flex;gap:9px;padding:16px 24px;background:#f8faff;color:var(--att-muted);font-size:12px;line-height:1.8;border-top:1px solid var(--att-border)}.gep-report-preview .card-footer{border-radius:0 0 20px 20px}.gep-report-table .center{text-align:center}.gep-report-tab:focus-visible{outline:2px solid #5273cc;outline-offset:2px}@media(max-width:1200px){.gep-attendance-reports{grid-template-columns:225px minmax(0,1fr);gap:16px}.gep-report-summary{padding:16px;gap:7px}.gep-report-total{padding:10px}}@media(max-width:900px){.gep-attendance-reports{grid-template-columns:minmax(0,1fr)}.gep-report-navigation{position:static}.gep-report-navigation nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gep-report-tab{margin:0}.gep-report-navigation-note{display:none}.gep-report-navigation .card-header{padding:15px 20px}}@media(max-width:600px){.gep-attendance-reports .gep-attendance-filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;gap:12px}.gep-report-student-filter{grid-column:1/-1}.gep-report-summary{grid-template-columns:repeat(3,minmax(0,1fr));padding:16px}.gep-report-actions{width:100%;margin-left:0!important}.gep-report-actions .btn{flex:1}.gep-report-context{padding:18px 16px 6px}.gep-report-note{padding:14px 16px}.gep-report-tab{padding:12px 10px;gap:8px}.gep-report-tab-icon{width:30px;font-size:18px}.gep-report-tab strong{font-size:12px}.gep-report-tab small{display:none}.gep-report-tab>.ti{display:none}}
+.gep-report-navigation-header{display:flex;justify-content:space-between;gap:12px;padding:12px 16px!important}
+.gep-report-navigation-header .card-title{white-space:nowrap;margin:0}
+.gep-report-navigation-toggle{flex-shrink:0}
+.gep-report-tab{gap:8px;padding:14px 10px}
+.gep-report-tab-icon{width:28px;height:34px;font-size:18px}
+.gep-report-tab strong{font-size:12px;font-weight:400;white-space:nowrap}
+.gep-report-tab>.ti{font-size:12px;flex-shrink:0}
+.tooltip.gep-report-tabs-tooltip{--tblr-tooltip-bg:var(--tblr-primary,#206bc4);--tblr-tooltip-color:#fff;--tblr-tooltip-border-radius:10px;--tblr-tooltip-opacity:1}
+.gep-report-tabs-tooltip .tooltip-inner{padding:.55rem .8rem;font-size:.8125rem;font-weight:500;line-height:1.4}
+@media(min-width:992px){
+.gep-attendance-reports{grid-template-columns:250px minmax(0,1fr)}
+.gep-attendance-reports.gep-report-tabs-collapsed{grid-template-columns:80px minmax(0,1fr)}
+.gep-report-tabs-collapsed .gep-report-navigation-header{justify-content:center;padding:12px 4px!important}
+.gep-report-tabs-collapsed .gep-report-navigation .card-title,.gep-report-tabs-collapsed .gep-report-tab>span:nth-child(2),.gep-report-tabs-collapsed .gep-report-tab>.ti,.gep-report-tabs-collapsed .gep-report-navigation-note{display:none}
+.gep-report-tabs-collapsed .gep-report-tab{justify-content:center;padding:12px 4px}
+.gep-report-tabs-collapsed .gep-report-navigation nav{padding:6px}
+}
+@media(max-width:991.98px){
+.gep-attendance-reports{grid-template-columns:minmax(0,1fr)}
+.gep-report-navigation{position:static}
+.gep-report-navigation nav,.gep-report-navigation-note{display:none}
+.gep-report-navigation.is-open nav{display:block}
+.gep-report-tab{margin-bottom:7px}
+}
+
+.gep-attendance-reports .gep-report-filter-layout{grid-template-columns:minmax(0,1fr)}
+.gep-report-selection-row{display:grid;grid-template-columns:1.35fr 1fr .85fr .75fr 1.1fr .9fr 1.65fr;gap:10px;min-width:0}
+@media(max-width:991.98px){.gep-report-selection-row{grid-template-columns:repeat(3,minmax(0,1fr))}.gep-report-selection-row .gep-report-student-filter{grid-column:1/-1}}
+@media(max-width:600px){.gep-report-selection-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+
+.gep-report-date-range{grid-column:1/-1}
+.gep-report-date-range>.form-control{padding-right:50px!important}
+.gep-report-date-range>[data-range-toggle]{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:var(--tblr-bg-surface,#fff);border-radius:8px;width:32px;height:32px;color:#526bd2}

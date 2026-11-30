@@ -1,3 +1,5 @@
+import {initPremiumDateRangePicker} from './helpers/premiumDateRangePicker.js';
+import {Tooltip} from 'bootstrap';
 import Swal from 'sweetalert2';
 import {createSeatPicker} from './scholarshipSeatPicker.js';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
@@ -5,6 +7,33 @@ import {renderPagination} from './helpers/pagination.js';
 
 const root=document.querySelector('[data-gep-attendance]');
 if(root){
+    const reportNavigation=root.querySelector('.gep-report-navigation');
+    const reportToggle=reportNavigation?.querySelector('.gep-report-navigation-toggle');
+    if(reportToggle){
+        const storageKey='gepAttendanceReportsTabsCollapsed',phone=matchMedia('(max-width:991.98px)');
+        const tooltips=[reportToggle,...reportNavigation.querySelectorAll('[data-report-tab-label]')].map(element=>{
+            const tooltip=Tooltip.getOrCreateInstance(element,{container:'body',placement:'right',customClass:'gep-report-tabs-tooltip',delay:{show:200,hide:0},title:()=>element===reportToggle?element.getAttribute('aria-label'):element.dataset.reportTabLabel});
+            element.addEventListener('click',()=>tooltip.hide());return tooltip;
+        });
+        const sync=()=>{
+            const collapsed=phone.matches?!reportNavigation.classList.contains('is-open'):root.classList.contains('gep-report-tabs-collapsed');
+            reportToggle.setAttribute('aria-expanded',String(!collapsed));
+            reportToggle.setAttribute('aria-label',collapsed?'Expand report types':'Collapse report types');
+            reportToggle.querySelector('i').className=collapsed?'ti ti-layout-sidebar-left-expand':'ti ti-layout-sidebar-left-collapse';
+            tooltips.forEach(tooltip=>{tooltip.hide();collapsed?tooltip.enable():tooltip.disable();});
+        };
+        try{root.classList.toggle('gep-report-tabs-collapsed',localStorage.getItem(storageKey)==='1');}catch{}
+        reportToggle.addEventListener('click',event=>{
+            event.stopPropagation();
+            if(phone.matches)reportNavigation.classList.toggle('is-open');
+            else{const collapsed=root.classList.toggle('gep-report-tabs-collapsed');try{localStorage.setItem(storageKey,collapsed?'1':'0');}catch{}}
+            sync();
+        });
+        reportNavigation.querySelector('nav').addEventListener('click',event=>event.stopPropagation());
+        const close=()=>{reportNavigation.classList.remove('is-open');sync();};
+        document.addEventListener('click',()=>{if(phone.matches)close();});
+        window.addEventListener('resize',close);sync();
+    }
     const filters=root.querySelector('[data-attendance-filters]'),register=root.querySelector('[data-attendance-register]');
     const status=root.querySelector('[data-attendance-status]');
     let busy=false,navigating=false;
@@ -22,6 +51,8 @@ if(root){
         search.before(wrap);wrap.append(label,search);
     });
     root.querySelectorAll('[data-premium-date-picker]').forEach(el=>initPremiumDatePicker(el));
+    const reportRange=root.querySelector('[data-gep-report-date-range]');
+    if(reportRange)initPremiumDateRangePicker(reportRange,()=>{labels();filters.requestSubmit();});
     root.addEventListener('input',labels);root.addEventListener('change',labels);labels();
     const notifyError=error=>Swal.fire({icon:'error',title:'GEP Attendance',text:error.message});
     const request=async(url,method,payload)=>{
@@ -81,6 +112,7 @@ if(root){
                     if(!saved)throw new Error('The server could not confirm the saved attendance. Reload this register before continuing.');
                     row.dataset.version=String(saved.version);row.dataset.saved='true';
                     row.dataset.initial=JSON.stringify({...mark,version:Number(saved.version)});
+                    if(saved.added_by){row.querySelector('[data-added-by-name]').textContent=saved.added_by.name;row.querySelector('[data-added-by-date]').textContent=saved.added_by.at;}
                     if(!saved.can_edit){row.dataset.editable='false';row.querySelectorAll('input').forEach(input=>input.disabled=true);}
                     const actions=row.lastElementChild.querySelector('.d-flex');
                     if(actions){
@@ -168,6 +200,19 @@ if(root){
         if(result.isConfirmed)action('Saving Calendar',()=>request(root.dataset.calendar,'POST',payload));
     });
     const pagination=root.querySelector('[data-pagination-for="gep-attendance-records"]');
+    root.querySelectorAll('[data-gep-report-export]').forEach(link=>link.addEventListener('click',async event=>{
+        if(link.dataset.gepReportExport==='print')return;
+        event.preventDefault();if(busy)return;busy=true;
+        const label=link.dataset.gepReportExport==='xlsx'?'Excel':'PDF';
+        Swal.fire({title:'Preparing '+label+' Report',text:'Including every row in the selected report.',allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
+        try{
+            const response=await fetch(link.href,{headers:{Accept:'application/json'}});
+            if(!response.ok){const result=await response.json().catch(()=>({message:'Unable to prepare this report. Refresh the page and try again.'}));throw new Error(Object.values(result.errors||{}).flat().join('\n')||result.message);}
+            const blob=await response.blob(),url=URL.createObjectURL(blob),download=document.createElement('a');download.href=url;
+            download.download='gep-attendance-'+filters.elements.report.value+'.'+link.dataset.gepReportExport;document.body.append(download);download.click();download.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+            Swal.close();status.textContent=label+' report prepared. Your download includes all matching records.';
+        }catch(error){notifyError(error);}finally{busy=false;}
+    }));
     if(pagination)renderPagination(JSON.parse(pagination.textContent),'gep-attendance-records-pagination','gep-attendance-records-per-page',(page,size)=>{const url=new URL(location.href);url.searchParams.set('page',page);url.searchParams.set('perPage',size);navigate(url);},['all',15,25,50,75,100]);
     update();if(root.dataset.blocked)Swal.fire({icon:'info',title:'Attendance Unavailable',text:root.dataset.blocked});
 }

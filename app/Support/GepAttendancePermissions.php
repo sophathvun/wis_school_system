@@ -13,6 +13,11 @@ class GepAttendancePermissions
         'export'=>'Export GEP attendance records',
         'leave-create'=>'Record approved GEP student leave across multiple days',
         'leave-cancel'=>'Cancel remaining GEP student leave (audit retained)',
+        'detail'=>'View GEP student attendance detail reports',
+        'statistics'=>'View GEP attendance statistics',
+        'print'=>'Print GEP attendance reports',
+        'excel'=>'Export GEP attendance reports to Excel',
+        'pdf'=>'Export GEP attendance reports to PDF',
     ];
     public static function allows(?User $user,string $action='view',?int $campus=null): bool
     {

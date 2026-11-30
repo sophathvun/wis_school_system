@@ -18,7 +18,7 @@
                         <div class="alert alert-danger">{{ $errors->first() }}</div>
                     @endif
                     <div class="row g-4">
-                        @foreach ([['sidebar_logo', 'Dark Sidebar Logo', 'sidebar_logo_path', 'image/*,.svg'], ['light_sidebar_logo', 'White Sidebar Logo', 'light_sidebar_logo_path', 'image/*,.svg'], ['gep_sidebar_logo', 'GEP Dark Sidebar Logo', 'gep_sidebar_logo_path', 'image/*,.svg'], ['gep_light_sidebar_logo', 'GEP White Sidebar Logo', 'gep_light_sidebar_logo_path', 'image/*,.svg'], ['login_logo', 'Login Logo', 'login_logo_path', 'image/*,.svg'], ['shortcut_icon', 'Mobile Shortcut Icon', 'shortcut_icon_path', 'image/*,.svg'], ['favicon', 'Favicon', 'favicon_path', 'image/*,.ico,.svg'], ['footer_logo', 'Footer Logo', 'footer_logo_path', 'image/*,.svg'], ['report_logo_1', 'School Logo 1', 'report_logo_1_path', 'image/*,.svg'], ['report_logo_2', 'School Logo 2', 'report_logo_2_path', 'image/*,.svg']] as [$field, $label, $path, $accept])
+                        @foreach ([['sidebar_logo', 'Dark Sidebar Logo', 'sidebar_logo_path', 'image/*,.svg'], ['light_sidebar_logo', 'White Sidebar Logo', 'light_sidebar_logo_path', 'image/*,.svg'], ['gep_sidebar_logo', 'GEP Dark Sidebar Logo', 'gep_sidebar_logo_path', 'image/*,.svg'], ['gep_light_sidebar_logo', 'GEP White Sidebar Logo', 'gep_light_sidebar_logo_path', 'image/*,.svg'], ['login_logo', 'Login Logo', 'login_logo_path', 'image/*,.svg'], ['shortcut_icon', 'Mobile Shortcut Icon', 'shortcut_icon_path', 'image/*,.svg'], ['favicon', 'Favicon', 'favicon_path', 'image/*,.ico,.svg'], ['footer_logo', 'Footer Logo', 'footer_logo_path', 'image/*,.svg'], ['report_logo_1', 'School Logo 1', 'report_logo_1_path', 'image/*,.svg'], ['report_logo_2', 'School Logo 2', 'report_logo_2_path', 'image/*,.svg'], ['gep_report_logo', 'GEP Report Logo', 'gep_report_logo_path', 'image/*,.svg']] as [$field, $label, $path, $accept])
                             <div class="col-md-4">
                                 <div class="logo-upload-row d-flex align-items-stretch gap-3">
                                     <div class="logo-dropzone branding-dropzone flex-fill" data-branding-dropzone="{{ $field }}"
@@ -54,6 +54,8 @@
                                         Used for dark, navy, and theme-colored GEP sidebars.
                                     @elseif ($field === 'gep_light_sidebar_logo')
                                         Used when the GEP sidebar color is Light and the system is in light mode.
+                                    @elseif ($field === 'gep_report_logo')
+                                        Used for GEP report printouts, PDF and Excel exports. PNG with a transparent background is recommended.
                                     @else
                                         Upload a new image to replace the current one.
                                     @endif

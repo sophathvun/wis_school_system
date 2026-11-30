@@ -8,6 +8,7 @@ use Illuminate\Validation\ValidationException;
 class GepStudentIdAllocator
 {
     public const INITIAL_SEQUENCE=190000;
+    public const NEW_ENROLLMENT_SEQUENCE_FLOOR=195717;
 
     public function highestImportedSequence(): int
     {
@@ -49,7 +50,7 @@ class GepStudentIdAllocator
     {
         if(DB::transactionLevel()===0)throw new \LogicException('Allocate GEP Student IDs inside the enrollment transaction.');
         if(!preg_match('/^[1-9][0-9]{3}$/D',$academicYear))throw ValidationException::withMessages(['academic_year_id'=>'Select a valid four-digit GEP academic year.']);
-        $next=max((int)$this->lockedSequence()->last_number,$this->highestImportedSequence())+1;
+        $next=max(self::NEW_ENROLLMENT_SEQUENCE_FLOOR,(int)$this->lockedSequence()->last_number,$this->highestImportedSequence())+1;
         if($next>999999)throw ValidationException::withMessages(['student_identifier'=>'The six-digit GEP Student ID sequence is full.']);
         DB::table('tb_gep_student_id_sequence')->where('id',1)->update(['last_number'=>$next]);
         return substr($academicYear,-2).str_pad((string)$next,6,'0',STR_PAD_LEFT);

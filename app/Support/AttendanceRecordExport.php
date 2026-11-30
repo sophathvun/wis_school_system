@@ -10,6 +10,18 @@ use ZipArchive;
 
 class AttendanceRecordExport
 {
+    /** Shared styled workbook layout for GEP reports; values remain literal cells. */
+    public function tableXlsx(string $title,string $subtitle,array $headers,array $data,array $widths,?string $logo=null,string $orientation='landscape'): string
+    {
+        $last=$this->column(count($headers));
+        $rows=[['cells'=>[],'height'=>$logo?65:8],['cells'=>[['value'=>$title,'style'=>1]],'height'=>30],
+            ['cells'=>[['value'=>$subtitle,'style'=>4]],'height'=>42],
+            ['cells'=>array_map(fn($v)=>['value'=>$v,'style'=>2],$headers),'height'=>30]];
+        foreach($data as $values)$rows[]=['cells'=>array_map(fn($v)=>['value'=>$v??'','style'=>is_int($v)?3:4],$values),'height'=>max(30,16*(int)ceil(max(array_map(fn($v)=>mb_strlen((string)$v),$values))/45))];
+        if(!$data)$rows[]=['cells'=>[['value'=>'No records match the selected filters.','style'=>4]],'height'=>28];
+        $images=$logo?[['src'=>$logo,'row'=>0,'column'=>0,'width'=>240,'height'=>80]]:[];
+        return $this->workbook($rows,['A2:'.$last.'2','A3:'.$last.'3'],$widths,$images,4,$orientation);
+    }
     public function pdf(array $data, bool $statistics = false): string
     {
         $temp = storage_path('app/private/attendance-pdf');

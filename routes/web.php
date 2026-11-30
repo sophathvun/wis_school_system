@@ -360,6 +360,7 @@ Route::middleware('auth')->prefix('gep/attendance')->name('gep.attendance.')->co
     Route::get('/marks/{attendance}/history','history')->whereNumber('attendance')->name('history');
     Route::post('/calendar','calendar')->name('calendar');
     Route::get('/export','export')->name('export');
+    Route::get('/reports/{report}/{format}',[\App\Http\Controllers\GepAttendanceReportController::class,'download'])->where('report','detail|statistics')->where('format','print|xlsx|pdf')->name('reports.download');
 });
 Route::get('/gep/reports',[\App\Http\Controllers\GepReportController::class,'index'])->middleware('auth')->name('gep.reports.index');
 Route::get('/gep/reports/{reportSection}',[\App\Http\Controllers\GepReportController::class,'index'])->where('reportSection','student-list|student-contact-list|withdrawn-students|graduated-certificates|student-statistics-detail|student-statistics|student-photos|customize-student-list')->middleware('auth')->name('gep.reports.section');

@@ -24,8 +24,8 @@ const display = value => {
 /** Editable, inclusive date range; submitted dates remain ISO values. */
 export function initPremiumDateRangePicker(picker, onChange) {
     const input = picker.querySelector('input:not([type="hidden"])');
-    const from = picker.querySelector('[name="date_from"]');
-    const to = picker.querySelector('[name="date_to"]');
+    const from = picker.querySelector(`[name="${picker.dataset.rangeFromName || 'date_from'}"]`);
+    const to = picker.querySelector(`[name="${picker.dataset.rangeToName || 'date_to'}"]`);
     const toggle = picker.querySelector('[data-range-toggle]');
     const popup = picker.querySelector('.date-picker-popup');
     let cursor = todayDate(), start = '', end = '', preset = 'custom';
