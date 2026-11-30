@@ -60,6 +60,24 @@ the README upload-limit section; request limits must accommodate the entire file
 batch, not just one file. Confirm GD/WebP, Ghostscript, and any configured photo
 background-removal dependencies on the server.
 
+### Permission-query performance change
+
+Authenticated HTTP requests now reuse the user's role, department, and direct
+grants for that request through `RequestUserAccess`. Campus checks retain their
+existing rules. `TrackUserPresence` discards the snapshot in a `finally` block;
+the next request reloads grants, including permission revocations. No shared
+cache, database migration, frontend rebuild, or permission reassignment is needed
+for this PHP change. Deploy `User.php`, `TrackUserPresence.php`, and the new
+`RequestUserAccess.php` together, refresh Laravel's production caches, and reload
+the actual PHP web handler if OPcache timestamp checks are disabled.
+
+For the live CPU incident, the process snapshot showed MySQL and PHP workers
+using the CPU, with permission queries visible in MySQL's process list. This
+identifies a source of repeated work, not proof that it explains all CPU use.
+After deployment, compare CPU/load and response times at similar staff traffic,
+and verify campus staff still see only authorized actions. A local query-count
+test establishes reduced database round trips, not production throughput.
+
 Web Push key generation requires a working OpenSSL configuration. The isolated
 Windows test runner uses the installed PHP distribution's `extras/ssl/openssl.cnf`
 when `OPENSSL_CONF` is unset. Configure OpenSSL explicitly for the actual server

@@ -20,6 +20,18 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    private ?\App\Support\RequestUserAccess $requestAccess = null;
+
+    public function beginAccessRequest(): void
+    {
+        $this->requestAccess = new \App\Support\RequestUserAccess($this);
+    }
+
+    public function endAccessRequest(): void
+    {
+        $this->requestAccess = null;
+    }
+
     protected $casts = [
         'date_of_birth' => 'date:Y-m-d',
         'public_card_enabled' => 'boolean',
@@ -66,7 +78,7 @@ class User extends Authenticatable
 
     public function accessibleCampuses()
     {
-        if ($this->isSuperAdmin() || $this->is_global || $this->roles()->where('is_global', true)->exists()) {
+        if ($this->isSuperAdmin() || $this->is_global || ($this->requestAccess ? $this->requestAccess->globalRole(false) : $this->roles()->where('is_global', true)->exists())) {
             return SchoolInfo::query()->where('status', 1);
         }
 
@@ -90,6 +102,7 @@ class User extends Authenticatable
 
     public function canAccessCampus(int $campusId): bool
     {
+        if ($this->requestAccess) return $this->requestAccess->campus($campusId);
         if ($this->isSuperAdmin() || $this->is_global || $this->roles()->where('is_global', true)->where('access_roles.status', 1)->exists()) {
             return SchoolInfo::query()->whereKey($campusId)->where('status', 1)->exists();
         }
@@ -99,6 +112,7 @@ class User extends Authenticatable
 
     public function hasPermission(string $permission, ?int $campusId = null): bool
     {
+        if ($this->requestAccess) return $this->requestAccess->allows($permission, $campusId);
         if ($this->isSuperAdmin()) {
             return true;
         }
@@ -125,6 +139,7 @@ class User extends Authenticatable
     /** Photo editing is a personal utility; its grants do not depend on a selected campus. */
     public function canUsePhotoEditor(): bool
     {
+        if ($this->requestAccess) return $this->requestAccess->photoEditor();
         if ($this->isSuperAdmin()) return true;
         $permission = 'photo-editor.view';
         if ($this->permissionOverrides()->where('code', $permission)->wherePivot('allowed', true)->exists()) return true;
@@ -135,6 +150,7 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
+        if ($this->requestAccess) return $this->requestAccess->superAdmin();
         return $this->roles()
             ->where('access_roles.code', 'super-admin')
             ->where('access_roles.status', 1)

@@ -26,6 +26,11 @@ class TrackUserPresence
             }
         }
 
-        return $next($request);
+        $user?->beginAccessRequest();
+        try {
+            return $next($request);
+        } finally {
+            $user?->endAccessRequest();
+        }
     }
 }
