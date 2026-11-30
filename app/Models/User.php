@@ -116,6 +116,9 @@ class User extends Authenticatable
             ->whereHas('permissions', fn ($query) => $query->where('code', $permission))
             ->where(function ($query) use ($campusId) {
                 $query->where('is_global', true)->orWhere('access_user_roles.campus_id', $campusId);
+                // All-Campuses accounts are saved with an unscoped role assignment.
+                // Honor that role's grants without widening explicitly campus-scoped assignments.
+                if ($this->is_global) $query->orWhereNull('access_user_roles.campus_id');
             })->exists();
     }
 

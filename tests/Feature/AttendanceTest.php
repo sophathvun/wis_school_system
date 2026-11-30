@@ -80,6 +80,49 @@ beforeEach(function(){
     $this->controller=app(AttendanceController::class);
 });
 
+it('lets all-campus Customer Service staff record daily attendance using their enabled role actions without Subject Attendance access',function(){
+    foreach(App\Support\AttendancePermissions::catalog() as $action=>$name)DB::table('access_permissions')->insertOrIgnore(['code'=>'attendance.'.$action,'module'=>'attendance','action'=>$action,'name'=>$name]);
+    DB::table('access_roles')->where('id',2)->update(['code'=>'customer-service','is_global'=>false]);
+    DB::table('users')->where('id',2)->update(['is_global'=>true]);
+    DB::table('access_user_roles')->insert(['user_id'=>2,'role_id'=>2,'campus_id'=>null]);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    foreach(DB::table('access_permissions')->whereIn('code',['attendance.view','attendance.daily','attendance.create','attendance.edit'])->pluck('id') as $id)
+        DB::table('access_role_permissions')->insert(['role_id'=>2,'permission_id'=>$id]);
+    $staff=User::find(2);$controller=app(App\Http\Controllers\DailyAttendanceController::class);
+    $scope=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-11-02'];
+    $data=$controller->show(g12Request($staff,$scope))->getData(true);
+    expect($data['permissions']['create'])->toBeTrue()->and($data['permissions']['edit'])->toBeTrue()
+        ->and(App\Support\AttendancePermissions::allows($staff,'subject',1))->toBeFalse()
+        ->and($data['permissions']['delete'])->toBeFalse();
+    $controller->save(g12Request($staff,$scope+['version'=>0,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]]));
+    expect(DB::table('attendance_daily_marks')->value('created_by'))->toBe(2);
+    $controller->save(g12Request($staff,$scope+['version'=>1,'marks'=>[['student_id'=>1,'status'=>'T','missed_sessions'=>1]]]));
+    expect(DB::table('attendance_daily_marks')->value('status'))->toBe('T');
+});
+
+it('keeps attendance role grants campus-scoped and respects disabled roles and user denials for all-campus staff',function(){
+    foreach(App\Support\AttendancePermissions::catalog() as $action=>$name)if(!DB::table('access_permissions')->where('code','attendance.'.$action)->exists())
+        DB::table('access_permissions')->insert(['code'=>'attendance.'.$action,'module'=>'attendance','action'=>$action,'name'=>$name]);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    foreach(DB::table('access_permissions')->whereIn('code',['attendance.view','attendance.daily','attendance.create'])->pluck('id') as $id)
+        DB::table('access_role_permissions')->insert(['role_id'=>2,'permission_id'=>$id]);
+    DB::table('access_user_roles')->insert(['user_id'=>2,'role_id'=>2,'campus_id'=>1]);
+    $staff=User::find(2);g12Request($staff);
+    expect(App\Support\AttendancePermissions::allows($staff,'create',1))->toBeTrue()
+        ->and(App\Support\AttendancePermissions::allows($staff,'create',2))->toBeFalse();
+    DB::table('users')->where('id',2)->update(['is_global'=>true]);$staff=User::find(2);g12Request($staff);
+    expect(App\Support\AttendancePermissions::allows($staff,'create',1))->toBeTrue()
+        ->and(App\Support\AttendancePermissions::allows($staff,'create',2))->toBeFalse();
+    DB::table('access_user_roles')->where('user_id',2)->update(['campus_id'=>null]);g12Request($staff);
+    expect(App\Support\AttendancePermissions::allows($staff,'create',2))->toBeTrue();
+    $permission=DB::table('access_permissions')->where('code','attendance.create')->value('id');
+    DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>$permission,'allowed'=>false]);g12Request($staff);
+    expect(App\Support\AttendancePermissions::allows($staff,'create',1))->toBeFalse();
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    DB::table('access_roles')->where('id',2)->update(['status'=>false]);g12Request($staff);
+    expect(App\Support\AttendancePermissions::allows($staff,'create',1))->toBeFalse();
+});
+
 it('reports all statuses of a mixed attendance day and prevents a daily status from replacing its periods',function(){
     $admin=User::find(1);$daily=app(\App\Http\Controllers\DailyAttendanceController::class);
     $payload=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-11-02','version'=>0,

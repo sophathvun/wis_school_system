@@ -1494,10 +1494,10 @@ it('automatically gives new GEP students QR codes and repairs legacy profiles wh
     expect(strlen($token))->toBe(48);
     $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
     expect($student->fresh()->id_card_qr_code)->toBe($token);
-    GepEnrollment::where('term_assignment_id',2)->forceDelete();
+    DB::table('tb_gep_term_assignment')->insert(['id'=>3,'academic_year_id'=>1,'term_id'=>1,'sort_order'=>3,'lifecycle_status'=>'pending']);
     DB::table('tb_gep_student')->where('id',$student->id)->update(['id_card_qr_code'=>null]);
     $profile=$student->profile;
-    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>3,'enrollment_status'=>'pending']));
     expect(strlen($student->fresh()->id_card_qr_code))->toBe(48)->and($student->fresh()->profile)->toBe($profile);
     $independent=GepStudent::create(['source'=>'new','student_identifier'=>'26199999','profile'=>['full_name_en'=>'NEW IMPORT PROFILE']]);
     expect(strlen($independent->id_card_qr_code))->toBe(48)->and($independent->id_card_qr_code)->not->toBe($student->fresh()->id_card_qr_code);
