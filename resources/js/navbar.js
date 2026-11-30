@@ -1,3 +1,5 @@
+import {startBackgroundPolling} from './helpers/backgroundPolling.js';
+
 ﻿document.addEventListener("DOMContentLoaded", () => {
     const notificationMenus = [...document.querySelectorAll("[data-navbar-notification-menu]")];
     const notificationLists = [...document.querySelectorAll("[data-navbar-notification-list]")];
@@ -133,7 +135,7 @@
     renderNotificationBadge(notificationUnread);
     renderNotificationList(notificationItems);
 
-    const refreshChatUnread = async () => {
+    const chatUnreadPolling = startBackgroundPolling(async () => {
         if (!chatBadge && !chatLauncherBadge) return;
         try {
             const response = await fetch("/communication/chat/unread", {
@@ -162,9 +164,10 @@
             chatUnread = unreadCount;
             updateAppBadge();
         } catch {}
-    };
+    }, {interval: 15000, hiddenInterval: 60000});
+    const refreshChatUnread = chatUnreadPolling.refresh;
 
-    const refreshNotificationsUnread = async () => {
+    const notificationPolling = startBackgroundPolling(async () => {
         try {
             const response = await fetch("/notifications/unread", {
                 headers: { Accept: "application/json" },
@@ -193,7 +196,8 @@
             refreshNotificationsUnread.previousUnread = unreadCount;
             updateAppBadge();
         } catch {}
-    };
+    }, {interval: 30000, hiddenInterval: 120000});
+    const refreshNotificationsUnread = notificationPolling.refresh;
 
     refreshChatUnread.previousUnread = null;
     refreshNotificationsUnread.previousUnread = null;
@@ -203,8 +207,6 @@
     });
     refreshChatUnread();
     refreshNotificationsUnread();
-    window.setInterval(refreshChatUnread, 5000);
-    window.setInterval(refreshNotificationsUnread, 10000);
     notificationToggles.forEach((notificationToggle) => {
         notificationToggle.addEventListener("click", () => {
             refreshNotificationsUnread();

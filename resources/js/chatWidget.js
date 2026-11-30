@@ -1,3 +1,4 @@
+import {startBackgroundPolling} from './helpers/backgroundPolling.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
 import { bindChatComposerKeyboard } from './helpers/chatComposerKeyboard.js';
@@ -1554,7 +1555,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                 callEndButton.addEventListener('click', () => endCurrentCall().catch(() => resetCallState()));
                 callMuteButton.addEventListener('click', toggleMute);
 
-                window.setInterval(async () => {
+                startBackgroundPolling(async () => {
                     if (drawer.classList.contains('d-none')) return;
                     try {
                         const unreadData = await api(routes.unread);
@@ -1584,14 +1585,13 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                     } catch (error) {
                         // Keep the drawer quiet if the connection blips.
                     }
-                }, 10000);
+                }, {interval: 10000, hiddenInterval: 60000});
 
-                window.setInterval(() => refreshActiveCall().catch(() => {}), 2000);
-                window.setInterval(() => checkIncomingCalls().catch(() => {}), 5000);
+                // Active call signaling keeps its fast interval, including in background tabs.
+                startBackgroundPolling(refreshActiveCall, {interval: 2000, hiddenInterval: 2000});
+                startBackgroundPolling(checkIncomingCalls, {interval: 15000, hiddenInterval: 60000});
                 api(routes.heartbeat, { method: 'POST' }).catch(() => {});
-                window.setInterval(() => api(routes.heartbeat, {
-                    method: 'POST'
-                }).catch(() => {}), 60000);
+                startBackgroundPolling(() => api(routes.heartbeat, {method: 'POST'}), {interval: 60000, hiddenInterval: 120000});
                 window.addEventListener('resize', dockLauncher);
 
                 setTab('conversations');

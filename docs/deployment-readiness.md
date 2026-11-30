@@ -78,6 +78,32 @@ After deployment, compare CPU/load and response times at similar staff traffic,
 and verify campus staff still see only authorized actions. A local query-count
 test establishes reduced database round trips, not production throughput.
 
+### Background chat and notification polling
+
+Deploy the updated `ChatController.php` and JavaScript sources together with a
+fresh Vite build (`npm run build`). Deploy the complete generated `public/build`
+directory and its manifest atomically with the release, then refresh Laravel's
+production caches. No database migration is required for this change. Staff must
+refresh existing open pages to stop the old polling timers; an already loaded
+browser tab continues running its old JavaScript after a server deployment.
+
+Chat unread and incoming-call checks now run every 15 seconds on visible pages,
+and notification checks every 30 seconds. Hidden tabs use 60 seconds for unread
+and incoming calls, and 120 seconds for notifications and presence heartbeats.
+Returning to a visible page triggers an immediate refresh. Incoming-call discovery
+can consequently take longer, especially in hidden tabs; established call signals
+keep a two-second interval even when hidden. Open chat message lists keep their
+ten-second visible interval. Each polling task waits for its request to finish
+before scheduling another; manual refreshes join the same in-flight task.
+
+Chat presence updates are limited to once per minute and reuse the timestamp
+already refreshed by presence middleware, avoiding a write on every incoming-call
+check. After deployment compare equal-duration access-log windows and repeated
+CPU samples, rather than treating cumulative request counts as a request rate or
+the first frame of `top` as a steady-state measurement. Confirm the PHP-FPM pool
+used by the site's Nginx configuration before reloading or disabling any service;
+the live inventory currently includes both PHP 8.3 and PHP 8.4 services.
+
 Web Push key generation requires a working OpenSSL configuration. The isolated
 Windows test runner uses the installed PHP distribution's `extras/ssl/openssl.cnf`
 when `OPENSSL_CONF` is unset. Configure OpenSSL explicitly for the actual server

@@ -1,3 +1,4 @@
+import {startBackgroundPolling} from './helpers/backgroundPolling.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
 import { bindChatComposerKeyboard } from './helpers/chatComposerKeyboard.js';
@@ -869,15 +870,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (ids.length > 1) await showChatSuccess("Group chat created", "The group chat is ready.");
     });
 
-    window.setInterval(async () => {
+    startBackgroundPolling(async () => {
         try {
             await loadChats();
             users = await api(routes.users);
             if (activeId) await openChat(activeId, { quiet: true });
         } catch {}
-    }, 10000);
+    }, {interval: 10000, hiddenInterval: 60000});
     api(routes.heartbeat, { method: "POST" }).catch(() => {});
-    window.setInterval(() => api(routes.heartbeat, { method: "POST" }).catch(() => {}), 60000);
+    startBackgroundPolling(() => api(routes.heartbeat, {method: "POST"}), {interval: 60000, hiddenInterval: 120000});
 
     loadUsers().catch(() => {});
     loadChats().catch(() => {});

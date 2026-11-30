@@ -629,7 +629,10 @@ class ChatController
 
     private function touch(Request $request): void
     {
-        $request->user()->forceFill(['last_seen_at' => now()])->saveQuietly();
+        $user = $request->user();
+        if (!$user->last_seen_at || $user->last_seen_at->lt(now()->subMinute())) {
+            $user->forceFill(['last_seen_at' => now()])->saveQuietly();
+        }
     }
 
     private function conversationData(ChatConversation $conversation, User $user): array
