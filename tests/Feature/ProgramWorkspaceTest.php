@@ -890,3 +890,12 @@ it('manages the GEP report logo independently and resolves only valid local repo
     foreach(['missing.png','branding/wis.png','../outside.png'] as $path){$branding->update(['gep_report_logo_path'=>$path]);expect($logo->logo())->toBeNull();}
     $migration->down();expect(Schema::hasColumn('tb_branding_setting','gep_report_logo_path'))->toBeFalse();
 });
+
+it('shows the navbar workspace switcher only when both workspaces are available',function($programs){
+    $user=($this->give)($programs);$this->actingAs($user);
+    ($this->workspaceRequest)('/profile',$user);
+    $html=view('layouts.partials.program-switcher')->render();
+    if(count($programs)===2)expect($html)->toContain('program-workspace-switcher','data-program-switch-form','value="wis"','value="gep"');
+    else expect(trim($html))->toBe('');
+    expect(ProgramWorkspace::selected($user))->toBe($programs[0]??null);
+})->with([['programs'=>['wis']],['programs'=>['gep']],['programs'=>['wis','gep']],['programs'=>[]]]);

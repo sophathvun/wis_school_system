@@ -2,8 +2,7 @@
     $programOptions = \App\Support\ProgramWorkspace::available(auth()->user());
     $selectedProgram = \App\Support\ProgramWorkspace::selected(auth()->user());
 @endphp
-@if(count($programOptions))
-    @if(count($programOptions)>1)
+@if(count($programOptions)>1)
         <div class="dropdown program-workspace-switcher">
             <button class="btn program-switch-button" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch program, current program {{ $programOptions[$selectedProgram] }}">
                 <span class="program-switch-symbol"><i class="ti ti-{{ $selectedProgram==='gep'?'language':'school' }}" aria-hidden="true"></i></span><span class="program-switch-caption"><small>Workspace</small><strong>{{ $programOptions[$selectedProgram] }}</strong></span><i class="ti ti-selector program-switch-chevron" aria-hidden="true"></i>
@@ -22,7 +21,4 @@
                 <div class="program-switch-menu-note"><i class="ti ti-lock me-1" aria-hidden="true"></i>Your permissions apply in each workspace.</div>
             </div>
         </div>
-    @else
-        <span class="program-single-workspace"><i class="ti ti-books me-1" aria-hidden="true"></i>{{ $programOptions[$selectedProgram] }}</span>
-    @endif
 @endif

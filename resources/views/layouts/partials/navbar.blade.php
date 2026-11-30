@@ -7,7 +7,9 @@
         </button>
         <!-- END NAVBAR TOGGLER -->
         <div class="navbar-nav flex-row order-md-last">
+            @if(count(\App\Support\ProgramWorkspace::available(auth()->user()))>1)
             <div class="nav-item d-flex align-items-center me-3">@include('layouts.partials.program-switcher')</div>
+            @endif
             <div class="d-none d-md-flex">
                 <div class="nav-item">
                     <a href="{{ request()->fullUrlWithQuery(['theme' => 'dark']) }}" class="nav-link px-0 hide-theme-dark" title="Enable dark mode"

@@ -32,7 +32,9 @@
             <i class="ti ti-layout-sidebar-left-collapse" aria-hidden="true"></i>
         </button>
 
+        @if(count(\App\Support\ProgramWorkspace::available(auth()->user()))>1)
         <div class="program-mobile-navbar-switch d-lg-none">@include('layouts.partials.program-switcher')</div>
+        @endif
         <div class="navbar-nav flex-row d-lg-none">
             <div class="nav-item">
                 <a href="{{ request()->fullUrlWithQuery(['theme' => 'dark']) }}" class="nav-link px-0 hide-theme-dark" title="Enable dark mode"
