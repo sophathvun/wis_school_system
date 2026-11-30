@@ -72,7 +72,7 @@ it('prints each student once and omits inactive, withdrawn and missing photos', 
 });
 
 it('splits large campus reports into sheets without mixing grades or campuses for both sizes', function () {
-    foreach (['4x6'=>16,'3x4'=>30] as $size=>$capacity) {
+    foreach (['4x6'=>12,'3x4'=>25] as $size=>$capacity) {
         $payload=$this->service->payload($this->request,['academic_year_id'=>1,'photo_size'=>$size]);
         expect($payload['photoPages'])->toHaveCount($size==='4x6'?5:4);
         foreach ($payload['photoPages'] as $page) {
@@ -84,8 +84,10 @@ it('splits large campus reports into sheets without mixing grades or campuses fo
         $xpath=new DOMXPath($document);
         expect($xpath->query('//section[@class="student-photo-sheet"]')->length)->toBe($payload['photoPages']->count())
             ->and($xpath->query('//img[@class="student-photo-print-image"]')->length)->toBe(35)
+            ->and($xpath->query('//figure[@class="student-photo-print-item"]/figcaption')->length)->toBe(35)
             ->and($xpath->query('//section[@class="student-photo-sheet"]/h1')->item(0)->textContent)->toContain('4A', 'Photo size: '.$size.'cm')
             ->and($xpath->query('//body')->item(0)->getAttribute('class'))->toContain('student-photo-size-'.$size);
+        foreach($xpath->query('//figure[@class="student-photo-print-item"]') as $item)expect($item->getElementsByTagName('figcaption')->item(0)->textContent)->toBe($item->getElementsByTagName('img')->item(0)->getAttribute('alt'));
     }
 });
 

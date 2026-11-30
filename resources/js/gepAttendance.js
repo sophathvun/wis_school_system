@@ -107,8 +107,10 @@ if(root){
         event.preventDefault();if(busy||!calendar.reportValidity())return;
         const values=new FormData(calendar),payload={term_assignment_id:Number(values.get('term_assignment_id')),campus_id:Number(values.get('campus_id')),version:Number(values.get('version')),
             weekdays:values.getAll('weekdays[]').map(Number),holidays:[...holidayList.children].map(row=>({date:row.querySelector('[data-premium-date-value]').value,name:row.querySelector('[data-holiday-name]').value}))};
+        if(calendar.dataset.allCampuses==='true')payload.calendar_versions=JSON.parse(values.get('calendar_versions'));
         if(!payload.weekdays.length){notifyError(new Error('Choose at least one school day.'));return;}
-        const result=await Swal.fire({icon:'question',title:'Save School Calendar?',text:'School-day rules will apply to this GEP term and campus. Existing attendance is retained.',showCancelButton:true,confirmButtonText:'Save Calendar'});
+        const all=calendar.dataset.allCampuses==='true';
+        const result=await Swal.fire({icon:'question',title:all?'Apply to All Campuses?':'Save School Calendar?',text:all?`Replace school weekdays and public holidays for all ${calendar.dataset.campusCount} permitted campuses in this GEP term? Existing attendance is retained.`:'School-day rules will apply to this GEP term and campus. Existing attendance is retained.',showCancelButton:true,confirmButtonText:all?'Apply to All Campuses':'Save Calendar'});
         if(result.isConfirmed)action('Saving Calendar',()=>request(root.dataset.calendar,'POST',payload));
     });
     const pagination=root.querySelector('[data-pagination-for="gep-attendance-records"]');

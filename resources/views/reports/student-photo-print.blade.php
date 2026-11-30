@@ -16,7 +16,12 @@
         <section class="student-photo-sheet">
             <h1>{{ $page->first()->campus_name_en }} · {{ $page->first()->grade_label }} · Photo size: {{ $filters['photo_size'] }}cm</h1>
             <div class="student-photo-print-grid">
-                @foreach($page as $student)<img class="student-photo-print-image" src="{{ $student->photo_url }}" alt="{{ $student->full_name_en }}" data-student-id="{{ $student->student_id }}" loading="eager">@endforeach
+                @foreach($page as $student)
+                    <figure class="student-photo-print-item">
+                        <img class="student-photo-print-image" src="{{ $student->photo_url }}" alt="{{ $student->full_name_en }}" data-student-id="{{ $student->student_id }}" loading="eager">
+                        <figcaption>{{ $student->full_name_en }}</figcaption>
+                    </figure>
+                @endforeach
             </div>
         </section>
     @empty

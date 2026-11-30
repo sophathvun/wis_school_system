@@ -562,7 +562,7 @@
                             <h4 class="mb-0">Family Information <span class="enrollment-section-subtitle">(Optional)</span></h4>
                         </div>
                         <div class="row g-3 mb-4 family-information" id="familyInformationFields">
-                            <div class="family-member-row">
+                            <div class="family-member-row family-parent-row">
                                 <div class="family-member-heading">Mother</div>
                                 <div class="col-md-3 premium-floating-field"><label class="form-label">Mother Full Name
                                         (English) <span class="text-danger">*</span></label><input name="mother_name_en"
@@ -616,7 +616,7 @@
                                         Place</label><input name="mother_workplace" class="form-control" placeholder=" ">
                                 </div>
                             </div>
-                            <div class="family-member-row">
+                            <div class="family-member-row family-parent-row">
                                 <div class="family-member-heading">Father</div>
                                 <div class="col-md-3 premium-floating-field"><label class="form-label">Father Full Name
                                         (English) <span class="text-danger">*</span></label><input name="father_name_en"

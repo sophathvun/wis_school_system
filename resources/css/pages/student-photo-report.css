@@ -19,6 +19,8 @@
 .student-photo-sheet { width: 190mm; min-height: 277mm; margin: 12px auto; padding: 0 0 0 10mm; background: #fff; box-sizing: border-box; }
 .student-photo-sheet h1 { height: 7mm; margin: 0 0 3mm; font-size: 12pt; line-height: 7mm; font-weight: normal; }
 .student-photo-print-grid { display: grid; grid-template-columns: repeat(4, 40mm); gap: 4mm; }
+.student-photo-print-item { margin: 0; min-width: 0; break-inside: avoid; page-break-inside: avoid; }
+.student-photo-print-item figcaption { padding-top: 1mm; text-align: center; font-size: 7pt; line-height: 3mm; overflow-wrap: anywhere; }
 .student-photo-print-image { display: block; width: 40mm; height: 60mm; box-sizing: border-box; object-fit: cover; object-position: center; border: 1px solid #d3d3d3; }
 .student-photo-size-3x4 .student-photo-print-grid { grid-template-columns: repeat(5, 30mm); }
 .student-photo-size-3x4 .student-photo-print-image { width: 30mm; height: 40mm; }

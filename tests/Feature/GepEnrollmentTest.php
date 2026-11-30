@@ -169,6 +169,28 @@ it('exports GEP attendance only with export permission and neutralizes spreadshe
     expect(fn()=>$c->export(($this->request)(['term_assignment_id'=>1,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
 });
 
+it('applies GEP calendars to all permitted campuses with per campus audits and conflict rollback',function(){
+    gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$this->actingAs($this->user);
+    $view=$c->index(($this->request)(['tab'=>'settings','term_assignment_id'=>1,'campus_id'=>0],'GET'))->getData();
+    expect($view['allCampuses'])->toBeTrue()->and($view['calendarVersions'])->toBe([1=>0,2=>0]);
+    $html=view('gep._attendance-content',$view+['errors'=>new Illuminate\Support\ViewErrorBag])->render();expect($html)->toContain('All Campuses','Apply to 2 permitted campuses','calendar_versions');
+    $data=['term_assignment_id'=>1,'campus_id'=>0,'version'=>0,'calendar_versions'=>$view['calendarVersions'],'weekdays'=>[1,2,3,4,5,6],'holidays'=>[['date'=>'2026-12-01','name'=>'Holiday']]];
+    $c->calendar(($this->request)($data));expect(DB::table('tb_gep_attendance_calendar')->count())->toBe(2)->and(DB::table('tb_gep_attendance_events')->where('action','calendar_updated')->count())->toBe(2);
+    expect(DB::table('tb_gep_attendance_calendar')->where('campus_id',2)->value('holidays'))->toContain('2026-12-01');
+    $data['calendar_versions']=[1=>1,2=>0];$data['weekdays']=[1];expect(fn()=>$c->calendar(($this->request)($data)))->toThrow(HttpException::class);
+    expect(DB::table('tb_gep_attendance_calendar')->where('campus_id',1)->value('version'))->toBe(1)->and(DB::table('tb_gep_attendance_events')->count())->toBe(2);
+    $c->calendar(($this->request)(['term_assignment_id'=>1,'campus_id'=>1,'version'=>1,'weekdays'=>[1],'holidays'=>[]]));
+    $mixed=$c->index(($this->request)(['tab'=>'settings','term_assignment_id'=>1,'campus_id'=>0],'GET'))->getData();expect($mixed['calendarMixed'])->toBeTrue()->and($mixed['calendarSource'])->toBe('BKK');
+});
+
+it('limits all campus GEP calendar updates to campuses with settings grants',function(){
+    gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);($this->campusUser)();
+    $data=['term_assignment_id'=>1,'campus_id'=>0,'version'=>0,'calendar_versions'=>[1=>0],'weekdays'=>[1,2,3,4,5],'holidays'=>[]];
+    $c->calendar(($this->request)($data));expect(DB::table('tb_gep_attendance_calendar')->pluck('campus_id')->all())->toBe([1]);
+    ($this->campusUser)(['gep-attendance.settings']);expect(fn()=>$c->calendar(($this->request)($data)))->toThrow(HttpException::class);
+    expect(fn()=>$c->index(($this->request)(['tab'=>'settings','campus_id'=>0],'GET')))->toThrow(HttpException::class);
+});
+
 it('promotes into a pending term while preserving identity family source status and WIS data',function(){
     $this->controller->save(($this->request)($this->payload));
     $row=GepEnrollment::firstOrFail();$profile=$row->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();

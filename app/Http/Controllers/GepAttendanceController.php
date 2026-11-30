@@ -82,6 +82,9 @@ class GepAttendanceController
     {
         abort_unless(Access::allows($request->user()),403);
         $filters=$this->filters($request);$tab=$filters['tab']??'daily';$campuses=Access::campuses($request->user());
+        $calendarCampuses=Access::campuses($request->user(),'settings');
+        $allCampuses=$tab==='settings'&&isset($filters['campus_id'])&&(int)$filters['campus_id']===0;
+        if($allCampuses)abort_unless($calendarCampuses->isNotEmpty(),403);
         if(!empty($filters['campus_id']))abort_unless($campuses->contains('id',(int)$filters['campus_id']),403);
         $terms=GepTermAssignment::with(['academicYear','term'])->get()->sortByDesc(fn($t)=>[$t->academicYear->academic_year,(int)$t->sort_order])->values();
         if(!isset($filters['term_assignment_id']))$filters['term_assignment_id']=$terms->firstWhere('lifecycle_status','started')?->id??$terms->first()?->id;
@@ -94,16 +97,26 @@ class GepAttendanceController
         else $options=$this->options($q,$filters,$campuses);
         $ready=collect(['term_assignment_id',...self::FIELDS])->every(fn($key)=>!empty($filters[$key]));
         $calendar=!empty($filters['campus_id'])&&!empty($filters['term_assignment_id'])?$this->calendarData((int)$filters['term_assignment_id'],(int)$filters['campus_id']):null;
-        $availability=$calendar?$this->availability($filters):['allowed'=>false,'reason'=>null];
+        $calendarVersions=[];$calendarSource=null;$calendarMixed=false;
+        if($allCampuses&&!empty($filters['term_assignment_id'])){
+            foreach($calendarCampuses as $campus){
+                $saved=$this->calendarData((int)$filters['term_assignment_id'],(int)$campus->id);
+                $calendarVersions[$campus->id]=$saved['version'];
+                if($calendar===null){$calendar=$saved;$calendarSource=$campus->campus_name_en;}
+                elseif($calendar['weekdays']!==$saved['weekdays']||$calendar['holidays']!==$saved['holidays'])$calendarMixed=true;
+            }
+        }
+        $availability=$calendar&&!$allCampuses?$this->availability($filters):['allowed'=>false,'reason'=>null];
         $students=$ready?$this->rosterQuery($filters)->get()->unique('gep_student_id')->sortBy(fn($e)=>$e->gepStudent->profile['full_name_en']??'')->values():collect();
         if(!empty($filters['student_id']))$students=$students->where('gep_student_id',(int)$filters['student_id'])->values();
         $marks=DB::table('tb_gep_attendance')->where('attendance_date',$filters['date'])->whereIn('gep_student_id',$students->pluck('gep_student_id'))->get()->keyBy('gep_student_id');
         $flags=collect(['view',...array_keys(Access::ACTIONS)])->mapWithKeys(fn($action)=>[$action=>!empty($filters['campus_id'])&&Access::allows($request->user(),$action,(int)$filters['campus_id'])])->all();
+        if($allCampuses)$flags['settings']=true;
         $perPage=$filters['perPage']??15;$recordQuery=$this->records($filters,$campuses->pluck('id'));$size=$perPage==='all'?max(1,(clone $recordQuery)->count()):(int)$perPage;
         $records=$recordQuery->select('a.*','s.student_identifier','s.profile','u.name as updated_name','c.campus_name_en','l.level_name','cl.class_name','ct.type_name','g.session_name')->orderByDesc('a.attendance_date')->orderBy('s.student_identifier')->paginate($size)->withQueryString();
         $summary=$tab==='records'?(clone $recordQuery)->reorder()->select('a.status',DB::raw('count(*) as total'))->groupBy('a.status')->pluck('total','status'):
             $marks->filter(fn($m)=>!$m->deleted_at&&(int)$m->term_assignment_id===(int)($filters['term_assignment_id']??0)&&collect(self::FIELDS)->every(fn($key)=>(int)$m->$key===(int)($filters[$key]??0)))->countBy('status');
-        return view('gep.attendance',compact('filters','tab','campuses','terms','options','ready','calendar','availability','students','marks','flags','records','perPage','summary')+['statuses'=>self::STATUSES]);
+        return view('gep.attendance',compact('filters','tab','campuses','terms','options','ready','calendar','availability','students','marks','flags','records','perPage','summary','allCampuses','calendarCampuses','calendarVersions','calendarSource','calendarMixed')+['statuses'=>self::STATUSES]);
     }
     private function scope(Request $request): array
     {
@@ -185,22 +198,32 @@ class GepAttendanceController
     public function calendar(Request $request)
     {
         $data=$request->validate(['term_assignment_id'=>['required','integer','exists:tb_gep_term_assignment,id'],'campus_id'=>['required','integer'],
-            'version'=>['required','integer','min:0'],'weekdays'=>['required','array','min:1','max:7'],'weekdays.*'=>['required','integer','between:0,6','distinct'],
+            'version'=>['required','integer','min:0'],'calendar_versions'=>['sometimes','array'],'calendar_versions.*'=>['required','integer','min:0'],'weekdays'=>['required','array','min:1','max:7'],'weekdays.*'=>['required','integer','between:0,6','distinct'],
             'holidays'=>['present','array','max:366'],'holidays.*.date'=>['required','date_format:Y-m-d','distinct'],'holidays.*.name'=>['required','string','max:200']]);
-        abort_unless(Access::allows($request->user(),'settings',(int)$data['campus_id']),403);
-        DB::transaction(function()use($data,$request){
-            DB::table('tb_school_info')->where('id',$data['campus_id'])->lockForUpdate()->first();
-            $scope=['term_assignment_id'=>$data['term_assignment_id'],'campus_id'=>$data['campus_id']];
+        $all=(int)$data['campus_id']===0;
+        $targets=$all?Access::campuses($request->user(),'settings')->pluck('id')->sort()->values():collect([(int)$data['campus_id']]);
+        abort_unless($targets->isNotEmpty(),403);
+        foreach($targets as $id)abort_unless(Access::allows($request->user(),'settings',(int)$id),403);
+        if($all){
+            $submitted=array_map('intval',array_keys($data['calendar_versions']??[]));sort($submitted);
+            abort_if($submitted!==$targets->all(),409,'The permitted campus list changed. Reload Attendance Setting before applying to all campuses.');
+        }
+        DB::transaction(function()use($data,$request,$targets,$all){
+            DB::table('tb_school_info')->whereIn('id',$targets)->orderBy('id')->lockForUpdate()->get();
+            foreach($targets as $campusId){
+            $scope=['term_assignment_id'=>$data['term_assignment_id'],'campus_id'=>$campusId];
             $before=DB::table('tb_gep_attendance_calendar')->where($scope)->lockForUpdate()->first();
-            abort_if((int)($before->version??0)!==(int)$data['version'],409,'The calendar changed. Reload before saving.');
+            $version=$all?(int)$data['calendar_versions'][$campusId]:(int)$data['version'];
+            abort_if((int)($before->version??0)!==$version,409,'A campus calendar changed. Reload before saving. No calendars were updated.');
             $days=array_map('intval',$data['weekdays']);sort($days);$holidays=[];foreach($data['holidays'] as $holiday)$holidays[$holiday['date']]=$holiday['name'];ksort($holidays);
-            $values=['weekdays'=>json_encode($days),'holidays'=>json_encode((object)$holidays),'version'=>$data['version']+1,'updated_by'=>$request->user()->id,'updated_at'=>now()];
+            $values=['weekdays'=>json_encode($days),'holidays'=>json_encode((object)$holidays),'version'=>$version+1,'updated_by'=>$request->user()->id,'updated_at'=>now()];
             if($before)DB::table('tb_gep_attendance_calendar')->where('id',$before->id)->update($values);
             else DB::table('tb_gep_attendance_calendar')->insert($scope+$values+['created_at'=>now()]);
-            DB::table('tb_gep_attendance_events')->insert(['campus_id'=>$data['campus_id'],'action'=>'calendar_updated','before_values'=>$before?json_encode($before):null,
+            DB::table('tb_gep_attendance_events')->insert(['campus_id'=>$campusId,'action'=>'calendar_updated','before_values'=>$before?json_encode($before):null,
                 'after_values'=>json_encode($scope+$values),'user_id'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+            }
         });
-        return response()->json(['message'=>'GEP school calendar saved successfully.']);
+        return response()->json(['message'=>$all?'GEP school calendar applied to all '.$targets->count().' permitted campuses successfully.':'GEP school calendar saved successfully.']);
     }
     public function export(Request $request)
     {

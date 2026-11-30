@@ -51,7 +51,8 @@ class StudentPhotoReport
         $pages = collect();
         if (!$preview) {
             foreach ($photos->groupBy(fn ($row) => $row->campus_id.':'.$row->grade_id.':'.$row->class_id) as $group) {
-                foreach ($group->chunk($size === '3x4' ? 30 : 16) as $chunk) $pages->push($chunk->values());
+                // Leave room for English names beneath the full-size photos on A4.
+                foreach ($group->chunk($size === '3x4' ? 25 : 12) as $chunk) $pages->push($chunk->values());
             }
         }
         $previewRows = $students;

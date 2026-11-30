@@ -1794,6 +1794,11 @@
     min-width: 0;
 }
 
+.family-parent-row {
+    padding-bottom: 1.25rem;
+    border-bottom: 2px dotted var(--tblr-border-color, #cbd5e1);
+}
+
 .family-member-heading {
     grid-column: 1 / -1;
     font-weight: 700;
