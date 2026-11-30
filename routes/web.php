@@ -351,6 +351,13 @@ Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
     Route::get('/{enrollment}/history',[\App\Http\Controllers\GepEnrollmentController::class,'history'])->name('gep.enrollments.history');
 });
 Route::get('/gep/{academicMenu}',[\App\Http\Controllers\GepAcademicController::class,'index'])->where('academicMenu','attendance|grading|student-schedule')->middleware('auth')->name('gep.academic.index');
+Route::middleware('auth')->prefix('gep/attendance')->name('gep.attendance.')->controller(\App\Http\Controllers\GepAttendanceController::class)->group(function(){
+    Route::post('/marks','save')->name('save');
+    Route::delete('/marks/{attendance}','delete')->whereNumber('attendance')->name('delete');
+    Route::get('/marks/{attendance}/history','history')->whereNumber('attendance')->name('history');
+    Route::post('/calendar','calendar')->name('calendar');
+    Route::get('/export','export')->name('export');
+});
 Route::get('/gep/reports',[\App\Http\Controllers\GepReportController::class,'index'])->middleware('auth')->name('gep.reports.index');
 Route::get('/gep/reports/{reportSection}',[\App\Http\Controllers\GepReportController::class,'index'])->where('reportSection','student-list|student-contact-list|withdrawn-students|graduated-certificates|student-statistics-detail|student-statistics|student-photos|customize-student-list')->middleware('auth')->name('gep.reports.section');
 Route::post('/gep/students/withdrawal',[\App\Http\Controllers\GepWithdrawalController::class,'store'])->middleware('auth')->name('gep.withdrawals.store');

@@ -11,6 +11,7 @@ class GepAcademicController
     {
         abort_unless(isset(GepAcademicPermissions::MENUS[$academicMenu]), 404);
         abort_unless(GepAcademicPermissions::allows($request->user(), $academicMenu), 403);
+        if($academicMenu==='attendance')return app(GepAttendanceController::class)->index($request);
         return view('gep.academic-module', ['current' => GepAcademicPermissions::MENUS[$academicMenu]]);
     }
 }

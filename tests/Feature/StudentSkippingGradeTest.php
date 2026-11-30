@@ -3085,10 +3085,15 @@ it('rejects a pending request without moving grade and allows a replacement draf
 });
 
 it('prints a historical approval with its original number and blank missing dates and signatures',function(){
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     (require database_path('migrations/2026_11_11_000001_allow_unknown_historical_skipping_target_class.php'))->up();
     $record=($this->draft)();$snapshot=$record->student_snapshot;$snapshot['historical_import']=['source_file'=>'skipping_grade.xlsx','legacy_id'=>'OLD-1'];
     $record->update(['status'=>'approved','reference_number'=>'OLD-2025-007','student_snapshot'=>$snapshot,'target_class_id'=>null,'approval_date'=>null,'review_date'=>null,'approval_snapshot'=>['historical'=>true,'school_decision'=>'internal','obligations'=>[]]]);
     ($this->configure)(); // Current signature must not be inserted into a historical approval.
+    $this->actingAs($this->central)->get('/students/skipping-grade/'.$record->id)->assertOk()->assertSee('OLD-2025-007')->assertSee('Historical approval for')->assertDontSee('(effective');
+    expect($record->fresh()->approved_at)->toBeNull()->and($record->fresh()->effective_date)->toBeNull();
+    $record->update(['approved_at'=>'2025-08-15 10:30:00','effective_date'=>'2025-08-18']);
+    $this->get('/students/skipping-grade/'.$record->id)->assertOk()->assertSee('15-Aug-2025 10:30')->assertSee('(effective 18-Aug-2025)');
     $this->actingAs($this->central)->get('/students/skipping-grade/'.$record->id.'/print/approval')->assertOk()->assertSee('OLD-2025-007')->assertDontSee('alt="VP digital signature"',false)->assertDontSee('alt="Approval stamp"',false);
     expect($record->fresh()->target_class_id)->toBeNull()->and(StudentEnrollment::find(1)->grade_id)->toBe(1);
     expect(fn()=>(require database_path('migrations/2026_11_11_000001_allow_unknown_historical_skipping_target_class.php'))->down())->toThrow(RuntimeException::class,'Preserve historical requests');

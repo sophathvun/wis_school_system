@@ -47,7 +47,19 @@
                 @foreach(\App\Support\GepAcademicPermissions::MENUS as $key=>$item)
                     @if(\App\Support\GepAcademicPermissions::allows(auth()->user(),$key))
                         @php($gepAcademicActive=request()->routeIs('gep.academic.*') && request()->route('academicMenu')===$key)
+                        @if($key==='attendance')
+                        <li class="nav-item dropdown {{ $gepAcademicActive?'active':'' }}">
+                            <a class="nav-link dropdown-toggle" href="#gep-attendance-menu" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="{{ $gepAcademicActive?'true':'false' }}"><span class="nav-link-icon"><i class="ti {{ $item['icon'] }}" aria-hidden="true"></i></span><span class="nav-link-title">{{ $item['label'] }}</span></a>
+                            <div class="dropdown-menu {{ $gepAcademicActive?'show':'' }}" id="gep-attendance-menu">
+                                @foreach(\App\Support\GepAcademicPermissions::ATTENDANCE_SECTIONS as $attendanceKey=>$attendanceItem)
+                                @php($gepAttendanceSelected=$gepAcademicActive && request()->query('tab','daily')===$attendanceKey)
+                                <a class="dropdown-item {{ $gepAttendanceSelected?'active':'' }}" href="{{ route('gep.academic.index',['academicMenu'=>'attendance','tab'=>$attendanceKey,...request()->only($gepAcademicActive?['term_assignment_id','campus_id','date']:[])]) }}" @if($gepAttendanceSelected) aria-current="page" @endif><i class="ti {{ $attendanceItem['icon'] }} me-2" aria-hidden="true"></i>{{ $attendanceItem['label'] }}</a>
+                                @endforeach
+                            </div>
+                        </li>
+                        @else
                         <li class="nav-item {{ $gepAcademicActive?'active':'' }}"><a class="nav-link" href="{{ route('gep.academic.index',['academicMenu'=>$key]) }}" @if($gepAcademicActive) aria-current="page" @endif><span class="nav-link-icon"><i class="ti {{ $item['icon'] }}" aria-hidden="true"></i></span><span class="nav-link-title">{{ $item['label'] }}</span></a></li>
+                        @endif
                     @endif
                 @endforeach
                 @if($gepReportSections)

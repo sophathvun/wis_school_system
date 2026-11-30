@@ -55,6 +55,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_29_000003_register_gep_reentry_permission.php'))->up();
     (require database_path('migrations/2026_11_29_000004_create_gep_id_cards.php'))->up();
     (require database_path('migrations/2026_11_30_000001_create_gep_graduations.php'))->up();
+    (require database_path('migrations/2026_11_30_000002_create_gep_attendance.php'))->up();
     $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
     $this->request=function(array $data=[],string $method='POST'){$r=Request::create('/gep/students/enrollment',$method,$data);app()->instance('request',$r);$r->setUserResolver(fn()=>$this->user);return $r;};
     $this->payload=['source'=>'existing','student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_type_id'=>1,'class_id'=>1,'group_id'=>1,'enrollment_status'=>'active','enrolled_on'=>'2026-11-24'];
@@ -66,6 +67,106 @@ beforeEach(function(){
         $user->shouldReceive('hasPermission')->andReturnUsing(fn($code,$campus)=>!in_array($code,$denied,true)&&(int)$campus===1);
         $this->user=$user;return $user;
     };
+});
+
+function gepAttendanceFixture($test): array
+{
+    $test->travelTo(\Carbon\Carbon::parse('2026-11-30 10:00:00','Asia/Phnom_Penh'));
+    $test->controller->save(($test->request)($test->payload));$row=GepEnrollment::firstOrFail();
+    return ['term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'date'=>'2026-11-30',
+        'marks'=>[['enrollment_id'=>$row->id,'version'=>0,'status'=>'T','missed_sessions'=>1,'remarks'=>'Late for the first session']]];
+}
+
+it('records and corrects GEP attendance with optimistic locking and immutable audits without changing WIS',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);
+    $wis=DB::table('tb_student_enrollment')->get()->toJson();$profile=GepStudent::first()->toArray();
+    expect($c->save(($this->request)($data))->getStatusCode())->toBe(200);
+    $first=DB::table('tb_gep_attendance')->first();expect($first->status)->toBe('T')->and($first->missed_sessions)->toBe(1);
+    expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
+    $data['marks'][0]=[...$data['marks'][0],'version'=>1,'status'=>'P','missed_sessions'=>9,'remarks'=>'Corrected'];$c->save(($this->request)($data));
+    $saved=DB::table('tb_gep_attendance')->first();expect($saved->status)->toBe('P')->and($saved->missed_sessions)->toBe(0)->and($saved->version)->toBe(2);
+    $history=$c->history(($this->request)([],'GET'),$saved->id)->getData(true);
+    expect($history['events'])->toHaveCount(2)->and($history['events'][0]['before']['status'])->toBe('T')
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis)->and(GepStudent::first()->toArray())->toBe($profile);
+});
+
+it('blocks non school days and holidays but allows Saturday when configured for GEP',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$data['date']='2026-11-28';
+    expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+    $calendar=['term_assignment_id'=>1,'campus_id'=>1,'version'=>0,'weekdays'=>[1,2,3,4,5,6],'holidays'=>[]];
+    $c->calendar(($this->request)($calendar));$c->save(($this->request)($data));
+    expect(DB::table('tb_gep_attendance')->count())->toBe(1);
+    $calendar['version']=1;$calendar['holidays']=[['date'=>'2026-11-30','name'=>'Public Holiday']];$c->calendar(($this->request)($calendar));
+    $data['date']='2026-11-30';expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+    expect(fn()=>$c->calendar(($this->request)($calendar)))->toThrow(HttpException::class);
+    $data['date']='2026-11-29';expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+    $data['date']='2026-12-01';expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+    expect(DB::table('tb_gep_attendance_events')->where('action','calendar_updated')->count())->toBe(2);
+});
+
+it('requires separate GEP attendance actions and enforces campus and past date boundaries',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);
+    ($this->campusUser)(['gep-attendance.create']);expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-attendance.edit']);$past=$data;$past['date']='2026-11-27';expect(fn()=>$c->save(($this->request)($past)))->toThrow(HttpException::class);
+    $c->save(($this->request)($data));$data['marks'][0]['version']=1;expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
+    $data['campus_id']=2;expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-attendance.settings']);expect(fn()=>$c->calendar(($this->request)(['term_assignment_id'=>1,'campus_id'=>1,'version'=>0,'weekdays'=>[1],'holidays'=>[]])))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-attendance.delete']);expect(fn()=>$c->delete(($this->request)(['version'=>1,'reason'=>'Wrong student']),1))->toThrow(HttpException::class);
+    expect(DB::table('tb_gep_attendance')->count())->toBe(1)->and(DB::table('tb_gep_attendance_events')->count())->toBe(1);
+});
+
+it('soft deletes and restores GEP marks while preserving author and deletion reason',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));
+    $c->delete(($this->request)(['version'=>1,'reason'=>'Wrong attendance selected']),1);
+    expect(DB::table('tb_gep_attendance')->value('deleted_at'))->not->toBeNull();
+    expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
+    $data['marks'][0]['version']=2;$data['marks'][0]['status']='E';$c->save(($this->request)($data));
+    $row=DB::table('tb_gep_attendance')->first();expect($row->deleted_at)->toBeNull()->and($row->status)->toBe('E')->and($row->version)->toBe(3)->and($row->created_by)->toBe(1);
+    $events=$c->history(($this->request)([],'GET'),1)->getData(true)['events'];expect($events)->toHaveCount(3)->and($events[1]['reason'])->toBe('Wrong attendance selected');
+});
+
+it('rejects changed rosters and duplicate daily marks across terms atomically',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$bad=$data;
+    $bad['marks'][]=['enrollment_id'=>999,'version'=>0,'status'=>'P','missed_sessions'=>0];
+    expect(fn()=>$c->save(($this->request)($bad)))->toThrow(ValidationException::class);expect(DB::table('tb_gep_attendance')->count())->toBe(0);
+    $c->save(($this->request)($data));$row=GepEnrollment::first();$other=$row->replicate();$other->term_assignment_id=2;$other->save();
+    $data['term_assignment_id']=2;$data['marks'][0]['enrollment_id']=$other->id;expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+    expect(DB::table('tb_gep_attendance')->count())->toBe(1);
+    $row->update(['enrollment_status'=>'withdrawn','withdrawn_on'=>'2026-11-30']);$data['term_assignment_id']=1;$data['marks'][0]['enrollment_id']=$row->id;
+    expect(fn()=>$c->save(($this->request)($data)))->toThrow(ValidationException::class);
+});
+
+it('cascades GEP attendance options and retains historical placement after a transfer',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));$row=GepEnrollment::first();
+    $row->update(['campus_id'=>2]);
+    $view=$c->index(($this->request)(['tab'=>'records','term_assignment_id'=>1,'campus_id'=>1,'from'=>'2026-11-01','to'=>'2026-11-30'],'GET'))->getData();
+    expect($view['records']->total())->toBe(1)->and($view['options']['campus_id']->pluck('id')->all())->toBe([1])->and($view['summary']['T'])->toBe(1);
+    ($this->campusUser)();expect(fn()=>$c->index(($this->request)(['campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    expect(fn()=>$c->history(($this->request)([],'GET'),1))->not->toThrow(HttpException::class);
+    $row->update(['campus_id'=>1]);$empty=$c->index(($this->request)(['term_assignment_id'=>2,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1],'GET'))->getData();
+    expect($empty['options']['campus_id'])->toHaveCount(0)->and($empty['students'])->toHaveCount(0)->and($empty['ready'])->toBeFalse();
+});
+
+it('renders GEP daily records and calendar with floating labels and premium calendars',function(){
+    $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));$this->actingAs($this->user);
+    foreach(['daily','records','settings'] as $tab){
+        $request=($this->request)([...array_diff_key($data,['marks'=>1]),'tab'=>$tab],'GET');
+        $view=app(App\Http\Controllers\GepAcademicController::class)->index($request,'attendance');expect($view->name())->toBe('gep.attendance');
+        $html=view('gep._attendance-content',$view->getData()+['errors'=>new Illuminate\Support\ViewErrorBag])->render();
+        expect($html)->toContain('GEP STUDENT ATTENDANCE','Academic Year / Term')->not->toContain('placeholder=');
+        if($tab==='daily')expect($html)->toContain('data-premium-date-today','Mark Blank Present','data-attendance-row');
+        if($tab==='records')expect($html)->toContain('gep-attendance-records-per-page','ATTENDANCE REPORT');
+        if($tab==='settings')expect($html)->toContain('School Week / Day','Saturday','Save Calendar');
+    }
+    expect(App\Support\PermissionHierarchy::groups()['gep-attendance']['actions'])->toContain('gep-attendance.create','gep-attendance.settings');
+});
+
+it('exports GEP attendance only with export permission and neutralizes spreadsheet formulas',function(){
+    $data=gepAttendanceFixture($this);$data['marks'][0]['remarks']='=TEST()';$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));
+    ($this->campusUser)(['gep-attendance.export']);expect(fn()=>$c->export(($this->request)(['term_assignment_id'=>1],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)();$response=$c->export(($this->request)(['term_assignment_id'=>1,'from'=>'2026-11-01','to'=>'2026-11-30'],'GET'));
+    ob_start();$response->sendContent();$csv=ob_get_clean();expect($csv)->toContain("'=TEST()",'2026-11-30',GepStudent::first()->student_identifier);
+    expect(fn()=>$c->export(($this->request)(['term_assignment_id'=>1,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
 });
 
 it('promotes into a pending term while preserving identity family source status and WIS data',function(){

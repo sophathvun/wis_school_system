@@ -595,10 +595,16 @@ it('opens each GEP academic menu only with its own permission',function($menu){
     expect($route->getName())->toBe('gep.academic.index');
     expect(fn()=>(new \App\Http\Controllers\GepAcademicController)->index($request,$menu))->toThrow(HttpException::class);
     DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$this->permissions['gep-'.$menu.'.view']]);
+    if($menu==='attendance'){
+        $attendance=Mockery::mock(\App\Http\Controllers\GepAttendanceController::class);
+        $attendance->shouldReceive('index')->once()->with($request)->andReturn(view('gep.academic-module',['current'=>\App\Support\GepAcademicPermissions::MENUS[$menu]]));
+        app()->instance(\App\Http\Controllers\GepAttendanceController::class,$attendance);
+    }
     $view=(new \App\Http\Controllers\GepAcademicController)->index($request,$menu);
     expect($view->name())->toBe('gep.academic-module')->and($view->getData()['current']['label'])->toBe(\App\Support\GepAcademicPermissions::MENUS[$menu]['label']);
     $html=view('layouts.partials.gep-sidebar',['branding'=>null])->render();
     expect($html)->toContain(route('gep.academic.index',['academicMenu'=>$menu]),'aria-current="page"');
+    if($menu==='attendance')expect($html)->toContain('id="gep-attendance-menu"','Daily Attendance','Attendance Report','Attendance Setting','tab=records','tab=settings');
     foreach(array_keys(\App\Support\GepAcademicPermissions::MENUS) as $other)if($other!==$menu)expect($html)->not->toContain(route('gep.academic.index',['academicMenu'=>$other]).'"');
     expect(view('layouts.partials.navbar')->render())->toContain(\App\Support\GepAcademicPermissions::MENUS[$menu]['label']);
     $user=($this->give)(['wis']);DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$this->permissions['gep-'.$menu.'.view']]);

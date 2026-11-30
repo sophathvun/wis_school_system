@@ -1,0 +1,219 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Models\{GepEnrollment,GepStudent,GepTermAssignment,GepLevel,GepClass,GepClassType,GepGroup};
+use App\Support\GepAttendancePermissions as Access;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\{Rule,ValidationException};
+
+class GepAttendanceController
+{
+    public const STATUSES=['P'=>'Present','T'=>'Tardy','E'=>'Excused Absence','U'=>'Unexcused Absence'];
+    private const FIELDS=['campus_id','level_id','class_id','class_type_id','group_id'];
+
+    private function filters(Request $request): array
+    {
+        return $request->validate(array_fill_keys(['term_assignment_id',...self::FIELDS,'student_id'],['nullable','integer'])+[
+            'date'=>['nullable','date_format:Y-m-d'],'from'=>['nullable','date_format:Y-m-d'],'to'=>['nullable','date_format:Y-m-d','after_or_equal:from'],
+            'tab'=>['nullable',Rule::in(['daily','records','settings'])],'status'=>['nullable',Rule::in(array_keys(self::STATUSES))],
+            'perPage'=>['nullable',Rule::in(['all',15,25,50,75,100])],
+        ]);
+    }
+    private function enrollmentQuery(array $f,$campusIds)
+    {
+        return GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group'])
+            ->whereIn('campus_id',$campusIds)->where('term_assignment_id',$f['term_assignment_id']??0);
+    }
+    private function rosterQuery(array $f)
+    {
+        $q=$this->enrollmentQuery($f,[$f['campus_id']]);
+        foreach(array_diff(self::FIELDS,['campus_id']) as $field)$q->where($field,$f[$field]);
+        return $q->whereIn('enrollment_status',['active','completed','graduated','withdrawn'])
+            ->where(fn($q)=>$q->whereNull('enrolled_on')->orWhereDate('enrolled_on','<=',$f['date']))
+            ->where(fn($q)=>$q->where('enrollment_status','!=','withdrawn')->orWhereDate('withdrawn_on','>',$f['date']));
+    }
+    private function calendarData(int $term,int $campus): array
+    {
+        $row=DB::table('tb_gep_attendance_calendar')->where('term_assignment_id',$term)->where('campus_id',$campus)->first();
+        return ['weekdays'=>$row?json_decode($row->weekdays,true):[1,2,3,4,5],'holidays'=>$row?json_decode($row->holidays,true):[],'version'=>(int)($row->version??0)];
+    }
+    private function availability(array $f): array
+    {
+        $calendar=$this->calendarData((int)$f['term_assignment_id'],(int)$f['campus_id']);
+        $date=CarbonImmutable::parse($f['date']);$term=GepTermAssignment::findOrFail($f['term_assignment_id']);$reason=null;
+        if(($term->start_date&&$f['date']<$term->start_date)||($term->end_date&&$f['date']>$term->end_date))$reason='This date is outside the selected term.';
+        elseif(isset($calendar['holidays'][$f['date']]))$reason='Public holiday: '.$calendar['holidays'][$f['date']];
+        elseif(!in_array($date->dayOfWeek,$calendar['weekdays'],true))$reason=$date->format('l').' is not a school day in this GEP calendar.';
+        elseif($f['date']>now('Asia/Phnom_Penh')->toDateString())$reason='Future attendance cannot be recorded.';
+        return ['allowed'=>$reason===null,'reason'=>$reason];
+    }
+    private function options($query,array &$filters,$campuses): array
+    {
+        $options=[];$clear=false;
+        foreach(self::FIELDS as $field){
+            $ids=(clone $query)->distinct()->pluck($field);
+            $options[$field]=match($field){
+                'campus_id'=>$campuses->whereIn('id',$ids)->values(),
+                'level_id'=>GepLevel::whereIn('id',$ids)->orderBy('sort_order')->orderBy('level_name')->get(),
+                'class_id'=>GepClass::whereIn('id',$ids)->orderBy('sort_order')->orderBy('class_name')->get(),
+                'class_type_id'=>GepClassType::whereIn('id',$ids)->orderBy('sort_order')->orderBy('type_name')->get(),
+                'group_id'=>GepGroup::whereIn('id',$ids)->orderBy('sort_order')->orderBy('session_name')->get(),
+            };
+            if($clear||(!empty($filters[$field])&&!$options[$field]->contains('id',(int)$filters[$field]))){unset($filters[$field]);$clear=true;}
+            if(!empty($filters[$field]))$query->where($field,$filters[$field]);
+        }
+        $options['students']=GepStudent::whereIn('id',(clone $query)->select('gep_student_id'))->get()->sortBy(fn($s)=>$s->profile['full_name_en']??$s->student_identifier)->values();
+        if($clear||(!empty($filters['student_id'])&&!$options['students']->contains('id',(int)$filters['student_id'])))unset($filters['student_id']);
+        return $options;
+    }
+    private function records(array $f,$campuses)
+    {
+        $q=DB::table('tb_gep_attendance as a')->join('tb_gep_student as s','s.id','=','a.gep_student_id')->leftJoin('users as u','u.id','=','a.updated_by')
+            ->leftJoin('tb_school_info as c','c.id','=','a.campus_id')->leftJoin('tb_gep_level as l','l.id','=','a.level_id')
+            ->leftJoin('tb_gep_class as cl','cl.id','=','a.class_id')->leftJoin('tb_gep_class_type as ct','ct.id','=','a.class_type_id')->leftJoin('tb_gep_group as g','g.id','=','a.group_id')
+            ->whereIn('a.campus_id',$campuses)->where('a.term_assignment_id',$f['term_assignment_id']??0)->whereNull('a.deleted_at');
+        foreach(self::FIELDS as $field)if(!empty($f[$field]))$q->where('a.'.$field,$f[$field]);
+        return $q->when($f['student_id']??null,fn($q,$v)=>$q->where('a.gep_student_id',$v))
+            ->when($f['status']??null,fn($q,$v)=>$q->where('a.status',$v))->whereBetween('a.attendance_date',[$f['from'],$f['to']]);
+    }
+    public function index(Request $request)
+    {
+        abort_unless(Access::allows($request->user()),403);
+        $filters=$this->filters($request);$tab=$filters['tab']??'daily';$campuses=Access::campuses($request->user());
+        if(!empty($filters['campus_id']))abort_unless($campuses->contains('id',(int)$filters['campus_id']),403);
+        $terms=GepTermAssignment::with(['academicYear','term'])->get()->sortByDesc(fn($t)=>[$t->academicYear->academic_year,(int)$t->sort_order])->values();
+        if(!isset($filters['term_assignment_id']))$filters['term_assignment_id']=$terms->firstWhere('lifecycle_status','started')?->id??$terms->first()?->id;
+        $filters['date']=$filters['date']??now('Asia/Phnom_Penh')->toDateString();
+        $filters['from']=$filters['from']??substr($filters['date'],0,7).'-01';$filters['to']=$filters['to']??$filters['date'];
+        $q=$this->enrollmentQuery($filters,$campuses->pluck('id'));
+        // Record filters use stored placements, so later transfers do not hide historical classes.
+        if($tab==='records')$q=DB::table('tb_gep_attendance')->whereIn('campus_id',$campuses->pluck('id'))->where('term_assignment_id',$filters['term_assignment_id']??0)->whereNull('deleted_at');
+        if($tab==='settings'){$options=['campus_id'=>$campuses];foreach(array_diff(self::FIELDS,['campus_id']) as $key){unset($filters[$key]);$options[$key]=collect();}$options['students']=collect();unset($filters['student_id']);}
+        else $options=$this->options($q,$filters,$campuses);
+        $ready=collect(['term_assignment_id',...self::FIELDS])->every(fn($key)=>!empty($filters[$key]));
+        $calendar=!empty($filters['campus_id'])&&!empty($filters['term_assignment_id'])?$this->calendarData((int)$filters['term_assignment_id'],(int)$filters['campus_id']):null;
+        $availability=$calendar?$this->availability($filters):['allowed'=>false,'reason'=>null];
+        $students=$ready?$this->rosterQuery($filters)->get()->unique('gep_student_id')->sortBy(fn($e)=>$e->gepStudent->profile['full_name_en']??'')->values():collect();
+        if(!empty($filters['student_id']))$students=$students->where('gep_student_id',(int)$filters['student_id'])->values();
+        $marks=DB::table('tb_gep_attendance')->where('attendance_date',$filters['date'])->whereIn('gep_student_id',$students->pluck('gep_student_id'))->get()->keyBy('gep_student_id');
+        $flags=collect(['view',...array_keys(Access::ACTIONS)])->mapWithKeys(fn($action)=>[$action=>!empty($filters['campus_id'])&&Access::allows($request->user(),$action,(int)$filters['campus_id'])])->all();
+        $perPage=$filters['perPage']??15;$recordQuery=$this->records($filters,$campuses->pluck('id'));$size=$perPage==='all'?max(1,(clone $recordQuery)->count()):(int)$perPage;
+        $records=$recordQuery->select('a.*','s.student_identifier','s.profile','u.name as updated_name','c.campus_name_en','l.level_name','cl.class_name','ct.type_name','g.session_name')->orderByDesc('a.attendance_date')->orderBy('s.student_identifier')->paginate($size)->withQueryString();
+        $summary=$tab==='records'?(clone $recordQuery)->reorder()->select('a.status',DB::raw('count(*) as total'))->groupBy('a.status')->pluck('total','status'):
+            $marks->filter(fn($m)=>!$m->deleted_at&&(int)$m->term_assignment_id===(int)($filters['term_assignment_id']??0)&&collect(self::FIELDS)->every(fn($key)=>(int)$m->$key===(int)($filters[$key]??0)))->countBy('status');
+        return view('gep.attendance',compact('filters','tab','campuses','terms','options','ready','calendar','availability','students','marks','flags','records','perPage','summary')+['statuses'=>self::STATUSES]);
+    }
+    private function scope(Request $request): array
+    {
+        $f=$request->validate(array_fill_keys(['term_assignment_id',...self::FIELDS],['required','integer'])+['date'=>['required','date_format:Y-m-d']]);
+        abort_unless(Access::allows($request->user(),'view',(int)$f['campus_id']),403);
+        return $f;
+    }
+    private function event(?object $before,?object $after,string $action,Request $request,?string $reason=null): void
+    {
+        $row=$after??$before;
+        DB::table('tb_gep_attendance_events')->insert(['attendance_id'=>$row->id,'campus_id'=>$row->campus_id,'gep_student_id'=>$row->gep_student_id,'action'=>$action,
+            'before_values'=>$before?json_encode($before,JSON_THROW_ON_ERROR):null,'after_values'=>$after?json_encode($after,JSON_THROW_ON_ERROR):null,
+            'reason'=>$reason,'user_id'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+    }
+    public function save(Request $request)
+    {
+        $f=$this->scope($request);
+        $data=$request->validate(['marks'=>['required','array','min:1','max:500'],'marks.*.enrollment_id'=>['required','integer','distinct'],
+            'marks.*.version'=>['required','integer','min:0'],'marks.*.status'=>['required',Rule::in(array_keys(self::STATUSES))],
+            'marks.*.missed_sessions'=>['required','integer','between:0,99'],'marks.*.remarks'=>['nullable','string','max:500'],
+            'only_blank'=>['sometimes','boolean']]);
+        DB::transaction(function()use($f,$data,$request){
+            DB::table('tb_school_info')->where('id',$f['campus_id'])->lockForUpdate()->first();
+            GepTermAssignment::whereKey($f['term_assignment_id'])->lockForUpdate()->firstOrFail();
+            $availability=$this->availability($f);
+            if(!$availability['allowed'])throw ValidationException::withMessages(['date'=>$availability['reason']]);
+            if($f['date']<now('Asia/Phnom_Penh')->toDateString())abort_unless(Access::allows($request->user(),'edit',(int)$f['campus_id']),403,'Past attendance requires Edit permission.');
+            $rows=$this->rosterQuery($f)->whereIn('id',array_column($data['marks'],'enrollment_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if($rows->count()!==count($data['marks']))throw ValidationException::withMessages(['marks'=>'The class roster changed. Refresh the page before saving.']);
+            $seen=[];
+            foreach($data['marks'] as $mark){
+                $row=$rows[$mark['enrollment_id']];
+                if(isset($seen[$row->gep_student_id]))throw ValidationException::withMessages(['marks'=>'A student cannot be marked twice on the same date.']);$seen[$row->gep_student_id]=true;
+                $old=DB::table('tb_gep_attendance')->where('gep_student_id',$row->gep_student_id)->where('attendance_date',$f['date'])->lockForUpdate()->first();
+                // A different term/class register must never be silently overwritten, including deleted records.
+                if($old&&((int)$old->term_assignment_id!==(int)$f['term_assignment_id']||(int)$old->campus_id!==(int)$f['campus_id']||(int)$old->enrollment_id!==$row->id))
+                    throw ValidationException::withMessages(['marks'=>'This student already has attendance in another register on this date. Correct the original record.']);
+                if($old&&collect(self::FIELDS)->contains(fn($key)=>(int)$old->$key!==(int)$f[$key]))throw ValidationException::withMessages(['marks'=>'This student has attendance in a different class or group. The original placement must be preserved.']);
+                if(($data['only_blank']??false)&&$old&&!$old->deleted_at)continue;
+                abort_if((int)($old->version??0)!==(int)$mark['version'],409,'Another staff member changed attendance. Reload before saving.');
+                abort_unless(Access::allows($request->user(),$old&&!$old->deleted_at?'edit':'create',(int)$f['campus_id']),403);
+                $values=['enrollment_id'=>$row->id,'gep_student_id'=>$row->gep_student_id,'term_assignment_id'=>$f['term_assignment_id'],'attendance_date'=>$f['date'],
+                    'status'=>$mark['status'],'missed_sessions'=>$mark['status']==='P'?0:$mark['missed_sessions'],'remarks'=>$mark['remarks']??null,'version'=>(int)($old->version??0)+1,
+                    'updated_by'=>$request->user()->id,'updated_at'=>now(),'deleted_at'=>null];
+                foreach(self::FIELDS as $key)$values[$key]=$row->$key;
+                if($old){$id=$old->id;DB::table('tb_gep_attendance')->where('id',$id)->update($values);}
+                else $id=DB::table('tb_gep_attendance')->insertGetId($values+['created_by'=>$request->user()->id,'created_at'=>now()]);
+                $this->event($old,DB::table('tb_gep_attendance')->where('id',$id)->first(),$old?($old->deleted_at?'restored':'updated'):'created',$request);
+            }
+        });
+        return response()->json(['message'=>'GEP attendance saved successfully.']);
+    }
+    public function delete(Request $request,int $attendance)
+    {
+        $data=$request->validate(['version'=>['required','integer','min:1'],'reason'=>['required','string','max:500']]);
+        $initial=DB::table('tb_gep_attendance')->where('id',$attendance)->first();abort_unless($initial,404);
+        abort_unless(Access::allows($request->user(),'delete',(int)$initial->campus_id),403);
+        DB::transaction(function()use($attendance,$initial,$data,$request){
+            DB::table('tb_school_info')->where('id',$initial->campus_id)->lockForUpdate()->first();
+            $old=DB::table('tb_gep_attendance')->where('id',$attendance)->lockForUpdate()->first();
+            abort_if($old->deleted_at||(int)$old->version!==(int)$data['version'],409,'This record changed. Reload before deleting.');
+            DB::table('tb_gep_attendance')->where('id',$attendance)->update(['deleted_at'=>now(),'version'=>$old->version+1,'updated_by'=>$request->user()->id,'updated_at'=>now()]);
+            $this->event($old,DB::table('tb_gep_attendance')->where('id',$attendance)->first(),'deleted',$request,$data['reason']);
+        });
+        return response()->json(['message'=>'Attendance deleted. The audit history is retained.']);
+    }
+    public function history(Request $request,int $attendance)
+    {
+        $mark=DB::table('tb_gep_attendance')->where('id',$attendance)->first();abort_unless($mark,404);
+        abort_unless(Access::allows($request->user(),'view',(int)$mark->campus_id),403);
+        $events=DB::table('tb_gep_attendance_events as e')->leftJoin('users as u','u.id','=','e.user_id')->where('e.attendance_id',$attendance)->where('e.campus_id',$mark->campus_id)->orderByDesc('e.id')->get(['e.*','u.name']);
+        return response()->json(['events'=>$events->map(function($e){
+            $before=json_decode($e->before_values??'null',true);$after=json_decode($e->after_values??'null',true);
+            return ['action'=>ucfirst($e->action),'by'=>$e->name??'Former user','at'=>CarbonImmutable::parse($e->created_at)->format('d-M-Y H:i'),
+                'before'=>$before?['status'=>$before['status'],'sessions'=>$before['missed_sessions'],'remarks'=>$before['remarks']]:null,
+                'after'=>$after?['status'=>$after['status'],'sessions'=>$after['missed_sessions'],'remarks'=>$after['remarks']]:null,'reason'=>$e->reason];
+        })]);
+    }
+    public function calendar(Request $request)
+    {
+        $data=$request->validate(['term_assignment_id'=>['required','integer','exists:tb_gep_term_assignment,id'],'campus_id'=>['required','integer'],
+            'version'=>['required','integer','min:0'],'weekdays'=>['required','array','min:1','max:7'],'weekdays.*'=>['required','integer','between:0,6','distinct'],
+            'holidays'=>['present','array','max:366'],'holidays.*.date'=>['required','date_format:Y-m-d','distinct'],'holidays.*.name'=>['required','string','max:200']]);
+        abort_unless(Access::allows($request->user(),'settings',(int)$data['campus_id']),403);
+        DB::transaction(function()use($data,$request){
+            DB::table('tb_school_info')->where('id',$data['campus_id'])->lockForUpdate()->first();
+            $scope=['term_assignment_id'=>$data['term_assignment_id'],'campus_id'=>$data['campus_id']];
+            $before=DB::table('tb_gep_attendance_calendar')->where($scope)->lockForUpdate()->first();
+            abort_if((int)($before->version??0)!==(int)$data['version'],409,'The calendar changed. Reload before saving.');
+            $days=array_map('intval',$data['weekdays']);sort($days);$holidays=[];foreach($data['holidays'] as $holiday)$holidays[$holiday['date']]=$holiday['name'];ksort($holidays);
+            $values=['weekdays'=>json_encode($days),'holidays'=>json_encode((object)$holidays),'version'=>$data['version']+1,'updated_by'=>$request->user()->id,'updated_at'=>now()];
+            if($before)DB::table('tb_gep_attendance_calendar')->where('id',$before->id)->update($values);
+            else DB::table('tb_gep_attendance_calendar')->insert($scope+$values+['created_at'=>now()]);
+            DB::table('tb_gep_attendance_events')->insert(['campus_id'=>$data['campus_id'],'action'=>'calendar_updated','before_values'=>$before?json_encode($before):null,
+                'after_values'=>json_encode($scope+$values),'user_id'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+        });
+        return response()->json(['message'=>'GEP school calendar saved successfully.']);
+    }
+    public function export(Request $request)
+    {
+        abort_unless(Access::allows($request->user(),'export'),403);$f=$this->filters($request);
+        $f['from']=$f['from']??now('Asia/Phnom_Penh')->startOfMonth()->toDateString();$f['to']=$f['to']??now('Asia/Phnom_Penh')->toDateString();
+        $campuses=Access::campuses($request->user(),'export')->pluck('id');
+        if(!empty($f['campus_id']))abort_unless($campuses->contains((int)$f['campus_id']),403);
+        $query=$this->records($f,$campuses)->select('a.*','s.student_identifier','s.profile')->orderBy('a.id');
+        return response()->streamDownload(function()use($query){
+            $out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");
+            fputcsv($out,['student_id','student_name','attendance_date','attendance','missed_sessions','reason','term_assignment_id','campus_id','level_id','class_id','class_type_id','group_id'],',','"','');
+            foreach($query->cursor() as $r){$name=json_decode($r->profile,true)['full_name_en']??'';$values=[$r->student_identifier,$name,$r->attendance_date,$r->status,$r->missed_sessions,$r->remarks,$r->term_assignment_id,$r->campus_id,$r->level_id,$r->class_id,$r->class_type_id,$r->group_id];
+                fputcsv($out,array_map(fn($v)=>is_string($v)&&preg_match('/^[=+@\-\t\r\n]/u',$v)?"'".$v:$v,$values),',','"','');}fclose($out);
+        },'gep-attendance-'.now()->format('Ymd-His').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
+    }
+}

@@ -11,6 +11,7 @@
     $existingPromotion=$record->student_snapshot['existing_promotion']??null;
     $sequential=$record->usesSequentialFlow();
     $historical=!empty($s['historical_import']);
+    $approvalName=$sequential?($record->approvalSteps->last()?->actor_snapshot['name']??$record->approver?->name):$record->approver?->name;
     $canFinalize=!$historical && ($sequential?($canReview && $currentStep?->is_final):$permissions['approve']);
     $canReject=!$historical && ($sequential?$canReview:$permissions['reject']);
     $canManageDocuments=$record->status==='draft' && \App\Support\StudentSkippingGradePermissions::canEdit(auth()->user(),$record);
@@ -114,7 +115,14 @@
     @endif
     @if($record->status==='approved')
         @if($record->approval_snapshot['custom_options']??[])<div class="card mb-3"><div class="card-body">@include('student-skipping-grade._saved-options',['optionsTitle'=>'Additional Approval Options','savedOptions'=>$record->approval_snapshot['custom_options']])</div></div>@endif
-        <div class="alert alert-success"><strong>{{ $record->reference_number }}</strong> · Approved by {{ $sequential?($record->approvalSteps->last()?->actor_snapshot['name']??$record->approver?->name):$record->approver?->name }} on {{ $record->approved_at->format('d-M-Y H:i') }}. Enrollment prepared in {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }} (effective {{ $record->effective_date->format('d-M-Y') }}).</div>
+        <div class="alert alert-success">
+            <strong>{{ $record->reference_number }}</strong> · Approved
+            @if($approvalName) by {{ $approvalName }} @endif
+            @if($record->approved_at) on {{ $record->approved_at->format('d-M-Y H:i') }} @endif.
+            @if($historical)Historical approval for @else Enrollment prepared in @endif
+            {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}
+            @if($record->effective_date) (effective {{ $record->effective_date->format('d-M-Y') }}) @endif.
+        </div>
     @endif
     @if($record->status==='rejected')<div class="alert alert-danger"><strong>Rejected</strong><p class="mb-0 skipping-prewrap">{{ $record->rejection_reason }}</p></div>@endif
 </div>

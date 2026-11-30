@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\DB;
 
 class GepAcademicPermissions
 {
+    public const ATTENDANCE_SECTIONS = [
+        'daily'=>['label'=>'Daily Attendance','icon'=>'ti-list-check'],
+        'records'=>['label'=>'Attendance Report','icon'=>'ti-report-analytics'],
+        'settings'=>['label'=>'Attendance Setting','icon'=>'ti-calendar-cog'],
+    ];
     public const MENUS = [
         'attendance' => ['label' => 'GEP Stu. Attendance', 'icon' => 'ti-calendar-check'],
         'grading' => ['label' => 'Grading', 'icon' => 'ti-report'],
@@ -23,6 +28,9 @@ class GepAcademicPermissions
     public static function registerMissing(): void
     {
         foreach (self::catalog() as $row) DB::table('access_permissions')->insertOrIgnore([...$row, 'created_at' => now(), 'updated_at' => now()]);
+        foreach(GepAttendancePermissions::ACTIONS as $action=>$label)DB::table('access_permissions')->insertOrIgnore([
+            'code'=>'gep-attendance.'.$action,'module'=>'gep-attendance','action'=>$action,'name'=>$label,'created_at'=>now(),'updated_at'=>now(),
+        ]);
     }
 
     public static function allows(?User $user, string $menu): bool
