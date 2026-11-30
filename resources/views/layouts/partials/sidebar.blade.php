@@ -35,38 +35,7 @@
         @if(count(\App\Support\ProgramWorkspace::available(auth()->user()))>1)
         <div class="program-mobile-navbar-switch d-lg-none">@include('layouts.partials.program-switcher')</div>
         @endif
-        <div class="navbar-nav flex-row d-lg-none">
-            <div class="nav-item">
-                <a href="{{ request()->fullUrlWithQuery(['theme' => 'dark']) }}" class="nav-link px-0 hide-theme-dark" title="Enable dark mode"
-                    data-bs-toggle="tooltip" data-bs-placement="bottom">
-                    <i class="ti ti-moon icon"></i>
-                </a>
-                <a href="{{ request()->fullUrlWithQuery(['theme' => 'light']) }}" class="nav-link px-0 hide-theme-light" title="Enable light mode"
-                    data-bs-toggle="tooltip" data-bs-placement="bottom">
-                    <i class="ti ti-sun icon"></i>
-                </a>
-            </div>
-            <div class="nav-item dropdown ms-3 mobile-navbar-notifications">
-                <a href="#" class="nav-link px-0 position-relative" data-bs-toggle="dropdown"
-                    data-bs-auto-close="outside" aria-expanded="false" aria-label="Show notifications"
-                    data-navbar-notification-toggle>
-                    <i class="ti ti-bell icon"></i>
-                    <span class="navbar-notification-badge {{ $headerUnreadNotifications ? '' : 'd-none' }}"
-                        data-navbar-notification-badge>{{ $headerUnreadNotifications }}</span>
-                </a>
-                @include('layouts.partials.notification-menu', ['mobile' => true])
-            </div>
-            @auth
-                <div class="nav-item dropdown ms-3">
-                    <a href="#" class="nav-link d-flex align-items-center p-0" data-bs-toggle="dropdown"
-                        aria-label="Open profile menu">
-                        <span class="avatar avatar-sm"
-                            @if (auth()->user()->photo_path) style="background-image: url('{{ asset('storage/' . auth()->user()->photo_path) }}')" @endif></span>
-                    </a>
-                    @include('layouts.partials.profile-menu', ['mobile' => true])
-                </div>
-            @endauth
-        </div>
+        @include('layouts.partials.mobile-navbar-actions')
         <div class="collapse navbar-collapse" id="sidebar-menu">
             {{-- search sidebar --}}
             <div class="input-icon sidebar-search-box">

@@ -9,8 +9,7 @@ import {startBackgroundPolling} from './helpers/backgroundPolling.js';
     const notificationFilterButtons = [...document.querySelectorAll("[data-navbar-notification-filter]")];
     const notificationReadAllButtons = [...document.querySelectorAll("[data-navbar-notification-read-all]")];
     const notificationMenu = notificationMenus[0] || null;
-    const chatBadge = document.getElementById("chat-unread-badge");
-    const chatLauncherBadge = document.getElementById("school-chat-unread-badge");
+    const chatBadges = [...document.querySelectorAll("#chat-unread-badge, #school-chat-unread-badge, [data-navbar-chat-badge]")];
     const appIconUrl = document.querySelector('link[rel="apple-touch-icon"]')?.href || "/app-icon.svg";
 
     let notificationItems = notificationMenu ? JSON.parse(notificationMenu.dataset.navbarNotificationPayload || "[]") : [];
@@ -136,7 +135,7 @@ import {startBackgroundPolling} from './helpers/backgroundPolling.js';
     renderNotificationList(notificationItems);
 
     const chatUnreadPolling = startBackgroundPolling(async () => {
-        if (!chatBadge && !chatLauncherBadge) return;
+        if (!chatBadges.length) return;
         try {
             const response = await fetch("/communication/chat/unread", {
                 headers: { Accept: "application/json" },
@@ -144,7 +143,7 @@ import {startBackgroundPolling} from './helpers/backgroundPolling.js';
             if (!response.ok) return;
             const data = await response.json();
             const unreadCount = Number(data.unread || 0);
-            [chatBadge, chatLauncherBadge].forEach((badge) => {
+            chatBadges.forEach((badge) => {
                 if (!badge) return;
                 badge.textContent = unreadCount > 99 ? "99+" : unreadCount;
                 badge.classList.toggle("d-none", unreadCount === 0);

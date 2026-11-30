@@ -3393,3 +3393,11 @@ html[data-bs-theme="dark"] .program-single-workspace {
 #gep-term-assignments .wmi-picker-option.is-selected .wmi-picker-check{visibility:visible}
 #gep-term-assignments .wmi-picker-option:hover,#gep-term-assignments .wmi-picker-option:focus-visible{outline:0;background:var(--tblr-bg-surface-secondary);box-shadow:inset 0 0 0 1px var(--tblr-primary)}
 #gep-term-assignments .wmi-picker-status{padding:12px;font-size:.82rem;color:var(--tblr-secondary-color);text-align:center}
+
+@media(max-width:991.98px){
+    .navbar-vertical.app-sidebar .navbar-brand{flex-basis:0}
+    .navbar-vertical.app-sidebar .mobile-navbar-actions{flex:0 0 auto;align-items:center;gap:2px!important;margin-left:auto!important}
+    .navbar-vertical.app-sidebar .mobile-navbar-actions>.nav-item{margin:0!important;flex:0 0 30px;width:30px}
+    .navbar-vertical.app-sidebar .mobile-navbar-actions>.nav-item>.nav-link{min-width:30px;height:38px;padding:3px!important;justify-content:center}
+    .navbar-vertical.app-sidebar .mobile-navbar-actions .avatar{width:28px;height:28px;min-width:28px;font-size:12px}
+}

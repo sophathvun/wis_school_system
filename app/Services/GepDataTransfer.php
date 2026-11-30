@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 
 class GepDataTransfer
 {
-    public const ENROLLMENT=['student_identifier','academic_year','term','campus','level','class','class_type','group','student_type','enrollment_status','enrolled_on','notes'];
+    public const ENROLLMENT=['student_identifier','academic_year','term','campus','level','class','class_type','group','student_type','enrollment_status','enrolled_on','withdrawn_on','withdrawal_reason','withdrawal_notes','notes'];
     public const FAMILY=['family_number','relationship_type','full_name_en','full_name_kh','phone','occupation','nationality','workplace'];
     public function columns(string $type): array
     {
@@ -20,7 +20,7 @@ class GepDataTransfer
             $common=['student_identifier'=>'2619000'.$i];
             return match($type){
                 'students'=>$common+['full_name_en'=>$i===1?'SAMPLE SOK DARA':'SAMPLE CHAN SREY','gender'=>$i===1?'M':'F','date_of_birth'=>'2010-01-0'.$i,'family_number'=>'GEP-F'.$common['student_identifier'],'home_phone'=>'+8551234567'.$i,'nationality_en'=>'Cambodian','birth_country_en'=>'Cambodia','address_country_en'=>'Cambodia','birth_province_en'=>'Phnom Penh','address_province_en'=>'Phnom Penh','address_district_en'=>'Sen Sok','address_commune_en'=>'Tuek Thla','address_village_en'=>'Sample village '.$i,'address_house_no_en'=>'12'.$i,'address_street_en'=>'10'.$i,'current_address_en'=>'Sample address '.$i,'email'=>'sample'.$i.'@example.com'],
-                'enrollments'=>$common+['academic_year'=>'2026','term'=>'Term 1','campus'=>'STD','level'=>'Level 1','class'=>'A','class_type'=>'Full-Time','group'=>'M','student_type'=>'new','enrollment_status'=>'active','enrolled_on'=>'2026-11-26','notes'=>'Sample only: replace settings with exact names from GEP Settings.'],
+                'enrollments'=>$common+['academic_year'=>'2026','term'=>'Term 1','campus'=>'STD','level'=>'Level 1','class'=>'A','class_type'=>'Full-Time','group'=>'M','student_type'=>'new','enrollment_status'=>$i===1?'active':'withdrawn','enrolled_on'=>'2026-11-26','withdrawn_on'=>$i===2?'2026-11-27':'','withdrawal_reason'=>$i===2?'Transferred to another school':'','withdrawal_notes'=>$i===2?'Sample only: parent confirmed withdrawal.':'','notes'=>'Sample only: replace settings with exact names from GEP Settings.'],
                 'families'=>['family_number'=>'GEP-F26190001','relationship_type'=>$i===1?'mother':'father','full_name_en'=>'SAMPLE PARENT '.$i,'phone'=>'+8551234567'.$i,'nationality'=>'Cambodia','occupation'=>'Teacher','workplace'=>'Sample workplace'],
             };
         },[1,2]);
@@ -81,7 +81,7 @@ class GepDataTransfer
         foreach($rows as $index=>$row){
             try{
                 if($type==='families')$row=$this->familyKey($row);
-                $required=match($type){'students'=>['student_identifier','full_name_en'],'enrollments'=>array_diff(self::ENROLLMENT,['notes','student_type']),'families'=>['family_number','relationship_type']};
+                $required=match($type){'students'=>['student_identifier','full_name_en'],'enrollments'=>array_diff(self::ENROLLMENT,['notes','student_type','withdrawn_on','withdrawal_reason','withdrawal_notes']),'families'=>['family_number','relationship_type']};
                 foreach($required as $field)if(blank($row[$field]??null))throw new \RuntimeException("{$field} is required.");
                 if($type==='families'&&!collect(array_intersect_key($row,array_flip(['full_name_en','full_name_kh','phone','occupation','nationality','workplace'])))->contains(fn($value)=>filled($value)))throw new \RuntimeException('Provide at least one family detail; other fields may remain blank.');
                 $key=implode('|',array_map(fn($f)=>$row[$f]??'',match($type){'students'=>['student_identifier'],'enrollments'=>['student_identifier','academic_year','term'],'families'=>['family_number','relationship_type']}));
@@ -110,9 +110,12 @@ class GepDataTransfer
                         if($enrollment)abort_unless(Access::allows($user,'edit',$enrollment->campus_id),403);
                         if(!$enrollment)$enrollment=new GepEnrollment(['gep_student_id'=>$member->id,'term_assignment_id'=>$assignment,'created_by'=>$user->id]);
                         $before=$new?null:$enrollment->toArray();
-                        Validator::make($row,['student_type'=>'nullable|in:new,old','enrollment_status'=>'required|in:active,pending,completed,withdrawn,graduated','enrolled_on'=>'required|date_format:Y-m-d','notes'=>'nullable|string|max:2000'])->validate();
+                        Validator::make($row,['student_type'=>'nullable|in:new,old','enrollment_status'=>'required|in:active,pending,completed,withdrawn,graduated','enrolled_on'=>'required|date_format:Y-m-d','notes'=>'nullable|string|max:2000','withdrawn_on'=>'nullable|date_format:Y-m-d|after_or_equal:enrolled_on|before_or_equal:today','withdrawal_reason'=>'nullable|string|max:500','withdrawal_notes'=>'nullable|string|max:2000'])->validate();
+                        $withdrawalFields=['withdrawn_on','withdrawal_reason','withdrawal_notes'];
+                        if($row['enrollment_status']!=='withdrawn' && collect($withdrawalFields)->contains(fn($field)=>filled($row[$field]??null)))throw new \RuntimeException('Withdrawal details may only be supplied when enrollment_status is withdrawn.');
                         $values=['campus_id'=>$campus,'enrollment_status'=>$row['enrollment_status'],'enrolled_on'=>$row['enrolled_on']];
                         foreach(['level'=>['level','level_name'],'class'=>['class','class_name'],'class_type'=>['class_type','type_name'],'group'=>['group','group_code']] as $name=>[$table,$column])$values[$name.'_id']=$this->lookup('tb_gep_'.$table,$column,$row[$name]);
+                        foreach($withdrawalFields as $field)if(filled($row[$field]??null))$values[$field]=$row[$field];
                         if(filled($row['student_type']??null))$values['student_type']=$row['student_type'];
                         if(filled($row['notes']??null))$values['notes']=$row['notes'];
                         $enrollment->fill($values);$enrollment->updated_by=$user->id;$enrollment->save();
@@ -152,7 +155,7 @@ class GepDataTransfer
         }
         $rows=[];foreach($enrollments as $record){
             $row=['student_identifier'=>$record->gepStudent->student_identifier,'academic_year'=>$record->termAssignment->academicYear->academic_year,'term'=>$record->termAssignment->term->term_name];
-            if($type==='enrollments')$rows[]=$row+['campus'=>$record->campus->campus_name_en,'level'=>$record->level->level_name,'class'=>$record->schoolClass->class_name,'class_type'=>$record->classType->type_name,'group'=>$record->group->group_code,'student_type'=>$record->student_type,'enrollment_status'=>$record->enrollment_status,'enrolled_on'=>$record->enrolled_on?->format('Y-m-d'),'notes'=>$record->notes];
+            if($type==='enrollments')$rows[]=$row+['campus'=>$record->campus->campus_name_en,'level'=>$record->level->level_name,'class'=>$record->schoolClass->class_name,'class_type'=>$record->classType->type_name,'group'=>$record->group->group_code,'student_type'=>$record->student_type,'enrollment_status'=>$record->enrollment_status,'enrolled_on'=>$record->enrolled_on?->format('Y-m-d'),'withdrawn_on'=>$record->withdrawn_on?->format('Y-m-d'),'withdrawal_reason'=>$record->withdrawal_reason,'withdrawal_notes'=>$record->withdrawal_notes,'notes'=>$record->notes];
         }return $rows;
     }
 }

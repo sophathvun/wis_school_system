@@ -1849,3 +1849,26 @@ it('restricts graduation actions and history to granted campuses and rejects sta
     expect(fn()=>$controller->index(($this->request)(['history_campus_id'=>2],'GET')))->toThrow(HttpException::class);
     $id=DB::table('access_permissions')->where('code','gep-students.graduation.apply')->value('id');expect(DB::table('access_role_permissions')->where('permission_id',$id)->where('role_id',2)->count())->toBe(0);
 });
+
+it('imports previews and exports optional GEP enrollment withdrawal details without clearing blanks',function(){
+    $transfer=app(\App\Services\GepDataTransfer::class);
+    $this->controller->save(($this->request)($this->payload));
+    DB::table('tb_gep_term_assignment')->where('id',2)->delete();
+    $row=['student_identifier'=>GepStudent::first()->student_identifier,'academic_year'=>'2026','term'=>'Term 1','campus'=>'BKK','level'=>'Level 1','class'=>'A','class_type'=>'Full-Time','group'=>'M','enrollment_status'=>'withdrawn','enrolled_on'=>'2026-01-01',
+        'withdrawn_on'=>'2026-11-20','withdrawal_reason'=>'Moved to another school','withdrawal_notes'=>'Parent confirmed.'];
+    DB::beginTransaction();$transfer->import('enrollments',[$row],$this->user);DB::rollBack();
+    expect(GepEnrollment::first()->enrollment_status)->toBe('active')->and(GepEnrollment::first()->withdrawn_on)->toBeNull();
+    DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user));
+    $saved=GepEnrollment::first();expect($saved->withdrawn_on->format('Y-m-d'))->toBe('2026-11-20')->and($saved->withdrawal_reason)->toBe($row['withdrawal_reason']);
+    DB::transaction(fn()=>$transfer->import('enrollments',[[...$row,'withdrawn_on'=>'','withdrawal_reason'=>'','withdrawal_notes'=>'']],$this->user));
+    $export=$transfer->export('enrollments',$this->user)[0];
+    foreach(['withdrawn_on','withdrawal_reason','withdrawal_notes'] as $field)expect($export[$field])->toBe($row[$field]);
+    $legacy=array_diff_key($row,array_flip(['withdrawn_on','withdrawal_reason','withdrawal_notes']));
+    DB::transaction(fn()=>$transfer->import('enrollments',[$legacy],$this->user));expect(GepEnrollment::first()->withdrawal_notes)->toBe('Parent confirmed.');
+    expect($transfer->columns('enrollments'))->toContain('withdrawn_on','withdrawal_reason','withdrawal_notes');
+    expect($transfer->samples('enrollments')[1]['enrollment_status'])->toBe('withdrawn')->and($transfer->samples('enrollments')[1]['withdrawal_reason'])->not->toBeEmpty();
+    foreach([[...$row,'withdrawn_on'=>'2025-12-31'],[...$row,'withdrawn_on'=>now()->addDay()->format('Y-m-d')],[...$row,'enrollment_status'=>'active'],[...$row,'withdrawal_reason'=>str_repeat('x',501)]] as $invalid){
+        expect(fn()=>DB::transaction(fn()=>$transfer->import('enrollments',[$invalid],$this->user)))->toThrow(ValidationException::class);
+    }
+    expect(GepEnrollment::first()->withdrawal_reason)->toBe('Moved to another school');
+});
