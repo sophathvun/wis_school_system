@@ -104,6 +104,7 @@ export default defineConfig({
                 "resources/js/studentReentry.js",
                 "resources/js/gepReentry.js",
                 "resources/js/gepIdCards.js",
+                "resources/js/gepGraduation.js",
                 "resources/js/studentSearch.js",
                 "resources/js/studentIdCardQr.js",
                 "resources/js/studentWithdrawal.js",

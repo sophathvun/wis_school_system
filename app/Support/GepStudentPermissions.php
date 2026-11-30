@@ -26,6 +26,7 @@ class GepStudentPermissions
         $rows[]=['code'=>'gep-students.withdrawal.withdraw','module'=>'gep-students.withdrawal','action'=>'withdraw','name'=>'Withdraw GEP students within permitted campuses'];
         $rows[]=['code'=>'gep-students.reentry.reenter','module'=>'gep-students.reentry','action'=>'reenter','name'=>'Re-enter GEP students within permitted source and destination campuses'];
         foreach(GepIdCardPermissions::catalog() as $action=>$label)$rows[]=['code'=>'gep-students.id-card.'.$action,'module'=>'gep-students.id-card','action'=>$action,'name'=>$label];
+        foreach(GepGraduationPermissions::ACTIONS as $action=>$label)$rows[]=['code'=>'gep-students.graduation.'.$action,'module'=>'gep-students.graduation','action'=>$action,'name'=>$label];
         return $rows;
     }
     public static function registerMissing():void

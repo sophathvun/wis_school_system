@@ -54,6 +54,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_29_000002_add_gep_withdrawal_details.php'))->up();
     (require database_path('migrations/2026_11_29_000003_register_gep_reentry_permission.php'))->up();
     (require database_path('migrations/2026_11_29_000004_create_gep_id_cards.php'))->up();
+    (require database_path('migrations/2026_11_30_000001_create_gep_graduations.php'))->up();
     $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
     $this->request=function(array $data=[],string $method='POST'){$r=Request::create('/gep/students/enrollment',$method,$data);app()->instance('request',$r);$r->setUserResolver(fn()=>$this->user);return $r;};
     $this->payload=['source'=>'existing','student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_type_id'=>1,'class_id'=>1,'group_id'=>1,'enrollment_status'=>'active','enrolled_on'=>'2026-11-24'];
@@ -1524,4 +1525,71 @@ it('generates all missing QR codes across permitted campuses independent of filt
         ->and(DB::table('tb_student')->get()->toJson())->toBe($wis);
     $tokens=DB::table('tb_gep_student')->pluck('id_card_qr_code')->all();$controller->generateAll(($this->request)([]));
     expect(DB::table('tb_gep_student')->pluck('id_card_qr_code')->all())->toBe($tokens);
+});
+
+it('applies GEP graduation as pending result without a certificate or enrollment changes and excludes duplicate applications',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$before=$row->getAttributes();$profile=$row->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();
+    $controller=app(App\Http\Controllers\GepGraduationController::class);
+    $params=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'student_ids'=>[$row->gep_student_id]];
+    $view=$controller->index(($this->request)($params,'GET'))->getData();expect($view['students'])->toHaveCount(1)->and($view['selected'])->toHaveCount(1);
+    $html=view('gep._graduation-content',$view)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
+    expect($html)->toContain('GRADUATION HISTORY','Student Graduation','Pending Result','data-premium-date-today')->not->toContain('name="certificate_number"','placeholder=');
+    $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'graduation_date'=>'2026-11-30','notes'=>'Awaiting term results'];
+    $controller->apply(($this->request)($payload));$graduation=App\Models\GepGraduation::firstOrFail();
+    expect($graduation->status)->toBe('pending_result')->and($graduation->certificate_number)->toBeNull()->and($row->fresh()->getAttributes())->toBe($before)
+        ->and($row->gepStudent->fresh()->toArray())->toBe($profile)->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis);
+    expect($controller->index(($this->request)($params,'GET'))->getData()['students'])->toHaveCount(0);
+    expect(fn()=>$controller->apply(($this->request)($payload)))->toThrow(ValidationException::class);
+    $data=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($data['history']->total())->toBe(1)->and($data['stats']['pending_result'])->toBe(1);
+    expect(view('gep._graduation-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render())->toContain('Confirm Pass','Cancel Graduation','Not issued');
+});
+
+it('confirms term pass without a certificate and cancels failed GEP graduation while preserving both audit events',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$controller=app(App\Http\Controllers\GepGraduationController::class);
+    $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'graduation_date'=>'2026-11-30'];
+    $controller->apply(($this->request)($payload));$record=App\Models\GepGraduation::firstOrFail();
+    $controller->change(($this->request)(['version'=>1]),$record->id,'confirm');
+    expect($record->fresh()->status)->toBe('completed')->and($record->fresh()->certificate_number)->toBeNull()->and($row->fresh()->enrollment_status)->toBe('graduated');
+    $row->update(['notes'=>'Updated contact follow-up after confirmation']);
+    expect(fn()=>$controller->change(($this->request)(['version'=>1,'cancellation_type'=>'failed','cancellation_reason'=>'Failed term result']),$record->id,'cancel'))->toThrow(ValidationException::class);
+    $controller->change(($this->request)(['version'=>2,'cancellation_type'=>'failed','cancellation_reason'=>'Failed term result']),$record->id,'cancel');
+    expect($record->fresh()->status)->toBe('cancelled')->and($record->fresh()->certificate_number)->toBeNull()->and($record->fresh()->cancellation_reason)->toBe('Failed term result')
+        ->and($row->fresh()->enrollment_status)->toBe('active')->and($row->fresh()->notes)->toBe('Updated contact follow-up after confirmation')->and($record->fresh()->active_slot)->toBeNull();
+    expect(DB::table('tb_gep_enrollment_history')->whereIn('action',['graduation_pending','graduation_confirmed','graduation_cancelled'])->count())->toBe(3);
+    expect(fn()=>$controller->change(($this->request)(['version'=>3]),$record->id,'confirm'))->toThrow(ValidationException::class);
+    $payload['versions'][$row->id]=hash('sha256',json_encode($row->fresh()->getAttributes()));$controller->apply(($this->request)($payload));
+    expect(App\Models\GepGraduation::count())->toBe(2)->and($record->fresh()->status)->toBe('cancelled');
+});
+
+it('cancels pending graduation without overwriting a withdrawn enrollment and rejects changes to confirmed enrollments',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));$rows=GepEnrollment::orderBy('id')->get();
+    $controller=app(App\Http\Controllers\GepGraduationController::class);
+    $controller->apply(($this->request)(['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30']));
+    $records=App\Models\GepGraduation::orderBy('id')->get();$rows->first()->update(['enrollment_status'=>'withdrawn']);
+    expect(fn()=>$controller->change(($this->request)(['version'=>1]),$records->first()->id,'confirm'))->toThrow(ValidationException::class);
+    $controller->change(($this->request)(['version'=>1,'cancellation_type'=>'failed','cancellation_reason'=>'Failed term result']),$records->first()->id,'cancel');
+    expect($rows->first()->fresh()->enrollment_status)->toBe('withdrawn');
+    $controller->change(($this->request)(['version'=>1]),$records->last()->id,'confirm');$rows->last()->update(['enrollment_status'=>'withdrawn','notes'=>'Changed after confirmation']);
+    expect(fn()=>$controller->change(($this->request)(['version'=>2,'cancellation_type'=>'other','cancellation_reason'=>'Review result']),$records->last()->id,'cancel'))->toThrow(ValidationException::class);
+    expect($records->last()->fresh()->status)->toBe('completed')->and($rows->last()->fresh()->notes)->toBe('Changed after confirmation');
+});
+
+it('restricts graduation actions and history to granted campuses and rejects stale incomplete or ineligible batches atomically',function(){
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));$rows=GepEnrollment::orderBy('id')->get();
+    $controller=app(App\Http\Controllers\GepGraduationController::class);
+    $data=['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30'];
+    ($this->campusUser)();expect(fn()=>$controller->apply(($this->request)($data)))->toThrow(HttpException::class);
+    expect(App\Models\GepGraduation::count())->toBe(0);
+    $data['enrollments']=[$rows->first()->id];
+    ($this->campusUser)(['gep-students.graduation.apply']);expect(fn()=>$controller->apply(($this->request)($data)))->toThrow(HttpException::class);
+    ($this->campusUser)();$data['certificate_number']='NOT-ALLOWED';expect(fn()=>$controller->apply(($this->request)($data)))->toThrow(ValidationException::class);unset($data['certificate_number']);
+    $data['versions'][$rows->first()->id]=str_repeat('a',64);expect(fn()=>$controller->apply(($this->request)($data)))->toThrow(ValidationException::class);
+    $data['versions'][$rows->first()->id]=hash('sha256',json_encode($rows->first()->getAttributes()));$controller->apply(($this->request)($data));
+    $record=App\Models\GepGraduation::firstOrFail();
+    ($this->campusUser)(['gep-students.graduation.confirm']);expect(fn()=>$controller->change(($this->request)(['version'=>1]),$record->id,'confirm'))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-students.graduation.cancel']);expect(fn()=>$controller->change(($this->request)(['version'=>1,'cancellation_type'=>'failed','cancellation_reason'=>'Failed']),$record->id,'cancel'))->toThrow(HttpException::class);
+    $view=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();expect($view['historyOptions']['campus_id']->pluck('id')->all())->toBe([1])->and($view['history']->total())->toBe(1);
+    expect(fn()=>$controller->index(($this->request)(['history_campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    $id=DB::table('access_permissions')->where('code','gep-students.graduation.apply')->value('id');expect(DB::table('access_role_permissions')->where('permission_id',$id)->where('role_id',2)->count())->toBe(0);
 });

@@ -39,7 +39,7 @@
                                 <div class="premium-form-field" data-center-only hidden><label class="form-label" for="g9CenterSignerName">Signer Name</label><input class="form-control school-profile-khmer" id="g9CenterSignerName" data-center-field="signer_name" maxlength="255" placeholder=" " disabled></div>
                             </div>
                             <div class="g9-settings-signature" data-center-only hidden>
-                                <div class="g9-settings-signature-intro"><span class="g9-settings-section-icon"><i class="ti ti-signature" aria-hidden="true"></i></span><div><h4>Student Photo Signature</h4><p>Appears on the student photo in សលាកបត្រឯកត្តជន. Use a transparent PNG for a clean result.</p></div></div>
+                                <div class="g9-settings-signature-intro"><span class="g9-settings-section-icon"><i class="ti ti-signature" aria-hidden="true"></i></span><div><h4>ហត្ថលេខាប្រធានមណ្ឌល</h4><p>Appears on the student photo in សលាកបត្រឯកត្តជន. Use a transparent PNG for a clean result.</p></div></div>
                                 <div class="g9-settings-signature-preview"><img data-signature-preview alt="Exam center signature" hidden></div>
                                 <button type="button" class="g9-signature-dropzone" data-signature-dropzone disabled><i class="ti ti-cloud-upload" aria-hidden="true"></i><strong data-signature-title>Drop signature here</strong><span>or click to browse · PNG / JPG · Max 2 MB</span></button>
                                 <input type="file" accept=".png,.jpg,.jpeg" data-signature-file aria-label="Upload exam center signature" hidden disabled>
