@@ -1928,6 +1928,23 @@ it('paginates skipping requests with a default of 20 and supports all rows witho
     $this->getJson('/students/skipping-grade?per_page=30')->assertUnprocessable()->assertJsonValidationErrors('per_page');
 });
 
+it('lists only academic years containing grade skipping records without narrowing year choices by other filters',function(){
+    DB::table('tb_academic_year')->insert([
+        ['id'=>2,'academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished'],
+        ['id'=>3,'academic_year'=>'2026-2027','academic_year_code'=>'2627','lifecycle_status'=>'started'],
+    ]);
+    $this->actingAs($this->campus);
+    $this->get('/students/skipping-grade')->assertOk()->assertViewHas('academicYears',fn($years)=>$years->isEmpty());
+    $record=($this->draft)();
+    $old=$record->replicate()->forceFill(['academic_year_id'=>2,'status'=>'approved']);$old->save();
+    foreach(['','?academic_year_id=1&status=draft&campus_id=1&search=missing','?academic_year_id=3'] as $query){
+        $response=$this->get('/students/skipping-grade'.$query)->assertOk();
+        expect($response->viewData('academicYears')->pluck('id')->all())->toBe([1,2]);
+    }
+    // New request forms still offer eligible years without existing requests.
+    $this->get('/students/skipping-grade/create')->assertOk()->assertViewHas('academicYears',fn($years)=>$years->contains('id',3));
+});
+
 it('scopes list campuses by year and statuses by year and campus without narrowing options by text search', function () {
     DB::table('tb_academic_year')->insert(['id'=>2,'academic_year'=>'2026-2027','academic_year_code'=>'2627']);
     DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'TK','campus_name_kh'=>'ទួលគោក']);

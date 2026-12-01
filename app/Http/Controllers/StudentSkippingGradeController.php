@@ -62,8 +62,10 @@ class StudentSkippingGradeController
         }
         $filters=$this->listFilters($request);
         $shared=$this->shared($request);
-        $yearQuery=app(SkippingGradeWorkflow::class)->visibleRequests(StudentSkippingGrade::query(),$request->user())
-            ->when($filters['academic_year_id']??null,fn($q,$id)=>$q->where('academic_year_id',$id));
+        $visibleRequests=app(SkippingGradeWorkflow::class)->visibleRequests(StudentSkippingGrade::query(),$request->user());
+        $recordYearIds=(clone $visibleRequests)->distinct()->pluck('academic_year_id');
+        $shared['academicYears']=$shared['academicYears']->whereIn('id',$recordYearIds->all())->values();
+        $yearQuery=(clone $visibleRequests)->when($filters['academic_year_id']??null,fn($q,$id)=>$q->where('academic_year_id',$id));
         if (!empty($filters['academic_year_id'])) {
             $campusIds=(clone $yearQuery)->distinct()->pluck('campus_id');
             $shared['campuses']=$shared['campuses']->whereIn('id',$campusIds->all())->values();
