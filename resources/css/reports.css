@@ -1604,3 +1604,30 @@
 }
 
 .custom-student-list-sort.text-primary span { opacity: 0.95; }
+
+/* MoEYS ID book: saved numbering range between the heading and export actions. */
+.report-preview-header .report-id-book-code-range {
+    display:flex;align-items:center;gap:.85rem;padding:.8rem 1rem;
+    border:1px solid rgba(255,255,255,.24);border-radius:14px;
+    background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.06));
+    color:#fff;box-shadow:0 6px 18px rgba(12,27,52,.12);
+}
+.id-book-range-icon{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:rgba(255,255,255,.14);font-size:1.35rem;}
+.id-book-range-content{flex:1;min-width:0;}
+.id-book-range-label{display:block;font-size:.61rem;font-weight:600;letter-spacing:.12em;opacity:.78;}
+.id-book-range-values{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:.2rem 0;}
+.id-book-range-values>span{display:flex;align-items:baseline;gap:.4rem;}
+.id-book-range-values small{font-size:.68rem;opacity:.8;}
+.id-book-range-values strong{font-size:1.15rem;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;}
+.id-book-range-values>i{opacity:.6;}
+.id-book-range-status{display:block;font-size:.65rem;opacity:.75;}
+@container(max-width:900px){
+    .reports-workspace-student-id-books-moeys .report-preview-header{grid-template-columns:minmax(0,1fr) auto!important;}
+    .reports-workspace-student-id-books-moeys .report-preview-header .report-preview-actions{grid-column:1 / -1!important;justify-self:end!important;}
+}
+
+@container(max-width:560px){
+    .reports-workspace-student-id-books-moeys .report-preview-header{display:flex!important;flex-direction:column!important;align-items:stretch!important;}
+    .reports-workspace-student-id-books-moeys .report-preview-header .report-id-book-code-range{width:100%!important;min-width:0!important;}
+    .reports-workspace-student-id-books-moeys .report-preview-header .report-preview-actions{width:100%!important;justify-content:stretch!important;flex-wrap:wrap!important;}
+}

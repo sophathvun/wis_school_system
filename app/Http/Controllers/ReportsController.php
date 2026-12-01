@@ -231,43 +231,38 @@ class ReportsController
         ]);
         $filters['period_type'] = $filters['period_type'] ?? 'all';
 
-        $rows = $this->enrollments($request, $filters, 'student-id-books-moeys')->get();
-        $codedCount = $rows->filter(fn ($row) => filled($row->id_book_list_no))->count();
-        if ($codedCount > 0) {
-            $message = "List codes already generated for this Academic Year, Book Level, and Campus.";
-
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => $message,
-                    'count' => $codedCount,
-                ], 409);
+        $regenerate=$request->boolean('regenerate');
+        $data=$request->validate([
+            'regenerate'=>['sometimes','boolean'],
+            'regeneration_reason'=>[$regenerate?'required':'nullable','string','max:1000'],
+            'code_version'=>[$regenerate?'required':'nullable','string','size:64'],
+        ]);
+        $campus=(int)$filters['campus_id'];
+        abort_unless($request->user()->isSuperAdmin() || $request->user()->accessibleCampuses()->whereKey($campus)->exists(),403);
+        if ($regenerate) abort_unless(\App\Support\StudentIdBookCodes::canRegenerate($request->user(),$campus),403);
+        $updated=DB::transaction(function() use($request,$filters,$regenerate,$data){
+            // All code writers serialize on the year, including first-time generation.
+            AcademicYear::whereKey($filters['academic_year_id'])->lockForUpdate()->firstOrFail();
+            $rows=$this->enrollments($request,$filters,'student-id-books-moeys')->withoutEagerLoads()->lockForUpdate()->get();
+            abort_if($rows->isEmpty(),422,'No eligible students match this Academic Year, Book Level and Campus.');
+            abort_if(!$regenerate && $rows->contains(fn($row)=>filled($row->id_book_list_no)),409,'List codes already exist. Use Regenerate with the required permission to correct them.');
+            if (!empty($data['code_version'])) abort_unless(hash_equals(\App\Support\StudentIdBookCodes::version($rows),$data['code_version']),409,'Students, their order or list codes changed. Refresh the preview before generating codes.');
+            $start=(int)$filters['id_book_start_number'];$end=$start+$rows->count()-1;
+            if ($end>99999) throw \Illuminate\Validation\ValidationException::withMessages(['id_book_start_number'=>'This range exceeds 99999. Choose a smaller start number.']);
+            $changes=[];
+            foreach($rows as $index=>$row){
+                $code=str_pad((string)($start+$index),5,'0',STR_PAD_LEFT);
+                $changes[]=['enrollment_id'=>$row->id,'previous'=>$row->id_book_list_no,'code'=>$code];
+                StudentEnrollment::whereKey($row->id)->update(['id_book_list_no'=>$code]);
             }
-
-            return redirect()
-                ->route('reports.index', ['type' => $type] + $request->only(['period_type', 'academic_year_id', 'id_book_level', 'campus_id']))
-                ->with('error', $message);
-        }
-
-        $updated = DB::transaction(function () use ($rows, $filters) {
-            $number = (int) $filters['id_book_start_number'];
-
-            foreach ($rows as $row) {
-                if ($number > 99999) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'id_book_start_number' => 'The generated number cannot be more than 99999.',
-                    ]);
-                }
-
-                StudentEnrollment::whereKey($row->id)->update([
-                    'id_book_list_no' => str_pad((string) $number, 5, '0', STR_PAD_LEFT),
-                ]);
-                $number++;
-            }
-
+            DB::table('student_id_book_code_runs')->insert([
+                'academic_year_id'=>$filters['academic_year_id'],'campus_id'=>$filters['campus_id'],'book_level'=>$filters['id_book_level'],
+                'action'=>$regenerate?'regenerate':'generate','start_number'=>$start,'end_number'=>$end,'changed_by'=>$request->user()->id,
+                'reason'=>$regenerate?trim($data['regeneration_reason']):null,'changes'=>json_encode($changes),'created_at'=>now(),'updated_at'=>now(),
+            ]);
             return $rows->count();
         });
-
-        $message = "Generated {$updated} list codes.";
+        $message = ($regenerate?'Regenerated':'Generated')." {$updated} list codes.";
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => $message,

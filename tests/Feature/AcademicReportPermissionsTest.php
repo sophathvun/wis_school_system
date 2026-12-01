@@ -71,6 +71,19 @@ beforeEach(function () {
     };
 });
 
+it('lists MoEYS code regeneration as a separate opt-in action under its report tab',function(){
+    $this->migration->up();
+    (require database_path('migrations/2026_12_01_000001_add_student_id_book_code_regeneration.php'))->up();
+    $permissions=Permission::all();$code=\App\Support\StudentIdBookCodes::REGENERATE;
+    $tree=PermissionHierarchy::tree($permissions);
+    expect($tree['reports']['modules']['reports.student-id-books-moeys']['actions']->pluck('code')->all())->toContain($code);
+    $permission=$permissions->firstWhere('code',$code);
+    expect(DB::table('access_role_permissions')->where('permission_id',$permission->id)->count())->toBe(0)
+        ->and(DB::table('access_department_permissions')->where('permission_id',$permission->id)->count())->toBe(0)
+        ->and(DB::table('access_user_permission_overrides')->where('permission_id',$permission->id)->count())->toBe(0);
+    expect(PermissionHierarchy::normalizeIds([$permission->id],$permissions))->toBe([]);
+});
+
 it('lists every Student ID Card action on the permission page without replacing existing grants', function () {
     Permission::create(['code' => 'students.view', 'module' => 'students', 'action' => 'view', 'name' => 'View Students']);
     $edit = Permission::create([

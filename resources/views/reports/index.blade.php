@@ -87,9 +87,10 @@
     <label class="form-label" for="idBookStartNumber">Start List Code</label>
     <div class="id-book-list-code-group">
         <input id="idBookStartNumber" type="number" min="1" max="99999" step="1" class="form-control" name="id_book_start_number" placeholder="00001" aria-describedby="idBookStartNumberHelp" data-id-book-start-number>
-        <button type="button" class="btn btn-primary" data-id-book-generate data-generate-url="{{ route('reports.id-book-list-codes.generate', ['type' => $type]) }}"><i class="ti ti-number me-1"></i>Generate</button>
+        <button type="button" class="btn btn-primary" data-id-book-generate data-generate-url="{{ route('reports.id-book-list-codes.generate', ['type' => $type]) }}" @if(collect($enrollments??[])->contains(fn($row)=>filled($row->id_book_list_no))) hidden @endif><i class="ti ti-number me-1"></i>Generate</button>
+        <button type="button" class="btn btn-primary" data-id-book-regenerate data-generate-url="{{ route('reports.id-book-list-codes.generate', ['type' => $type]) }}" @unless(collect($enrollments??[])->contains(fn($row)=>filled($row->id_book_list_no)) && \App\Support\StudentIdBookCodes::canRegenerate(auth()->user(),(int)($filters['campus_id']??0))) hidden @endunless><i class="ti ti-refresh me-1"></i>Regenerate</button>
     </div>
-    <div class="form-hint" id="idBookStartNumberHelp">Generates 5-digit codes for the selected Academic Year, Book Level, and Campus.</div>
+    <div class="form-hint" id="idBookStartNumberHelp">Enter the first 5-digit code. Codes follow the preview order for this Year, Book Level and Campus. Regeneration requires permission.</div>
 </div>
 @elseif($type === 'moeys-sikkhakarik-book')
 @php($transcriptReportDate = \Carbon\Carbon::parse($filters['report_date'] ?? now()->format('Y-m-d')))
@@ -234,7 +235,9 @@
                 <div class="report-preview-note">Entry grade shows old and new students. Other grades show new students only.</div>
             @endif
         </div>
-        @if(in_array($type, ['student-list', 'student-contact-list', 'student-profile-label'], true))
+        @if($type === 'student-id-books-moeys')
+            @include('reports._id-book-code-summary')
+        @elseif(in_array($type, ['student-list', 'student-contact-list', 'student-profile-label'], true))
             <div class="report-summary-card">
                 <div class="report-summary-item report-summary-total">
                     <div class="report-summary-label">Total Students</div>

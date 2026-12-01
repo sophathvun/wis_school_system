@@ -53,6 +53,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const nextSummaryCard = nextWorkspace?.querySelector('.report-preview-header .report-summary-card');
             if (summaryCard && nextSummaryCard) {
                 summaryCard.innerHTML = nextSummaryCard.innerHTML;
+                Object.assign(summaryCard.dataset, nextSummaryCard.dataset);
+                if (reportType === 'student-id-books-moeys') {
+                    const hasCodes = Number(summaryCard.dataset.codedCount) > 0;
+                    workspace.querySelector('[data-id-book-generate]').hidden = hasCodes;
+                    workspace.querySelector('[data-id-book-regenerate]').hidden = !hasCodes || summaryCard.dataset.canRegenerate !== '1';
+                }
             }
 
             ['reportAcademicYearValue', 'reportIdBookLevelValue', 'reportTranscriptLevelValue', 'reportCampusValue', 'reportGradeClassValue', 'reportGroupValue', 'reportTranscriptStudentValue'].forEach((id) => {
@@ -533,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const generateIdBookButton = workspace.querySelector('[data-id-book-generate]');
+    const idBookButtons = [...workspace.querySelectorAll('[data-id-book-generate], [data-id-book-regenerate]')];
     const idBookStartInput = workspace.querySelector('[data-id-book-start-number]');
     const showReportToast = (icon, title, text = '') => {
         if (!window.Swal) return Promise.resolve();
@@ -558,8 +564,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return Promise.resolve();
     };
 
-    generateIdBookButton?.addEventListener('click', async () => {
+    idBookButtons.forEach(generateIdBookButton => generateIdBookButton.addEventListener('click', async () => {
         if (!form || !idBookStartInput) return;
+        if (workspace.classList.contains('reports-quiet-loading')) {
+            await showIdBookMessage('info', 'Loading preview', 'Wait for the selected students and code range to finish loading.');
+            return;
+        }
 
         const academicYearId = document.getElementById('reportAcademicYearValue')?.value;
         const level = document.getElementById('reportIdBookLevelValue')?.value;
@@ -571,18 +581,47 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const numericStart = Number.parseInt(startNumber, 10);
+        const numericStart = /^\d+$/.test(startNumber) ? Number(startNumber) : NaN;
         if (!Number.isInteger(numericStart) || numericStart < 1 || numericStart > 99999) {
             await showIdBookMessage('warning', 'Invalid start number', 'Please enter a number from 1 to 99999.');
             return;
         }
 
-        const url = generateIdBookButton.dataset.generateUrl;
+        const regenerate = generateIdBookButton.hasAttribute('data-id-book-regenerate');
+        const range = workspace.querySelector('[data-id-book-range]');
+        const count = Number(range?.dataset.rowCount || 0);
+        const end = numericStart + count - 1;
+        if (!count || end > 99999) {
+            await showIdBookMessage('warning', 'Check the code range', !count ? 'No eligible students are shown. Select the filters first.' : 'The last code would exceed 99999. Enter a smaller start code.');
+            return;
+        }
         const data = new FormData(form);
+        const codeVersion = range.dataset.codeVersion;
+        const rangeText = `${String(numericStart).padStart(5, '0')} to ${String(end).padStart(5, '0')} for ${count} students`;
+        let reason = '';
+        if (window.Swal) {
+            const confirmation = await window.Swal.fire({
+                icon: regenerate ? 'warning' : 'question',
+                title: regenerate ? 'Regenerate list codes?' : 'Generate list codes?',
+                text: `${rangeText}. ${regenerate ? 'Existing codes in this selection will be replaced. Enter a reason for the correction history.' : 'Codes follow the student order in this preview.'}`,
+                showCancelButton: true, confirmButtonText: regenerate ? 'Regenerate Codes' : 'Generate Codes',
+                ...(regenerate ? {input: 'textarea', inputLabel: 'Reason for regeneration', inputAttributes: {maxlength: '1000'}, inputValidator: value => !value?.trim() ? 'Enter a reason before regenerating.' : undefined} : {}),
+            });
+            if (!confirmation.isConfirmed) return;
+            reason = regenerate ? confirmation.value.trim() : '';
+        } else {
+            if (!confirm(`${regenerate ? 'Replace existing codes with' : 'Generate'} ${rangeText}?`)) return;
+            if (regenerate) { reason = prompt('Reason for regenerating list codes:')?.trim() || ''; if (!reason) return; }
+        }
+        const url = generateIdBookButton.dataset.generateUrl;
         data.set('id_book_start_number', String(numericStart));
+        data.set('regenerate', regenerate ? '1' : '0');
+        data.set('code_version', codeVersion);
+        if (regenerate) {
+            data.set('regeneration_reason', reason);
+        }
 
-        generateIdBookButton.disabled = true;
-        generateIdBookButton.classList.add('disabled');
+        idBookButtons.forEach(button => button.disabled = true);
 
         try {
             const response = await fetch(url, {
@@ -602,15 +641,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw error;
             }
 
-            await showIdBookMessage('success', 'Generated', payload.message || 'Generated list codes.');
-            quietRefreshAttendance();
+            await showIdBookMessage('success', regenerate ? 'Regenerated' : 'Generated', payload.message || 'List codes saved.');
+            await quietRefreshAttendance();
         } catch (error) {
-            await showIdBookMessage(error.status === 409 ? 'info' : 'error', error.status === 409 ? 'Already generated' : 'Unable to generate', error.message || 'Unable to generate list codes.');
+            await showIdBookMessage(error.status === 409 ? 'info' : 'error', error.status === 409 ? 'Refresh the preview' : 'Unable to generate', error.message || 'Unable to generate list codes.');
         } finally {
-            generateIdBookButton.disabled = false;
-            generateIdBookButton.classList.remove('disabled');
+            idBookButtons.forEach(button => button.disabled = false);
         }
-    });
+    }));
 
     if (!requiresManualApply && !['student-list', 'student-contact-list'].includes(reportType)) {
         form?.querySelectorAll('select[name="academic_year_id"], select[name="campus_id"], select[name="grade_id"], input[name="class_id"], input[name="month"], input[name="report_date"], select[name="print_type"]').forEach((field) => {
