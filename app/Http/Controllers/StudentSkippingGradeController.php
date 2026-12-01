@@ -165,25 +165,27 @@ class StudentSkippingGradeController
 
     private function form(Request $request, StudentSkippingGrade $record)
     {
+        $historical=$record->exists?$record->isHistorical():(bool)old('historical',$request->boolean('historical'));
         $shared=$this->shared($request,$record->campus_id);
+        if ($historical) $shared['academicYears']=$shared['academicYears']->where('lifecycle_status','finished')->values();
         if (!$record->exists && !$request->user()->isSuperAdmin()) {
             $shared['campuses']=$shared['campuses']->filter(fn($campus)=>StudentSkippingGradePermissions::assignedToCampus($request->user(),$campus->id))->values();
         }
         return view('student-skipping-grade.form',$shared+[
-            'record'=>$record,'grades'=>Grade::where('status',1)->orderByRaw('CAST(grade_order AS UNSIGNED)')->get(),
+            'historical'=>$historical,'record'=>$record,'grades'=>Grade::when(!$historical,fn($q)=>$q->where('status',1))->orderByRaw('CAST(grade_order AS UNSIGNED)')->get(),
             'sequentialFlow'=>$record->exists?$record->usesSequentialFlow():SkippingGradeSetting::current()->approval_flow_mode==='sequential',
             'campusCommitteeRoles'=>SkippingGradeSetting::CAMPUS_COMMITTEE,
-            'groups'=>Session::where('status',1)->orderBy('session_order')->get(),
+            'groups'=>Session::when(!$historical,fn($q)=>$q->where('status',1))->orderBy('session_order')->get(),
             'targetClass'=>$record->target_class_id?SchoolClass::find($record->target_class_id):null,
             'previewPhotoUrl'=>$record->exists?$this->studentPhotoUrl($record->student):null,
             'customOptions'=>app(SkippingGradeTemplateService::class)->checkboxOptions(SkippingGradeSetting::current()->request_template??[]),
-            'requestedAcademicYears'=>$record->exists?$this->service->targetAcademicYears($record->enrollment->academicYear):AcademicYear::regular()->operational()->orderBy('academic_year')->get(),
+            'requestedAcademicYears'=>$record->exists?$this->service->targetAcademicYears($record->enrollment->academicYear,$historical):AcademicYear::regular()->when($historical,fn($q)=>$q->where('lifecycle_status','finished'),fn($q)=>$q->operational())->orderBy('academic_year')->get(),
         ]);
     }
 
     private function eligibleStudentEnrollments(Request $request)
     {
-        $query=$this->service->eligibleSourceEnrollments();
+        $query=$this->service->eligibleSourceEnrollments($request->boolean('historical'));
         if ($request->query('request_action')==='create' && !$request->user()->isSuperAdmin()) {
             $query->whereIn('tb_student_enrollment.campus_id',$request->user()->campuses()->where('status',1)->pluck('tb_school_info.id'));
         }
@@ -198,7 +200,7 @@ class StudentSkippingGradeController
         $classes=$this->eligibleStudentEnrollments($request)
             ->when($data['academic_year_id']??null,fn($q,$id)=>$q->where('tb_student_enrollment.academic_year_id',$id))
             ->when($data['campus_id']??null,fn($q,$id)=>$q->where('campus_id',$id))
-            ->whereHas('grade',fn($q)=>$q->where('status',1))->whereHas('schoolClass',fn($q)=>$q->where('status',1))
+            ->whereHas('grade',fn($q)=>$q->when(!$request->boolean('historical'),fn($q)=>$q->where('status',1)))->whereHas('schoolClass',fn($q)=>$q->when(!$request->boolean('historical'),fn($q)=>$q->where('status',1)))
             ->join('tb_grade','tb_grade.id','=','tb_student_enrollment.grade_id')
             ->join('tb_class','tb_class.id','=','tb_student_enrollment.class_id')
             ->select('tb_student_enrollment.grade_id','tb_student_enrollment.class_id','tb_grade.grade','tb_grade.grade_short_name','tb_grade.grade_order','tb_class.class_name','tb_class.class_order')
@@ -234,7 +236,8 @@ class StudentSkippingGradeController
         $this->service->authorize($request->user(),'requests');
         if ($request->query('request_action')==='create') $this->service->authorize($request->user(),'create',$enrollment->campus_id);
         $enrollment->load(['student.familyMembers','academicYear','grade','schoolClass','campus']);
-        $promotions=$this->service->existingPromotions($enrollment);
+        $historical=$request->boolean('historical');
+        $promotions=$historical?collect():$this->service->existingPromotions($enrollment);
         return response()->json([
             'id'=>$enrollment->id,'academic_year_id'=>$enrollment->academic_year_id,'campus_id'=>$enrollment->campus_id,
             'can_request'=>StudentSkippingGradePermissions::allows($request->user(),'create',$enrollment->campus_id),
@@ -247,8 +250,8 @@ class StudentSkippingGradeController
             'grade_order'=>(int)$enrollment->grade->grade_order,'session_id'=>$enrollment->session_id,
             'enrollment_status'=>$enrollment->enrollment_status,
             'existing_promotions'=>$promotions->map(fn($promotion)=>$this->service->promotionContext($promotion))->values(),
-            'target_academic_years'=>$this->service->targetAcademicYears($enrollment->academicYear)
-                ->when($enrollment->enrollment_status==='completed',fn($years)=>$years->whereIn('id',$promotions->pluck('to_academic_year_id')))
+            'target_academic_years'=>$this->service->targetAcademicYears($enrollment->academicYear,$historical)
+                ->when(!$historical && $enrollment->enrollment_status==='completed',fn($years)=>$years->whereIn('id',$promotions->pluck('to_academic_year_id')))
                 ->map(fn($year)=>['id'=>$year->id,'label'=>$year->academic_year])->values(),
             'campus_committee_names'=>SkippingGradeCampusSetting::namesFor($enrollment->campus_id),
             'parents'=>$enrollment->student->familyMembers->filter(fn($member)=>in_array($member->relationship_type ?? $member->pivot?->relationship_type,['father','mother','guardian'],true))->map(fn($member)=>[
@@ -263,8 +266,8 @@ class StudentSkippingGradeController
         $data=$request->validate(['enrollment_id'=>['required','integer'],'grade_id'=>['required','integer'],'target_academic_year_id'=>['nullable','integer']]);
         $enrollment=StudentEnrollment::findOrFail($data['enrollment_id']);
         $this->service->authorize($request->user(),'requests');
-        $year=$this->service->targetYear($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id));
-        return response()->json(['classes'=>SchoolClass::where('status',1)->where(fn($q)=>$q->where('grade_id',$data['grade_id'])->orWhereNull('grade_id'))
+        $year=$this->service->targetYear($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id),$request->boolean('historical'));
+        return response()->json(['classes'=>SchoolClass::when(!$request->boolean('historical'),fn($q)=>$q->where('status',1))->where(fn($q)=>$q->where('grade_id',$data['grade_id'])->orWhereNull('grade_id'))
             ->where(fn($q)=>$q->where('academic_year_id',$year->id)->orWhereNull('academic_year_id'))
             ->orderByRaw('CAST(class_order AS UNSIGNED)')->orderBy('class_name')->get(['id','class_name','session_id'])]);
     }
@@ -272,6 +275,7 @@ class StudentSkippingGradeController
     private function draftData(Request $request): array
     {
         $data=$request->validate([
+            'historical'=>['sometimes','boolean'],
             'enrollment_id'=>['required','integer'],'target_grade_id'=>['required','integer'],'target_class_id'=>['required','integer'],
             'target_academic_year_id'=>['required','integer'],
             'target_session_id'=>['nullable','integer'],'application_date'=>['required','date_format:Y-m-d'],
@@ -353,7 +357,7 @@ class StudentSkippingGradeController
             'obligations'=>['nullable','array:conduct,rules,study'],'obligations.*'=>['boolean'],
             'custom_options'=>['sometimes','array','max:220'],'custom_options.*'=>['boolean']]);
         $this->service->approve($request->user(),$skipping,$data);
-        return $this->success($request,'Request approved. The student enrollment for the requested academic year is ready. The signed approval form is ready to print.',route('student-skipping-grade.show',$skipping));
+        return $this->success($request,$skipping->isHistorical()?'Historical request approved. Student enrollments remain unchanged. The signed approval form is ready to print.':'Request approved. The student enrollment for the requested academic year is ready. The signed approval form is ready to print.',route('student-skipping-grade.show',$skipping));
     }
 
     public function reject(Request $request, StudentSkippingGrade $skipping)

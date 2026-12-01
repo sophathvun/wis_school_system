@@ -3,7 +3,7 @@ export function renderDailyAttendanceRow(student, index, disabled, statuses, esc
     const author = student.added_by || {};
     const savedPeriods = student.mark?.absent_periods || [];
     const periodRecords=savedPeriods.some(period=>period.attendance_status);
-    disabled=disabled||periodRecords;
+    disabled=disabled||periodRecords||student.other_class;
     const selected = new Set(savedPeriods.map(period => Number(period.id)));
     const applicable = periods.filter(period => student.allowed_period_ids?.includes(Number(period.id)));
     const available = [...new Map([...applicable, ...savedPeriods].map(period => [Number(period.id), period])).values()];

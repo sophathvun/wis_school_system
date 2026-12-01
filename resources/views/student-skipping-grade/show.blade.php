@@ -18,6 +18,7 @@
     $canSubmit=!$historical && $record->status==='draft' && $permissions['submit'];
 @endphp
 <div class="skipping-page {{ $sequential?'skipping-workflow-fields':'' }}" data-skipping-page data-success="{{ session('success') }}">
+    @if($record->isHistorical())<div class="alert alert-info"><strong>Historical Grade Skipping</strong><div>Approval records the past decision only. All student enrollments remain unchanged.</div></div>@endif
     @if($historical)<div class="alert alert-info">Historical request imported from the old system. Its original decision and approval number are preserved. Printing uses the system form; missing historical dates and signatures remain blank. Existing enrollment records are unchanged.</div>@endif
     @if($sequential)@include('student-skipping-grade._approval-workflow')@endif
     <div class="card mb-3"><div class="card-header skipping-header skipping-record-header">
@@ -96,7 +97,7 @@
     <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">{{ $sequential?'Vice President — Final Approval':'Central Office Approval' }}</h3></div><div class="card-body"><form method="post" action="{{ route('student-skipping-grade.approve',$record) }}" data-skipping-form data-confirm="Approve this request for {{ $s['name_en'] }} in {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}?" novalidate>@csrf
         @if($sequential)<input type="hidden" name="approval_step_id" value="{{ $currentStep->id }}"><input type="hidden" name="approval_step_revision" value="{{ $currentStep->revision }}">@endif
         <div class="skipping-form-grid skipping-approval-date-grid">@foreach(['received_date'=>'Request Received Date','review_date'=>'Committee Review Date','approval_date'=>'VP Approval Date','effective_date'=>'Grade Change Effective Date'] as $key=>$label)
-            @include('student-skipping-grade._date-field',['dateName'=>$key,'dateLabel'=>$label])
+            @include('student-skipping-grade._date-field',['dateName'=>$key,'dateLabel'=>$label,'defaultDate'=>$record->isHistorical()&&$key==='effective_date'?$record->application_date?->toDateString():now()->toDateString()])
         @endforeach</div>
         <label class="d-block mt-3">Approval Notes<textarea class="form-control" name="approval_notes" rows="2" maxlength="1500"></textarea></label>
         <div class="skipping-form-grid mt-3"><label>Age Decision <span class="text-danger">*</span><select name="age_decision" class="form-select"><option value="standard">Meets the standard age requirement</option><option value="exception">Approve an age exception</option></select></label><label>Previous School <span class="text-danger">*</span><select name="school_decision" class="form-select"><option value="internal">Western International School</option><option value="external">Another school with supporting evidence</option></select></label></div>
@@ -104,8 +105,8 @@
         @foreach(['conduct'=>'Maintain good conduct','rules'=>'Follow school regulations','study'=>'Fulfil all study obligations'] as $key=>$label)<label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="obligations[{{ $key }}]" value="1" checked><span class="form-check-label">{{ $label }}</span></label>@endforeach
         @include('student-skipping-grade._custom-options',['customOptions'=>$approvalCustomOptions,'optionsTitle'=>'Additional Approval Options','selectedOptions'=>[],'useDefaults'=>true])
         <label class="form-check mt-3"><input class="form-check-input" type="checkbox" name="vp_signed" value="1"><span class="form-check-label">The committee review is complete and the VP has signed the final request.</span></label>
-        <p class="text-secondary mt-3">@if($existingPromotion)Approval updates the existing {{ $existingPromotion['grade'] }} enrollment to {{ $s['target_grade'] }}{{ $s['target_class'] }}. The original promotion remains in history.@else Approval prepares the student enrollment in {{ $s['campus_en'] }} for {{ $requestedYear }}.@if($requestedYear!==$s['academic_year']) The current-year enrollment stays unchanged.@endif @endif The approval form includes the configured VP signature and stamp.</p>
-        <button class="btn btn-success skipping-mobile-full-width" type="submit"><i class="ti ti-check me-1"></i>Approve and Move Grade</button>
+        <p class="text-secondary mt-3">@if($record->isHistorical())Approval records this historical request only. No student enrollment is created or changed.@elseif($existingPromotion)Approval updates the existing {{ $existingPromotion['grade'] }} enrollment to {{ $s['target_grade'] }}{{ $s['target_class'] }}. The original promotion remains in history.@else Approval prepares the student enrollment in {{ $s['campus_en'] }} for {{ $requestedYear }}.@if($requestedYear!==$s['academic_year']) The current-year enrollment stays unchanged.@endif @endif The approval form includes the configured VP signature and stamp.</p>
+        <button class="btn btn-success skipping-mobile-full-width" type="submit"><i class="ti ti-check me-1"></i>{{ $record->isHistorical()?'Approve Historical Request':'Approve and Move Grade' }}</button>
     </form></div></div>
     @elseif($record->status==='pending' && !$canReview)<div class="alert alert-info">@if($sequential)Awaiting {{ $currentStep?->reviewerNames()??'the assigned reviewer' }} ({{ $currentStep?->title }}).@else Awaiting Central Office approval after committee review and the VP’s final signature.@endif</div>@endif
     @if($record->status==='pending' && $canReject)
@@ -116,10 +117,9 @@
     @if($record->status==='approved')
         @if($record->approval_snapshot['custom_options']??[])<div class="card mb-3"><div class="card-body">@include('student-skipping-grade._saved-options',['optionsTitle'=>'Additional Approval Options','savedOptions'=>$record->approval_snapshot['custom_options']])</div></div>@endif
         <div class="alert alert-success">
-            <strong>{{ $record->reference_number }}</strong> · Approved
-            @if($approvalName) by {{ $approvalName }} @endif
+            <strong>{{ $record->reference_number }}</strong> · {{ $approvalName ? 'Approved by '.$approvalName : 'Approved' }}
             @if($record->approved_at) on {{ $record->approved_at->format('d-M-Y H:i') }} @endif.
-            @if($historical)Historical approval for @else Enrollment prepared in @endif
+            @if($historical || $record->isHistorical())Historical approval for @else Enrollment prepared in @endif
             {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}
             @if($record->effective_date) (effective {{ $record->effective_date->format('d-M-Y') }}) @endif.
         </div>

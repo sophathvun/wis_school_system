@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderDailyAttendanceRow} from '../../resources/js/dailyAttendanceRow.js';
 
+test('a student recorded in another class is locked while an unmarked classmate stays editable',()=>{
+    const student={id:1,name:'Nursery student',code:'N001',other_class:true};
+    const locked=renderDailyAttendanceRow(student,0,false,{P:'Present'},String);
+    assert.match(locked,/data-daily-status[^>]+disabled/);
+    assert.match(locked,/Recorded in another class/);
+    const editable=renderDailyAttendanceRow({...student,id:2,other_class:false},1,false,{P:'Present'},String);
+    assert.doesNotMatch(editable,/data-daily-status[^>]+disabled/);
+});
+
 test('mixed imported periods show each status and reason and cannot be replaced by a single daily choice',()=>{
     const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
     const student={id:1,name:'Test student',code:'00123',mark:{status:'EX',missed_sessions:2,absent_periods:[

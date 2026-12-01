@@ -76,8 +76,9 @@ class AttendanceController
                 $grade=trim((string)($enrollment->grade?->grade_short_name?:$enrollment->grade?->grade));
                 $name=trim((string)$enrollment->schoolClass?->class_name);
                 return ['academic_year_id'=>$enrollment->academic_year_id,'campus_id'=>$enrollment->campus_id,'class_id'=>$enrollment->class_id,'grade_id'=>$enrollment->grade_id,
+                    'grade_order'=>(int)($enrollment->grade?->grade_order??PHP_INT_MAX),
                     'label'=>$grade!==''&&!str_starts_with($name,$grade)?$grade.$name:$name];
-            })->sortBy('label',SORT_NATURAL)->values(),
+            })->sort(fn($a,$b)=>($a['grade_order']<=>$b['grade_order'])?:strnatcasecmp($a['label'],$b['label']))->values(),
             'teachers'=>User::where('status',true)->where(function($q)use($manage){$q->whereHas('campuses',fn($c)=>$c->whereIn('tb_school_info.id',$manage))->orWhere('is_global',true);})->orderBy('name')->get(['id','name']),
         ]);
     }

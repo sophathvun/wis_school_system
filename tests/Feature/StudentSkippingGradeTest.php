@@ -18,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    // This isolated module fixture has no program-workspace permission catalog.
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     Storage::fake('local');
     (require database_path('migrations/2026_08_04_000023_create_user_notifications_table.php'))->up();
     Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name'); $t->integer('active_campus_id')->nullable(); $t->integer('department_id')->nullable(); $t->boolean('is_global')->default(false); $t->integer('status')->default(1); $t->timestamps(); });
@@ -120,6 +122,66 @@ beforeEach(function () {
         DB::table('tb_student_enrollment')->insert(['id'=>2,'student_id'=>2,'campus_id'=>1,'academic_year_id'=>1,'grade_id'=>2,'class_id'=>2]);
         return $this->service->saveDraft($creator??$this->campus,array_replace($this->data,['enrollment_id'=>2,'target_grade_id'=>3,'target_class_id'=>3]));
     };
+});
+
+it('creates submits and approves historical grade skipping without changing any enrollment', function () {
+    ($this->configure)();
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    DB::table('tb_academic_year')->insert(['id'=>2,'academic_year'=>'2026-2027','academic_year_code'=>'2627','lifecycle_status'=>'started']);
+    DB::table('tb_student_enrollment')->insert(['id'=>2,'student_id'=>1,'campus_id'=>1,'academic_year_id'=>2,'grade_id'=>2,'class_id'=>2]);
+    $data=array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']);
+    $before=DB::table('tb_student_enrollment')->get()->toJson();
+    $record=$this->service->saveDraft($this->campus,$data);
+    expect($record->isHistorical())->toBeTrue()->and($record->status)->toBe('draft');
+    $record=$this->service->submit($this->campus,$record,'2023-10-02');
+    expect($record->status)->toBe('pending');
+    $record=$this->service->approve($this->central,$record,array_replace($this->approval,['effective_date'=>'2023-10-03']));
+    expect($record->status)->toBe('approved')->and($record->reference_number)->toContain('2324')
+        ->and($record->target_enrollment_id)->toBeNull()->and($record->approval_snapshot['enrollment_unchanged'])->toBeTrue()
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before)
+        ->and(StudentEnrollmentHistory::count())->toBe(0);
+    expect(fn()=>$this->service->saveDraft($this->campus,$data))->toThrow(ValidationException::class);
+});
+
+it('restricts historical requests to finished years valid past dates and existing campus permissions',function(){
+    $data=array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']);
+    expect(fn()=>$this->service->saveDraft($this->campus,$data))->toThrow(ValidationException::class);
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','lifecycle_status'=>'finished']);
+    expect(fn()=>$this->service->saveDraft($this->campus,array_replace($data,['application_date'=>'2026-10-01'])))->toThrow(ValidationException::class);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    expect($this->service->eligibleSourceEnrollments(true)->pluck('id')->all())->toBe([1]);
+    $record=$this->service->saveDraft($this->campus,$data);
+    $updated=$this->service->saveDraft($this->campus,array_replace($data,['historical'=>false]),$record);
+    expect($updated->isHistorical())->toBeTrue();
+    DB::table('tb_student_enrollment')->where('id',1)->update(['campus_id'=>2]);
+    expect(fn()=>$this->service->saveDraft($this->campus,$data))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('routes historical entry through the configured reviewers and supports rejection without moving the student',function(){
+    ($this->workflowSetup)();
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    $before=DB::table('tb_student_enrollment')->get()->toJson();
+    $data=array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']);
+    $record=$this->service->submit($this->campus,$this->service->saveDraft($this->campus,$data),'2023-10-02');
+    expect(fn()=>$this->service->approve(User::find(5),$record,$this->approval))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->service->reject(User::find(3),$record,'Historical supporting evidence is incomplete.',($this->stepData)($record));
+    expect($record->fresh()->status)->toBe('rejected')->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before);
+    $record=$this->service->submit($this->campus,$this->service->saveDraft($this->campus,$data),'2023-10-02');
+    foreach ([3,4,9] as $actor) $this->workflow->review(User::find($actor),$record->fresh(),($this->stepData)($record->fresh()));
+    $record=$this->service->approve(User::find(5),$record->fresh(),array_replace($this->approval,['effective_date'=>'2023-10-03'])+($this->stepData)($record->fresh()));
+    expect($record->status)->toBe('approved')->and($record->approvalSteps->pluck('status')->unique()->all())->toBe(['approved'])
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before)->and(StudentEnrollmentHistory::count())->toBe(0);
+});
+
+it('renders historical entry and carries its mode through the dependent student pickers',function(){
+    $this->actingAs($this->campus)->get(route('student-skipping-grade.create',['historical'=>1]))->assertOk()
+        ->assertSee('Historical Grade Skipping Request')->assertSee('name="historical" value="1"',false);
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    $this->get(route('student-skipping-grade.students',['historical'=>1,'academic_year_id'=>1,'request_action'=>'create']))->assertOk()->assertJsonPath('students.0.id',1);
+    $this->get(route('student-skipping-grade.enrollment',['enrollment'=>1,'historical'=>1,'request_action'=>'create']))->assertOk()->assertJsonPath('target_academic_years.0.id',1);
 });
 
 it('sends phone alerts for new grade skipping notifications only after commit without repeating existing alerts', function () {

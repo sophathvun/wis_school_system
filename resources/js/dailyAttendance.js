@@ -114,7 +114,7 @@ export function initDailyAttendance(root,meta){
         if(dateReason){blockedDate=true;get('[data-att-daily]').classList.add('att-non-school-day');showDateNotice(dateReason,date);}else lastDateNotice='';
         const [class_id,grade_id]=String(lastFilters.class_id||'').split(':');
         get('[data-daily-save]').disabled=true;get('[data-daily-save]').hidden=true;get('[data-daily-present]').disabled=true;
-        scope=null;students=[];get('[data-daily-counts]').innerHTML='';get('[data-daily-history]').textContent='';
+        scope=null;students=[];get('[data-daily-lock-notice]').hidden=true;get('[data-daily-counts]').innerHTML='';get('[data-daily-history]').textContent='';
         leave.load();
         syncStudentFilter();
         if(!academic_year_id||!campus_id||!class_id||!date){get('[data-daily-students]').innerHTML='<tr><td colspan="7">Select Academic Year, Campus, and Grade/Class to display students.</td></tr>';return;}
@@ -130,14 +130,23 @@ export function initDailyAttendance(root,meta){
             permissions=data.permissions||{};meta.current_attendance_permissions=permissions;
             get('[data-leave-open]').hidden=!permissions['leave-create'];
             const today=data.today;
-            const future=date>today,past=date<today,recent=data.recent_entry===true,conflict=students.some(s=>s.other_class),disabled=blockedDate||future||(past&&!recent)||conflict||(!permissions.create&&!permissions.edit);
+            const future=date>today,past=date<today,recent=data.recent_entry===true,conflict=students.some(s=>s.other_class),disabled=blockedDate||future||(past&&!recent)||(!permissions.create&&!permissions.edit);
             locked=disabled;
-            get('[data-daily-edit]').hidden=blockedDate||!past||conflict||!students.length||!permissions.edit;
-            get('[data-daily-students]').innerHTML=students.length?students.map((student,index)=>renderDailyAttendanceRow({...student,can_delete:permissions.delete&&!student.mark?.leave_id&&!conflict&&!future},index,disabled||(past&&Boolean(student.mark))||!(student.mark?permissions.edit:permissions.create),statuses,escape,meta.periods)).join(''):'<tr><td colspan="7">No students enrolled in this class on the selected date.</td></tr>';
-            get('[data-daily-save]').disabled=disabled||!students.length;get('[data-daily-present]').disabled=disabled||!students.length;
+            get('[data-daily-edit]').hidden=blockedDate||!past||!students.length||!permissions.edit;
+            get('[data-daily-students]').innerHTML=students.length?students.map((student,index)=>renderDailyAttendanceRow({...student,can_delete:permissions.delete&&!student.mark?.leave_id&&!student.other_class&&!future},index,disabled||(past&&Boolean(student.mark))||!(student.mark?permissions.edit:permissions.create),statuses,escape,meta.periods)).join(''):'<tr><td colspan="7">No students enrolled in this class on the selected date.</td></tr>';
+            const writable=students.some(student=>!student.other_class&&!(past&&student.mark)&&(student.mark?permissions.edit:permissions.create));
+            get('[data-daily-save]').disabled=disabled||!writable;get('[data-daily-present]').disabled=disabled||!writable;
             get('[data-daily-present]').hidden=!permissions.create;
             get('[data-daily-message]').textContent=future?'Future date — read only.':conflict?'Update the original class register to avoid duplicate daily attendance.':past?(recent?'Blank attendance can be recorded for the previous seven days. Saved records require Edit permission and Edit mode.':'Attendance older than seven days is read only. Click Edit to enter or correct it.'):register?'Saved register loaded. Changes save automatically.':'Changes save automatically when you mark attendance.';
             if(blockedDate)get('[data-daily-message]').textContent=`${data.date_availability?.reason||'Weekend'} — attendance entry is unavailable. Choose a school day.`;
+            const notice=get('[data-daily-lock-notice]');
+            const reason=blockedDate?`${data.date_availability?.reason||'Non-school day'}: select a school day.`
+                :future?`Attendance is read only for ${date}. The server's current school date is ${today}.`
+                :!permissions.create&&!permissions.edit?'Your account has no permission to add or edit attendance for this campus.'
+                :past&&!recent?'Attendance older than seven days requires Edit permission and Edit mode.'
+                :conflict?'Students already recorded in another class are locked to prevent duplicates. You can record attendance for the remaining students.'
+                :!permissions.create?'Your account can edit existing attendance, but needs Add daily attendance permission to mark blank records.':'';
+            notice.textContent=reason;notice.hidden=!reason;
             get('[data-daily-history]').innerHTML=data.history.length?data.history.map(event=>`<div class="border-bottom py-2">${escape(event.name)} · ${escape(event.created_at)}</div>`).join(''):'No saved changes yet.';
             groupFilter.replaceChildren(new Option('All groups',''),...dailyAttendanceGroups(students).map(group=>new Option(group,group)));
             if([...groupFilter.options].some(option=>option.value===selectedGroup))groupFilter.value=selectedGroup;
@@ -158,7 +167,7 @@ export function initDailyAttendance(root,meta){
     get('[data-daily-edit]').addEventListener('click',()=>{
         if(busy||!scope||blockedDate)return;
         editPast=true;locked=false;
-        get('[data-daily-students]').querySelectorAll('[data-daily-status]').forEach(input=>input.disabled=!(students.find(student=>student.id===Number(input.closest('[data-daily-student]').dataset.dailyStudent))?.mark?permissions.edit:permissions.create));
+        get('[data-daily-students]').querySelectorAll('[data-daily-status]').forEach(input=>{const student=students.find(student=>student.id===Number(input.closest('[data-daily-student]').dataset.dailyStudent));input.disabled=Boolean(student?.other_class)||!(student?.mark?permissions.edit:permissions.create);});
         get('[data-daily-edit]').hidden=true;get('[data-daily-present]').disabled=false;get('[data-daily-save]').disabled=false;
         counts();get('[data-daily-message]').textContent='Editing past attendance. Corrections save automatically.';
     });

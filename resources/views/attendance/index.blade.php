@@ -52,6 +52,7 @@
                     <button type="button" class="btn btn-outline-primary" data-att-date-today>Today</button>
                 </div>
             </nav>
+            <div class="alert alert-warning mt-3" data-daily-lock-notice role="status" hidden></div>
             <form data-daily-form><div class="table-responsive"><table class="table table-vcenter att-table att-daily-table"><thead><tr><th>No.</th><th>Photo</th><th>Student</th><th>Family</th><th>Daily Status</th><th>Reason</th><th>Added by</th></tr></thead><tbody data-daily-students><tr><td colspan="7">Select Academic Year, Campus, and Grade/Class.</td></tr></tbody></table></div>
                 <div class="att-save-bar"><span data-daily-message role="status" aria-live="polite">Changes save automatically.</span><button type="submit" class="btn btn-outline-primary" data-daily-save hidden disabled>Retry Save</button></div>
             </form>

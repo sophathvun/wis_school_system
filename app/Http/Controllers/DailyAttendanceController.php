@@ -103,7 +103,8 @@ class DailyAttendanceController
             abort_if(($register->version??0)!==$input['version'],409,'Another staff member updated this register. Reload before saving.');
             $existing=DB::table('attendance_daily_marks')->where('academic_year_id',$scope['academic_year_id'])->where('attendance_date',$scope['date'])->whereIn('student_id',$roster->keys())->lockForUpdate()->get();
             $periods=DB::table('schedule_periods')->whereIn('id',collect($input['marks'])->pluck('absent_period_ids')->flatten()->unique())->get()->keyBy('id');
-            if($existing->contains(fn($mark)=>$mark->register_id!==$register?->id))throw ValidationException::withMessages(['marks'=>'A student already has daily attendance in another class. Update the original register to prevent duplicate daily records.']);
+            $submittedIds=collect($input['marks'])->pluck('student_id');
+            if($existing->contains(fn($mark)=>$submittedIds->contains($mark->student_id)&&$mark->register_id!==$register?->id))throw ValidationException::withMessages(['marks'=>'A student already has daily attendance in another class. Update the original register to prevent duplicate daily records.']);
             $id=$register?->id??DB::table('attendance_daily_registers')->insertGetId($this->registerScope($scope)+['updated_by'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
             foreach($input['marks'] as $mark){
                 $previous=$existing->firstWhere('student_id',$mark['student_id']);

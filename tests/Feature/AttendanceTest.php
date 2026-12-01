@@ -471,6 +471,60 @@ it('allows create-only staff to fill blank WIS attendance for yesterday and seve
     expect(fn()=>$controller->save(g12Request($user,array_replace($scope,['campus_id'=>2,'date'=>'2026-11-02']))))->toThrow(HttpException::class);
 });
 
+it('lets the remaining Nursery students save when one student is recorded in another class',function(){
+    DB::table('tb_grade')->insert(['id'=>1,'grade'=>'Nursery','grade_short_name'=>'N-']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['grade_id'=>1]);
+    DB::table('tb_class')->insert(['id'=>2,'class_name'=>'B','academic_year_id'=>1]);
+    $controller=app(\App\Http\Controllers\DailyAttendanceController::class);$admin=User::find(1);
+    $scope=['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>1,'class_id'=>1,'date'=>'2026-11-02'];
+    $controller->save(g12Request($admin,$scope+['version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]]));
+    $original=(array)DB::table('attendance_daily_marks')->where('student_id',1)->first();
+    DB::table('tb_student_enrollment')->where('id',1)->update(['class_id'=>2]);
+    DB::table('tb_student')->insert(['id'=>2,'full_name_en'=>'SECOND NURSERY STUDENT','student_id'=>'N2']);
+    DB::table('tb_student_enrollment')->insert(['student_id'=>2,'campus_id'=>1,'academic_year_id'=>1,'class_id'=>2,'grade_id'=>1,'enrollment_status'=>'active']);
+    $scope['class_id']=2;
+    $students=collect($controller->show(g12Request($admin,$scope))->getData(true)['students'])->keyBy('id');
+    expect($students[1]['other_class'])->toBeTrue()->and($students[2]['other_class'])->toBeFalse();
+    $controller->save(g12Request($admin,$scope+['version'=>0,'partial'=>true,'marks'=>[['student_id'=>2,'status'=>'T','missed_sessions'=>1]]]));
+    expect(DB::table('attendance_daily_marks')->where('student_id',2)->value('status'))->toBe('T')
+        ->and((array)DB::table('attendance_daily_marks')->where('student_id',1)->first())->toBe($original);
+    expect(fn()=>$controller->save(g12Request($admin,$scope+['version'=>1,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'EX','missed_sessions'=>1]]])))->toThrow(ValidationException::class);
+});
+
+it('orders daily grade choices from Nursery through kindergarten and numbered grades',function(){
+    Schema::table('tb_grade',fn(Blueprint $t)=>$t->integer('grade_order')->nullable());
+    $labels=['N-','K1-','K2-','K3-','1','2','10'];
+    foreach($labels as $index=>$label){
+        DB::table('tb_grade')->insert(['id'=>$index+1,'grade'=>$label,'grade_short_name'=>$label,'grade_order'=>$index+1]);
+        DB::table('tb_student_enrollment')->insert(['student_id'=>1,'campus_id'=>1,'academic_year_id'=>1,'class_id'=>1,'grade_id'=>$index+1,'enrollment_status'=>'active']);
+    }
+    DB::table('tb_student_enrollment')->whereNull('grade_id')->delete();
+    DB::table('tb_class')->where('id',1)->update(['class_name'=>'A']);
+    $meta=$this->controller->meta(g12Request(User::find(1),[]))->getData(true);
+    expect(array_column($meta['class_scopes'],'label'))->toBe(['N-A','K1-A','K2-A','K3-A','1A','2A','10A']);
+});
+
+it('records Nursery N-A and N-B daily attendance with present tardy and absent statuses',function(){
+    DB::table('tb_grade')->insert(['id'=>1,'grade'=>'Nursery','grade_short_name'=>'N-']);
+    DB::table('tb_class')->where('id',1)->update(['class_name'=>'A']);
+    DB::table('tb_class')->insert(['id'=>2,'academic_year_id'=>1,'class_name'=>'B']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['grade_id'=>1]);
+    $controller=app(\App\Http\Controllers\DailyAttendanceController::class);$admin=User::find(1);
+    foreach([1,2] as $classId){
+        DB::table('tb_student_enrollment')->where('id',1)->update(['class_id'=>$classId]);
+        foreach(['P','T','EX','UX'] as $index=>$status){
+            $date='2026-11-'.str_pad((string)(2+$index),2,'0',STR_PAD_LEFT);
+            $scope=['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>1,'class_id'=>$classId,'date'=>$date];
+            $this->travelTo(\Carbon\CarbonImmutable::parse($date.' 12:00:00','Asia/Bangkok'));
+            $student=$controller->show(g12Request($admin,$scope))->getData(true)['students'][0];
+            expect($student['allowed_period_ids'])->toHaveCount(6);
+            $controller->save(g12Request($admin,$scope+['version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>$status,'missed_sessions'=>$status==='P'?0:1,'absent_period_ids'=>$status==='P'?[]:[$student['allowed_period_ids'][0]]]]]));
+            expect(DB::table('attendance_daily_marks')->where('attendance_date',$date)->value('status'))->toBe($status);
+        }
+        DB::table('attendance_daily_marks')->delete();DB::table('attendance_daily_events')->delete();DB::table('attendance_daily_registers')->delete();
+    }
+});
+
 it('requires explicit edit mode for past dates and rejects future dates even in edit mode',function(){
     $controller=app(\App\Http\Controllers\DailyAttendanceController::class);$admin=User::find(1);
     $input=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-10-23','version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]];

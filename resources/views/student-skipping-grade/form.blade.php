@@ -1,12 +1,18 @@
 @extends('layouts.app')
-@section('title',$record->exists?'Edit Grade Skipping Request':'New Grade Skipping Request')
+@section('title',$record->exists?'Edit Grade Skipping Request':(request()->boolean('historical')?'Historical Grade Skipping Request':'New Grade Skipping Request'))
 @section('page-header')
-<div class="container-fluid"><div class="page-pretitle">Students · Student Skipping Grade</div><h2 class="page-title">{{ $record->exists?'Edit Request':'New Grade Skipping Request' }}</h2></div>
+<div class="container-fluid"><div class="page-pretitle">Students · Student Skipping Grade</div><h2 class="page-title">{{ $record->exists?'Edit Request':(($historical??request()->boolean('historical'))?'Historical Grade Skipping Request':'New Grade Skipping Request') }}</h2></div>
 @endsection
 @section('content')
+@php
+    $historical=$historical??$record->isHistorical();
+    $modeQuery=$historical?['historical'=>1]:[];
+@endphp
 @include('student-skipping-grade._workspace-start')
-<div class="skipping-page" data-skipping-page data-students-url="{{ route('student-skipping-grade.students',$record->exists?[]:['request_action'=>'create']) }}" data-source-classes-url="{{ route('student-skipping-grade.source-classes',$record->exists?[]:['request_action'=>'create']) }}" data-enrollment-url="{{ route('student-skipping-grade.enrollment',['enrollment'=>'__id__']+($record->exists?[]:['request_action'=>'create'])) }}" data-classes-url="{{ route('student-skipping-grade.classes') }}">
+<div class="skipping-page" data-skipping-page data-students-url="{{ route('student-skipping-grade.students',($record->exists?[]:['request_action'=>'create'])+$modeQuery) }}" data-source-classes-url="{{ route('student-skipping-grade.source-classes',($record->exists?[]:['request_action'=>'create'])+$modeQuery) }}" data-enrollment-url="{{ route('student-skipping-grade.enrollment',['enrollment'=>'__id__']+(($record->exists?[]:['request_action'=>'create'])+$modeQuery)) }}" data-classes-url="{{ route('student-skipping-grade.classes',$modeQuery) }}">
 <form class="skipping-request-form" method="post" action="{{ $record->exists?route('student-skipping-grade.update',$record):route('student-skipping-grade.store') }}" enctype="multipart/form-data" data-skipping-form data-request-action="{{ $record->exists?'update':'create' }}" novalidate>@csrf
+    <input type="hidden" name="historical" value="{{ $historical?'1':'0' }}">
+    @if($historical)<div class="alert alert-info"><strong>Historical Grade Skipping</strong><div>Select a finished academic year. Approval records the past decision only; all student enrollments remain unchanged.</div></div>@endif
     <div class="alert alert-info" data-request-campus-note hidden>You can view this student, but you do not have permission to save this request for their campus.</div>
     <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">Student Information</h3></div><div class="card-body">
     @if(!$record->exists)

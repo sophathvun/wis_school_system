@@ -27,8 +27,10 @@ class StudentSkippingGradeService
         abort_unless(StudentSkippingGradePermissions::allows($user,$action,$campus),403);
     }
 
-    public function eligibleSourceEnrollments()
+    public function eligibleSourceEnrollments(bool $historical = false)
     {
+        if ($historical) return StudentEnrollment::whereHas('academicYear',fn($q)=>$q->regular()->where('lifecycle_status','finished'))
+            ->whereNotIn('enrollment_status',['pending','cancelled','promotion_cancelled']);
         return StudentEnrollment::where('tb_student_enrollment.status',1)->whereHas('student',fn($q)=>$q->where('status',1))
             ->whereHas('academicYear',fn($q)=>$q->regular()->whereIn('lifecycle_status',['pending','started','finished']))
             ->where(function ($q) {
@@ -72,16 +74,20 @@ class StudentSkippingGradeService
             }
             $enrollment=StudentEnrollment::with(['student','campus','academicYear','grade','schoolClass','session'])->whereKey($data['enrollment_id'])->lockForUpdate()->firstOrFail();
             if (!$record) $this->authorize($user,'create',$enrollment->campus_id);
-            $this->activeSource($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id));
+            $historical=$record ? $record->isHistorical() : (bool)($data['historical']??false);
+            $data['historical']=$historical;
+            $this->activeSource($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id),$historical);
             if ($record) $this->unchangedSource($record,$enrollment);
-            if (StudentSkippingGrade::where('enrollment_id',$enrollment->id)->whereIn('status',['draft','pending'])->when($record,fn($q)=>$q->where('id','!=',$record->id))->exists()) {
-                $this->invalid('enrollment_id','This student already has a draft or submitted grade skipping request.');
+            if (StudentSkippingGrade::where('enrollment_id',$enrollment->id)->whereIn('status',$historical?['draft','pending','approved']:['draft','pending'])->when($record,fn($q)=>$q->where('id','!=',$record->id))->exists()) {
+                $this->invalid('enrollment_id',$historical?'This enrollment already has a draft, submitted or approved grade skipping request.':'This student already has a draft or submitted grade skipping request.');
             }
             [$grade,$class,$year]=$this->target($enrollment,$data);
+            if ($historical) $this->historicalDate($enrollment->academicYear,$year,$data['application_date'],'application_date');
             $targetSession=isset($data['target_session_id']) ? Session::find($data['target_session_id']) : null;
-            $promotion=$this->targetPlacement($enrollment,$year,$grade);
+            $promotion=$historical?null:$this->targetPlacement($enrollment,$year,$grade);
             if (isset($data['average_score']) && $data['average_score'] > $data['average_scale']) $this->invalid('average_score','The average cannot exceed the selected score scale.');
             $snapshot=[
+                'historical'=>$historical,
                 'name_en'=>$enrollment->student->full_name_en,'name_kh'=>$enrollment->student->full_name_kh,
                 'student_id'=>$enrollment->student->student_id,'date_of_birth'=>$enrollment->student->date_of_birth?->format('Y-m-d'),
                 'gender'=>$enrollment->student->gender,'campus_en'=>$enrollment->campus->campus_name_en,'campus_kh'=>$enrollment->campus->campus_name_kh,
@@ -183,9 +189,9 @@ class StudentSkippingGradeService
                     $this->storeSupportingDocuments($user,$record,$documents,$documentPaths,$parentSignedIndexes,$expectedDocumentCount);
                 }
                 $enrollment=StudentEnrollment::whereKey($record->enrollment_id)->lockForUpdate()->firstOrFail();
-                $this->activeSource($enrollment,(int)$record->target_academic_year_id); $this->unchangedSource($record,$enrollment);
-                [$grade,,$year]=$this->target($enrollment,$record->toArray());
-                $this->targetPlacement($enrollment,$year,$grade,$record);
+                $this->activeSource($enrollment,(int)$record->target_academic_year_id,$record->isHistorical()); $this->unchangedSource($record,$enrollment);
+                [$grade,,$year]=$this->target($enrollment,$record->toArray()+['historical'=>$record->isHistorical()]);
+                if (!$record->isHistorical()) $this->targetPlacement($enrollment,$year,$grade,$record);
                 $workflow=app(SkippingGradeWorkflow::class);
                 $workflow->capture($record,$workflowFiles);
                 $snapshot=$record->student_snapshot;
@@ -223,9 +229,10 @@ class StudentSkippingGradeService
                 if (!$record->parent_signed_at) $this->invalid('status','The parent-signed request has not been submitted.');
                 if (empty($data['vp_signed'])) $this->invalid('vp_signed','Confirm that the VP has signed the final request.');
                 $enrollment=StudentEnrollment::with(['student','academicYear','grade'])->whereKey($record->enrollment_id)->lockForUpdate()->firstOrFail();
-                $this->activeSource($enrollment,(int)$record->target_academic_year_id); $this->unchangedSource($record,$enrollment);
-                [$targetGrade,,$targetYear]=$this->target($enrollment,$record->toArray());
-                $promotion=$this->targetPlacement($enrollment,$targetYear,$targetGrade,$record);
+                $this->activeSource($enrollment,(int)$record->target_academic_year_id,$record->isHistorical()); $this->unchangedSource($record,$enrollment);
+                [$targetGrade,,$targetYear]=$this->target($enrollment,$record->toArray()+['historical'=>$record->isHistorical()]);
+                if ($record->isHistorical()) $this->historicalDate($enrollment->academicYear,$targetYear,$data['effective_date'],'effective_date');
+                $promotion=$record->isHistorical()?null:$this->targetPlacement($enrollment,$targetYear,$targetGrade,$record);
                 $yearCode=trim((string)$enrollment->academicYear->ay_code);
                 if ($yearCode==='') $this->invalid('settings','Set the AY Code for the current academic year in Academic Year settings before approving.');
                 $settings=SkippingGradeSetting::whereKey(1)->lockForUpdate()->firstOrFail();
@@ -248,45 +255,51 @@ class StudentSkippingGradeService
                 $snapshot['custom_options']=$customOptions;
                 $reference=$settings->number_prefix.$yearCode.'-'.str_pad((string)$record->id,3,'0',STR_PAD_LEFT);
                 if ($promotion) $snapshot['existing_promotion']=$this->promotionContext($promotion);
-                $beforeEnrollment=$promotion?->targetEnrollment??$enrollment;
-                $studentSnapshot=$record->student_snapshot;
-                $remark='Skipped from '.$studentSnapshot['source_grade'].$studentSnapshot['source_class']
-                    .' | Approval No: '.$reference;
-                $history=[
-                    'enrollment_id'=>$beforeEnrollment->id,'student_id'=>$beforeEnrollment->student_id,'campus_id'=>$beforeEnrollment->campus_id,
-                    'academic_year_id'=>$beforeEnrollment->academic_year_id,'grade_id'=>$beforeEnrollment->grade_id,'class_id'=>$beforeEnrollment->class_id,
-                    'academic_track_id'=>$beforeEnrollment->academic_track_id,'session_id'=>$beforeEnrollment->session_id,
-                    'enrollment_status'=>$beforeEnrollment->enrollment_status,'student_type'=>$beforeEnrollment->student_type,
-                    'effective_on'=>$data['effective_date'],'reason'=>'Approved grade skipping: '.$reference,
-                    'notes'=>filled($record->reason) ? $record->reason."\n".$remark : $remark,'changed_by'=>$user->id,
-                ];
-                $before=StudentEnrollmentHistory::create($history+['action_type'=>'grade_skipping_from']);
-                $existingNotes=($promotion || $targetYear->id == $enrollment->academic_year_id) ? $beforeEnrollment->notes : null;
-                $targetValues=[
-                    'grade_id'=>$record->target_grade_id,'class_id'=>$record->target_class_id,'session_id'=>$record->target_session_id,'group_id'=>null,
-                    'academic_track_id'=>$beforeEnrollment->grade->education_level_id == $targetGrade->education_level_id ? $beforeEnrollment->academic_track_id : null,
-                    'notes'=>filled($existingNotes) ? $existingNotes."\n".$remark : $remark,
-                ];
-                if ($promotion) {
-                    $targetEnrollment=$promotion->targetEnrollment;
-                    $targetEnrollment->update($targetValues);
-                } elseif ($targetYear->id == $enrollment->academic_year_id) {
-                    $enrollment->update($targetValues);
-                    $targetEnrollment=$enrollment;
+                if ($record->isHistorical()) {
+                    $snapshot['historical']=true;
+                    $snapshot['enrollment_unchanged']=true;
+                    $targetEnrollment=null;
                 } else {
-                    $targetEnrollment=StudentEnrollment::create($targetValues+[
-                        'student_id'=>$enrollment->student_id,'campus_id'=>$enrollment->campus_id,'academic_year_id'=>$targetYear->id,
-                        'status'=>true,'student_type'=>'old','enrollment_status'=>$targetYear->isCurrent()?'active':'pending','enrolled_on'=>$data['effective_date'],
-                    ]);
+                    $beforeEnrollment=$promotion?->targetEnrollment??$enrollment;
+                    $studentSnapshot=$record->student_snapshot;
+                    $remark='Skipped from '.$studentSnapshot['source_grade'].$studentSnapshot['source_class']
+                        .' | Approval No: '.$reference;
+                    $history=[
+                        'enrollment_id'=>$beforeEnrollment->id,'student_id'=>$beforeEnrollment->student_id,'campus_id'=>$beforeEnrollment->campus_id,
+                        'academic_year_id'=>$beforeEnrollment->academic_year_id,'grade_id'=>$beforeEnrollment->grade_id,'class_id'=>$beforeEnrollment->class_id,
+                        'academic_track_id'=>$beforeEnrollment->academic_track_id,'session_id'=>$beforeEnrollment->session_id,
+                        'enrollment_status'=>$beforeEnrollment->enrollment_status,'student_type'=>$beforeEnrollment->student_type,
+                        'effective_on'=>$data['effective_date'],'reason'=>'Approved grade skipping: '.$reference,
+                        'notes'=>filled($record->reason) ? $record->reason."\n".$remark : $remark,'changed_by'=>$user->id,
+                    ];
+                    $before=StudentEnrollmentHistory::create($history+['action_type'=>'grade_skipping_from']);
+                    $existingNotes=($promotion || $targetYear->id == $enrollment->academic_year_id) ? $beforeEnrollment->notes : null;
+                    $targetValues=[
+                        'grade_id'=>$record->target_grade_id,'class_id'=>$record->target_class_id,'session_id'=>$record->target_session_id,'group_id'=>null,
+                        'academic_track_id'=>$beforeEnrollment->grade->education_level_id == $targetGrade->education_level_id ? $beforeEnrollment->academic_track_id : null,
+                        'notes'=>filled($existingNotes) ? $existingNotes."\n".$remark : $remark,
+                    ];
+                    if ($promotion) {
+                        $targetEnrollment=$promotion->targetEnrollment;
+                        $targetEnrollment->update($targetValues);
+                    } elseif ($targetYear->id == $enrollment->academic_year_id) {
+                        $enrollment->update($targetValues);
+                        $targetEnrollment=$enrollment;
+                    } else {
+                        $targetEnrollment=StudentEnrollment::create($targetValues+[
+                            'student_id'=>$enrollment->student_id,'campus_id'=>$enrollment->campus_id,'academic_year_id'=>$targetYear->id,
+                            'status'=>true,'student_type'=>'old','enrollment_status'=>$targetYear->isCurrent()?'active':'pending','enrolled_on'=>$data['effective_date'],
+                        ]);
+                    }
+                    StudentEnrollmentHistory::create(array_replace($history,[
+                        'action_type'=>'grade_skipping','source_history_id'=>$before->id,'grade_id'=>$record->target_grade_id,
+                        'enrollment_id'=>$targetEnrollment->id,'academic_year_id'=>$targetYear->id,'enrollment_status'=>$targetEnrollment->enrollment_status,'student_type'=>$targetEnrollment->student_type,
+                        'class_id'=>$record->target_class_id,'session_id'=>$record->target_session_id,'academic_track_id'=>$targetEnrollment->academic_track_id,
+                    ]));
                 }
-                StudentEnrollmentHistory::create(array_replace($history,[
-                    'action_type'=>'grade_skipping','source_history_id'=>$before->id,'grade_id'=>$record->target_grade_id,
-                    'enrollment_id'=>$targetEnrollment->id,'academic_year_id'=>$targetYear->id,'enrollment_status'=>$targetEnrollment->enrollment_status,'student_type'=>$targetEnrollment->student_type,
-                    'class_id'=>$record->target_class_id,'session_id'=>$record->target_session_id,'academic_track_id'=>$targetEnrollment->academic_track_id,
-                ]));
                 $record->update([
                     'status'=>'approved','reference_number'=>$reference,'approval_snapshot'=>$snapshot,
-                    'target_enrollment_id'=>$targetEnrollment->id,
+                    'target_enrollment_id'=>$targetEnrollment?->id,
                     'approved_by'=>$user->id,'approved_at'=>now(),'updated_by'=>$user->id,
                     'approval_date'=>$data['approval_date'],'received_date'=>$data['received_date'],
                     'review_date'=>$data['review_date'],'effective_date'=>$data['effective_date'],
@@ -328,8 +341,14 @@ class StudentSkippingGradeService
         if ($record->status !== $status) $this->invalid('status','This request is '.$record->status.'. Refresh the form before continuing.');
     }
 
-    private function activeSource(StudentEnrollment $enrollment, int $targetYearId): void
+    private function activeSource(StudentEnrollment $enrollment, int $targetYearId, bool $historical = false): void
     {
+        if ($historical) {
+            if (!$enrollment->student || !$enrollment->grade || !$enrollment->schoolClass || !$enrollment->academicYear || $enrollment->academicYear->isSummer() || $enrollment->academicYear->lifecycle_status!=='finished'
+                || in_array($enrollment->enrollment_status,['pending','cancelled','promotion_cancelled'],true)) $this->invalid('enrollment_id','Choose an existing enrollment in a finished regular academic year for historical entry.');
+            $this->targetYear($enrollment,$targetYearId,true);
+            return;
+        }
         if (!$enrollment->status || !$enrollment->student?->status) $this->invalid('enrollment_id','This student is no longer active.');
         $year=$enrollment->academicYear;
         if (!$year || $year->isSummer()) $this->invalid('enrollment_id','Select a student in a regular academic year.');
@@ -387,32 +406,42 @@ class StudentSkippingGradeService
 
     private function target(StudentEnrollment $enrollment, array $data): array
     {
-        $year=$this->targetYear($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id));
-        $grade=Grade::where('status',1)->find($data['target_grade_id']);
-        $class=SchoolClass::where('status',1)->find($data['target_class_id']);
+        $year=$this->targetYear($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id),(bool)($data['historical']??false));
+        $historical=(bool)($data['historical']??false);
+        $grade=Grade::when(!$historical,fn($q)=>$q->where('status',1))->find($data['target_grade_id']);
+        $class=SchoolClass::when(!$historical,fn($q)=>$q->where('status',1))->find($data['target_class_id']);
         if (!$grade || (int)$grade->grade_order <= (int)$enrollment->grade->grade_order) $this->invalid('target_grade_id','The requested grade must be higher than the current grade.');
         if (!$class || ($class->grade_id && $class->grade_id != $grade->id) || ($class->academic_year_id && $class->academic_year_id != $year->id)) $this->invalid('target_class_id','Select a class available for the requested grade and requested academic year.');
         $session=$data['target_session_id'] ?? null;
-        if ($session && !Session::where('status',1)->whereKey($session)->exists()) $this->invalid('target_session_id','Select an active group.');
+        if ($session && !Session::when(!$historical,fn($q)=>$q->where('status',1))->whereKey($session)->exists()) $this->invalid('target_session_id','Select a valid group for this request.');
         if ($class->session_id && $class->session_id != $session) $this->invalid('target_session_id','The selected group does not match the requested class.');
         return [$grade,$class,$year];
     }
 
-    public function targetAcademicYears(AcademicYear $source): \Illuminate\Support\Collection
+    public function targetAcademicYears(AcademicYear $source, bool $historical = false): \Illuminate\Support\Collection
     {
         $range=fn($name)=>preg_match('/^(\d{4})\s*[-\/]\s*(\d{4})$/',trim($name),$matches)?[(int)$matches[1],(int)$matches[2]]:null;
         $sourceRange=$range($source->academic_year);
-        return AcademicYear::regular()->operational()->orderBy('academic_year')->get()->filter(function ($year) use ($source,$sourceRange,$range) {
+        return AcademicYear::regular()->when($historical,fn($q)=>$q->where('lifecycle_status','finished'),fn($q)=>$q->operational())->orderBy('academic_year')->get()->filter(function ($year) use ($source,$sourceRange,$range) {
             if ($year->id == $source->id) return true;
             $targetRange=$range($year->academic_year);
             return $sourceRange && $sourceRange[1]===$sourceRange[0]+1 && $targetRange===[$sourceRange[0]+1,$sourceRange[1]+1];
         })->values();
     }
 
-    public function targetYear(StudentEnrollment $enrollment, int $id): AcademicYear
+    private function historicalDate(AcademicYear $source, AcademicYear $target, string $date, string $field): void
     {
-        $year=$this->targetAcademicYears($enrollment->academicYear)->firstWhere('id',$id);
-        if (!$year) $this->invalid('target_academic_year_id','Select the current or next operational regular academic year.');
+        $start=(int)substr($source->academic_year,0,4);
+        $end=(int)substr($target->academic_year,-4);
+        if ($date>now('Asia/Bangkok')->toDateString() || ($start>=1900 && $end>=$start && ((int)substr($date,0,4)<$start || (int)substr($date,0,4)>$end))) {
+            $this->invalid($field,'Choose a past date within the source and requested academic years.');
+        }
+    }
+
+    public function targetYear(StudentEnrollment $enrollment, int $id, bool $historical = false): AcademicYear
+    {
+        $year=$this->targetAcademicYears($enrollment->academicYear,$historical)->firstWhere('id',$id);
+        if (!$year) $this->invalid('target_academic_year_id',$historical?'Select the source or following finished regular academic year.':'Select the current or next operational regular academic year.');
         return $year;
     }
 

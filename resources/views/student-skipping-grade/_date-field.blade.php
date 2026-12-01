@@ -1,5 +1,5 @@
 @php
-    $dateValue = old($dateName, now()->toDateString());
+    $dateValue = old($dateName, $defaultDate ?? now()->toDateString());
     $dateParsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $dateValue ?: '');
     $dateDisplay = $dateParsed && $dateParsed->format('Y-m-d') === $dateValue ? $dateParsed->format('d-M-Y') : $dateValue;
     $dateId = 'skipping-'.$dateName;

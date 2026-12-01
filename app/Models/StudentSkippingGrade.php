@@ -28,4 +28,5 @@ class StudentSkippingGrade extends Model
     public function approver() { return $this->belongsTo(User::class,'approved_by'); }
     public function approvalSteps() { return $this->hasMany(SkippingGradeApprovalStep::class, 'request_id')->orderBy('sequence'); }
     public function usesSequentialFlow(): bool { return $this->approval_flow_mode === 'sequential'; }
+    public function isHistorical(): bool { return (bool)($this->student_snapshot['historical'] ?? false); }
 }
