@@ -1,3 +1,4 @@
+import {Tooltip} from 'bootstrap';
 import Swal from 'sweetalert2';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
 import {dropdownOptionMatches} from './helpers/dropdownSearch.js';
@@ -5,6 +6,34 @@ import {createSeatPicker} from './scholarshipSeatPicker.js';
 
 const page=document.querySelector('.gep-withdrawal');
 if(page){
+    page.querySelectorAll('[data-gep-withdrawal-review]').forEach(button=>{
+        const tooltip=Tooltip.getOrCreateInstance(button,{title:'Click to review this withdrawal request and approve or reject it.',placement:'top',container:'body',trigger:'hover focus',customClass:'withdrawal-review-tooltip',delay:{show:180,hide:0}});
+        button.addEventListener('click',async()=>{
+            tooltip.hide();
+            const content=document.createElement('div');content.className='promotion-review';
+            const student=document.createElement('p');student.textContent=button.dataset.student;
+            const reason=document.createElement('p');reason.textContent='Reason: '+button.dataset.reason;
+            const note=document.createElement('p');note.textContent='Approval withdraws this enrollment. Rejection keeps the current enrollment unchanged.';
+            content.append(student,reason,note);
+            const choice=await Swal.fire({title:'Review withdrawal request',html:content,input:'select',inputOptions:{approve:'Approve Withdrawal',reject:'Reject Request'},inputValue:'approve',showCancelButton:true,confirmButtonText:'Continue',cancelButtonText:'Close',icon:'question'});
+            if(!choice.isConfirmed)return;
+            let rejection='';
+            if(choice.value==='reject'){
+                const result=await Swal.fire({title:'Reject withdrawal request',input:'textarea',inputLabel:'Rejection reason',inputAttributes:{maxlength:'2000'},inputValidator:value=>!value?.trim()?'Enter a rejection reason.':undefined,showCancelButton:true,confirmButtonText:'Reject Request',cancelButtonText:'Back'});
+                if(!result.isConfirmed)return;rejection=result.value;
+            }else{
+                const confirmed=await Swal.fire({title:'Approve withdrawal?',text:button.dataset.student+' will be marked Withdrawn.',icon:'warning',showCancelButton:true,confirmButtonText:'Approve Withdrawal',cancelButtonText:'Back'});
+                if(!confirmed.isConfirmed)return;
+            }
+            button.disabled=true;
+            try{
+                const response=await fetch(button.dataset.gepWithdrawalReview,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body:JSON.stringify({action:choice.value,version:button.dataset.version,reason:rejection})});
+                const result=await response.json();
+                if(!response.ok)throw new Error(Object.values(result.errors||{}).flat().join('\n')||result.message||'Unable to review this request.');
+                await Swal.fire({icon:'success',title:choice.value==='approve'?'Withdrawal approved':'Request rejected',text:result.message});location.reload();
+            }catch(error){await Swal.fire({icon:'error',title:'GEP Withdrawal',text:error.message});button.disabled=false;}
+        });
+    });
     const modalElement=page.querySelector('#gep-withdrawal-modal');
     const modal=bootstrap.Modal.getOrCreateInstance(modalElement);
     const scrollArea=modalElement.querySelector('.modal-body');
@@ -141,16 +170,16 @@ if(page){
         add('Students',String(selected().length));
         form.querySelectorAll('select').forEach(select=>add(select.closest('.scholarship-field').querySelector('label').textContent.replace('*','').trim(),select.selectedOptions[0].textContent));
         add('Withdrawal date',form.querySelector('[data-premium-date-input]').value);
-        add('Result','Selected enrollments become Withdrawn. Other terms and student profiles are preserved.');
+        add('Result','Requests are submitted as Pending. Students remain active until withdrawal is approved.');
         add('Reason',form.elements.reason.value);
         for(const name of ['requested_by','contact_phone','new_school','notes'])if(form.elements[name].value)add(form.elements[name].closest('.scholarship-field').querySelector('label').textContent,form.elements[name].value);
         const list=document.createElement('p');list.textContent=selected().map(check=>check.dataset.studentName).join(', ');content.append(list);
-        const result=await Swal.fire({target:modalElement,title:'Review student withdrawal',html:content,icon:'question',showCancelButton:true,confirmButtonText:`Withdraw ${selected().length} students`,cancelButtonText:'Back to selection',confirmButtonColor:'#b14b62',width:650});
+        const result=await Swal.fire({target:modalElement,title:'Review student withdrawal',html:content,icon:'question',showCancelButton:true,confirmButtonText:`Submit ${selected().length} requests`,cancelButtonText:'Back to selection',confirmButtonColor:'#b14b62',width:650});
         if(!result.isConfirmed)return;
         const button=form.querySelector('[data-review]');button.disabled=true;button.textContent='Saving withdrawal…';form.setAttribute('aria-busy','true');
-        Swal.fire({target:modalElement,title:'Recording withdrawal',text:'Saving enrollments and activity history. Please wait.',allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
+        Swal.fire({target:modalElement,title:'Submitting requests',text:'Saving withdrawal requests for approval. Please wait.',allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
         HTMLFormElement.prototype.submit.call(form);
     });
-    if(page.dataset.success)Swal.fire({icon:'success',title:'Withdrawal recorded',text:page.dataset.success,confirmButtonText:'Done'});
+    if(page.dataset.success)Swal.fire({icon:'success',title:'GEP Withdrawal',text:page.dataset.success,confirmButtonText:'Done'});
     window.addEventListener('pageshow',()=>{const button=form.querySelector('[data-review]');if(form.hasAttribute('aria-busy')){form.removeAttribute('aria-busy');button.disabled=false;button.textContent='Review withdrawal';Swal.close();}});
 }

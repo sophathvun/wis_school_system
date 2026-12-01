@@ -44,6 +44,9 @@
                 <div class="col-sm-6 col-lg">
                     <div id="withdrawal-history-student-filter"></div>
                 </div>
+                <div class="col-sm-6 col-lg">
+                    <div id="withdrawal-history-status-filter"></div>
+                </div>
                 <div class="col-sm-6 col-lg-auto"><input id="withdrawal-search" class="form-control form-control-sm"
                         placeholder="Search withdrawal history"></div>
             </div>

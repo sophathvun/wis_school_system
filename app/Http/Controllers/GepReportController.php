@@ -16,6 +16,7 @@ class GepReportController
         }
         abort_unless(isset(GepReportPermissions::SECTIONS[$reportSection]), 404);
         abort_unless(isset($sections[$reportSection]), 403);
+        if ($reportSection === 'student-list') return app(GepStudentListReportController::class)->index($request);
         return view('gep.reports', ['current' => GepReportPermissions::SECTIONS[$reportSection]]);
     }
 }

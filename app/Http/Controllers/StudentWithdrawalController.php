@@ -136,8 +136,13 @@ class StudentWithdrawalController
 
     public function fetch(Request $request)
     {
+        $request->validate(['withdrawal_status' => ['nullable', \Illuminate\Validation\Rule::in(['pending', 'principal_approved', 'approved', 'rejected', 'cancelled'])]]);
         $history = StudentEnrollmentHistory::with(['student:id,student_no,student_id,photo_path,full_name_en,full_name_kh,home_phone', 'campus:id,campus_name_en', 'academicYear:id,academic_year', 'grade:id,grade', 'schoolClass:id,class_name', 'academicTrack:id,name_en,name_kh,code', 'session:id,session_name,session_short_name', 'changedBy:id,name'])
             ->where('action_type', 'withdrawal');
+        if ($request->filled('withdrawal_status')) {
+            // Match the displayed status for legacy rows without a workflow status, too.
+            $history->whereRaw("COALESCE(NULLIF(withdrawal_status, ''), CASE WHEN enrollment_status = 'withdrawn' THEN 'approved' ELSE 'pending' END) = ?", [$request->input('withdrawal_status')]);
+        }
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
             $history->where(function ($query) use ($search) {

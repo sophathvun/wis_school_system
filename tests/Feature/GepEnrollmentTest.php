@@ -79,6 +79,43 @@ function gepAttendanceFixture($test): array
         'marks'=>[['enrollment_id'=>$row->id,'version'=>0,'status'=>'T','missed_sessions'=>1,'remarks'=>'Late for the first session']]];
 }
 
+it('scopes the GEP student list to report campuses and cascades placement filters',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $report=app(App\Http\Controllers\GepStudentListReportController::class);
+    ($this->campusUser)();
+    $data=$report->payload(($this->request)(['term_assignment_id'=>1],'GET'));
+    expect($data['total'])->toBe(1)->and($data['options']['campus_id']->pluck('id')->all())->toBe([1])
+        ->and($data['options']['students']->count())->toBe(1)->and($data['male']+$data['female'])->toBe(1);
+    expect(fn()=>$report->payload(($this->request)(['campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    expect(fn()=>$report->download(($this->request)(['student_id'=>GepStudent::where('student_id',2)->value('id')],'GET'),'xlsx'))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-list.view']);
+    expect(fn()=>$report->payload(($this->request)([],'GET')))->toThrow(HttpException::class);
+});
+
+it('exports all filtered GEP student list rows with the GEP report logo and preview pagination',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $first=GepEnrollment::first();$base=$first->getAttributes();unset($base['id']);
+    foreach(range(1,16) as $i){
+        $s=GepStudent::create(['source'=>'new','student_identifier'=>'261970'.str_pad($i,2,'0',STR_PAD_LEFT),'profile'=>['full_name_en'=>'=Literal Student '.$i,'full_name_kh'=>'សិស្ស','gender'=>'F']]);
+        GepEnrollment::create([...$base,'gep_student_id'=>$s->id,'enrollment_status'=>$i===16?'withdrawn':'active']);
+    }
+    $report=app(App\Http\Controllers\GepStudentListReportController::class);
+    $scope=['term_assignment_id'=>1,'page'=>2];$data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['total'])->toBe(17)->and($data['records']->count())->toBe(2)->and($data['male']+$data['female'])->toBe(17);
+    expect($report->payload(($this->request)(['enrollment_status'=>'withdrawn'],'GET'))['total'])->toBe(1);
+    $logoData='data:image/png;base64,'.base64_encode(\Illuminate\Http\UploadedFile::fake()->image('gep.png',80,20)->getContent());
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn($logoData);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $this->withoutVite();
+    $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();
+    expect($print)->toContain($logoData,'GEP Report Logo','=Literal Student 16','Withdrawn');
+    $xlsx=$report->download(($this->request)($scope,'GET'),'xlsx');$path=tempnam(sys_get_temp_dir(),'gep-list-');file_put_contents($path,$xlsx->getContent());
+    try{$zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($zip->getFromName('xl/media/image1.png'))->not->toBeFalse();$zip->close();expect($sheet)->toContain('=Literal Student 16','GEP Student List')->not->toContain('<f>');}finally{unlink($path);}
+    expect($report->download(($this->request)($scope,'GET'),'pdf')->getContent())->toStartWith('%PDF-');
+    $html=view('gep._student-list-report-content',$data+['errors'=>new Illuminate\Support\ViewErrorBag])->render();
+    expect($html)->toContain('Student Name / ID','Class Type','REPORT PREVIEW','Enrollment Status');
+});
+
 it('records and corrects GEP attendance with optimistic locking and immutable audits without changing WIS',function(){
     $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);
     $wis=DB::table('tb_student_enrollment')->get()->toJson();$profile=GepStudent::first()->toArray();
@@ -1446,6 +1483,9 @@ it('withdraws GEP enrollments with date reason and history while preserving prof
     $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],
         'withdrawn_on'=>'2026-11-24','reason'=>'Family moved','notes'=>'Follow-up complete','requested_by'=>'Parent','contact_phone'=>'+85512345678','new_school'=>'Other school'];
     $controller=app(App\Http\Controllers\GepWithdrawalController::class);$controller->store(($this->request)($payload));
+    expect($row->fresh()->enrollment_status)->toBe('active');
+    $requestEvent=DB::table('tb_gep_enrollment_history')->where('action','withdrawal_request')->first();
+    $controller->review(($this->request)(['action'=>'approve','version'=>hash('sha256',$requestEvent->after_values)]),$requestEvent->id);
     expect($row->fresh()->enrollment_status)->toBe('withdrawn')->and($row->fresh()->withdrawn_on->format('Y-m-d'))->toBe('2026-11-24')
         ->and($row->fresh()->withdrawal_reason)->toBe('Family moved')->and($row->fresh()->withdrawal_notes)->toBe('Follow-up complete')
         ->and($row->gepStudent->fresh()->toArray())->toBe($profile)->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($wis)
@@ -1455,10 +1495,61 @@ it('withdraws GEP enrollments with date reason and history while preserving prof
         ->and(json_decode($event->after_values,true)['requested_by'])->toBe('Parent');
     expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
     expect(DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->count())->toBe(1);
+    $legacy=json_decode($event->after_values,true);unset($legacy['withdrawal_status']);
+    DB::table('tb_gep_enrollment_history')->where('id',$event->id)->update(['after_values'=>json_encode($legacy)]);
     $data=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
     expect($data['history']->total())->toBe(1);
     $html=view('gep._withdrawal-content',$data)->with('errors',new Illuminate\Support\ViewErrorBag)->render();
     expect($html)->toContain('WITHDRAWAL HISTORY','New Withdrawal','Family moved','GEP Registrar','data-premium-date-today','Withdrawal details')->not->toContain('placeholder=');
+});
+
+it('reviews GEP withdrawal requests with status filters rejection reasons and duplicate protection',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::first();
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'withdrawn_on'=>'2026-11-24','reason'=>'Family moved'];
+    $controller->store(($this->request)($payload));
+    $event=DB::table('tb_gep_enrollment_history')->where('action','withdrawal_request')->first();
+    $version=hash('sha256',$event->after_values);
+    expect($row->fresh()->enrollment_status)->toBe('active');
+    expect(fn()=>$controller->store(($this->request)($payload)))->toThrow(ValidationException::class);
+    $scope=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1,'history_status'=>'pending'];
+    $pending=$controller->index(($this->request)($scope,'GET'))->getData();
+    expect($pending['sourceOptions']['students'])->toHaveCount(0)->and($pending['history']->total())->toBe(1);
+    $html=view('gep._withdrawal-history',$pending)->render();
+    expect($html)->toContain('name="history_status"','data-gep-withdrawal-review','Review request');
+    expect(fn()=>$controller->review(($this->request)(['action'=>'reject','version'=>$version,'reason'=>' ']),$event->id))->toThrow(ValidationException::class);
+    $controller->review(($this->request)(['action'=>'reject','version'=>$version,'reason'=>'Parent withdrew the request']),$event->id);
+    expect($row->fresh()->enrollment_status)->toBe('active')->and(DB::table('tb_gep_enrollment_history')->where('action','withdrawal_reviewed')->count())->toBe(1);
+    expect($controller->index(($this->request)(['history_status'=>'pending'],'GET'))->getData()['history']->total())->toBe(0)
+        ->and($controller->index(($this->request)(['history_status'=>'rejected'],'GET'))->getData()['history']->total())->toBe(1);
+    expect(fn()=>$controller->review(($this->request)(['action'=>'approve','version'=>$version]),$event->id))->toThrow(HttpException::class);
+    $controller->store(($this->request)($payload));
+    $event=DB::table('tb_gep_enrollment_history')->where('action','withdrawal_request')->orderByDesc('id')->first();
+    $controller->review(($this->request)(['action'=>'approve','version'=>hash('sha256',$event->after_values)]),$event->id);
+    expect($row->fresh()->enrollment_status)->toBe('withdrawn')
+        ->and($controller->index(($this->request)(['history_status'=>'approved'],'GET'))->getData()['history']->total())->toBe(1)
+        ->and($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(2);
+});
+
+it('protects GEP withdrawal review against cross campus access stale enrollments closed terms and duplicate decisions',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::first();
+    $controller=app(App\Http\Controllers\GepWithdrawalController::class);
+    $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'withdrawn_on'=>'2026-11-24','reason'=>'Moved'];
+    $controller->store(($this->request)($payload));$event=DB::table('tb_gep_enrollment_history')->where('action','withdrawal_request')->first();
+    $decision=['action'=>'approve','version'=>hash('sha256',$event->after_values)];
+    ($this->campusUser)(['gep-students.withdrawal.withdraw']);
+    expect(fn()=>$controller->review(($this->request)($decision),$event->id))->toThrow(HttpException::class);
+    ($this->campusUser)();
+    expect(fn()=>$controller->review(($this->request)([...$decision,'version'=>str_repeat('0',64)]),$event->id))->toThrow(HttpException::class);
+    DB::table('tb_gep_term_assignment')->where('id',1)->update(['lifecycle_status'=>'completed']);
+    expect(fn()=>$controller->review(($this->request)($decision),$event->id))->toThrow(HttpException::class);
+    DB::table('tb_gep_term_assignment')->where('id',1)->update(['lifecycle_status'=>'started']);
+    $row->update(['notes'=>'Changed after submission']);
+    expect(fn()=>$controller->review(($this->request)($decision),$event->id))->toThrow(HttpException::class);
+    $row->update(['campus_id'=>2]);
+    expect(fn()=>$controller->review(($this->request)($decision),$event->id))->toThrow(HttpException::class);
+    expect($row->fresh()->enrollment_status)->toBe('active')->and(DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->count())->toBe(0);
+    expect(json_decode(DB::table('tb_gep_enrollment_history')->where('id',$event->id)->value('after_values'),true)['withdrawal_status'])->toBe('pending');
 });
 
 it('rejects withdrawal dates before enrollment future dates and stale or ineligible batches atomically',function(){
@@ -1485,7 +1576,7 @@ it('restricts withdrawal action and history to the authorized campus and require
     expect($controller->index(($this->request)([],'GET'))->getData()['canWithdraw'])->toBeFalse();
     ($this->campusUser)();$controller->store(($this->request)($data));
     expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(1);
-    DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->update(['before_values'=>json_encode(['campus_id'=>2]),'after_values'=>json_encode(['campus_id'=>2])]);
+    DB::table('tb_gep_enrollment_history')->where('action','withdrawal_request')->update(['before_values'=>json_encode(['campus_id'=>2]),'after_values'=>json_encode(['campus_id'=>2,'withdrawal_status'=>'pending'])]);
     expect($controller->index(($this->request)([],'GET'))->getData()['history']->total())->toBe(0);
 });
 
@@ -1856,6 +1947,10 @@ it('imports previews and exports optional GEP enrollment withdrawal details with
     DB::table('tb_gep_term_assignment')->where('id',2)->delete();
     $row=['student_identifier'=>GepStudent::first()->student_identifier,'academic_year'=>'2026','term'=>'Term 1','campus'=>'BKK','level'=>'Level 1','class'=>'A','class_type'=>'Full-Time','group'=>'M','enrollment_status'=>'withdrawn','enrolled_on'=>'2026-01-01',
         'withdrawn_on'=>'2026-11-20','withdrawal_reason'=>'Moved to another school','withdrawal_notes'=>'Parent confirmed.'];
+    DB::beginTransaction();$transfer->import('enrollments',[[...$row,'withdrawn_on'=>'']],$this->user);
+    expect(GepEnrollment::first()->enrollment_status)->toBe('withdrawn')->and(GepEnrollment::first()->withdrawn_on)->toBeNull()
+        ->and(GepEnrollment::first()->withdrawal_reason)->toBe('Moved to another school');
+    DB::rollBack();
     DB::beginTransaction();$transfer->import('enrollments',[$row],$this->user);DB::rollBack();
     expect(GepEnrollment::first()->enrollment_status)->toBe('active')->and(GepEnrollment::first()->withdrawn_on)->toBeNull();
     DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user));

@@ -2,7 +2,7 @@
     @include('gep._withdrawal-history')
     <div class="modal modal-blur fade" id="gep-withdrawal-modal" tabindex="-1" aria-labelledby="gep-withdrawal-modal-title" aria-hidden="true" data-open="{{ !empty($openWithdrawal)?'true':'false' }}">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-            <div class="modal-header"><div><h2 class="modal-title" id="gep-withdrawal-modal-title">Student Withdrawal</h2><small class="text-secondary">Record a withdrawal while keeping the student profile and enrollment history.</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-header"><div><h2 class="modal-title" id="gep-withdrawal-modal-title">Student Withdrawal</h2><small class="text-secondary">Submit a withdrawal request. The student remains active until approval.</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
     @if($errors->any())<div class="alert alert-danger" role="alert"><strong>Withdrawal could not be saved.</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @if(session('withdrawal_success'))<div class="alert alert-success" role="status">{{ session('withdrawal_success') }}</div>@endif
@@ -51,7 +51,7 @@
             </tbody></table></div>
 
             <footer class="promotion-action"><div><strong><span data-selection-count>0</span> students ready for review</strong><small>Student IDs and family information stay linked.</small></div><button class="btn btn-primary" type="submit" data-review @if($canWithdraw) data-withdrawal-allowed @endif @disabled(!$canWithdraw)><i class="ti ti-checklist me-2"></i>Review withdrawal</button></footer>
-            <p class="text-secondary small px-4">Withdrawal requires Withdraw permission for each selected student's campus.</p>
+            <p class="text-secondary small px-4">Submitting, approving or rejecting requests requires Withdraw permission for the student's campus.</p>
             @unless($canWithdraw)<p class="text-secondary small px-4">You have view access only. Ask your administrator to enable Withdraw for your campus.</p>@endunless
         </section>
     </form>

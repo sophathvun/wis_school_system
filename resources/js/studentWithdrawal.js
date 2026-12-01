@@ -40,6 +40,29 @@ const initWorkflowStatusButtons = () => {
     const table = document.getElementById("withdrawal-table");
     if (!table || table.dataset.workflowStatusReady) return;
     table.dataset.workflowStatusReady = "1";
+    const decorateReviewButton = (button) => {
+        if (!button.querySelector('.withdrawal-review-label')) {
+            const label = document.createElement('span');
+            label.className = 'withdrawal-review-label';
+            label.textContent = button.textContent;
+            const icon = document.createElement('i');
+            icon.className = 'ti ti-chevron-right withdrawal-review-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            const hint = document.createElement('small');
+            hint.className = 'withdrawal-review-hint';
+            hint.textContent = 'Review request';
+            button.replaceChildren(label, icon, hint);
+        }
+        button.setAttribute('aria-label', `${button.querySelector('.withdrawal-review-label').textContent}: review withdrawal request to approve or reject`);
+        bootstrap.Tooltip.getOrCreateInstance(button, {
+            title: 'Click to review this withdrawal request and approve or reject it.',
+            placement: 'top',
+            container: 'body',
+            trigger: 'hover focus',
+            customClass: 'withdrawal-review-tooltip',
+            delay: { show: 180, hide: 0 },
+        });
+    };
     const normalizePending = () =>
         table
             .querySelectorAll("td:nth-child(11) .badge:not(.workflow-status-button)")
@@ -54,6 +77,7 @@ const initWorkflowStatusButtons = () => {
                 button.textContent = "Pending";
                 button.dataset.status = "pending";
                 button.dataset.updateUrl = editButton?.dataset.updateUrl || "";
+                decorateReviewButton(button);
                 badge.replaceWith(button);
             });
     const convertPrincipalApproved = () =>
@@ -68,6 +92,7 @@ const initWorkflowStatusButtons = () => {
                 button.textContent = "Principal Approved";
                 button.dataset.status = "principal_approved";
                 button.dataset.updateUrl = editButton?.dataset.updateUrl || "";
+                decorateReviewButton(button);
                 badge.replaceWith(button);
             });
     const syncWorkflowLabels = () =>
@@ -104,6 +129,7 @@ const initWorkflowStatusButtons = () => {
                           ? ["bg-danger-lt", "text-danger"]
                           : ["bg-secondary-lt", "text-secondary"]),
                 );
+                bootstrap.Tooltip.getInstance(badge)?.dispose();
                 badge.replaceWith(replacement);
                 return;
             }
@@ -127,19 +153,28 @@ const initWorkflowStatusButtons = () => {
                         ? ["bg-secondary-lt", "text-secondary"]
                         : ["bg-warning-lt", "text-warning"];
             badge.classList.add(...classes);
+            if (badge.classList.contains('workflow-status-button')) decorateReviewButton(badge);
         });
     const refresh = () => {
         normalizePending();
         convertPrincipalApproved();
         syncWorkflowLabels();
     };
-    new MutationObserver(refresh).observe(table, { childList: true, subtree: true });
+    new MutationObserver((mutations) => {
+        mutations.forEach(mutation => mutation.removedNodes.forEach(node => {
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (node.matches('.workflow-status-button')) bootstrap.Tooltip.getInstance(node)?.dispose();
+            node.querySelectorAll('.workflow-status-button').forEach(button => bootstrap.Tooltip.getInstance(button)?.dispose());
+        }));
+        refresh();
+    }).observe(table, { childList: true, subtree: true });
     refresh();
     table.addEventListener(
         "click",
         async (event) => {
             const button = event.target.closest(".workflow-status-button");
             if (!button || !button.dataset.updateUrl) return;
+            bootstrap.Tooltip.getInstance(button)?.hide();
             event.stopImmediatePropagation();
             const liveResponse = await fetch(button.dataset.updateUrl, {
                 headers: { Accept: "application/json" },
@@ -762,12 +797,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     value: item => item.id,
                     text: item => item.full_name_en || ''
                 },
+                {
+                    key: 'withdrawal_status',
+                    label: 'Status',
+                    container: 'withdrawal-history-status-filter',
+                    value: item => item.value,
+                    text: item => item.label,
+                    items: [
+                        {value: 'pending', label: 'Pending'},
+                        {value: 'principal_approved', label: 'Principal Approved'},
+                        {value: 'approved', label: 'Withdrawn'},
+                        {value: 'rejected', label: 'Rejected'},
+                        {value: 'cancelled', label: 'Cancelled'},
+                    ],
+                },
             ];
             let historySort = 'date',
                 historyDirection = 'desc',
                 historyPerPage = 10;
             const historySelects = {};
             const setupHistoryFilter = (config, items) => {
+                items = config.items || items;
                 const container = field(config.container);
                 if (!container) return;
                 const selectId = config.container + '-select';
@@ -819,7 +869,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     selected.textContent = select.value ? select.selectedOptions[0].textContent : 'All ' +
                         config.label;
                     menu.classList.add('d-none');
-                    refreshHistoryOptions(config.key).then(() => loadHistory(1));
+                    if (config.key === 'withdrawal_status') loadHistory(1);
+                    else refreshHistoryOptions(config.key).then(() => loadHistory(1));
                 };
             };
             const historyOptionKey = key => key === 'academic_year_id' ? 'academicYears' : key === 'campus_id' ?
@@ -827,7 +878,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const refreshHistoryOptions = async changedKey => {
                 const order = ['academic_year_id', 'campus_id', 'grade_class', 'session_id', 'student_id'];
                 const changedIndex = order.indexOf(changedKey);
-                const currentValues = Object.fromEntries(order.map(key => [key, historySelects[key]
+                const currentValues = Object.fromEntries(historyFilters.map(({key}) => [key, historySelects[key]
                     ?.value || ''
                 ]));
                 order.slice(changedIndex + 1).forEach(key => {

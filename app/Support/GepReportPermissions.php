@@ -32,11 +32,12 @@ class GepReportPermissions
         foreach (self::catalog() as $row) DB::table('access_permissions')->insertOrIgnore([...$row, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    public static function allows(?User $user, string $section): bool
+    public static function allows(?User $user, string $section, ?int $campusId = null): bool
     {
         if (!$user || !isset(self::SECTIONS[$section]) || !isset(ProgramWorkspace::available($user)['gep'])) return false;
         if ($user->isSuperAdmin()) return true;
-        foreach (array_unique([null, ...$user->accessibleCampuses()->pluck('tb_school_info.id')->all()]) as $campus) {
+        if ($campusId !== null && !$user->canAccessCampus($campusId)) return false;
+        foreach ($campusId !== null ? [$campusId] : array_unique([null, ...$user->accessibleCampuses()->pluck('tb_school_info.id')->all()]) as $campus) {
             if ($user->hasPermission('program-workspaces.view', $campus) && $user->hasPermission('program-workspaces.gep.view', $campus)
                 && $user->hasPermission('gep-reports.view', $campus) && $user->hasPermission('gep-reports.'.$section.'.view', $campus)) return true;
         }

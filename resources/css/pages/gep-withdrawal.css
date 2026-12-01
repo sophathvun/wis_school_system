@@ -1,0 +1,51 @@
+.workflow-status-button {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 4px;
+    padding: 8px 11px;
+    border: 1px solid rgba(var(--tblr-warning-rgb, 245, 159, 0), 0.35);
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.workflow-status-button:hover {
+    border-color: currentColor;
+    box-shadow: 0 3px 10px rgba(var(--tblr-warning-rgb, 245, 159, 0), 0.15);
+}
+
+.workflow-status-button:focus-visible {
+    outline: 2px solid var(--tblr-primary, #3c70c7);
+    outline-offset: 3px;
+}
+
+.withdrawal-review-icon { font-size: 14px; }
+.withdrawal-review-hint {
+    grid-column: 1 / -1;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: .01em;
+}
+
+.tooltip.withdrawal-review-tooltip {
+    --tblr-tooltip-bg: #253b61;
+    --bs-tooltip-bg: #253b61;
+    --tblr-tooltip-color: #fff;
+    --bs-tooltip-color: #fff;
+    --tblr-tooltip-opacity: 1;
+    --bs-tooltip-opacity: 1;
+}
+.withdrawal-review-tooltip .tooltip-inner {
+    max-width: 250px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px #172b4d26;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
