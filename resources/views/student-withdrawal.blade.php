@@ -23,12 +23,12 @@
         data-enrollment-family-url="{{ url('/student-withdrawals/enrollments') }}"
         data-base-url="{{ url('/student-withdrawals') }}" data-csrf="{{ csrf_token() }}"
         data-reasons='@json(\App\Http\Controllers\StudentWithdrawalController::REASONS)'>
-    <div class="card">
+    <div class="card withdrawal-history-card">
         <div class="card-header">
             <h3 class="card-title">Withdrawal History</h3>
         </div>
         <div class="card-body border-bottom py-3">
-            <div class="row g-2 align-items-center">
+            <div class="row g-2 align-items-center withdrawal-history-filters">
                 <div class="col-sm-6 col-lg">
                     <div id="withdrawal-history-year-filter"></div>
                 </div>

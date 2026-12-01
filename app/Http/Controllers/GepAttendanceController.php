@@ -150,7 +150,7 @@ class GepAttendanceController
             GepTermAssignment::whereKey($f['term_assignment_id'])->lockForUpdate()->firstOrFail();
             $availability=$this->availability($f);
             if(!$availability['allowed'])throw ValidationException::withMessages(['date'=>$availability['reason']]);
-            if($f['date']<now('Asia/Phnom_Penh')->toDateString())abort_unless(Access::allows($request->user(),'edit',(int)$f['campus_id']),403,'Past attendance requires Edit permission.');
+            if(!\App\Support\AttendanceEntryWindow::recent($f['date']))abort_unless(Access::allows($request->user(),'edit',(int)$f['campus_id']),403,'Attendance older than seven days requires Edit permission.');
             $rows=$this->rosterQuery($f)->whereIn('id',array_column($data['marks'],'enrollment_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             if($rows->count()!==count($data['marks']))throw ValidationException::withMessages(['marks'=>'The class roster changed. Refresh the page before saving.']);
             $seen=[];

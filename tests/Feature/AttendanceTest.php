@@ -453,9 +453,27 @@ it('limits full-day nursery through grade three to six periods and retains seven
     expect(fn()=>$controller->save(g12Request($admin,$input)))->toThrow(ValidationException::class);
 });
 
+it('allows create-only staff to fill blank WIS attendance for yesterday and seven days ago but protects saved and older records',function(){
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-03 12:00:00','Asia/Bangkok'));
+    (require database_path('migrations/2026_11_04_000001_add_attendance_permissions.php'))->up();
+    attendanceGrant(2,['create']);
+    $controller=app(\App\Http\Controllers\DailyAttendanceController::class);$user=User::find(2);
+    $scope=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]];
+    foreach(['2026-11-02','2026-10-27'] as $date){
+        $input=$scope+['date'=>$date];
+        expect($controller->show(g12Request($user,$input))->getData(true)['recent_entry'])->toBeTrue();
+        $controller->save(g12Request($user,$input));
+        expect(fn()=>$controller->save(g12Request($user,array_replace($input,['version'=>1]))))->toThrow(HttpException::class);
+    }
+    expect(DB::table('attendance_daily_marks')->count())->toBe(2);
+    expect(fn()=>$controller->save(g12Request($user,$scope+['date'=>'2026-10-26'])))->toThrow(HttpException::class);
+    expect(fn()=>$controller->save(g12Request($user,$scope+['date'=>'2026-11-04'])))->toThrow(HttpException::class);
+    expect(fn()=>$controller->save(g12Request($user,array_replace($scope,['campus_id'=>2,'date'=>'2026-11-02']))))->toThrow(HttpException::class);
+});
+
 it('requires explicit edit mode for past dates and rejects future dates even in edit mode',function(){
     $controller=app(\App\Http\Controllers\DailyAttendanceController::class);$admin=User::find(1);
-    $input=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-10-30','version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]];
+    $input=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-10-23','version'=>0,'partial'=>true,'marks'=>[['student_id'=>1,'status'=>'P','missed_sessions'=>0]]];
     expect(fn()=>$controller->save(g12Request($admin,$input)))->toThrow(HttpException::class);
     $input['edit_past']=true;$controller->save(g12Request($admin,$input));
     expect(DB::table('attendance_daily_marks')->value('status'))->toBe('P');

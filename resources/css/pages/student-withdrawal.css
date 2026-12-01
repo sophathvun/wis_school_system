@@ -1,5 +1,49 @@
 /* Extracted from resources/views/student-withdrawal.blade.php. Keep page-specific styles in this file. */
 
+#studentWithdrawalPage { width: 100%; min-width: 0; container-type: inline-size; }
+.withdrawal-history-card { width: 100%; min-width: 0; }
+.withdrawal-history-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(170px, 1.2fr); }
+.withdrawal-history-filters > div { width: auto; min-width: 0; }
+.withdrawal-history-filters .location-combobox-toggle,
+.withdrawal-history-filters input { width: 100%; min-width: 0; }
+.withdrawal-history-filters .location-combobox-selected { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.withdrawal-history-card > .table-responsive > table { width: 100%; table-layout: fixed; }
+.withdrawal-history-card > .table-responsive > table :is(th, td) { padding: 12px 8px; overflow-wrap: anywhere; white-space: normal !important; font-size: 12px; }
+.withdrawal-history-card > .table-responsive > table th { font-size: 10px; overflow-wrap: normal; letter-spacing: 0; }
+.withdrawal-history-card .withdrawal-history-name { min-width: 0; }
+.withdrawal-history-card .withdrawal-history-photo,
+.withdrawal-history-card .withdrawal-history-photo-placeholder { max-width: 100%; height: auto; aspect-ratio: 52 / 69; }
+.withdrawal-history-card table th:nth-child(1) { width: 3%; }
+.withdrawal-history-card table th:nth-child(2) { width: 5%; }
+.withdrawal-history-card table th:nth-child(3) { width: 7%; }
+.withdrawal-history-card table th:nth-child(4) { width: 15%; }
+.withdrawal-history-card table th:nth-child(5) { width: 9%; }
+.withdrawal-history-card table th:nth-child(6) { width: 4.5%; }
+.withdrawal-history-card table th:nth-child(7) { width: 4%; }
+.withdrawal-history-card table th:nth-child(8) { width: 9%; }
+.withdrawal-history-card table th:nth-child(9) { width: 12%; }
+.withdrawal-history-card table th:nth-child(10) { width: 10%; }
+.withdrawal-history-card table th:nth-child(11) { width: 11%; }
+.withdrawal-history-card table th:nth-child(12) { width: 10.5%; }
+.withdrawal-history-card .workflow-status-button { display: inline-grid !important; white-space: normal; max-width: 100%; font-size: 12px; }
+.withdrawal-history-card td:last-child .btn { padding: 5px 7px; }
+@container (max-width: 1250px) {
+    .withdrawal-history-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .withdrawal-history-filters > div:last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 1050px) {
+    .withdrawal-history-card > .table-responsive { display: none; }
+    .withdrawal-history-card > .withdrawal-mobile-cards { display: block; padding-top: 16px; }
+    .withdrawal-history-card .withdrawal-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .withdrawal-history-card .withdrawal-card-grid > div { grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+    .withdrawal-history-card .withdrawal-card-grid strong { justify-self: start; text-align: left; overflow-wrap: anywhere; }
+    .withdrawal-history-card .withdrawal-review-label { text-transform: none; font-size: inherit; font-weight: inherit; color: inherit; }
+}
+@container (max-width: 560px) {
+    .withdrawal-history-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .withdrawal-history-card > .card-header { flex-wrap: wrap; gap: 12px; }
+}
+
 .withdrawal-filter-fields input[id="withdrawal-year-search"],
 .withdrawal-filter-fields input[id="withdrawal-campus-search"],
 .withdrawal-filter-fields input[id="withdrawal-grade-class-search"],

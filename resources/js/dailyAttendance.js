@@ -130,13 +130,13 @@ export function initDailyAttendance(root,meta){
             permissions=data.permissions||{};meta.current_attendance_permissions=permissions;
             get('[data-leave-open]').hidden=!permissions['leave-create'];
             const today=data.today;
-            const future=date>today,past=date<today,conflict=students.some(s=>s.other_class),disabled=blockedDate||future||past||conflict||(!permissions.create&&!permissions.edit);
+            const future=date>today,past=date<today,recent=data.recent_entry===true,conflict=students.some(s=>s.other_class),disabled=blockedDate||future||(past&&!recent)||conflict||(!permissions.create&&!permissions.edit);
             locked=disabled;
             get('[data-daily-edit]').hidden=blockedDate||!past||conflict||!students.length||!permissions.edit;
-            get('[data-daily-students]').innerHTML=students.length?students.map((student,index)=>renderDailyAttendanceRow({...student,can_delete:permissions.delete&&!student.mark?.leave_id&&!conflict&&!future},index,disabled||!(student.mark?permissions.edit:permissions.create),statuses,escape,meta.periods)).join(''):'<tr><td colspan="7">No students enrolled in this class on the selected date.</td></tr>';
+            get('[data-daily-students]').innerHTML=students.length?students.map((student,index)=>renderDailyAttendanceRow({...student,can_delete:permissions.delete&&!student.mark?.leave_id&&!conflict&&!future},index,disabled||(past&&Boolean(student.mark))||!(student.mark?permissions.edit:permissions.create),statuses,escape,meta.periods)).join(''):'<tr><td colspan="7">No students enrolled in this class on the selected date.</td></tr>';
             get('[data-daily-save]').disabled=disabled||!students.length;get('[data-daily-present]').disabled=disabled||!students.length;
             get('[data-daily-present]').hidden=!permissions.create;
-            get('[data-daily-message]').textContent=future?'Future date — read only.':conflict?'Update the original class register to avoid duplicate daily attendance.':past?'Past attendance — read only. Click Edit to make corrections.':register?'Saved register loaded. Changes save automatically.':'Changes save automatically when you mark attendance.';
+            get('[data-daily-message]').textContent=future?'Future date — read only.':conflict?'Update the original class register to avoid duplicate daily attendance.':past?(recent?'Blank attendance can be recorded for the previous seven days. Saved records require Edit permission and Edit mode.':'Attendance older than seven days is read only. Click Edit to enter or correct it.'):register?'Saved register loaded. Changes save automatically.':'Changes save automatically when you mark attendance.';
             if(blockedDate)get('[data-daily-message]').textContent=`${data.date_availability?.reason||'Weekend'} — attendance entry is unavailable. Choose a school day.`;
             get('[data-daily-history]').innerHTML=data.history.length?data.history.map(event=>`<div class="border-bottom py-2">${escape(event.name)} · ${escape(event.created_at)}</div>`).join(''):'No saved changes yet.';
             groupFilter.replaceChildren(new Option('All groups',''),...dailyAttendanceGroups(students).map(group=>new Option(group,group)));
@@ -223,7 +223,7 @@ export function initDailyAttendance(root,meta){
             call(null,new URLSearchParams(savedScope)).then(data=>{
                 if(Object.entries(savedScope).some(([key,value])=>scope?.[key]!==value)||data.register?.version!==register?.version)return;
                 data.students.forEach(student=>{
-                    if(student.mark&&!permissions.edit){const status=get(`[data-daily-student="${student.id}"] [data-daily-status]`);if(status)status.disabled=true;}
+                    if(student.mark&&(!permissions.edit||(scope.date<data.today&&!editPast))){const status=get(`[data-daily-student="${student.id}"] [data-daily-status]`);if(status)status.disabled=true;}
                     const row=get(`[data-daily-student="${student.id}"]`);
                     if(row&&permissions.delete&&student.mark&&!student.mark.leave_id&&!row.querySelector('[data-delete-attendance]')){
                         const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-danger mt-2';button.dataset.deleteAttendance=student.id;button.textContent='Delete';button.setAttribute('aria-label','Delete attendance for '+student.name);

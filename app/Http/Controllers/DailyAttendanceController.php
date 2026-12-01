@@ -78,7 +78,7 @@ class DailyAttendanceController
         });
         $history=$register?DB::table('attendance_daily_events as e')->join('users as u','u.id','=','e.user_id')->where('e.register_id',$register->id)->orderByDesc('e.id')->limit(20)->get(['u.name','e.created_at']):[];
         $permissions=collect(['create','edit','delete','leave-create','leave-edit','leave-cancel','leave-attachment'])->mapWithKeys(fn($action)=>[$action=>AttendancePermissions::allows($request->user(),$action,(int)$scope['campus_id'])]);
-        return response()->json(['register'=>$register,'students'=>$students,'history'=>$history,'permissions'=>$permissions,'date_availability'=>$availability,'today'=>now('Asia/Bangkok')->toDateString()]);
+        return response()->json(['register'=>$register,'students'=>$students,'history'=>$history,'permissions'=>$permissions,'date_availability'=>$availability,'today'=>now('Asia/Bangkok')->toDateString(),'recent_entry'=>\App\Support\AttendanceEntryWindow::recent($scope['date'])]);
     }
     public function save(Request $request)
     {
@@ -92,7 +92,7 @@ class DailyAttendanceController
             'marks.*.student_id'=>['required','integer','distinct'],'marks.*.status'=>['required',Rule::in(['P','EX','UX','T'])],
             'marks.*.missed_sessions'=>['required','integer','between:0,99'],'marks.*.remarks'=>['nullable','string','max:500'],
             'marks.*.absent_period_ids'=>['sometimes','array','max:99'],'marks.*.absent_period_ids.*'=>['integer']]);
-        abort_if($scope['date']<now('Asia/Bangkok')->toDateString()&&!($input['edit_past']??false),422,'Past attendance is read only. Click Edit before making corrections.');
+        abort_if(!\App\Support\AttendanceEntryWindow::recent($scope['date'])&&!($input['edit_past']??false),422,'Attendance older than seven days requires Edit permission and Edit mode.');
         $roster=$this->roster($scope)->keyBy('student_id');
         if(!($input['partial']??false)&&count($input['marks'])!==$roster->count())throw ValidationException::withMessages(['marks'=>'Mark every student in the class before saving.']);
         foreach($input['marks'] as $mark)if(!isset($roster[$mark['student_id']]))throw ValidationException::withMessages(['marks'=>'A student is not enrolled in the selected class on this date.']);
@@ -108,6 +108,7 @@ class DailyAttendanceController
             foreach($input['marks'] as $mark){
                 $previous=$existing->firstWhere('student_id',$mark['student_id']);
                 if(($input['only_blank']??false)&&$previous)continue;
+                abort_if($previous && $scope['date']<now('Asia/Bangkok')->toDateString() && !($input['edit_past']??false),422,'Saved past attendance is read only. Click Edit before making corrections.');
                 if($previous && \App\Support\AttendancePeriodRecords::mixed($previous))throw ValidationException::withMessages(['marks'=>'This day contains separate imported period records. Use period records to correct it; a single daily status cannot replace them.']);
                 abort_unless(AttendancePermissions::allows($request->user(),$previous?'edit':'create',(int)$scope['campus_id']),403);
                 $snapshots=json_decode($previous?->absent_periods??'[]',true)?:[];

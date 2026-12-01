@@ -159,17 +159,21 @@ const initWorkflowStatusButtons = () => {
         normalizePending();
         convertPrincipalApproved();
         syncWorkflowLabels();
+        page?.querySelectorAll('.withdrawal-mobile-card .workflow-status-button').forEach(decorateReviewButton);
     };
-    new MutationObserver((mutations) => {
+    const observer = new MutationObserver((mutations) => {
         mutations.forEach(mutation => mutation.removedNodes.forEach(node => {
             if (node.nodeType !== Node.ELEMENT_NODE) return;
             if (node.matches('.workflow-status-button')) bootstrap.Tooltip.getInstance(node)?.dispose();
             node.querySelectorAll('.workflow-status-button').forEach(button => bootstrap.Tooltip.getInstance(button)?.dispose());
         }));
         refresh();
-    }).observe(table, { childList: true, subtree: true });
+    });
+    observer.observe(table, { childList: true, subtree: true });
+    const mobileCards = document.getElementById('withdrawal-mobile-cards');
+    if (mobileCards) observer.observe(mobileCards, { childList: true, subtree: true });
     refresh();
-    table.addEventListener(
+    (page || table).addEventListener(
         "click",
         async (event) => {
             const button = event.target.closest(".workflow-status-button");
@@ -1032,8 +1036,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         const track = item.academic_track?.name_en || item.academic_track?.code || '';
                         const requestedPhone = formatCambodiaPhoneDisplay(item.requested_by_phone || '');
                         const withdrawalStatus = item.withdrawal_status || (item.enrollment_status === 'withdrawn' ? 'approved' : 'pending');
-                        const statusLabel = withdrawalStatus === 'principal_approved' ? 'Principal Approved' : withdrawalStatus === 'approved' ? 'Withdrawn' : 'Pending Active';
+                        const statusLabel = ({pending:'Pending',principal_approved:'Principal Approved',approved:'Withdrawn',rejected:'Rejected',cancelled:'Cancelled'})[withdrawalStatus] || withdrawalStatus;
                         const statusClass = withdrawalStatus === 'approved' ? 'bg-success-lt text-success' : withdrawalStatus === 'principal_approved' ? 'bg-warning-lt text-warning' : withdrawalStatus === 'cancelled' ? 'bg-secondary-lt text-secondary' : 'bg-warning-lt text-warning';
+                        const statusMarkup = ['pending','principal_approved'].includes(withdrawalStatus)
+                            ? '<button type="button" class="badge workflow-status-button bg-warning-lt text-warning" data-status="' + esc(withdrawalStatus) + '" data-update-url="' + esc(item.update_url || '') + '">' + esc(statusLabel) + '</button>'
+                            : '<span class="badge ' + (withdrawalStatus === 'rejected' ? 'bg-danger-lt text-danger' : statusClass) + '">' + esc(statusLabel) + '</span>';
                         return '<article class="withdrawal-mobile-card"><div class="withdrawal-card-number">' +
                             esc(String((result.from || 1) + index).padStart(2, '0')) +
                             '</div><div class="withdrawal-card-student">' + historyPhoto(student) +
@@ -1046,7 +1053,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             '<div><span>WITHDRAWAL DATE</span><strong>' + esc(historyDate(item.effective_on)) + '</strong></div>' +
                             '<div><span>REQUESTED BY</span><strong>' + esc(item.requested_by_name || '-') + '</strong>' + (requestedPhone ? '<small>' + esc(requestedPhone) + '</small>' : '') + '</div>' +
                             '<div><span>WITHDRAWN BY</span><strong>' + esc(item.changed_by?.name || 'System') + '</strong></div>' +
-                            '<div><span>STATUS</span><strong><span class="badge ' + statusClass + '">' + esc(statusLabel) + '</span></strong></div>' +
+                            '<div><span>STATUS</span><strong>' + statusMarkup + '</strong></div>' +
                             '</div><div class="withdrawal-card-actions"><button type="button" class="btn btn-outline-secondary edit-withdrawal" data-edit-url="' + esc(item.edit_url || '#') + '" data-update-url="' + esc(item.update_url || '#') + '"><i class="ti ti-edit"></i> Edit</button><a class="btn btn-outline-primary" href="' + esc(item.form_url || '#') + '" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Print</a></div></article>';
                     }).join('') : '<div class="withdrawal-mobile-empty">No withdrawal history found.</div>';
                 }

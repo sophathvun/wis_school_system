@@ -147,12 +147,28 @@ it('blocks non school days and holidays but allows Saturday when configured for 
 it('requires separate GEP attendance actions and enforces campus and past date boundaries',function(){
     $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);
     ($this->campusUser)(['gep-attendance.create']);expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
-    ($this->campusUser)(['gep-attendance.edit']);$past=$data;$past['date']='2026-11-27';expect(fn()=>$c->save(($this->request)($past)))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-attendance.edit']);$past=$data;$past['date']='2026-11-20';expect(fn()=>$c->save(($this->request)($past)))->toThrow(HttpException::class);
     $c->save(($this->request)($data));$data['marks'][0]['version']=1;expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
     $data['campus_id']=2;expect(fn()=>$c->save(($this->request)($data)))->toThrow(HttpException::class);
     ($this->campusUser)(['gep-attendance.settings']);expect(fn()=>$c->calendar(($this->request)(['term_assignment_id'=>1,'campus_id'=>1,'version'=>0,'weekdays'=>[1],'holidays'=>[]])))->toThrow(HttpException::class);
     ($this->campusUser)(['gep-attendance.delete']);expect(fn()=>$c->delete(($this->request)(['version'=>1,'reason'=>'Wrong student']),1))->toThrow(HttpException::class);
     expect(DB::table('tb_gep_attendance')->count())->toBe(1)->and(DB::table('tb_gep_attendance_events')->count())->toBe(1);
+});
+
+it('allows create-only GEP staff to add blank attendance within seven days while protecting existing marks and older dates',function(){
+    $data=gepAttendanceFixture($this);$controller=app(App\Http\Controllers\GepAttendanceController::class);
+    GepEnrollment::first()->update(['enrolled_on'=>'2026-11-01']);
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-01 12:00:00','Asia/Bangkok'));
+    ($this->campusUser)(['gep-attendance.edit']);
+    foreach(['2026-11-30','2026-11-24'] as $date){
+        $data['date']=$date;$data['marks'][0]['version']=0;
+        $controller->save(($this->request)($data));
+        $data['marks'][0]['version']=1;
+        expect(fn()=>$controller->save(($this->request)($data)))->toThrow(HttpException::class);
+    }
+    $data['date']='2026-11-23';$data['marks'][0]['version']=0;
+    expect(fn()=>$controller->save(($this->request)($data)))->toThrow(HttpException::class);
+    expect(DB::table('tb_gep_attendance')->count())->toBe(2);
 });
 
 it('soft deletes and restores GEP marks while preserving author and deletion reason',function(){
