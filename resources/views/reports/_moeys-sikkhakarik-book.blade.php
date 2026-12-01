@@ -77,10 +77,10 @@
                                 @if($infoPhotoUrl)<img src="{{ $infoPhotoUrl }}" alt="Student photo">@else — @endif
                             </td>
                             <td>
-                                <div class="sikkhakarik-student-info-name">{{ $infoStudent?->full_name_kh ?: '................................' }}</div>
+                                <div class="sikkhakarik-student-info-name-row"><span class="sikkhakarik-student-info-name">{{ $infoStudent?->full_name_kh ?: '................................' }}</span><span class="badge bg-primary-lt sikkhakarik-student-gender">ភេទ៖ {{ $genderKh($infoStudent) }}</span></div>
                                 <div>{{ $infoStudent?->full_name_en ?: '................................' }}</div>
-                                <div>ភេទ ៖ {{ $genderKh($infoStudent) }}</div>
                                 <div>ថ្ងៃខែឆ្នាំកំណើត៖ {{ $khmerDate($infoStudent?->date_of_birth) }}</div>
+                                <div class="sikkhakarik-student-current-address">អាសយដ្ឋានបច្ចុប្បន្ន៖ {{ trim((string) $infoStudent?->current_address_kh) ?: ($locationText($infoStudent, 'address') ?: '................................') }}</div>
                             </td>
                             <td>
                                 <div>{{ $infoRow->campus?->campus_name_kh ?: $infoRow->campus?->campus_name_en ?: '................................' }}</div>
@@ -218,4 +218,7 @@
     .moeys-transcript-preview .sikkhakarik-student-info-photo{width:110px}
     .moeys-transcript-preview .sikkhakarik-student-info-photo img{width:58px;height:74px;object-fit:cover;border:1px solid #d9dee7;border-radius:6px;background:#f8fafc}
     .moeys-transcript-preview .sikkhakarik-student-info-table td div{line-height:1.45}
+    .moeys-transcript-preview .sikkhakarik-student-info-name-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+    .moeys-transcript-preview .sikkhakarik-student-gender{font-family:"Khmer OS Siemreap","Khmer OS Siem Reap",sans-serif;font-size:11px;font-weight:400;line-height:1.6;padding:3px 8px;border-radius:7px;white-space:nowrap}
+    .moeys-transcript-preview .sikkhakarik-student-current-address{margin-top:4px;max-width:280px;font-size:11px;line-height:1.6!important;white-space:normal;overflow-wrap:anywhere}
 </style>
