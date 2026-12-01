@@ -349,6 +349,7 @@ class StudentSkippingGradeController
         $effectiveDateRules=['required','date_format:Y-m-d'];
         if (($skipping->target_academic_year_id??$skipping->academic_year_id)==$skipping->academic_year_id) $effectiveDateRules[]='before_or_equal:today';
         $data=$request->validate(['vp_signed'=>['required','accepted'],'approval_date'=>['required','date_format:Y-m-d','before_or_equal:today'],
+            'reference_number'=>['nullable','string','max:60'],
             'approval_step_id'=>['sometimes','integer'],'approval_step_revision'=>['sometimes','integer'],
             'received_date'=>['required','date_format:Y-m-d','before_or_equal:approval_date'],
             'review_date'=>['required','date_format:Y-m-d','after_or_equal:received_date','before_or_equal:approval_date'],
@@ -358,6 +359,23 @@ class StudentSkippingGradeController
             'custom_options'=>['sometimes','array','max:220'],'custom_options.*'=>['boolean']]);
         $this->service->approve($request->user(),$skipping,$data);
         return $this->success($request,$skipping->isHistorical()?'Historical request approved. Student enrollments remain unchanged. The signed approval form is ready to print.':'Request approved. The student enrollment for the requested academic year is ready. The signed approval form is ready to print.',route('student-skipping-grade.show',$skipping));
+    }
+
+    public function updateApprovalNumber(Request $request, StudentSkippingGrade $skipping)
+    {
+        $this->service->authorize($request->user(),'approve',$skipping->campus_id);
+        $data=$request->validate([
+            'reference_number'=>['required','string','max:60'],
+            'previous_reference_number'=>['required','string','max:60'],
+            'correction_reason'=>['required','string','max:1000'],
+            'approval_date'=>['sometimes','required','date_format:Y-m-d','before_or_equal:today'],
+            'received_date'=>['sometimes','nullable','date_format:Y-m-d','before_or_equal:today'],
+            'review_date'=>['sometimes','nullable','date_format:Y-m-d','before_or_equal:today'],
+            'effective_date'=>['sometimes','nullable','date_format:Y-m-d','before_or_equal:today'],
+            'previous_approval_dates'=>['required_with:approval_date,received_date,review_date,effective_date','json','max:1000'],
+        ]);
+        $this->service->updateHistoricalApprovalNumber($request->user(),$skipping,$data);
+        return $this->success($request,'Historical approval details updated. The approval decision and student enrollments remain unchanged.',route('student-skipping-grade.show',$skipping));
     }
 
     public function reject(Request $request, StudentSkippingGrade $skipping)

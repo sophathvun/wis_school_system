@@ -184,6 +184,87 @@ it('renders historical entry and carries its mode through the dependent student 
     $this->get(route('student-skipping-grade.enrollment',['enrollment'=>1,'historical'=>1,'request_action'=>'create']))->assertOk()->assertJsonPath('target_academic_years.0.id',1);
 });
 
+it('preserves an original historical approval number and allows audited corrections without changing the decision or enrollments',function(){
+    ($this->configure)();
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished']);
+    $record=$this->service->submit($this->campus,$this->service->saveDraft($this->campus,array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01'])),'2023-10-02');
+    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Original Approval Number (Optional)');
+    $record=$this->service->approve($this->central,$record,array_replace($this->approval,['effective_date'=>'2023-10-03','reference_number'=>' OLD-2324-015 ']));
+    expect($record->reference_number)->toBe('OLD-2324-015')->and($record->approval_snapshot['generated_reference_number'])->toContain('2324');
+    $decision=$record->only(['approved_by','approved_at','approval_date','effective_date','status','target_enrollment_id']);
+    $enrollments=DB::table('tb_student_enrollment')->get()->toJson();
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details');
+    $url=route('student-skipping-grade.approval-number.update',$record);
+    $data=['reference_number'=>'OLD-2324-016','previous_reference_number'=>'OLD-2324-015','correction_reason'=>'Match the original signed document.'];
+    $this->postJson($url,$data)->assertOk();
+    $record->refresh();
+    expect($record->reference_number)->toBe('OLD-2324-016')->and($record->only(array_keys($decision)))->toEqual($decision)
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($enrollments)
+        ->and($record->approval_snapshot['reference_number_changes'][0])->toMatchArray(['previous'=>'OLD-2324-015','number'=>'OLD-2324-016','user_id'=>2,'reason'=>$data['correction_reason']]);
+    $this->postJson($url,$data)->assertUnprocessable()->assertJsonValidationErrors('reference_number');
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Approval Number Correction History')->assertSee('OLD-2324-016');
+    expect(app(\App\Services\SkippingGradeTemplateService::class)->values($record,[])['reference_number'])->toBe('OLD-2324-016');
+});
+
+it('protects historical approval number corrections against unauthorized duplicate empty and nonhistorical updates',function(){
+    $record=($this->draft)();
+    $record->update(['status'=>'approved','reference_number'=>'OLD-001','student_snapshot'=>$record->student_snapshot+['historical_import'=>true]]);
+    $data=['reference_number'=>'OLD-002','previous_reference_number'=>'OLD-001','correction_reason'=>'Original document'];
+    expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->campus,$record,$data))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->actingAs($this->campus)->postJson(route('student-skipping-grade.approval-number.update',$record),$data)->assertForbidden();
+    $duplicate=$record->replicate();$duplicate->reference_number='OLD-002';$duplicate->save();
+    expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->central,$record,$data))->toThrow(ValidationException::class);
+    foreach(['','  ',str_repeat('A',61),"BAD\nNUMBER"] as $number) expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->central,$record,array_replace($data,['reference_number'=>$number])))->toThrow(ValidationException::class);
+    expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->central,$record,array_replace($data,['reference_number'=>'OLD-003','correction_reason'=>' '])))->toThrow(ValidationException::class);
+    $updated=$this->service->updateHistoricalApprovalNumber($this->central,$record,array_replace($data,['reference_number'=>'OLD-003']));
+    expect($updated->reference_number)->toBe('OLD-003');
+    $this->actingAs($this->central)->postJson(route('student-skipping-grade.approval-number.update',$updated),['reference_number'=>'OLD-004','previous_reference_number'=>'OLD-003'])->assertUnprocessable()->assertJsonValidationErrors('correction_reason');
+    $updated->update(['status'=>'pending']);
+    expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->central,$updated,['reference_number'=>'OLD-004','previous_reference_number'=>'OLD-003','correction_reason'=>'Wrong number']))->toThrow(ValidationException::class);
+    $updated->update(['status'=>'approved']);
+    $snapshot=$updated->student_snapshot;unset($snapshot['historical_import']);$updated->update(['student_snapshot'=>$snapshot]);
+    expect(fn()=>$this->service->updateHistoricalApprovalNumber($this->central,$updated,['reference_number'=>'OLD-004','previous_reference_number'=>'OLD-003','correction_reason'=>'Wrong number']))->toThrow(ValidationException::class);
+});
+
+it('does not allow an original historical number to replace automatic numbering on normal approvals',function(){
+    ($this->configure)();$record=($this->pending)();
+    expect(fn()=>$this->service->approve($this->central,$record,$this->approval+['reference_number'=>'MANUAL-001']))->toThrow(ValidationException::class);
+    expect($record->fresh()->status)->toBe('pending')->and(StudentEnrollmentHistory::count())->toBe(0);
+});
+
+it('corrects historical approval dates on printed forms with an audit trail while preserving the original decision',function($imported){
+    $record=($this->draft)();
+    $snapshot=$record->student_snapshot;
+    $snapshot[$imported?'historical_import':'historical']=true;
+    $record->update(['status'=>'approved','reference_number'=>'OLD-2324-001','student_snapshot'=>$snapshot,
+        'approval_date'=>'2026-11-01','received_date'=>'2026-10-30','review_date'=>'2026-10-31','effective_date'=>'2026-11-01',
+        'approved_at'=>now(),'approved_by'=>2,'approval_snapshot'=>['signer_name_kh'=>'Saved Signer','signature_path'=>'original/signature.png']]);
+    $decision=$record->only(['status','approved_at','approved_by','target_enrollment_id']);
+    $before=DB::table('tb_student_enrollment')->get()->toJson();
+    $oldDates=$record->approvalDates();
+    $data=['reference_number'=>$record->reference_number,'previous_reference_number'=>$record->reference_number,
+        'approval_date'=>'2023-10-05','received_date'=>'2023-10-01','review_date'=>'2023-10-03','effective_date'=>'2023-10-06',
+        'previous_approval_dates'=>json_encode($oldDates),'correction_reason'=>'Match the original 2023 approval document.'];
+    $url=route('student-skipping-grade.approval-number.update',$record);
+    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Original Approval Date');
+    $this->postJson($url,$data)->assertOk();$record->refresh();
+    expect($record->approval_date->toDateString())->toBe('2023-10-05')->and($record->only(array_keys($decision)))->toEqual($decision)
+        ->and($record->approval_snapshot['signer_name_kh'])->toBe('Saved Signer')->and($record->approval_snapshot['signature_path'])->toBe('original/signature.png')
+        ->and($record->approval_snapshot['approval_date_changes'][0])->toMatchArray(['previous'=>$oldDates,'reason'=>$data['correction_reason'],'user_id'=>2])
+        ->and($record->approval_snapshot['reference_number_changes']??[])->toBe([])
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before)->and(StudentEnrollmentHistory::count())->toBe(0);
+    $values=app(\App\Services\SkippingGradeTemplateService::class)->values($record,[]);
+    expect($values['approval_date_long_en'])->toBe('October 5, 2023')->and($values['review_date_long_en'])->toBe('03-October-2023');
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Approval Date Correction History')->assertSee('05-Oct-2023');
+    $this->postJson($url,array_replace($data,['approval_date'=>'2023-10-07']))->assertUnprocessable()->assertJsonValidationErrors('approval_date');
+    $data['previous_approval_dates']=json_encode($record->approvalDates());
+    foreach([
+        ['approval_date'=>'2099-01-01'],['approval_date'=>'2023-02-30'],['review_date'=>'2023-10-07'],['received_date'=>'2023-10-04'],['effective_date'=>'2099-01-01'],
+    ] as $invalid) $this->postJson($url,array_replace($data,$invalid))->assertUnprocessable();
+    $this->postJson($url,array_replace($data,['received_date'=>null,'review_date'=>null,'effective_date'=>null]))->assertOk();
+    expect($record->fresh()->received_date)->toBeNull()->and($record->fresh()->approval_date->toDateString())->toBe('2023-10-05');
+})->with([false,true]);
+
 it('sends phone alerts for new grade skipping notifications only after commit without repeating existing alerts', function () {
     ($this->workflowSetup)();
     $sent = [];

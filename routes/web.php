@@ -411,6 +411,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/{skipping}/update', 'update')->name('update');
         Route::post('/{skipping}/submit', 'submit')->name('submit');
         Route::post('/{skipping}/approve', 'approve')->name('approve');
+        Route::post('/{skipping}/approval-number', 'updateApprovalNumber')->name('approval-number.update');
         Route::post('/{skipping}/reject', 'reject')->name('reject');
         Route::post('/{skipping}/review', 'review')->name('review');
         Route::post('/{skipping}/reviewers/{step}/reassign', 'reassignReviewer')->whereNumber('step')->name('reviewer.reassign');

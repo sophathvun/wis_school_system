@@ -254,6 +254,11 @@ class StudentSkippingGradeService
                 $snapshot['obligations']=array_map(fn($value)=>(bool)$value,$data['obligations'] ?? []);
                 $snapshot['custom_options']=$customOptions;
                 $reference=$settings->number_prefix.$yearCode.'-'.str_pad((string)$record->id,3,'0',STR_PAD_LEFT);
+                if (filled($data['reference_number']??null)) {
+                    if (!$record->isHistorical()) $this->invalid('reference_number','An original approval number can only be entered for a historical request.');
+                    $snapshot['generated_reference_number']=$reference;
+                    $reference=$this->validatedApprovalNumber($data['reference_number'],$record);
+                }
                 if ($promotion) $snapshot['existing_promotion']=$this->promotionContext($promotion);
                 if ($record->isHistorical()) {
                     $snapshot['historical']=true;
@@ -333,6 +338,67 @@ class StudentSkippingGradeService
             $record->update(['status'=>'rejected','rejection_reason'=>$reason,'rejected_by'=>$user->id,'rejected_at'=>now(),'updated_by'=>$user->id]);
             app(SkippingGradeNotifications::class)->completed($record);
         });
+    }
+
+    public function updateHistoricalApprovalNumber(User $user, StudentSkippingGrade $record, array $data): StudentSkippingGrade
+    {
+        $this->authorize($user,'approve',$record->campus_id);
+        return DB::transaction(function () use ($user,$record,$data) {
+            $record=StudentSkippingGrade::whereKey($record->id)->lockForUpdate()->firstOrFail();
+            $this->authorize($user,'approve',$record->campus_id);
+            if ($record->status!=='approved' || (!$record->isHistorical() && empty($record->student_snapshot['historical_import']))) {
+                $this->invalid('reference_number','Only approved historical requests can have their original approval number corrected.');
+            }
+            // Serialize number changes with final approvals, which lock these settings too.
+            SkippingGradeSetting::whereKey(1)->lockForUpdate()->firstOrFail();
+            if (($data['previous_reference_number']??null)!==$record->reference_number) {
+                $this->invalid('reference_number','The approval number changed. Refresh this page before correcting it.');
+            }
+            $number=$this->validatedApprovalNumber($data['reference_number']??'',$record);
+            $reason=trim((string)($data['correction_reason']??''));
+            if ($reason==='' || mb_strlen($reason)>1000) $this->invalid('correction_reason','Enter a correction reason of up to 1,000 characters.');
+            $previousDates=$record->approvalDates();
+            $dates=array_intersect_key($data,$previousDates);
+            if ($dates) {
+                if (json_decode($data['previous_approval_dates']??'',true)!==$previousDates) {
+                    $this->invalid('approval_date','The approval dates changed. Refresh this page before correcting them.');
+                }
+                $dates=array_replace($previousDates,$dates);
+                \Illuminate\Support\Facades\Validator::make($dates,[
+                    'approval_date'=>['required','date_format:Y-m-d','before_or_equal:today'],
+                    'received_date'=>['nullable','date_format:Y-m-d','before_or_equal:approval_date'],
+                    'review_date'=>['nullable','date_format:Y-m-d','before_or_equal:approval_date'],
+                    'effective_date'=>['nullable','date_format:Y-m-d','before_or_equal:today'],
+                ])->validate();
+                if (!empty($dates['received_date']) && !empty($dates['review_date']) && $dates['review_date']<$dates['received_date']) {
+                    $this->invalid('review_date','The review date cannot be earlier than the received date.');
+                }
+            }
+            if ($number===$record->reference_number && (!$dates || $dates===$previousDates)) return $record;
+            $snapshot=$record->approval_snapshot??[];
+            if ($number!==$record->reference_number) $snapshot['reference_number_changes'][]=[
+                'previous'=>$record->reference_number,'number'=>$number,'reason'=>$reason,
+                'user_id'=>$user->id,'user_name'=>$user->name,'changed_at'=>now()->toIso8601String(),
+            ];
+            if ($dates && $dates!==$previousDates) $snapshot['approval_date_changes'][]=[
+                'previous'=>$previousDates,'dates'=>$dates,'reason'=>$reason,
+                'user_id'=>$user->id,'user_name'=>$user->name,'changed_at'=>now()->toIso8601String(),
+            ];
+            $record->update(['reference_number'=>$number,'approval_snapshot'=>$snapshot,'updated_by'=>$user->id]+$dates);
+            return $record->fresh();
+        });
+    }
+
+    private function validatedApprovalNumber(string $number, StudentSkippingGrade $record): string
+    {
+        $number=trim($number);
+        if ($number==='' || mb_strlen($number)>60 || preg_match('/[\x00-\x1F\x7F]/u',$number)) {
+            $this->invalid('reference_number','Enter the original approval number using up to 60 characters on one line.');
+        }
+        if (StudentSkippingGrade::where('reference_number',$number)->whereKeyNot($record->id)->exists()) {
+            $this->invalid('reference_number','This approval number is already used by another request.');
+        }
+        return $number;
     }
 
     private function requireStatus(StudentSkippingGrade $record, string $status): void

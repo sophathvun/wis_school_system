@@ -99,6 +99,10 @@
         <div class="skipping-form-grid skipping-approval-date-grid">@foreach(['received_date'=>'Request Received Date','review_date'=>'Committee Review Date','approval_date'=>'VP Approval Date','effective_date'=>'Grade Change Effective Date'] as $key=>$label)
             @include('student-skipping-grade._date-field',['dateName'=>$key,'dateLabel'=>$label,'defaultDate'=>$record->isHistorical()&&$key==='effective_date'?$record->application_date?->toDateString():now()->toDateString()])
         @endforeach</div>
+        @if($record->isHistorical())
+        <div class="premium-form-field mt-3"><label class="form-label" for="historicalApprovalNumber">Original Approval Number (Optional)</label><input id="historicalApprovalNumber" type="text" name="reference_number" class="form-control" maxlength="60" value="{{ old('reference_number') }}" autocomplete="off"></div>
+        <small class="text-secondary d-block mt-2">Enter the number on the original approval document. Leave blank to generate a system number.</small>
+        @endif
         <label class="d-block mt-3">Approval Notes<textarea class="form-control" name="approval_notes" rows="2" maxlength="1500"></textarea></label>
         <div class="skipping-form-grid mt-3"><label>Age Decision <span class="text-danger">*</span><select name="age_decision" class="form-select"><option value="standard">Meets the standard age requirement</option><option value="exception">Approve an age exception</option></select></label><label>Previous School <span class="text-danger">*</span><select name="school_decision" class="form-select"><option value="internal">Western International School</option><option value="external">Another school with supporting evidence</option></select></label></div>
         <div class="mt-3">Student Obligations on Approval Form</div>
@@ -123,6 +127,41 @@
             {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}
             @if($record->effective_date) (effective {{ $record->effective_date->format('d-M-Y') }}) @endif.
         </div>
+        @if(($historical || $record->isHistorical()) && $permissions['approve'])
+        <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title"><i class="ti ti-file-pencil me-2" aria-hidden="true"></i>Historical Approval Details</h3></div><div class="card-body">
+            <p class="text-secondary">Match the approval number and dates to the original document. Corrections are recorded in history and appear on reports and newly printed forms. Other historical dates may stay blank when unknown.</p>
+            <form method="post" action="{{ route('student-skipping-grade.approval-number.update',$record) }}" data-skipping-form data-confirm="Update these historical approval details?" novalidate>@csrf
+                <input type="hidden" name="previous_reference_number" value="{{ $record->reference_number }}">
+                <input type="hidden" name="previous_approval_dates" value="{{ json_encode($record->approvalDates()) }}">
+                <div class="skipping-form-grid">
+                    <div class="premium-form-field"><label class="form-label" for="correctedApprovalNumber">Original Approval Number <span class="text-danger">*</span></label><input id="correctedApprovalNumber" name="reference_number" type="text" class="form-control" value="{{ old('reference_number',$record->reference_number) }}" maxlength="60" autocomplete="off" required></div>
+                    <div class="premium-form-field"><label class="form-label" for="approvalNumberReason">Correction Reason <span class="text-danger">*</span></label><input id="approvalNumberReason" name="correction_reason" type="text" class="form-control" value="{{ old('correction_reason') }}" maxlength="1000" required></div>
+                </div>
+                <div class="skipping-form-grid skipping-approval-date-grid mt-3">
+                    @foreach(['received_date'=>'Request Received Date','review_date'=>'Committee Review Date','approval_date'=>'Original Approval Date','effective_date'=>'Grade Change Effective Date'] as $key=>$label)
+                        @include('student-skipping-grade._date-field',['dateName'=>$key,'dateLabel'=>$label,'defaultDate'=>$record->$key?->toDateString()??'','dateRequired'=>$key==='approval_date'])
+                    @endforeach
+                </div>
+                <button type="submit" class="btn btn-primary mt-3"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save Historical Approval Details</button>
+            </form>
+            @if($record->approval_snapshot['reference_number_changes']??[])
+            <details class="mt-3"><summary>Approval Number Correction History</summary><div class="table-responsive mt-2"><table class="table table-vcenter"><thead><tr><th>Previous Number</th><th>Corrected Number</th><th>Reason</th><th>Changed By</th><th>Date</th></tr></thead><tbody>
+                @foreach(array_reverse($record->approval_snapshot['reference_number_changes']) as $change)<tr><td>{{ $change['previous'] }}</td><td>{{ $change['number'] }}</td><td>{{ $change['reason'] }}</td><td>{{ $change['user_name'] }}</td><td>{{ \Carbon\Carbon::parse($change['changed_at'])->timezone('Asia/Bangkok')->format('d-M-Y H:i') }}</td></tr>@endforeach
+            </tbody></table></div></details>
+            @endif
+            @if($record->approval_snapshot['approval_date_changes']??[])
+            <details class="mt-3"><summary>Approval Date Correction History</summary><div class="table-responsive mt-2"><table class="table table-vcenter"><thead><tr><th>Field</th><th>Previous Date</th><th>Corrected Date</th><th>Reason</th><th>Changed By</th><th>Date</th></tr></thead><tbody>
+                @foreach(array_reverse($record->approval_snapshot['approval_date_changes']) as $change)
+                    @foreach($change['dates'] as $field=>$value)
+                        @if($value!==($change['previous'][$field]??null))
+                        <tr><td>{{ ucwords(str_replace('_',' ',$field)) }}</td><td>{{ !empty($change['previous'][$field])?\Carbon\Carbon::parse($change['previous'][$field])->format('d-M-Y'):'—' }}</td><td>{{ $value?\Carbon\Carbon::parse($value)->format('d-M-Y'):'—' }}</td><td>{{ $change['reason'] }}</td><td>{{ $change['user_name'] }}</td><td>{{ \Carbon\Carbon::parse($change['changed_at'])->timezone('Asia/Bangkok')->format('d-M-Y H:i') }}</td></tr>
+                        @endif
+                    @endforeach
+                @endforeach
+            </tbody></table></div></details>
+            @endif
+        </div></div>
+        @endif
     @endif
     @if($record->status==='rejected')<div class="alert alert-danger"><strong>Rejected</strong><p class="mb-0 skipping-prewrap">{{ $record->rejection_reason }}</p></div>@endif
 </div>

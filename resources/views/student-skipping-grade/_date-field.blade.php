@@ -5,10 +5,10 @@
     $dateId = 'skipping-'.$dateName;
 @endphp
 <div class="premium-form-field skipping-date-field">
-    <label class="form-label" for="{{ $dateId }}" title="{{ $dateLabel }}">{{ $dateLabel }} <span class="text-danger">*</span></label>
+    <label class="form-label" for="{{ $dateId }}" title="{{ $dateLabel }}">{{ $dateLabel }} @if($dateRequired??true)<span class="text-danger">*</span>@endif</label>
     <div class="date-picker skipping-date-picker" data-premium-date-picker data-premium-date-format="DD-MMM-YYYY">
         <input type="hidden" name="{{ $dateName }}" data-premium-date-value value="{{ $dateValue }}">
-        <input id="{{ $dateId }}" class="form-control" type="text" data-premium-date-input value="{{ $dateDisplay }}" placeholder="DD-MMM-YYYY" autocomplete="off" aria-label="{{ $dateLabel }} in DD-MMM-YYYY format" required>
+        <input id="{{ $dateId }}" class="form-control" type="text" data-premium-date-input value="{{ $dateDisplay }}" placeholder="DD-MMM-YYYY" autocomplete="off" aria-label="{{ $dateLabel }} in DD-MMM-YYYY format" @required($dateRequired??true)>
         <button type="button" class="date-picker-trigger date-picker-calendar-button" data-premium-date-toggle aria-label="Open {{ $dateLabel }} calendar" aria-expanded="false" aria-controls="{{ $dateId }}-calendar"><i class="ti ti-calendar"></i></button>
         <div id="{{ $dateId }}-calendar" class="date-picker-popup d-none" role="dialog" aria-label="Choose {{ $dateLabel }}">
             <div class="date-picker-header">
