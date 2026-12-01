@@ -344,6 +344,14 @@ class StudentSkippingGradeController
         return $this->success($request,$skipping->usesSequentialFlow()?'Request submitted to the first assigned reviewer.':'Request submitted to Central Office for committee and VP approval.',route('student-skipping-grade.show',$skipping));
     }
 
+    public function updateDraftFlow(Request $request, StudentSkippingGrade $skipping)
+    {
+        abort_unless($request->user()->isSuperAdmin(),403);
+        $data=$request->validate(['previous_mode'=>['required','in:legacy,sequential'],'flow_revision'=>['required','string','size:64'],'reason'=>['required','string','max:1000']]);
+        app(SkippingGradeWorkflow::class)->updateDraftToCurrentFlow($request->user(),$skipping,$data);
+        return $this->success($request,'Draft updated to the current approval flow. Submit the parent-signed request before approving.',route('student-skipping-grade.show',$skipping));
+    }
+
     public function approve(Request $request, StudentSkippingGrade $skipping)
     {
         if ($skipping->usesSequentialFlow()) abort_unless(app(SkippingGradeWorkflow::class)->canAct($request->user(),$skipping),403);

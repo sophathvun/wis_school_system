@@ -21,6 +21,22 @@
     @if($record->isHistorical())<div class="alert alert-info"><strong>Historical Grade Skipping</strong><div>Approval records the past decision only. All student enrollments remain unchanged.</div></div>@endif
     @if($historical)<div class="alert alert-info">Historical request imported from the old system. Its original decision and approval number are preserved. Printing uses the system form; missing historical dates and signatures remain blank. Existing enrollment records are unchanged.</div>@endif
     @if($sequential)@include('student-skipping-grade._approval-workflow')@endif
+    @if(auth()->user()->isSuperAdmin() && $record->status==='draft' && !$record->submitted_at && !$record->approvalSteps->count() && !$historical && $record->approval_flow_mode!==\App\Models\SkippingGradeSetting::current()->approval_flow_mode)
+    <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">Update Draft Approval Flow</h3></div><div class="card-body">
+        <p class="text-secondary">This draft uses the flow saved when it was created. The current setting is {{ \App\Models\SkippingGradeSetting::current()->approval_flow_mode==='legacy'?'Current Flow (Central Office approval)':'Step-by-step Flow' }}. Update this draft before submitting the parent-signed request.</p>
+        <form method="post" action="{{ route('student-skipping-grade.flow.update',$record) }}" data-skipping-form data-confirm="Update this unsubmitted draft to the current approval flow?" novalidate>@csrf
+            <input type="hidden" name="previous_mode" value="{{ $record->approval_flow_mode }}">
+            <input type="hidden" name="flow_revision" value="{{ app(\App\Services\SkippingGradeWorkflow::class)->revision() }}">
+            <div class="premium-form-field"><label class="form-label" for="flowChangeReason">Reason for Updating Flow <span class="text-danger">*</span></label><input id="flowChangeReason" name="reason" class="form-control" maxlength="1000" required></div>
+            <button type="submit" class="btn btn-primary mt-3"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Use Current Approval Flow</button>
+        </form>
+    </div></div>
+    @endif
+    @if($s['approval_flow_changes']??[])
+    <details class="card mb-3"><summary class="card-body">Approval Flow Change History</summary><div class="card-body pt-0">
+        @foreach(array_reverse($s['approval_flow_changes']) as $change)<div class="border-bottom py-2"><strong>{{ $change['previous']==='legacy'?'Current Flow':'Step-by-step Flow' }} → {{ $change['mode']==='legacy'?'Current Flow':'Step-by-step Flow' }}</strong><div>{{ $change['reason'] }}</div><small class="text-secondary">{{ $change['user_name'] }} · {{ \Carbon\Carbon::parse($change['changed_at'])->timezone('Asia/Bangkok')->format('d-M-Y H:i') }}</small></div>@endforeach
+    </div></details>
+    @endif
     <div class="card mb-3"><div class="card-header skipping-header skipping-record-header">
         <h3 class="card-title">{{ $s['name_en'] }} · {{ $s['student_id'] }}</h3>
         <span class="badge skipping-record-status skipping-status-{{ $record->status }}">{{ $record->status==='pending'?($sequential?'Pending Approval':'Submitted to Central Office'):ucfirst($record->status) }}</span>

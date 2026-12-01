@@ -1945,6 +1945,40 @@ it('lists only academic years containing grade skipping records without narrowin
     $this->get('/students/skipping-grade/create')->assertOk()->assertViewHas('academicYears',fn($years)=>$years->contains('id',3));
 });
 
+it('lets a super administrator migrate an unsubmitted draft to the current flow then submit and approve normally',function(){
+    ($this->workflowSetup)();
+    $record=($this->draft)();expect($record->usesSequentialFlow())->toBeTrue();
+    $this->workflow->saveSettings($this->central,($this->workflowSettings)('legacy'));
+    $before=DB::table('tb_student_enrollment')->get()->toJson();
+    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Use Current Approval Flow');
+    $data=['previous_mode'=>'sequential','flow_revision'=>$this->workflow->revision(),'reason'=>'Draft created before Current Flow was enabled.'];
+    $this->postJson(route('student-skipping-grade.flow.update',$record),$data)->assertOk();$record->refresh();
+    expect($record->approval_flow_mode)->toBe('legacy')->and($record->status)->toBe('draft')
+        ->and($record->student_snapshot['approval_flow_changes'][0])->toMatchArray(['previous'=>'sequential','mode'=>'legacy','user_id'=>2,'reason'=>$data['reason']])
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before);
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertDontSee('Use Current Approval Flow')->assertSee('Approval Flow Change History');
+    $record=$this->service->saveDraft($this->campus,$this->data,$record);
+    expect($record->student_snapshot['approval_flow_changes'])->toHaveCount(1);
+    $record=$this->service->submit($this->campus,$record,now()->toDateString());
+    expect($record->approvalSteps()->count())->toBe(0)->and($record->status)->toBe('pending');
+    $record=$this->service->approve($this->central,$record,$this->approval);
+    expect($record->status)->toBe('approved');
+});
+
+it('protects flow changes against campus users stale settings and already submitted requests',function(){
+    ($this->workflowSetup)();$record=($this->draft)();
+    $this->workflow->saveSettings($this->central,($this->workflowSettings)('legacy'));
+    $data=['previous_mode'=>'sequential','flow_revision'=>$this->workflow->revision(),'reason'=>'Use current settings'];
+    $url=route('student-skipping-grade.flow.update',$record);
+    $this->actingAs($this->campus)->postJson($url,$data)->assertForbidden();
+    $this->actingAs($this->central)->postJson($url,array_replace($data,['flow_revision'=>str_repeat('0',64)]))->assertUnprocessable();
+    $this->postJson($url,array_replace($data,['previous_mode'=>'legacy']))->assertUnprocessable();
+    $this->postJson($url,array_replace($data,['reason'=>' ']))->assertUnprocessable();
+    $record=$this->service->submit($this->campus,$record,now()->toDateString());
+    $this->postJson($url,$data)->assertUnprocessable();
+    expect($record->fresh()->usesSequentialFlow())->toBeTrue()->and($record->approvalSteps()->count())->toBeGreaterThan(0);
+});
+
 it('scopes list campuses by year and statuses by year and campus without narrowing options by text search', function () {
     DB::table('tb_academic_year')->insert(['id'=>2,'academic_year'=>'2026-2027','academic_year_code'=>'2627']);
     DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'TK','campus_name_kh'=>'ទួលគោក']);

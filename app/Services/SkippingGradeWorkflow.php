@@ -25,6 +25,29 @@ class SkippingGradeWorkflow
             SkippingGradeCampusSetting::orderBy('campus_id')->get(['campus_id', 'approval_steps'])->toArray()]));
     }
 
+    public function updateDraftToCurrentFlow(User $admin, StudentSkippingGrade $record, array $data): void
+    {
+        abort_unless($admin->isSuperAdmin(),403);
+        DB::transaction(function() use($admin,$record,$data){
+            $record=StudentSkippingGrade::whereKey($record->id)->lockForUpdate()->firstOrFail();
+            $settings=SkippingGradeSetting::whereKey(1)->lockForUpdate()->firstOrFail();
+            if ($record->status!=='draft' || $record->submitted_at || $record->approvalSteps()->exists()
+                || !empty($record->student_snapshot['historical_import'])) {
+                $this->invalid('status','Only an unsubmitted draft with no saved approval steps can change its flow.');
+            }
+            if (($data['previous_mode']??null)!==$record->approval_flow_mode || !hash_equals($this->revision(),$data['flow_revision']??'')) {
+                $this->invalid('flow_revision','The request or approval settings changed. Refresh this page first.');
+            }
+            $reason=trim($data['reason']??'');
+            if ($reason==='' || mb_strlen($reason)>1000) $this->invalid('reason','Enter a reason of up to 1,000 characters.');
+            if ($record->approval_flow_mode===$settings->approval_flow_mode) $this->invalid('status','This request already uses the current approval flow.');
+            $snapshot=$record->student_snapshot;
+            $snapshot['approval_flow_changes'][]=['previous'=>$record->approval_flow_mode,'mode'=>$settings->approval_flow_mode,
+                'reason'=>$reason,'user_id'=>$admin->id,'user_name'=>$admin->name,'changed_at'=>now()->toIso8601String()];
+            $record->update(['approval_flow_mode'=>$settings->approval_flow_mode,'student_snapshot'=>$snapshot,'updated_by'=>$admin->id]);
+        });
+    }
+
     public function saveSettings(User $admin, array $data): void
     {
         abort_unless($admin->isSuperAdmin(), 403);

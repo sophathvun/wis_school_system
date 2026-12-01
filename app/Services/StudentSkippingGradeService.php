@@ -100,7 +100,7 @@ class StudentSkippingGradeService
                 'target_grade'=>$grade->grade_short_name ?: $grade->grade,'target_class'=>$class->class_name,
             ];
             if ($promotion) $snapshot['existing_promotion']=$this->promotionContext($promotion);
-            foreach (['requester','submitter'] as $person) {
+            foreach (['requester','submitter','approval_flow_changes'] as $person) {
                 if (isset($record?->student_snapshot[$person])) $snapshot[$person]=$record->student_snapshot[$person];
             }
             $values=collect($data)->only(['target_grade_id','target_class_id','target_session_id','application_date','parent_name','parent_phone','reason','criteria','average_score','average_scale','committee_names'])->all();
