@@ -38,6 +38,7 @@ class DashboardController
         }
 
         $campuses = $user->accessibleCampuses()
+            ->operatingInYear($selectedAcademicYearId)
             ->orderBy('campus_name_en')
             ->get(['tb_school_info.id', 'campus_name_en', 'campus_name_kh']);
         $campusIds = $campuses->pluck('id')->all();

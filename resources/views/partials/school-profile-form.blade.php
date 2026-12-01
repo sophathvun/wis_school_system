@@ -109,11 +109,28 @@
         <span class="invalid-feedback" data-error-for="description"></span>
     </div>
     <div class="col-12">
-        <label class="form-label">Status</label>
+        <label class="form-label">Global campus status</label>
         <input type="hidden" name="status" id="status" value="1">
         <button type="button" class="status-toggle is-active" id="schoolProfileStatusToggle"
             data-status="1" aria-pressed="true">
             <span class="status-toggle-label">ON</span><span class="status-toggle-knob"></span>
         </button>
+        <div class="text-secondary small mt-2">Keep ON to retain campus access. Manage closures by academic year below.</div>
+    </div>
+    <div class="col-12">
+        <div class="border rounded-3 overflow-hidden">
+            <div class="p-3 bg-primary-lt"><h4 class="mb-1">WIS Academic Year Availability</h4><div class="small text-secondary">Select the years when this campus was closed. Other years remain operating. Historical records are retained.</div></div>
+            <input type="hidden" name="availability_present" value="1">
+            <div class="p-3" style="max-height:260px;overflow:auto">
+                @forelse(($campusAcademicYears ?? []) as $campusYear)
+                    <label class="d-flex align-items-center justify-content-between gap-3 py-2 border-bottom">
+                        <span>{{ $campusYear->academic_year }} @if($campusYear->period_type === 'summer')<span class="badge bg-orange-lt ms-1">Summer</span>@endif</span>
+                        <span class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="closed_academic_year_ids[]" value="{{ $campusYear->id }}" aria-label="Closed in {{ $campusYear->academic_year }}{{ $campusYear->period_type === 'summer' ? ' Summer' : '' }}"><span class="form-check-label campus-year-status">Operating</span></span>
+                    </label>
+                @empty
+                    <div class="text-secondary">Create an academic year to manage campus availability.</div>
+                @endforelse
+            </div>
+        </div>
     </div>
 </div>

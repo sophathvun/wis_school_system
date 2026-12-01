@@ -7,13 +7,14 @@ use App\Models\{Permission,SchoolInfo,User};
 class G9NationalExamPermissions
 {
     public const MODULE='g9-national-exams';
-    public const PATHS=['candidates'=>'candidates','eoy'=>'eoy-average','scoring'=>'scoring','results'=>'results','certificates'=>'certificates','imports'=>'imports-exports','photos'=>'bulk-photos','settings'=>'settings'];
-    public const ICONS=['candidates'=>'ti-users','eoy'=>'ti-calculator','scoring'=>'ti-pencil','results'=>'ti-chart-bar','certificates'=>'ti-certificate','imports'=>'ti-file-import','photos'=>'ti-photo','settings'=>'ti-settings'];
+    public const PATHS=['candidates'=>'candidates','exam-language'=>'exam-language','eoy'=>'eoy-average','scoring'=>'scoring','results'=>'results','certificates'=>'certificates','imports'=>'imports-exports','photos'=>'bulk-photos','settings'=>'settings'];
+    public const ICONS=['candidates'=>'ti-users','exam-language'=>'ti-language','eoy'=>'ti-calculator','scoring'=>'ti-pencil','results'=>'ti-chart-bar','certificates'=>'ti-certificate','imports'=>'ti-file-import','photos'=>'ti-photo','settings'=>'ti-settings'];
     public const REPORTS=['candidates','cover','attendance-1','attendance-2','profile-cover','profile','seat-stickers','room-seat-plan'];
 
     public static function sections(): array
     {
         return [
+            'exam-language'=>['Select Exam Language',['exam-language-edit','exam-language-reports-print','exam-language-reports-excel','exam-language-reports-pdf']],
             'candidates'=>['List of Candidate',['create','edit','print','excel','pdf',...array_map(fn($type)=>'report-'.$type,self::REPORTS)]],
             'eoy'=>['Assign EOY Average',['eoy-assign','eoy-print','eoy-pdf','eoy-report-cover','eoy-report-card']],
             'scoring'=>['Scoring',['scoring-edit','scoring-print','scoring-pdf']], 'results'=>['Exam Result',['results-graph','results-statistics']],
@@ -29,6 +30,11 @@ class G9NationalExamPermissions
         return [
             'view'=>'G9 National Exams: Main menu',
             'candidates'=>'Submenu: List of Candidate (view all campuses)',
+            'exam-language'=>'Select Exam Language: View, filter and print forms for all campuses',
+            'exam-language-edit'=>'Record Grade 9 exam language choices and non-examination reasons in permitted campuses',
+            'exam-language-reports-print'=>'Print exam language student lists and statistics for all campuses',
+            'exam-language-reports-excel'=>'Export exam language student lists and statistics to Excel for all campuses',
+            'exam-language-reports-pdf'=>'Export exam language student lists and statistics to PDF for all campuses',
             'create'=>'Add G9 candidates in permitted campuses', 'edit'=>'Edit G9 candidates in permitted campuses',
             'print'=>'Print candidate reports for all campuses','excel'=>'Export candidate reports to Excel for all campuses','pdf'=>'Export candidate reports to PDF for all campuses',
             'report-candidates'=>'Report: List of candidates','report-cover'=>'Report: Attendance list cover',

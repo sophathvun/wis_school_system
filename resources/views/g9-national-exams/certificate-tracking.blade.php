@@ -27,8 +27,9 @@
         </article>
         @endforeach
     </div>
-    <section class="card">
-        <div class="card-header g9-header flex-wrap gap-2"><h3 class="card-title"><i class="ti ti-certificate me-2" aria-hidden="true"></i>Certificate Tracking</h3><span class="ms-auto small">G9 Provisional Certificate</span>
+    <section class="card g9-certificate-history-card">
+        <div class="card-header g9-header flex-wrap gap-2"><h3 class="card-title"><i class="ti ti-certificate me-2" aria-hidden="true"></i>Certificate Tracking</h3>
+            <button type="button" class="btn btn-sm btn-light ms-auto" data-certificate-print-filtered disabled title="Print eligible students matching all current filters, across all pages"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Certificates <span class="ms-1" data-certificate-print-count></span></button>
             @if($canNumberSettings)<button type="button" class="btn btn-sm btn-outline-light" data-certificate-number-settings><i class="ti ti-settings me-1" aria-hidden="true"></i>Certificate Number Settings</button>@endif
         </div>
         <div class="table-responsive g12-certificate-table-wrap"><table class="table table-vcenter card-table g12-certificate-table"><thead><tr><th>No.</th><th>Photo</th><th>Student</th><th>Grade</th><th>Examination</th><th>Provisional Certificate</th><th>Certificate Received by Student</th><th>Actions</th></tr></thead><tbody data-certificate-rows><tr><td colspan="8" class="text-center text-secondary py-5">Select an academic year to display certificate tracking.</td></tr></tbody></table></div>
@@ -80,7 +81,7 @@
                 <details class="g9-certificate-history mt-3" data-certificate-history hidden><summary>Previous uploads</summary><div data-certificate-history-files></div></details>
                 <p class="text-secondary small mt-3 mb-0">Upload the student-signed copy before marking the certificate Received by Student. Previous uploads are retained.</p>
             </div>
-            <div class="modal-footer"><button class="btn" type="button" data-bs-dismiss="modal">Close</button><button class="btn btn-primary" type="submit" data-certificate-save><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save Certificate</button></div>
+            <div class="modal-footer"><button class="btn" type="button" data-bs-dismiss="modal">Close</button><a class="btn btn-outline-primary" data-certificate-print target="_blank" rel="noopener" hidden><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Cert.</a><button class="btn btn-primary" type="submit" data-certificate-save><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save Certificate</button></div>
         </form></div>
     </div>
     @if($canNumberSettings)@include('g9-national-exams._certificate-number-settings')@endif

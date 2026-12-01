@@ -23,6 +23,111 @@ beforeEach(function(){
     $this->admin=User::find(1);
 });
 
+function g9PrintBrandingSchema(): void
+{
+    Schema::create('tb_branding_setting',function(Blueprint $t){$t->id();$t->string('report_logo_1_path')->nullable();$t->string('report_logo_2_path')->nullable();});
+}
+
+it('prints all eligible filtered certificates across pages without changing tracking',function(){
+    g9PrintBrandingSchema();
+    for($i=1;$i<=16;$i++)g9TrackedCandidate('batch-'.$i,['room_number'=>'2']);
+    g9TrackedCandidate('other-room',['room_number'=>'3']);
+    g9TrackedCandidate('failed',['room_number'=>'2','score_math'=>0,'eoy_average'=>0]);
+    $input=['academic_year'=>1,'room'=>'2','status'=>'awaiting','per_page'=>'15','page'=>2];
+    $data=$this->controller->data(g12Request($this->admin,$input),$this->tracking)->getData(true);
+    expect($data['print_count'])->toBe(16)->and($data['records']['data'])->toHaveCount(1);
+    $response=$this->controller->printFiltered(g12Request($this->admin,$input),$this->tracking,app(\App\Support\G9ProvisionalCertificate::class));
+    $html=$response->getContent();
+    expect(substr_count($html,'<article class="certificate-sheet">'))->toBe(16);
+    expect($html)->not->toContain('other-room');
+    expect(G9ExamCertificateTracking::count())->toBe(0)->and(G9ExamCertificateFile::count())->toBe(0);
+});
+
+it('limits filtered certificate printing to permitted campuses and manage permission',function(){
+    g9PrintBrandingSchema();
+    g9TrackedCandidate('local');g9TrackedCandidate('private',[],['campus_id'=>2]);
+    $user=g9TrackingUser(['view','certificates']);
+    $certificate=app(\App\Support\G9ProvisionalCertificate::class);
+    expect(fn()=>$this->controller->printFiltered(g12Request($user,['academic_year'=>1]),$this->tracking,$certificate))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>DB::table('access_permissions')->where('code','g9-national-exams.certificates-manage')->value('id'),'allowed'=>true]);
+    $html=$this->controller->printFiltered(g12Request($user,['academic_year'=>1]),$this->tracking,$certificate)->getContent();
+    expect(substr_count($html,'<article class="certificate-sheet">'))->toBe(1);
+    expect(fn()=>$this->controller->printFiltered(g12Request($user,['academic_year'=>1,'campus'=>2]),$this->tracking,$certificate))->toThrow(HttpException::class);
+});
+
+it('shows the location above the school when center settings are blank or absent',function(){
+    g9PrintBrandingSchema();
+    Schema::table('tb_school_info',fn(Blueprint $t)=>$t->unsignedBigInteger('address_province_id')->nullable());
+    Schema::create('tb_province',function(Blueprint $t){$t->id();$t->string('province_name_kh');});
+    DB::table('tb_province')->insert(['id'=>1,'province_name_kh'=>'ព្រះសីហនុ']);
+    DB::table('tb_school_info')->where('id',2)->update(['address_province_id'=>1]);
+    $certificate=app(\App\Support\G9ProvisionalCertificate::class);
+    $phnomPenh=g9TrackedCandidate();
+    $province=g9TrackedCandidate('002',['exam_center'=>'មណ្ឌលប្រឡង ព្រះសីហនុ'],['campus_id'=>2]);
+    foreach([[$phnomPenh,'រាជធានីភ្នំពេញ'],[$province,'ខេត្តព្រះសីហនុ']] as [$candidate,$expected]){
+        $data=$certificate->data($candidate,$this->tracking);
+        $html=view('g9-national-exams.provisional-certificate-print',['certificate'=>$data])->render();
+        expect($html)->toContain('<div class="certificate-location">'.$expected.'</div>');
+        expect(strpos($html,$expected))->toBeLessThan(strpos($html,'<div>'.$data['school'].'</div>'));
+    }
+    DB::table('tb_g9_exam_year_setting')->insert(['academic_year_id'=>1,'updated_by'=>1,'data'=>json_encode([
+        'date_location'=>'ខេត្តព្រះសីហនុ','report_centers'=>[['exam_center'=>$phnomPenh->data['exam_center'],'location'=>'   ']],
+    ])]);
+    expect($certificate->data($phnomPenh,$this->tracking)['location'])->toBe('ខេត្តព្រះសីហនុ');
+});
+
+it('prints candidate details and center issue dates without changing tracking',function(){
+    g9PrintBrandingSchema();
+    $candidate=g9TrackedCandidate('007',['date_of_birth'=>'2010-11-07','place_of_birth'=>'ភ្នំពេញ','father_name'=>'ឪពុក សិស្ស','mother_name'=>'ម្តាយ សិស្ស']);
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(['number'=>'926007']),[]);
+    DB::table('tb_g9_exam_year_setting')->insert(['academic_year_id'=>1,'updated_by'=>1,'data'=>json_encode([
+        'certDate_iso'=>'2026-09-01','k_certDate'=>'Year lunar date',
+        'report_centers'=>[['exam_center'=>$candidate->data['exam_center'],'location'=>'រាជធានីភ្នំពេញ','dates'=>['certDate'=>['date'=>'2026-10-01','solar'=>'Center solar date','lunar'=>'Center lunar date']]]],
+    ])]);
+    $before=$candidate->fresh()->toJson();$tracking=G9ExamCertificateTracking::sole()->toJson();$events=DB::table('tb_g9_exam_event')->count();
+    $response=$this->controller->print(g12Request($this->admin),$candidate,$this->tracking,app(\App\Support\G9ProvisionalCertificate::class));
+    expect($response->getStatusCode())->toBe(200)->and($response->headers->get('Cache-Control'))->toContain('no-store');
+    expect($response->getContent())->toContain('លេខ: ៩២៦០០៧ ស.វ.អ.','០៧ វិច្ឆិកា ២០១០','ឪពុក សិស្ស','ម្តាយ សិស្ស','Center lunar date','ថ្ងៃទី០១ ខែតុលា ឆ្នាំ២០២៦',
+        'វិញ្ញាបនបត្រនេះប្រើបានល្គិកណា គ្មានការកោសលុប ឬសរសេរបន្ថែម។','វិញ្ញាបនបត្រនេះពុំមានចេញជូនជាលើកទី ២ ទេ។','certificate-sheet','size:A4 portrait')
+        ->not->toContain('Year lunar date','data-certificate-save');
+    expect($candidate->fresh()->toJson())->toBe($before)->and(G9ExamCertificateTracking::sole()->toJson())->toBe($tracking)
+        ->and(DB::table('tb_g9_exam_event')->count())->toBe($events)->and(G9ExamCertificateFile::count())->toBe(0);
+});
+
+it('protects provisional printing by campus manage permission and passed result',function(){
+    $local=g9TrackedCandidate();$other=g9TrackedCandidate('002',[],['campus_id'=>2]);
+    $user=g9TrackingUser(['view','certificates','certificates-documents-view']);
+    $certificate=app(\App\Support\G9ProvisionalCertificate::class);
+    expect(fn()=>$this->controller->print(g12Request($user),$local,$this->tracking,$certificate))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>DB::table('access_permissions')->where('code','g9-national-exams.certificates-manage')->value('id'),'allowed'=>true]);
+    expect(fn()=>$this->controller->print(g12Request($user),$other,$this->tracking,$certificate))->toThrow(HttpException::class);
+    foreach(['failed','pending','absent'] as $outcome){
+        $record=g9TrackedCandidate($outcome,$outcome==='failed'?['score_math'=>0,'eoy_average'=>0]:($outcome==='pending'?['score_math'=>null]:[]),$outcome==='absent'?['attendance_status'=>'absent']:[]);
+        expect($this->tracking->outcome($record))->toBe($outcome);
+        expect(fn()=>$this->controller->print(g12Request($user),$record,$this->tracking,$certificate))->toThrow(HttpException::class);
+        expect($this->tracking->summary($record,$user)['print_url'])->toBeNull();
+    }
+    g12Request($user);
+    expect($this->tracking->summary($local,$user)['print_url'])->toBe(route('g9-national-exams.certificates.print',['candidate'=>$local->id]));
+    expect($this->tracking->summary($other,$user)['print_url'])->toBeNull();
+});
+
+it('preserves historical certificate dates and safely embeds local photos and branding',function(){
+    (require database_path('migrations/2026_11_07_000003_add_g9_certificate_import_provenance.php'))->up();
+    g9PrintBrandingSchema();Storage::fake('public');
+    Storage::disk('public')->put('g9/photos/test.jpg',g12PhotoBytes());Storage::disk('public')->put('logos/report.png',g12PhotoBytes());
+    DB::table('tb_branding_setting')->insert(['report_logo_2_path'=>'logos/report.png']);
+    $candidate=g9TrackedCandidate('001',[],['photo_path'=>'g9/photos/test.jpg']);
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(),[]);
+    $candidate->certificateTracking()->update(['import_source'=>json_encode(['certificate_date'=>'2024-09-25'])]);
+    DB::table('tb_g9_exam_year_setting')->insert(['academic_year_id'=>1,'updated_by'=>1,'data'=>json_encode(['certDate_iso'=>'2026-10-01','k_certDate'=>'Different lunar date','date_location'=>'ភ្នំពេញ'])]);
+    $data=app(\App\Support\G9ProvisionalCertificate::class)->data($candidate->fresh(),$this->tracking);
+    expect($data['solar'])->toBe('ភ្នំពេញ ថ្ងៃទី២៥ ខែកញ្ញា ឆ្នាំ២០២៤')->and($data['lunar'])->toBe('')
+        ->and($data['photo'])->toStartWith('data:image/jpeg;base64,')->and($data['watermark'])->toStartWith('data:image/jpeg;base64,');
+    $candidate->photo_path='../outside.jpg';
+    expect(app(\App\Support\G9ProvisionalCertificate::class)->data($candidate,$this->tracking)['photo'])->toBeNull();
+});
+
 function g9TrackedCandidate(string $code='001',array $data=[],array $attributes=[]): G9ExamCandidate
 {
     return G9ExamCandidate::create(array_replace(['academic_year_id'=>1,'campus_id'=>1,'student_code'=>$code,'name_en'=>'TRACKING STUDENT '.$code,'name_kh'=>'សិស្សប្រឡង '.$code,

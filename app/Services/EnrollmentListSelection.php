@@ -21,6 +21,7 @@ class EnrollmentListSelection
         $yearId = $request->integer('academic_year_id');
         $activeYearId = $this->requestActiveYearId($request);
         $searching = trim((string) $request->query('search', '')) !== '' || $request->filled('student_id');
+        \App\Support\CampusAcademicYear::apply($query, $yearId ?: ($searching ? null : $activeYearId), 'tb_student_enrollment.campus_id');
         // Materialize the small matching ID set first. Otherwise MySQL can run
         // the preferred-year lookup for every enrollment before testing names.
         if (trim((string) $request->query('search', '')) !== '') {

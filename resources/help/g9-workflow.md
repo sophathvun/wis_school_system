@@ -4,13 +4,16 @@ Open **G9 National Exams** and confirm the academic year. Your permissions deter
 
 ## Recommended order
 
+Before preparing candidates, use **Select Exam Language** to print Grade 9 application forms. Students and guardians complete their choices and signatures on paper. Record the confirmed examination language in the candidate record afterward.
+
 1. **G9 Setting:** review exam center details, City / Province, signing names, and document issue dates.
 2. **List of Candidate:** check student identity, campus, exam language, center, room, seat, and exam date.
+   Use **Select Exam Language** to print Grade 9 applications for students and guardians to complete and sign before confirming the candidate's exam language.
 3. **Assign EOY Average:** enter and verify the annual average.
 4. **Scoring:** enter subject marks and record attendance.
 5. **Exam Result:** review totals, incomplete records, outcomes, grades, and graphs.
 6. **Print / Excel / PDF:** choose the required result report and verify the preview.
-7. **G9 Certificate Tracking:** generate numbers for eligible passed students, upload certificates, and record student receipt.
+7. **G9 Certificate Tracking:** prepare numbers for eligible passed students, print an individual certificate with **Print Cert.** or a filtered batch with **Print Certificates**, upload the signed copies, and record student receipt. Batch printing includes every matching list page, with one certificate per A4 page.
 
 ## Verify before issuing documents
 

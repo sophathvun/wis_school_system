@@ -34,6 +34,7 @@ class DailyAttendanceController
         }
         $user=$request->user();$campus=(int)$scope['campus_id'];
         abort_unless(AttendancePermissions::allows($user,'daily',$campus),403);
+        \App\Support\CampusAcademicYear::assertOperating($campus, (int)$scope['academic_year_id']);
         return $scope;
     }
     private function roster(array $scope)

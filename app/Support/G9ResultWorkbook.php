@@ -23,7 +23,11 @@ class G9ResultWorkbook
             $merged=function(string $text,string $style='plain',float $height=23)use(&$sheetRows,&$merges,$add,$last){
                 $add([['value'=>$text,'style'=>$style]],$height);$row=count($sheetRows);$merges[]='A'.$row.':'.$last.$row;
             };
-            if($page['header']){
+            if(isset($page['custom_title'])){
+                $merged('ព្រះរាជាណាចក្រកម្ពុជា','title',27);$merged('ជាតិ សាសនា ព្រះមហាក្សត្រ','title',27);
+                $merged('សាលាវេស្ទើនអន្តរជាតិ','plain left',25);$merged($page['custom_title'],'title',30);
+                $merged('ឆ្នាំសិក្សា៖ '.G9CandidateReport::digits($page['year']),'plain',25);
+            }elseif($page['header']){
                 $merged('ព្រះរាជាណាចក្រកម្ពុជា','title',27);$merged('ជាតិ សាសនា ព្រះមហាក្សត្រ','title',27);
                 $merged(in_array($type,['doeys','branch','wis'],true)?'មន្ទីរអប់រំ យុវជន និងកីឡា '.$page['location']:($type==='subject'?'មន្ទីរអប់រំ យុវជន និងកីឡា រាជធានីភ្នំពេញ':($type==='list'?$page['location']:$page['department'])),'plain left');
                 if($type==='wis')$merged('សាលាវេស្ទើនអន្តរជាតិ','plain left');
@@ -101,7 +105,7 @@ class G9ResultWorkbook
             $widths=$page['tables'][0]['widths'];$sum=array_sum($widths);$cols='';
             foreach($widths as $ci=>$width)$cols.='<col min="'.($ci+1).'" max="'.($ci+1).'" width="'.round($width/$sum*145,2).'" customWidth="1"/>';
             $mergeXml='';foreach($merges as $merge)$mergeXml.='<mergeCell ref="'.$merge.'"/>';
-            $entries['xl/worksheets/sheet'.$number.'.xml']='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'.$ns.'spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'.$last.count($sheetRows).'"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>'.$cols.'</cols><sheetData>'.$xmlRows.'</sheetData><mergeCells count="'.count($merges).'">'.$mergeXml.'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.315" right="0.315" top="0.276" bottom="0.315" header="0" footer="0"/><pageSetup paperSize="9" orientation="'.(in_array($type,['doeys','branch'],true)?'landscape':'portrait').'" fitToWidth="1" fitToHeight="1"/></worksheet>';
+            $entries['xl/worksheets/sheet'.$number.'.xml']='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'.$ns.'spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'.$last.count($sheetRows).'"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>'.$cols.'</cols><sheetData>'.$xmlRows.'</sheetData><mergeCells count="'.count($merges).'">'.$mergeXml.'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.315" right="0.315" top="0.276" bottom="0.315" header="0" footer="0"/><pageSetup paperSize="9" orientation="'.($page['orientation']??(in_array($type,['doeys','branch'],true)?'landscape':'portrait')).'" fitToWidth="1" fitToHeight="1"/></worksheet>';
             $sheets.='<sheet name="'.$sheetName.'" sheetId="'.$number.'" r:id="rId'.$number.'"/>';
             $rels.='<Relationship Id="rId'.$number.'" Type="'.$ns.'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'.$number.'.xml"/>';
             $overrides.='<Override PartName="/xl/worksheets/sheet'.$number.'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';

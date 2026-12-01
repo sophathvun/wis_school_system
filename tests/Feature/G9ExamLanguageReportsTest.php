@@ -1,0 +1,137 @@
+<?php
+
+require_once __DIR__.'/../Fixtures/G9ExamLanguage.php';
+
+beforeEach(function(){ createG9ExamLanguageSchema($this); });
+
+use App\Models\{G9ExamLanguageSelection,User};
+use App\Services\G9ExamLanguageReports;
+use Illuminate\Support\Facades\DB;
+
+function languageReportRecords($test)
+{
+    DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'M'],['id'=>2,'session_short_name'=>'III'],['id'=>3,'session_short_name'=>'A']]);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['session_id'=>2]);
+    DB::table('tb_student')->where('id',1)->update(['gender'=>'male','full_name_kh'=>'សិស្សទីមួយ']);
+    DB::table('tb_student')->where('id',2)->update(['gender'=>'female','full_name_kh'=>'សិស្សទីពីរ']);
+    foreach([5,6] as $id){
+        DB::table('tb_student')->insert(['id'=>$id,'student_id'=>'000'.$id,'full_name_en'=>'Report Student '.$id,'full_name_kh'=>'សិស្សសាកល្បង','gender'=>$id===5?'ស្រី':'male']);
+        DB::table('tb_student_enrollment')->insert(['student_id'=>$id,'campus_id'=>1,'grade_id'=>1,'academic_year_id'=>1,'class_id'=>1,'session_id'=>$id===5?3:null]);
+    }
+    foreach([1=>'khmer',2=>'english',5=>'not_exam'] as $student=>$language)G9ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>$language,'reason'=>$language==='not_exam'?'Abroad':null,'updated_by'=>1]);
+    return $test->forms->rows(g12Request($test->admin,['academic_year_id'=>1]));
+}
+
+it('reconciles language totals by campus, study group and gender without treating missing choices as Not Exam',function(){
+    $rows=languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    $campus=$reports->pages($rows,'2026-2027','campus');
+    expect($campus)->toHaveCount(2);
+    $counts=array_map(fn($r)=>array_column($r['cells'],'value'),$campus[0]['tables'][0]['rows']);
+    expect($counts[0][1])->toBe(1)->and($counts[1][1])->toBe(0)->and($counts[2][1])->toBe(1)->and($counts[3][1])->toBe(1)->and($counts[4][1])->toBe(3);
+    $all=$reports->pages($rows,'2026-2027','all');$total=array_column($all[0]['tables'][0]['rows'][2]['cells'],'value');
+    expect($total)->toHaveCount(22)->and(array_slice($total,2))->toBe([4,2,1,0,0,0,1,1,0,0,1,1,0,0,1,0,1,1,1,1]);
+    expect(implode(' ',$all[0]['notes']))->toContain('មិនទាន់ជ្រើសរើសភាសាប្រឡង៖ 1','មិនទាន់កំណត់ក្រុម M/A/III៖ 1');
+    expect($all[0]['orientation'])->toBe('landscape')->and($campus[0]['orientation'])->toBe('portrait');
+});
+
+it('exports list, campus and all-campus reports as print, native Excel and Khmer PDF',function(){
+    languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $image=imagecreatetruecolor(200,120);imagefill($image,0,0,imagecolorallocate($image,35,65,110));imagestring($image,5,80,50,'WIS',imagecolorallocate($image,255,255,255));ob_start();imagepng($image);$logo=ob_get_clean();imagedestroy($image);
+    \Illuminate\Support\Facades\Storage::disk('public')->put('test-report-logo.png',$logo);
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'test-report-logo.png']);
+    foreach(['list','campus','all'] as $type){
+        $request=fn()=>g12Request($this->admin,['academic_year_id'=>1,'per_page'=>25,'page'=>99]);
+        $print=$this->controller->report($request(),$type,'print',$this->forms,$reports);
+        expect($print->getContent())->toContain(G9ExamLanguageReports::TITLES[$type],'language-report-table');
+        $excel=$this->controller->report($request(),$type,'excel',$this->forms,$reports);
+        expect($excel->getContent())->toStartWith('PK')->and($excel->headers->get('Content-Type'))->toContain('spreadsheetml');
+        $temp=tempnam(sys_get_temp_dir(),'language-xlsx-');file_put_contents($temp,$excel->getContent());
+        $zip=new ZipArchive;$zip->open($temp);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($zip->getFromName('xl/media/language-logo.png'))->toBe($logo);
+        expect($zip->getFromName('xl/drawings/language1.xml'))->toContain('School report logo');
+        foreach(range(0,$zip->numFiles-1) as $entry){
+            $name=$zip->getNameIndex($entry);if(str_ends_with($name,'.xml')||str_ends_with($name,'.rels'))expect(simplexml_load_string($zip->getFromIndex($entry)))->not->toBeFalse();
+        }
+        expect($sheet)->toContain(G9ExamLanguageReports::TITLES[$type],'paperSize="9"');
+        if($type==='list')expect($sheet)->toContain('00123','t="inlineStr"');
+        if($type==='all')expect($sheet)->toContain('orientation="landscape"','mergeCell');
+        $zip->close();unlink($temp);
+        $pdf=$this->controller->report($request(),$type,'pdf',$this->forms,$reports);
+        expect($pdf->getContent())->toStartWith('%PDF')->and($pdf->headers->get('Cache-Control'))->toContain('no-store');
+        if(getenv('G9_REPORT_QA')){
+            file_put_contents(storage_path('app/private/g9-language-report-'.$type.'.html'),$print->getContent());
+            file_put_contents(storage_path('app/private/g9-language-report-'.$type.'.xlsx'),$excel->getContent());
+            file_put_contents(storage_path('app/private/g9-language-report-'.$type.'.pdf'),$pdf->getContent());
+        }
+    }
+});
+
+it('paginates long lists without splitting student rows or losing overall statistics',function(){
+    $rows=languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    // Synthetic large report collection, independent of the on-screen pagination.
+    $expanded=collect();for($i=0;$i<8;$i++)foreach($rows as $row)$expanded->push($row);
+    $pages=$reports->pages($expanded,'2026-2027','list');
+    expect($pages)->toHaveCount(2)->and($pages[0]['tables'][0]['rows'])->toHaveCount(25)->and($pages[1]['tables'][0]['rows'])->toHaveCount(7);
+    expect($pages[1]['tables'][0]['rows'][0]['cells'][0]['value'])->toBe(26);
+});
+
+it('honors report filters, workspace access, and keeps reporting read only',function(){
+    languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    $user=examLanguageUser(['view','exam-language','exam-language-reports-print']);$before=G9ExamLanguageSelection::get()->toJson();
+    $request=g12Request($user,['academic_year_id'=>1,'campus_id'=>2]);
+    $html=$this->controller->report($request,'list','print',$this->forms,$reports)->getContent();
+    expect($html)->toContain('Student 2')->not->toContain('Existing school name');
+    expect(G9ExamLanguageSelection::get()->toJson())->toBe($before);
+    $denied=new User(['id'=>999]);
+    expect(fn()=>$this->controller->report(g12Request($denied,['academic_year_id'=>1]),'list','print',$this->forms,$reports))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('requires each report format permission independently and permits authorized cross campus exports',function(){
+    languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    $user=examLanguageUser(['view','exam-language']);
+    foreach(['print','excel','pdf'] as $format){
+        foreach(['list','campus','all'] as $type)expect(fn()=>$this->controller->report(g12Request($user,['academic_year_id'=>1,'campus_id'=>2]),$type,$format,$this->forms,$reports))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    }
+    foreach(['print','excel','pdf'] as $format){
+        $permission=DB::table('access_permissions')->where('code','g9-national-exams.exam-language-reports-'.$format)->value('id');
+        DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>$permission,'allowed'=>true]);
+        $response=$this->controller->report(g12Request($user,['academic_year_id'=>1,'campus_id'=>2]),'list',$format,$this->forms,$reports);
+        expect($response->getStatusCode())->toBe(200);
+        if($format==='print')expect($response->getContent())->toContain('Student 2');
+        DB::table('access_user_permission_overrides')->where('permission_id',$permission)->delete();
+    }
+});
+
+it('summarizes language and gender across all filtered pages',function(){
+    languageReportRecords($this);
+    foreach(range(100,125) as $id){
+        DB::table('tb_student')->insert(['id'=>$id,'student_id'=>(string)$id,'full_name_en'=>'Summary student '.$id,'gender'=>'male']);
+        DB::table('tb_student_enrollment')->insert(['student_id'=>$id,'campus_id'=>1,'grade_id'=>1,'academic_year_id'=>1,'class_id'=>1]);
+        G9ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$id,'exam_language'=>'khmer','updated_by'=>1]);
+    }
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'page'=>2]),$this->forms);
+    expect($view->getData()['records']->count())->toBe(5)
+        ->and($view->getData()['languageSummary'])->toBe([
+            'khmer'=>['total'=>27,'male'=>27,'female'=>0],
+            'english'=>['total'=>1,'male'=>0,'female'=>1],
+            'not_exam'=>['total'=>1,'male'=>0,'female'=>1],
+            'unselected'=>['total'=>1,'male'=>1,'female'=>0],
+        ]);
+    $filtered=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>2]),$this->forms)->getData()['languageSummary'];
+    expect($filtered['english'])->toBe(['total'=>1,'male'=>0,'female'=>1])->and($filtered['khmer']['total'])->toBe(0);
+});
+
+it('filters language choices and not selected consistently in the list and reports',function(){
+    languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    foreach(['khmer'=>1,'english'=>2,'not_exam'=>5,'unselected'=>6] as $language=>$student){
+        $request=g12Request($this->admin,['academic_year_id'=>1,'exam_language'=>$language]);
+        expect($this->forms->rows($request)->pluck('student_id')->all())->toBe([$student]);
+        $view=$this->controller->index($request,$this->forms);
+        expect($view->getData()['records']->total())->toBe(1)->and($view->getData()['printCount'])->toBe(1);
+        $html=$this->controller->report($request,'list','print',$this->forms,$reports)->getContent();
+        expect(substr_count($html,'class="left"'))->toBe(2);
+    }
+    expect(fn()=>$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'exam_language'=>'other']),$this->forms))->toThrow(\Illuminate\Validation\ValidationException::class);
+});

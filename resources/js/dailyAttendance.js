@@ -83,6 +83,10 @@ export function initDailyAttendance(root,meta){
         get('[data-daily-counts]').innerHTML=Object.entries(result).map(([key,value])=>`<span class="badge ${key==='P'?'bg-green-lt':key==='UX'?'bg-red-lt':'bg-blue-lt'}">${key==='unmarked'?'Unmarked':`${{EX:'E',UX:'U'}[key]||key} · ${statuses[key]}`}: ${value}</span>`).join('');
     }
     function syncClasses(){
+        const campus=filters.elements.campus_id, previous=campus.value;
+        const closed=new Set((meta.campus_closures||[]).filter(row=>String(row.academic_year_id)===filters.elements.academic_year_id.value).map(row=>String(row.campus_id)));
+        campus.replaceChildren(new Option('All accessible campuses',''),...meta.campuses.filter(row=>!closed.has(String(row.id))).map(row=>new Option(row.campus_name_en,row.id)));
+        if([...campus.options].some(option=>option.value===previous))campus.value=previous;
         const value=filters.elements.class_id.value;
         const pairs=meta.class_scopes.filter(row=>String(row.academic_year_id)===filters.elements.academic_year_id.value&&String(row.campus_id)===filters.elements.campus_id.value);
         const allowed=new Set(pairs.map(row=>`${row.class_id}:${row.grade_id||0}`));

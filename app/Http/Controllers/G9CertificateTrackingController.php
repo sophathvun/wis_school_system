@@ -61,19 +61,33 @@ class G9CertificateTrackingController
         return response()->json($choices)->header('Cache-Control','private, no-store');
     }
 
+    private function filteredRecords(Request $request,G9CertificateTracking $tracking)
+    {
+        return $this->query($request)->with(['campus','academicYear','certificateTracking','certificateFiles','certificateNumber'])->get()
+            ->sort(fn($a,$b)=>strnatcasecmp($a->data['exam_center']??'',$b->data['exam_center']??'')?:strnatcasecmp($a->data['room_number']??'',$b->data['room_number']??'')?:strnatcasecmp($a->data['seat_number']??'',$b->data['seat_number']??'')?:($a->id<=>$b->id))
+            ->map(fn($r)=>['candidate'=>$r,'summary'=>$tracking->summary($r,$request->user())])->filter(function($record)use($request){$r=$record['summary'];return !$request->filled('status')||match($request->input('status')){
+                'not_issued'=>!$r['eligible'],'review'=>$r['tracking']['needs_review'],default=>$r['eligible']&&$r['tracking']['status']===$request->input('status'),
+            };})->values();
+    }
+
+    public function printFiltered(Request $request,G9CertificateTracking $tracking,\App\Support\G9ProvisionalCertificate $certificate)
+    {
+        $records=$this->filteredRecords($request,$tracking)->filter(fn($r)=>!empty($r['summary']['print_url']));
+        abort_if($records->isEmpty(),422,'No students eligible for certificate printing match these filters within your permitted campuses.');
+        return response()->view('g9-national-exams.provisional-certificate-print',[
+            'certificates'=>$records->map(fn($r)=>$certificate->data($r['candidate'],$tracking))->values()->all(),
+        ])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+    }
+
     public function data(Request $request,G9CertificateTracking $tracking)
     {
-        $records=$this->query($request)->with(['campus','academicYear','certificateTracking','certificateFiles','certificateNumber'])->get()
-            ->sort(fn($a,$b)=>strnatcasecmp($a->data['exam_center']??'',$b->data['exam_center']??'')?:strnatcasecmp($a->data['room_number']??'',$b->data['room_number']??'')?:strnatcasecmp($a->data['seat_number']??'',$b->data['seat_number']??'')?:($a->id<=>$b->id))
-            ->map(fn($r)=>$tracking->summary($r,$request->user()))->filter(fn($r)=>!$request->filled('status')||match($request->input('status')){
-                'not_issued'=>!$r['eligible'],'review'=>$r['tracking']['needs_review'],default=>$r['eligible']&&$r['tracking']['status']===$request->input('status'),
-            })->values();
+        $records=$this->filteredRecords($request,$tracking)->pluck('summary');
         $eligible=$records->where('eligible',true);
         $summary=['total'=>$records->count(),'passed'=>$eligible->count(),'failed'=>$records->where('outcome','failed')->count(),'absent'=>$records->where('outcome','absent')->count(),
             'printed_signed'=>$eligible->whereIn('tracking.status',['printed_signed','received'])->count(),
             'received'=>$eligible->where('tracking.status','received')->count(),'awaiting'=>$eligible->where('tracking.status','awaiting')->count(),'not_issued'=>$records->where('eligible',false)->count()];
         $size=(int)($request->input('per_page')?:25);$page=max(1,min($request->integer('page',1),(int)ceil(max(1,$records->count())/$size)));
-        return response()->json(['summary'=>$summary,'records'=>(new LengthAwarePaginator($records->forPage($page,$size)->values(),$records->count(),$size,$page))->toArray()])->header('Cache-Control','private, no-store');
+        return response()->json(['summary'=>$summary,'print_count'=>$records->filter(fn($r)=>!empty($r['print_url']))->count(),'records'=>(new LengthAwarePaginator($records->forPage($page,$size)->values(),$records->count(),$size,$page))->toArray()])->header('Cache-Control','private, no-store');
     }
 
     public function show(Request $request,G9ExamCandidate $candidate,G9CertificateTracking $tracking)
@@ -90,6 +104,15 @@ class G9CertificateTrackingController
             'provisional'=>$request->file('provisional_file'),'receipt'=>$request->file('receipt_file'),
         ]);
         return response()->json(['message'=>'G9 certificate documents and tracking saved.'])->header('Cache-Control','private, no-store');
+    }
+
+    public function print(Request $request,G9ExamCandidate $candidate,G9CertificateTracking $tracking,\App\Support\G9ProvisionalCertificate $certificate)
+    {
+        $tracking->authorize($request->user(),'certificates-manage',$candidate->campus_id);
+        abort_unless($tracking->outcome($candidate)==='passed',422,'Only students who passed the examination can receive a provisional certificate.');
+        return response()->view('g9-national-exams.provisional-certificate-print',[
+            'certificate'=>$certificate->data($candidate,$tracking),
+        ])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
     }
 
     public function file(Request $request,G9ExamCertificateFile $file,G9CertificateTracking $tracking)

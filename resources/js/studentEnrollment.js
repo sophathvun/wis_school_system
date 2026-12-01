@@ -537,6 +537,19 @@ let rows = [];
 let birthLocations = {};
 let addressLocations = {};
 let campusItems = [];
+const syncOperatingEnrollmentCampuses = () => {
+    if (field('enrollment_id')?.value || !enrollmentOptionsCache) return;
+    const year=field('academic_year_id')?.value, select=field('campus_id');
+    if (!select) return;
+    const previous=select.value;
+    const options=enrollmentOptionsCache.options;
+    const closed=new Set((options.campusClosures||[]).filter(row=>String(row.academic_year_id)===year).map(row=>String(row.campus_id)));
+    campusItems=(options.campuses||[]).filter(item=>Number(item.status)===1&&!closed.has(String(item.id))).map(item=>({id:item.id,label:[item.campus_name_kh,item.campus_name_en].filter(Boolean).join(' - ')}));
+    select.replaceChildren(new Option('Select Campus',''),...campusItems.map(item=>new Option(item.label,item.id)));
+    if (campusItems.some(item=>String(item.id)===previous)) select.value=previous;
+    setCampusSelectedText();
+    renderCampusResults();
+};
 let gradeItems = [];
 let academicTrackItems = [];
 let familyItems = [];
@@ -2691,6 +2704,7 @@ campusToggle?.addEventListener("click", () => {
 });
 
 campusSearch?.addEventListener("input", renderCampusResults);
+field('academic_year_id')?.addEventListener('change', syncOperatingEnrollmentCampuses);
 
 campusResults?.addEventListener("click", (event) => {
     const option = event.target.closest("[data-campus-id]");
@@ -3944,6 +3958,7 @@ const openCreate = async (forEdit = false) => {
     }
 
     dataLoad.then(() => {
+        syncOperatingEnrollmentCampuses();
         applyNewEnrollmentCambodiaDefaults();
         refreshPremiumFieldStates();
     });

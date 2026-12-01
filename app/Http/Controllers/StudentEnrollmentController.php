@@ -128,6 +128,8 @@ class StudentEnrollmentController
                 ->get(),
             'academicTracks' => AcademicTrack::where('status', 1)->orderBy('stream_type')->orderBy('language')->get(['id', 'grade_id', 'name_en', 'name_kh', 'code', 'stream_type', 'language']),
             'campuses' => SchoolInfo::orderBy('campus_name_en')->get(['id', 'campus_name_en', 'campus_name_kh', 'status']),
+            'campusClosures' => \Illuminate\Support\Facades\Schema::hasTable(\App\Support\CampusAcademicYear::TABLE)
+                ? DB::table(\App\Support\CampusAcademicYear::TABLE)->where('is_operating', false)->get(['campus_id', 'academic_year_id']) : [],
             'sessions' => Session::where('status', 1)->orderByRaw('CAST(session_order AS UNSIGNED)')->get(['id', 'session_name', 'session_short_name']),
             'enrollmentStudents' => Student::whereHas('enrollments')
                 ->orderByRaw("COALESCE(NULLIF(full_name_en, ''), full_name_kh) asc")
@@ -507,6 +509,9 @@ class StudentEnrollmentController
             'guardian_name_en.required_with' => 'Please enter the guardian’s English name when providing guardian details, or leave the Guardian section blank.',
         ]);
 
+        if (!$existingEnrollment || (int) $existingEnrollment->campus_id !== (int) $validated['campus_id'] || (int) $existingEnrollment->academic_year_id !== (int) $validated['academic_year_id']) {
+            \App\Support\CampusAcademicYear::assertOperating((int) $validated['campus_id'], (int) $validated['academic_year_id']);
+        }
         $placementAttempt = null;
         if (!$existingEnrollment && !empty($validated['placement_attempt_id'])) {
             $placementAttempt = PlacementTestAttempt::with(['applicant', 'form', 'verifiedBy'])

@@ -62,6 +62,8 @@ class AttendanceController
             'attendance_permissions'=>AttendancePermissions::flags($request->user()),
             'settings_campuses'=>AttendancePermissions::writeCampuses($request->user(),'settings'),
             'campuses'=>SchoolInfo::whereIn('id',$ids)->orderBy('campus_name_en')->get(['id','campus_name_en']),
+            'campus_closures'=>\Illuminate\Support\Facades\Schema::hasTable(\App\Support\CampusAcademicYear::TABLE)
+                ? DB::table(\App\Support\CampusAcademicYear::TABLE)->whereIn('campus_id',$ids)->where('is_operating',false)->get(['campus_id','academic_year_id']) : [],
             'manage_campuses'=>$manage,
             'daily_calendars'=>DB::table('attendance_calendars')->whereIn('campus_id',$manage)->get(['academic_year_id','campus_id','weekdays','holidays','holiday_descriptions'])->map(fn($calendar)=>[
                 'academic_year_id'=>$calendar->academic_year_id,'campus_id'=>$calendar->campus_id,

@@ -1,0 +1,78 @@
+## Before you start
+
+Open **G9 National Exams → Select Exam Language**. This page lists active or completed Grade 9 enrollments in regular academic years, across all campuses. Students do not need to be national-exam candidates yet.
+
+Your administrator must enable **Select Exam Language** under G9 National Exams. Workspace access includes blank, individual, and batch printing for all campuses. Editing requires a separate permission for the student's campus.
+
+## Find Grade 9 students
+
+1. Select **Academic Year**.
+2. Choose **Campus**, **Grade 9 Class**, **Group**, or **Student Name** to narrow the list.
+3. Choose **Exam Language** (English, Khmer, Not Exam, or Not selected). The list refreshes automatically.
+4. Check the student identity and class before printing.
+
+Dependent filters refresh when you change the year, campus, class, or group. All filters apply automatically; there are no Apply Filter or Reset buttons. Select the **All** option in a filter to clear that selection. The separate Search box has been removed; use the searchable **Student Name** dropdown to find a student by ID or name.
+
+Dropdown menus highlight the selected item with a checkmark and support keyboard navigation. Filters are expanded on computers and collapsed on phones; use the arrow to expand or collapse them.
+
+## Read the summary cards
+
+Four compact cards below the filters show **Exam in Khmer**, **Exam in English**, **Not Exam**, and **Not Selected Yet**. Each card displays **Total**, with **M** (male) and **F** (female) underneath.
+
+Counts follow all selected filters, including Exam Language, and include matching students across every list page. With an Exam Language filter selected, the other cards show zero. **Not Selected Yet** means no choice has been saved for that student in the selected academic year; it does not mean Not Exam. A student without a recognized gender is included in Total but not in M or F. Counts refresh after saving a choice.
+
+## Read the student list
+
+The list shows a numbered badge, student photo with the student ID below it, Khmer name with a gender badge, English name, Khmer date of birth, and province of birth. The **Grade** column shows the academic year above campus, class, and group on one line. **Parent Information** shows father and mother names and occupations; the current address has its own column. **Exam Language** shows the saved choice and any Not Exam reason.
+
+The default page size is **25**. Use the entries-per-page menu to choose **All**, **25**, **50**, **75**, or **100**. Use page numbers, previous/next arrows, or **Go to** to navigate. Page size and page navigation do not change summary totals or the number of matching forms and report rows. On phones, student rows display as cards.
+
+## Print forms
+
+- **Blank Form:** print a Grade 9 application for the selected academic year with student information left blank.
+- **Print Form:** print one student's application with available enrollment and family information filled in.
+- **Print Forms:** print all matching students across all campuses and every list page. The button shows the number of forms.
+
+Review the new preview tab, then choose **Print Forms**. Use **A4**, **Portrait**, and **100%** scale. Turn off browser headers and footers. Each form prints on a separate page.
+
+## Complete and sign
+
+The five declaration checkboxes stay empty so the student can complete the printed form. They cover Khmer, English, applying through another school, already holding the certificate, and continuing studies abroad. Student, guardian, and school director signature areas are provided.
+
+Printing does not change the student's exam language, create an exam candidate, or record approval. After receiving the signed form, follow the school's process to verify the choice and update the candidate record separately.
+
+## Record the student's choice
+
+Users with **Record Grade 9 exam language choices and non-examination reasons in permitted campuses** permission can click **Edit** beside a student.
+
+1. Choose **English**, **Khmer**, or **Not Exam**.
+2. For **Not Exam**, enter the reason in the required reason box.
+3. Click **Save Changes**. The list and summary cards refresh, and the Exam Language column shows the reason for Not Exam. If the new choice no longer matches the selected Exam Language filter, the student leaves the filtered list.
+
+Selections belong to the student and selected academic year. Switching from Not Exam to English or Khmer clears the non-examination reason. These choices are recorded here; candidate examination records remain separate. If another staff member has changed the choice since you opened it, refresh the page before editing again.
+
+## Print or export language selection reports
+
+Use the **Print**, **Excel**, or **PDF** menu above the list, then choose:
+
+Each report menu requires its own permission under **Select Exam Language**: **Print exam language student lists and statistics for all campuses**, **Export … to Excel for all campuses**, or **Export … to PDF for all campuses**. These permissions allow that report format for students from every campus. Blank and individual application forms remain included in workspace access. Editing still requires permission for the student's campus.
+
+- **បញ្ជីសិស្សជ្រើសរើសភាសាប្រឡង:** numbered student list with Khmer name, English name, student ID, grade, group, and exam language.
+- **ស្ថិតិសិស្សជ្រើសរើសភាសាប្រឡងតាមសាខា:** one summary per matching campus, with total and female counts for Khmer, English, Not Exam, and Not selected. Blank preparation and approval signature areas are included.
+- **ស្ថិតិសិស្សជ្រើសរើសភាសាប្រឡងគ្រប់សាខា:** campus comparison with part-time, full-day, and combined counts, including female counts and an overall total.
+
+Reports include all matching students across every list page. The current year, campus, class, group, student, and Exam Language filters apply. Choose **All campus** to include all campuses in the comparison, and **All exam languages** to compare all choices. Choose a report from the styled Print, Excel, or PDF dropdown menu.
+
+Part-time means group **M** or **A**. Full-day means **III**. Missing or other groups are not guessed: the all-campus report notes the number of students without a recognized study group. Students without a saved language remain **Not selected**, not **Not Exam**; these counts are shown separately in the statistics notes.
+
+The school logo uses **Branding → Report Logo 1**. Print and PDF use A4 portrait for lists and campus summaries, and A4 landscape for the all-campus comparison. Excel contains editable cells, numeric totals, and formatted headings. Exporting does not change any student choice.
+
+## Common problems
+
+- **Student missing:** check the academic year, Grade 9 enrollment, enrollment status, filters, and workspace access.
+- **Printing unavailable:** ask the administrator to check Select Exam Language workspace access.
+- **Print, Excel, or PDF report menu missing:** select an academic year with matching students and ask the administrator to check the separate permission for that report format.
+- **Edit unavailable for another campus:** viewing and printing can include every campus, but editing requires permission for the student's campus.
+- **Unexpected summary totals:** check all filters, especially Exam Language. Totals include every matching page, not just the visible students.
+- **Student information is missing:** update Student Information or family records, or complete the missing details by hand.
+- **More forms than the visible list page:** batch printing includes all filtered pages. Select one class or student to reduce the batch.

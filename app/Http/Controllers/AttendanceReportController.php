@@ -40,7 +40,7 @@ class AttendanceReportController
 
     private function enrollments(Request $request, array $input)
     {
-        return StudentEnrollment::query()->whereIn('campus_id', SchoolInfo::where('status', true)->select('id'))
+        return StudentEnrollment::query()->whereIn('campus_id', SchoolInfo::where('status', true)->operatingInYear($input['academic_year_id'])->select('id'))
             ->where('academic_year_id', $input['academic_year_id'])
             ->whereNotIn('enrollment_status', ['pending', 'cancelled', 'promotion_cancelled'])
             ->when($input['campus_id'] ?? null, fn ($q, $id) => $q->where('campus_id', $id));

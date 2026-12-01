@@ -30,6 +30,16 @@ const phoneInput = document.getElementById("phone");
 const googleMapUrlInput = document.getElementById("google_map_url");
 const statusInput = document.getElementById("status");
 const formStatusToggle = document.getElementById("schoolProfileStatusToggle");
+const syncCampusYearLabels = () => form?.querySelectorAll('[name="closed_academic_year_ids[]"]').forEach((input) => {
+    const label = input.closest('.form-switch')?.querySelector('.campus-year-status');
+    if (label) {
+        label.textContent = input.checked ? 'Closed' : 'Operating';
+        label.classList.toggle('text-danger', input.checked);
+    }
+});
+form?.addEventListener('change', (event) => {
+    if (event.target.name === 'closed_academic_year_ids[]') syncCampusYearLabels();
+});
 const schoolProfileAddressFields = [
     "country",
     "province",
@@ -141,6 +151,7 @@ const showErrors = (errors, message) => {
 const openCreateModal = async () => {
     creatingNewProfile = true;
     form?.reset();
+    syncCampusYearLabels();
     clearErrors();
     document.getElementById("school_id").value = "";
     syncFormStatusToggle(true);
@@ -182,6 +193,10 @@ const openEditModal = async (id) => {
     await setSchoolProfileSavedAddress(item);
     document.getElementById("description").value = item.description ?? "";
     syncFormStatusToggle(Boolean(item.status ?? 1));
+    form.querySelectorAll('[name="closed_academic_year_ids[]"]').forEach((input) => {
+        input.checked = (item.closed_academic_year_ids || []).some((id) => String(id) === input.value);
+    });
+    syncCampusYearLabels();
     modalTitle.textContent = "Edit School Profile";
     submitButton.textContent = "Update";
     modal?.show();

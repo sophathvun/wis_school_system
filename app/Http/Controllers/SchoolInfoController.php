@@ -15,7 +15,7 @@ class SchoolInfoController
 {
     public function index()
     {
-        return view('school_profile');
+        return view('school_profile', ['campusAcademicYears' => \App\Models\AcademicYear::orderByDesc('academic_year')->get(['id', 'academic_year', 'period_type'])]);
     }
 
     public function fetchData(Request $request)
@@ -48,6 +48,13 @@ class SchoolInfoController
             $school->linked_message = $this->campusLinkedMessage($linkSummary);
 
             return $school;
+        });
+
+        $availability = DB::table(\App\Support\CampusAcademicYear::TABLE)
+            ->whereIn('campus_id', $schools->getCollection()->modelKeys())->where('is_operating', false)
+            ->get()->groupBy('campus_id');
+        $schools->getCollection()->each(function ($school) use ($availability) {
+            $school->closed_academic_year_ids = ($availability->get($school->id) ?? collect())->pluck('academic_year_id')->values();
         });
 
         return response()->json($schools);
@@ -414,6 +421,12 @@ class SchoolInfoController
     public function save(Request $request)
     {
         $schoolId = $request->input('school_id');
+        if ($request->boolean('availability_present')) {
+            $user = $request->user();
+            abort_unless($user && ($user->isSuperAdmin()
+                || $user->hasPermission('school-info.manage', $user->active_campus_id)
+                || $user->hasPermission($schoolId ? 'school-info.update' : 'school-info.create', $user->active_campus_id)), 403);
+        }
         $campusNameEnValue = $request->input('campus_name_en');
         $campusNameKhValue = $request->input('campus_name_kh');
         $phoneValue = $request->input('phone');
@@ -471,6 +484,9 @@ class SchoolInfoController
             'phone' => ['nullable', 'string', 'max:50', Rule::unique('tb_school_info', 'phone')->ignore($schoolId)],
             'description' => ['nullable', 'string', 'max:100'],
             'status' => ['required', 'boolean'],
+            'availability_present' => ['sometimes', 'boolean'],
+            'closed_academic_year_ids' => ['sometimes', 'array'],
+            'closed_academic_year_ids.*' => ['integer', 'distinct', Rule::exists('tb_academic_year', 'id')->whereNull('deleted_at')],
         ], [
             'school_name_en.required' => 'School name in English is required.',
             'school_name_kh.required' => 'School name in Khmer is required.',
@@ -488,7 +504,12 @@ class SchoolInfoController
             $school->logo_path = $request->file('logo')->store('school_logos', 'public');
         }
 
-        $school->save();
+        DB::transaction(function () use ($school, $request, $validated) {
+            $school->save();
+            if ($request->boolean('availability_present')) {
+                \App\Support\CampusAcademicYear::save($school->id, $validated['closed_academic_year_ids'] ?? [], $request->user()?->id);
+            }
+        });
 
         return response()->json([
             'status' => 'success',

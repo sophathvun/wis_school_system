@@ -54,6 +54,8 @@ class G9CertificateTracking
             'outcome'=>$outcome,'letter_grade'=>$eligible?$score['grade']:null,'eligible'=>$eligible,
             'tracking'=>$tracking,'documents'=>$documents,'can_view_documents'=>$view,
             'can_manage'=>$eligible&&Access::allows($user,'certificates-manage',$candidate->campus_id),
+            'print_url'=>$eligible&&Access::allows($user,'certificates-manage',$candidate->campus_id)
+                ?route('g9-national-exams.certificates.print',['candidate'=>$candidate->id]):null,
             'can_correct'=>Access::allows($user,'certificates-correct',$candidate->campus_id),
             'legacy_source_name'=>$view?($candidate->certificateTracking?->import_source['certificate_filename']??$candidate->legacy_data['cert_name']??''):'',
             'legacy_receipt_name'=>$view?($candidate->certificateTracking?->import_source['receipt_filename']??$candidate->legacy_data['cert_received_name']??''):''];

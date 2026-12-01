@@ -31,6 +31,9 @@ if(root){
     const receivedDateElement=get('[data-certificate-received-picker]'),receivedDatePicker=initPremiumDatePicker(receivedDateElement);
     const receivedDateInput=receivedDateElement.querySelector('[data-premium-date-input]');
     const params=()=>{const query=new URLSearchParams(new FormData(filters));query.set('search',search.value.trim());return query;};
+    const printFiltered=get('[data-certificate-print-filtered]');
+    let printQuery='';
+    printFiltered.addEventListener('click',()=>{if(!printFiltered.disabled&&printQuery)window.open(root.dataset.base+'/print?'+printQuery,'_blank','noopener');});
     const badge=(label,color)=>`<span class="badge bg-${color}-lt">${escape(label)}</span>`;
     const canEdit=r=>r.can_manage&&(r.tracking.status!=='received'||r.can_correct);
     const api=async(path,{signal,body}={})=>{
@@ -80,7 +83,7 @@ if(root){
         if(!r.eligible)return `<td class="g12-certificate-cell" data-label="${label}"><div class="g12-certificate-group is-not-issued"><div>${badge(r.outcome==='pending'?'Pending Result':'Not Issued',r.outcome==='pending'?'orange':'red')}</div><p class="g12-certificate-remark">${r.outcome==='absent'?'Candidate absent from the examination.':r.outcome==='pending'?'Certificate issuance is available after a passed result.':'Certificate not issued — Failed National Examination.'}</p></div></td>`;
         const t=r.tracking,done=receipt?t.status==='received':['printed_signed','received'].includes(t.status);
         const status=receipt?(done?'Received by Student':'Not Yet Received'):(done?'Printed & Signed':'Awaiting Printing');
-        let details=receipt?`<div>Received Date: <strong>${escape(receivedDate(t.received_date))}</strong></div><div>Received By: <strong>${escape(t.recipient||'—')}</strong></div>`:`<div>Printed & Signed: <strong>${escape(date(t.printed_signed_date))}</strong></div><div>Certificate No.: <strong>${escape(t.number||'—')}</strong></div>`;
+        let details=receipt?`<div>Received Date: <strong>${escape(receivedDate(t.received_date))}</strong></div><div>Received By: <strong>${escape(t.recipient||'—')}</strong></div>`:`<div>Certificate No.: <strong>${escape(t.number||'—')}</strong></div>`;
         if(!receipt&&t.certificate_date)details+=`<div>Certificate Date: <strong class="school-profile-khmer g9-certificate-date-value">${escape(certificateDate(t.certificate_date))}</strong></div>`;
         if(t.legacy)details+=`<div>${badge(t.needs_review?'Imported · Needs Review':'Imported History','orange')}</div>`;
         return `<td class="g12-certificate-cell" data-label="${label}"><div class="g12-certificate-group"><div class="g12-certificate-group-header">${badge(status,done?'green':'orange')}</div>${documentCard(r.documents[receipt?'receipt':'provisional'],receipt?'Student-Signed Copy':'Printed & Signed Copy',r.can_view_documents,receipt?r.legacy_receipt_name:r.legacy_source_name)}<div class="g9-certificate-details">${details}</div></div></td>`;
@@ -91,11 +94,11 @@ if(root){
         rows.innerHTML=result.data.map((r,index)=>`<tr>
             <td class="text-center g9-certificate-number-cell" data-label="No."><span class="badge bg-blue-lt g9-certificate-row-number">${result.from+index}</span></td>
             <td data-label="Photo">${r.photo_url?`<button type="button" class="g12-photo-trigger" data-certificate-photo="${r.id}" aria-label="View photo of ${escape(r.name_en)}"><img src="${escape(r.photo_url)}" class="g12-photo" loading="lazy" alt="Photo of ${escape(r.name_en)}"></button>`:'—'}</td>
-            <td data-label="Student"><div><strong class="school-profile-khmer">${escape(r.name_kh||'—')}</strong><div class="g12-student-name-en">${escape(r.name_en)}</div><div class="text-secondary">${escape(r.student_code)}</div></div></td>
+            <td data-label="Student"><div><strong class="school-profile-khmer g9-tracking-student-name">${escape(r.name_kh||'—')}</strong><div class="g12-student-name-en">${escape(r.name_en)}</div><div class="text-secondary">${escape(r.student_code)}</div></div></td>
             <td class="g12-tracking-grade" data-label="Grade"><div><strong>${escape(r.year)}</strong><div>${escape(r.campus)} / ${escape(r.grade)}</div></div></td>
             <td class="g12-tracking-examination" data-label="Examination"><div class="g9-certificate-exam"><strong>${escape(r.exam_center||'Not assigned')}</strong><div class="g12-tracking-exam-date">Exam Date: ${escape(date(r.exam_date))}</div><div class="g12-tracking-room-seat"><span>Room: ${escape(r.room||'—')}</span><b aria-hidden="true">|</b><span>Seat: ${escape(r.seat||'—')}</span></div><div class="g12-tracking-result"><span>Letter Grade: <strong>${escape(r.letter_grade||'—')}</strong></span>${badge({passed:'Passed',failed:'Failed',pending:'Pending',absent:'Absent'}[r.outcome],{passed:'green',failed:'red',pending:'orange',absent:'orange'}[r.outcome])}</div></div></td>
             ${certificateCell(r)}${certificateCell(r,true)}
-            <td data-label="Actions"><button type="button" class="btn btn-sm btn-outline-primary" data-certificate-manage="${r.id}"><i class="ti ${canEdit(r)?'ti-folder-open':'ti-eye'} me-1" aria-hidden="true"></i>${canEdit(r)?'Manage':'View'}</button></td>
+            <td data-label="Actions"><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-primary" data-certificate-manage="${r.id}"><i class="ti ${canEdit(r)?'ti-folder-open':'ti-eye'} me-1" aria-hidden="true"></i>${canEdit(r)?'Manage':'View'}</button>${r.print_url?`<a class="btn btn-sm btn-outline-primary" href="${escape(r.print_url)}" target="_blank" rel="noopener" aria-label="Print provisional certificate for ${escape(r.name_en)}" title="Print G9 Provisional Certificate"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Cert.</a>`:''}</div></td>
         </tr>`).join('');
         if(!result.data.length)empty('No candidates match the selected filters.');
         rows.querySelectorAll('[data-certificate-photo]').forEach(button=>button.addEventListener('click',()=>viewPhoto(result.data.find(r=>r.id===Number(button.dataset.certificatePhoto)))));
@@ -103,12 +106,12 @@ if(root){
     };
     async function load(page=1,refreshOptions=false){
         clearTimeout(timer);const token=++sequence;controller?.abort();controller=new AbortController();const signal=controller.signal;
-        root.setAttribute('aria-busy','true');error.hidden=true;summary.hidden=true;pagination.replaceChildren();
+        root.setAttribute('aria-busy','true');error.hidden=true;summary.hidden=true;pagination.replaceChildren();printFiltered.disabled=true;get('[data-certificate-print-count]').textContent='';
         try{
             if(!filters.elements.academic_year.value){order.slice(1).forEach(name=>fill(name,[]));sync();empty('Select an academic year to display certificate tracking.');return;}
             empty('Loading certificate tracking…');
             if(refreshOptions){const options=await api('/options?'+params(),{signal});if(token!==sequence)return;order.slice(1).forEach(name=>fill(name,options[name]));sync();}
-            const query=params();query.set('page',page);query.set('per_page',perPage.value);const data=await api('/data?'+query,{signal});if(token===sequence)render(data);
+            const query=params();query.set('page',page);query.set('per_page',perPage.value);const data=await api('/data?'+query,{signal});if(token===sequence){render(data);printQuery=query.toString();printFiltered.disabled=!data.print_count;get('[data-certificate-print-count]').textContent=data.print_count?`(${data.print_count})`:'';}
         }catch(failure){if(failure.name!=='AbortError'&&token===sequence){error.textContent=failure.message;error.hidden=false;empty('Unable to load certificate tracking.');}}
         finally{if(token===sequence)root.setAttribute('aria-busy','false');}
     }
@@ -122,6 +125,8 @@ if(root){
         const token=++opening;error.hidden=true;
         try{
             const record=await api('/'+id);if(token!==opening)return;
+            const print=get('[data-certificate-print]');print.hidden=!record.print_url;
+            if(record.print_url)print.href=record.print_url;else print.removeAttribute('href');
             form.reset();modalError.hidden=true;editable=canEdit(record);const correction=record.tracking.status==='received';
             form.elements.candidate_id.value=record.id;form.elements.version.value=record.tracking.version;
             for(const name of fields){form.elements[name].value=record.tracking[name]??'';form.elements[name].disabled=!editable;}
@@ -148,7 +153,7 @@ if(root){
     root.addEventListener('click',event=>{const button=event.target.closest('[data-certificate-manage]');if(button)open(button.dataset.certificateManage);});
     filters.addEventListener('submit',event=>event.preventDefault());
     filters.addEventListener('change',event=>{if(event.target===search)return;const index=order.indexOf(event.target.name);if(index>=0)order.slice(index+1).forEach(name=>filters.elements[name].value='');sync();success.hidden=true;load(1,index>=0);});
-    search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load(1),300);});
+    search.addEventListener('input',()=>{printFiltered.disabled=true;clearTimeout(timer);timer=setTimeout(()=>load(1),300);});
     form.addEventListener('change',event=>{
         if(event.target.type==='file'){
             const label=event.target.closest('[data-certificate-file-label]'),file=event.target.files[0];label.classList.toggle('has-file',Boolean(file));

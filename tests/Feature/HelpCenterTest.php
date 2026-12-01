@@ -98,8 +98,10 @@ it('requires both Settings menu and submenu access for restricted configuration 
 it('serves reviewed articles and searchable Khmer content without changing records',function(){
     $this->actingAs(User::find(1));
     $before=DB::table('access_permissions')->count();
-    $this->get('/help')->assertOk()->assertSee('How can we help?')->assertSee('Track certificates and student receipt');
-    $this->get('/help?q=WebP&category=g9')->assertOk()->assertSee('Track certificates and student receipt')->assertDontSee('Assign the end-of-year average');
+    $this->get('/help')->assertOk()->assertSee('How can we help?')->assertSee('Print and track certificates and student receipt');
+    $this->get('/help?q=WebP&category=g9')->assertOk()->assertSee('Print and track certificates and student receipt')->assertDontSee('Assign the end-of-year average');
+    $this->get('/help?q=batch&category=g9')->assertOk()->assertSee('Print and track certificates and student receipt');
+    $this->get('/help/g9-certificates')->assertOk()->assertSee('Print certificates using filters')->assertSee('Print Certificates')->assertSee('across all list pages');
     $this->get('/help?q='.urlencode('ការិយាល័យសិក្សា'))->assertOk()->assertSee('Print and export G9 result reports');
     $this->get('/help?q=zzzz-no-match')->assertOk()->assertSee('No guides found');
     $this->get('/help/g9-settings')->assertOk()->assertSee('DoEYS Result Issue Date')->assertSee('August 12, 2026')->assertSee('Open page');

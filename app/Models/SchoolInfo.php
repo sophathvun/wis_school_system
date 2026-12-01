@@ -43,6 +43,11 @@ class SchoolInfo extends Model
             ->withTimestamps();
     }
 
+    public function scopeOperatingInYear($query, ?int $academicYearId)
+    {
+        return \App\Support\CampusAcademicYear::apply($query, $academicYearId);
+    }
+
     public function addressProvince(): BelongsTo
     {
         return $this->belongsTo(Province::class, 'address_province_id');

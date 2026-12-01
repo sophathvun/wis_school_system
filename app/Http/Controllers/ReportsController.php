@@ -2933,8 +2933,8 @@ JS;
     private function campuses(Request $request, array $filters = [], string $type = ''): Collection
     {
         $campuses = ($request->user()->isSuperAdmin() || ($type==='student-id-books-moeys' && \App\Support\StudentIdBookCodes::canViewAllCampuses($request->user())))
-            ? SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id', 'campus_name_en'])
-            : $request->user()->accessibleCampuses()->where('tb_school_info.status', 1)->orderBy('campus_name_en')->get(['tb_school_info.id', 'campus_name_en']);
+            ? SchoolInfo::where('status', 1)->operatingInYear($filters['academic_year_id'] ?? null)->orderBy('campus_name_en')->get(['id', 'campus_name_en'])
+            : $request->user()->accessibleCampuses()->operatingInYear($filters['academic_year_id'] ?? null)->orderBy('campus_name_en')->get(['tb_school_info.id', 'campus_name_en']);
 
         if (($this->isStudentListReport($type) || $this->isStudentContactListReport($type)) && empty($filters['academic_year_id'])) {
             return collect();
@@ -3049,6 +3049,7 @@ JS;
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
             ->when(!$request->user()->isSuperAdmin() && !($type==='student-id-books-moeys' && \App\Support\StudentIdBookCodes::canViewAllCampuses($request->user())), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
             ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.academic_year_id', $id))
+            ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => \App\Support\CampusAcademicYear::apply($q, (int)$id, 'tb_student_enrollment.campus_id'))
             ->when($filters['campus_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.campus_id', $id))
             ->when($type === 'student-id-books-moeys' && filled($filters['id_book_level'] ?? null), function ($q) use ($filters) {
                 $grades = $this->studentIdBookLevelGrades($filters['id_book_level']);
@@ -3126,6 +3127,7 @@ JS;
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
             ->when(!$request->user()->isSuperAdmin(), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
             ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.academic_year_id', $id))
+            ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => \App\Support\CampusAcademicYear::apply($q, (int)$id, 'tb_student_enrollment.campus_id'))
             ->when($filters['campus_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.campus_id', $id))
             ->when($filters['grade_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.grade_id', $id))
             ->when($filters['class_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.class_id', $id))
@@ -3191,6 +3193,7 @@ JS;
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
             ->when(!$request->user()->isSuperAdmin(), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
             ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.academic_year_id', $id))
+            ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => \App\Support\CampusAcademicYear::apply($q, (int)$id, 'tb_student_enrollment.campus_id'))
             ->when($filters['campus_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.campus_id', $id))
             ->when($filters['grade_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.grade_id', $id))
             ->when($filters['class_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.class_id', $id));

@@ -610,6 +610,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/imports-exports/confirm',[\App\Http\Controllers\G9ExamImportController::class,'confirm'])->name('imports-exports.confirm');
         Route::get('/imports-exports/history',[\App\Http\Controllers\G9ExamImportController::class,'history'])->name('imports-exports.history');
         Route::get('/candidates',[\App\Http\Controllers\G9NationalExamController::class,'index'])->name('candidates');
+        Route::get('/exam-language',[\App\Http\Controllers\G9ExamLanguageController::class,'index'])->name('exam-language');
+        Route::get('/exam-language/print',[\App\Http\Controllers\G9ExamLanguageController::class,'print'])->name('exam-language.print');
+        Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G9ExamLanguageController::class,'report'])->where('type','list|campus|all')->where('format','print|excel|pdf')->name('exam-language.report');
+        Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G9ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
         Route::get('/candidates/list',[\App\Http\Controllers\G9NationalExamController::class,'listing'])->name('candidates.list');
         Route::get('/candidates/options',[\App\Http\Controllers\G9NationalExamController::class,'options'])->name('candidates.options');
         Route::get('/candidates/student-links',[\App\Http\Controllers\G9NationalExamController::class,'studentLinks'])->name('candidates.student-links');
@@ -622,6 +626,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/results/data',[\App\Http\Controllers\G9ExamResultController::class,'data'])->name('results.data');
         Route::get('/results/reports/{type}/{format}',[\App\Http\Controllers\G9ExamResultController::class,'report'])->where('type','list|room|subject|doeys|branch|wis')->where('format','print|excel|pdf')->name('results.report');
         Route::get('/certificates',[\App\Http\Controllers\G9CertificateTrackingController::class,'index'])->name('certificates');
+        Route::get('/certificates/{candidate}/print',[\App\Http\Controllers\G9CertificateTrackingController::class,'print'])->whereNumber('candidate')->name('certificates.print');
+        Route::get('/certificates/print',[\App\Http\Controllers\G9CertificateTrackingController::class,'printFiltered'])->name('certificates.print-filtered');
         Route::get('/certificates/options',[\App\Http\Controllers\G9CertificateTrackingController::class,'options'])->name('certificates.options');
         Route::get('/certificates/data',[\App\Http\Controllers\G9CertificateTrackingController::class,'data'])->name('certificates.data');
         Route::get('/certificates/numbers/settings',[\App\Http\Controllers\G9CertificateNumberController::class,'settings'])->name('certificates.numbers.settings');
