@@ -240,6 +240,7 @@ class ReportsController
         $campus=(int)$filters['campus_id'];
         abort_unless($request->user()->isSuperAdmin() || $request->user()->accessibleCampuses()->whereKey($campus)->exists(),403);
         if ($regenerate) abort_unless(\App\Support\StudentIdBookCodes::canRegenerate($request->user(),$campus),403);
+        else abort_unless(\App\Support\StudentIdBookCodes::canGenerate($request->user(),$campus),403);
         $updated=DB::transaction(function() use($request,$filters,$regenerate,$data){
             // All code writers serialize on the year, including first-time generation.
             AcademicYear::whereKey($filters['academic_year_id'])->lockForUpdate()->firstOrFail();
@@ -2931,7 +2932,7 @@ JS;
 
     private function campuses(Request $request, array $filters = [], string $type = ''): Collection
     {
-        $campuses = $request->user()->isSuperAdmin()
+        $campuses = ($request->user()->isSuperAdmin() || ($type==='student-id-books-moeys' && \App\Support\StudentIdBookCodes::canViewAllCampuses($request->user())))
             ? SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id', 'campus_name_en'])
             : $request->user()->accessibleCampuses()->where('tb_school_info.status', 1)->orderBy('campus_name_en')->get(['tb_school_info.id', 'campus_name_en']);
 
@@ -2939,7 +2940,10 @@ JS;
             return collect();
         }
 
-        if ($type === 'withdrawn-students' && !empty($filters['academic_year_id'])) {
+        if ($type === 'student-id-books-moeys' && !empty($filters['academic_year_id'])) {
+            $ids=$this->enrollments($request,['academic_year_id'=>$filters['academic_year_id'],'period_type'=>$filters['period_type']??'all'],$type)->withoutEagerLoads()->pluck('tb_student_enrollment.campus_id')->unique();
+            $campuses=$campuses->whereIn('id',$ids)->values();
+        } elseif ($type === 'withdrawn-students' && !empty($filters['academic_year_id'])) {
             $ids = $this->withdrawalOptionBaseQuery($request, [
                 'period_type' => $filters['period_type'] ?? 'all',
                 'academic_year_id' => $filters['academic_year_id'],
@@ -3043,7 +3047,7 @@ JS;
             ->whereIn('tb_student_enrollment.enrollment_status', ['active', 'completed'])
             ->where('tb_student.status', 1)
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
-            ->when(!$request->user()->isSuperAdmin(), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
+            ->when(!$request->user()->isSuperAdmin() && !($type==='student-id-books-moeys' && \App\Support\StudentIdBookCodes::canViewAllCampuses($request->user())), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
             ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.academic_year_id', $id))
             ->when($filters['campus_id'] ?? null, fn ($q, $id) => $q->where('tb_student_enrollment.campus_id', $id))
             ->when($type === 'student-id-books-moeys' && filled($filters['id_book_level'] ?? null), function ($q) use ($filters) {

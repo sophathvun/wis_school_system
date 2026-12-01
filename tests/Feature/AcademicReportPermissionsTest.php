@@ -74,14 +74,20 @@ beforeEach(function () {
 it('lists MoEYS code regeneration as a separate opt-in action under its report tab',function(){
     $this->migration->up();
     (require database_path('migrations/2026_12_01_000001_add_student_id_book_code_regeneration.php'))->up();
+    (require database_path('migrations/2026_12_01_000002_add_id_book_generate_and_all_campus_permissions.php'))->up();
     $permissions=Permission::all();$code=\App\Support\StudentIdBookCodes::REGENERATE;
     $tree=PermissionHierarchy::tree($permissions);
-    expect($tree['reports']['modules']['reports.student-id-books-moeys']['actions']->pluck('code')->all())->toContain($code);
+    expect($tree['reports']['modules']['reports.student-id-books-moeys']['actions']->pluck('code')->all())->toContain($code,\App\Support\StudentIdBookCodes::GENERATE,\App\Support\StudentIdBookCodes::VIEW_ALL_CAMPUSES);
     $permission=$permissions->firstWhere('code',$code);
     expect(DB::table('access_role_permissions')->where('permission_id',$permission->id)->count())->toBe(0)
         ->and(DB::table('access_department_permissions')->where('permission_id',$permission->id)->count())->toBe(0)
         ->and(DB::table('access_user_permission_overrides')->where('permission_id',$permission->id)->count())->toBe(0);
     expect(PermissionHierarchy::normalizeIds([$permission->id],$permissions))->toBe([]);
+    $actionIds=$permissions->whereIn('code',array_column(\App\Support\StudentIdBookCodes::catalog(),'code'))->modelKeys();
+    expect($actionIds)->toHaveCount(3)
+        ->and(DB::table('access_role_permissions')->whereIn('permission_id',$actionIds)->count())->toBe(0)
+        ->and(DB::table('access_department_permissions')->whereIn('permission_id',$actionIds)->count())->toBe(0)
+        ->and(DB::table('access_user_permission_overrides')->whereIn('permission_id',$actionIds)->count())->toBe(0);
 });
 
 it('lists every Student ID Card action on the permission page without replacing existing grants', function () {

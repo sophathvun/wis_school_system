@@ -14,10 +14,9 @@ return new class extends Migration {
             $table->unsignedBigInteger('changed_by');$table->text('reason')->nullable();$table->json('changes');$table->timestamps();
             $table->index(['academic_year_id','campus_id','book_level'],'id_book_code_runs_scope_idx');
         });
-        DB::table('access_permissions')->insertOrIgnore([
-            'code'=>\App\Support\StudentIdBookCodes::REGENERATE,'module'=>'reports.student-id-books-moeys','action'=>'regenerate',
-            'name'=>'Regenerate MoEYS Student ID Book List Codes (Accessible Campuses Only)','created_at'=>now(),'updated_at'=>now(),
-        ]);
+        foreach (\App\Support\StudentIdBookCodes::catalog() as $permission) {
+            DB::table('access_permissions')->insertOrIgnore($permission+['created_at'=>now(),'updated_at'=>now()]);
+        }
     }
 
     public function down(): void

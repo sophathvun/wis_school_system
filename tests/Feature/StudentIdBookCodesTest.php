@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 beforeEach(function(){
     Schema::create('access_permissions',function(Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->string('period_type')->default('regular');$t->softDeletes();});
-    Schema::create('tb_school_info',function(Blueprint $t){$t->id();$t->string('campus_name_en');$t->softDeletes();});
+    Schema::create('tb_school_info',function(Blueprint $t){$t->id();$t->string('campus_name_en');$t->boolean('status')->default(true);$t->softDeletes();});
     Schema::create('tb_grade',function(Blueprint $t){$t->id();$t->string('grade');$t->string('grade_short_name');$t->integer('grade_order');$t->softDeletes();});
     Schema::create('tb_class',function(Blueprint $t){$t->id();$t->string('class_name');$t->integer('class_order');$t->softDeletes();});
     Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('full_name_en');$t->string('full_name_kh');$t->boolean('status')->default(true);});
@@ -27,10 +27,12 @@ beforeEach(function(){
         DB::table('tb_student_enrollment')->insert(['id'=>$id,'student_id'=>$id,'academic_year_id'=>$id===6?2:1,'campus_id'=>$id===5?2:1,'grade_id'=>$id===7?3:($id>=3?2:1),'class_id'=>1,'student_type'=>in_array($id,[2,3,5,6,7,8])?'new':'old','enrollment_status'=>$id===8?'withdrawn':'active']);
     }
     $this->allowed=false;
+    $this->generateAllowed=true;$this->viewAll=false;
     $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=10;
+    $this->user->active_campus_id=1;
     $this->user->shouldReceive('isSuperAdmin')->andReturn(false);
     $this->user->shouldReceive('accessibleCampuses')->andReturnUsing(fn()=>SchoolInfo::whereKey(1));
-    $this->user->shouldReceive('hasPermission')->andReturnUsing(fn($code,$campus=null)=>$campus===1&&($code!==StudentIdBookCodes::REGENERATE||$this->allowed));
+    $this->user->shouldReceive('hasPermission')->andReturnUsing(fn($code,$campus=null)=>$campus===1&&match($code){StudentIdBookCodes::REGENERATE=>$this->allowed,StudentIdBookCodes::GENERATE=>$this->generateAllowed,StudentIdBookCodes::VIEW_ALL_CAMPUSES=>$this->viewAll,default=>true});
     Auth::setUser($this->user);
     $this->scope=['academic_year_id'=>1,'campus_id'=>1,'id_book_level'=>'primary','period_type'=>'regular','id_book_start_number'=>383];
     $this->post=function(array $data=[]){$request=Request::create('/reports/student-id-books-moeys/generate-id-book-list-codes','POST',array_replace($this->scope,$data));$request->headers->set('Accept','application/json');$request->setUserResolver(fn()=>$this->user);return (new ReportsController)->generateIdBookListCodes($request,'student-id-books-moeys');};
@@ -84,4 +86,32 @@ it('renders the saved range with leading zeros and scope version for the preview
     expect($html)->toContain('00383','00385','3 of 3 students assigned','data-can-regenerate="1"',StudentIdBookCodes::version(($this->rows)()));
     $html=view('reports._id-book-code-summary',['enrollments'=>collect(),'filters'=>[]])->render();
     expect($html)->toContain('0 of 0 students assigned','data-can-regenerate="0"');
+});
+
+it('requires Generate separately from view and regeneration permissions',function(){
+    $this->generateAllowed=false;
+    expect(StudentIdBookCodes::canGenerate($this->user,1))->toBeFalse();
+    expect(fn()=>($this->post)())->toThrow(HttpException::class);
+    expect(DB::table('tb_student_enrollment')->whereNotNull('id_book_list_no')->count())->toBe(0);
+    $this->generateAllowed=true;($this->post)();$this->generateAllowed=false;$this->allowed=true;
+    expect(StudentIdBookCodes::canGenerate($this->user,1))->toBeFalse()->and(StudentIdBookCodes::canRegenerate($this->user,1))->toBeTrue();
+    ($this->post)(['regenerate'=>true,'regeneration_reason'=>'Correct original number','code_version'=>StudentIdBookCodes::version(($this->rows)()),'id_book_start_number'=>1]);
+    expect(DB::table('tb_student_enrollment')->where('id',2)->value('id_book_list_no'))->toBe('00001');
+});
+
+it('permits all-campus ID Book viewing and campus filters without granting other-campus writes or access to other reports',function(){
+    $controller=new ReportsController;$query=new ReflectionMethod($controller,'enrollments');$campuses=new ReflectionMethod($controller,'campuses');
+    $request=Request::create('/reports');$request->setUserResolver(fn()=>$this->user);
+    $filters=['academic_year_id'=>1,'campus_id'=>2,'id_book_level'=>'primary','period_type'=>'regular'];
+    expect($query->invoke($controller,$request,$filters,'student-id-books-moeys')->withoutEagerLoads()->pluck('tb_student_enrollment.id')->all())->toBe([]);
+    expect($campuses->invoke($controller,$request,['academic_year_id'=>1],'student-id-books-moeys')->pluck('id')->all())->toBe([1]);
+    $this->viewAll=true;
+    expect(StudentIdBookCodes::canViewAllCampuses($this->user))->toBeTrue();
+    expect($query->invoke($controller,$request,$filters,'student-id-books-moeys')->withoutEagerLoads()->pluck('tb_student_enrollment.id')->all())->toBe([5]);
+    expect($campuses->invoke($controller,$request,['academic_year_id'=>1],'student-id-books-moeys')->pluck('id')->all())->toBe([1,2]);
+    expect($query->invoke($controller,$request,$filters,'student-list')->withoutEagerLoads()->pluck('tb_student_enrollment.id')->all())->toBe([]);
+    $this->allowed=true;
+    expect(StudentIdBookCodes::canGenerate($this->user,2))->toBeFalse()->and(StudentIdBookCodes::canRegenerate($this->user,2))->toBeFalse();
+    expect(fn()=>($this->post)(['campus_id'=>2]))->toThrow(HttpException::class);
+    expect(fn()=>($this->post)(['campus_id'=>2,'regenerate'=>true,'regeneration_reason'=>'Cross campus','code_version'=>str_repeat('0',64)]))->toThrow(HttpException::class);
 });

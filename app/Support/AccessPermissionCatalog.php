@@ -18,6 +18,7 @@ class AccessPermissionCatalog
         $actions('students.enrollment', StudentEnrollmentPermissions::catalog());
         foreach (WmiPermissions::catalog() as $code=>$name) $add([['code'=>$code,'module'=>WmiPermissions::ROOT,'action'=>substr($code,strlen(WmiPermissions::ROOT)+1),'name'=>$name]]);
         foreach ([AdditionalMenuPermissions::class,ProgramWorkspace::class,GepSettingsPermissions::class,GepStudentPermissions::class,GepReportPermissions::class,GepAcademicPermissions::class] as $class) $add($class::catalog());
+        $add(StudentIdBookCodes::catalog());
         $actions('gep-students.enrollment', GepEnrollmentPermissions::ACTIONS);
         $actions('gep-attendance', GepAttendancePermissions::ACTIONS);
         $actions('western-scholarship', ScholarshipPermissions::catalog());
@@ -28,8 +29,8 @@ class AccessPermissionCatalog
         foreach ($rows as $code=>$row) {
             $saved=$existing->get($code);
             if (!$saved) $missing[]=[...$row,'created_at'=>$now,'updated_at'=>$now];
-            // G9 registration has always refreshed its canonical labels. Other catalogs preserve custom labels.
-            elseif ($row['module']===G9NationalExamPermissions::MODULE && ($saved->module!==$row['module'] || $saved->action!==$row['action'] || $saved->name!==$row['name']))
+            // Refresh G9 labels and the original ID Book regeneration label; preserve custom labels.
+            elseif (($row['module']===G9NationalExamPermissions::MODULE || ($code===StudentIdBookCodes::REGENERATE && $saved->name==='Regenerate MoEYS Student ID Book List Codes (Accessible Campuses Only)')) && ($saved->module!==$row['module'] || $saved->action!==$row['action'] || $saved->name!==$row['name']))
                 $updated[]=[...$row,'created_at'=>$now,'updated_at'=>$now];
         }
         foreach (array_chunk($missing,100) as $batch) DB::table('access_permissions')->insertOrIgnore($batch);

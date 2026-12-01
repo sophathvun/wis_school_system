@@ -56,7 +56,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 Object.assign(summaryCard.dataset, nextSummaryCard.dataset);
                 if (reportType === 'student-id-books-moeys') {
                     const hasCodes = Number(summaryCard.dataset.codedCount) > 0;
-                    workspace.querySelector('[data-id-book-generate]').hidden = hasCodes;
+                    workspace.querySelector('[data-id-book-generate]').hidden = hasCodes || summaryCard.dataset.canGenerate !== '1';
+                    workspace.querySelector('[data-id-book-start-number]').disabled = summaryCard.dataset.canGenerate !== '1' && summaryCard.dataset.canRegenerate !== '1';
                     workspace.querySelector('[data-id-book-regenerate]').hidden = !hasCodes || summaryCard.dataset.canRegenerate !== '1';
                 }
             }

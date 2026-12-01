@@ -36,6 +36,26 @@ it('renders only role and department trees while user editors load on demand',fu
         ->and($html)->toContain('accessRolePermissionsForm','data-premium-role-picker="Select Role"')->not->toContain('inline-user-');
 });
 
+it('restores the missing MoEYS regeneration action when opening Roles and Permissions without enabling it for anyone',function(){
+    foreach (['reports.view'=>'reports','reports.student-id-books-moeys.view'=>'reports.student-id-books-moeys'] as $code=>$module) {
+        DB::table('access_permissions')->insertOrIgnore(['code'=>$code,'module'=>$module,'action'=>'view','name'=>$code]);
+    }
+    $code=\App\Support\StudentIdBookCodes::REGENERATE;
+    DB::table('access_permissions')->where('code',$code)->delete();
+    $grants=DB::table('access_role_permissions')->get()->toJson();
+    $this->actingAs(User::find(1));
+    $data=app(AccessManagementController::class)->index(Request::create('/settings/access','GET',['role_id'=>1]))->getData();
+    $module=$data['permissionHierarchy']['reports']['modules']['reports.student-id-books-moeys'];
+    expect($module['actions']->pluck('code')->all())->toContain($code)
+        ->and(DB::table('access_role_permissions')->get()->toJson())->toBe($grants);
+    $permission=Permission::where('code',$code)->firstOrFail();
+    expect(DB::table('access_role_permissions')->where('permission_id',$permission->id)->exists())->toBeFalse()
+        ->and(DB::table('access_department_permissions')->where('permission_id',$permission->id)->exists())->toBeFalse()
+        ->and(DB::table('access_user_permission_overrides')->where('permission_id',$permission->id)->exists())->toBeFalse();
+    $html=view('partials.permission-tree',['permissionHierarchy'=>$data['permissionHierarchy'],'permissionPrefix'=>'regeneration','assignedPermissions'=>collect()])->render();
+    expect($html)->toContain($code,'Re-Generate ID Book list code',\App\Support\StudentIdBookCodes::GENERATE,\App\Support\StudentIdBookCodes::VIEW_ALL_CAMPUSES);
+});
+
 it('loads one authorized user editor with inherited grants and campus controls and rejects unauthorized callers',function(){
     AccessPermissionCatalog::repair();$controller=app(AccessManagementController::class);$target=User::find(1);
     $target->update(['is_global'=>false]);
@@ -56,6 +76,7 @@ it('keeps the same permission definitions as the previous individual registratio
         \App\Support\ScholarshipPermissions::class,\App\Support\G12NationalExamPermissions::class,
     ] as $class)$class::registerMissing();
     \App\Support\G9NationalExamPermissions::register();
+    foreach (\App\Support\StudentIdBookCodes::catalog() as $row) DB::table('access_permissions')->insertOrIgnore($row);
     $rows=fn()=>DB::table('access_permissions')->orderBy('code')->get(['code','module','action','name'])->toJson();
     $expected=$rows();DB::table('access_permissions')->delete();
     // Keep fixture-only definitions that aren't owned by these catalogs.
