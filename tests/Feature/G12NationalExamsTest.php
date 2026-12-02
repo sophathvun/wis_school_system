@@ -265,7 +265,7 @@ it('inherits permissions from roles, departments and user grants while enforcing
 })->with(['role','department','user']);
 it('groups every action under the independent G12 main menu and enforces submenu dependencies',function(){
     $catalog=App\Models\Permission::all();$tree=PermissionHierarchy::tree($catalog);
-    expect($tree['g12-national-exams']['modules'])->toHaveCount(9)
+    expect($tree['g12-national-exams']['modules'])->toHaveCount(10)
         ->and($tree['students']['modules'])->not->toHaveKey('g12-national-exams');
     foreach(Access::submenus() as $key=>$section){
         $module=$tree['g12-national-exams']['modules']['g12-national-exams.'.$key];
@@ -280,7 +280,7 @@ it('groups every action under the independent G12 main menu and enforces submenu
     $withoutMain=$catalog->where('module','g12-national-exams')->where('action','!=','view')->pluck('id')->all();
     expect(PermissionHierarchy::normalizeIds($withoutMain,$catalog))->toBe([]);
 });
-it('resolves all eight submenu URLs and blocks direct access to ungranted sections',function(){
+it('resolves all submenu URLs and blocks direct access to ungranted sections',function(){
     $user=g12ExamUser(['view','records']);$controller=app(G12NationalExamController::class);
     foreach(Access::PATHS as $section=>$path){
         $request=g12Request($user,[], '/g12-national-exams/'.$path);
@@ -295,7 +295,7 @@ it('places Assign Exam Center below Student Exam Records with its requested filt
     $user=g12ExamUser(['view','assign-centers']);$request=g12Request($user,[], '/g12-national-exams/assign-exam-center');
     $route=app('router')->getRoutes()->match($request);$request->setRouteResolver(fn()=>$route);
     $view=app(G12NationalExamController::class)->index($request);$template=file_get_contents(resource_path('views/g12-national-exams/index.blade.php'));
-    expect(array_slice(array_keys(Access::submenus()),0,3))->toBe(['records','assign-centers','scoring'])
+    expect(array_slice(array_keys(Access::submenus()),0,4))->toBe(['exam-language','records','assign-centers','scoring'])
         ->and($view->getData()['tab'])->toBe('assign-centers')
         ->and($template)->toContain('Datas Filter','g12-assign-filter-fields','data-g12-filter-toggle')
         ->and($template)->toContain("'academic_year'=>'Academic Year','campus_id'=>'Campus','language_exam'=>'Exam Language','class_selected'=>'Select','grade'=>'Grade'",'name="search"','Exam Center List','Phone Number','Examinations','Added by','data-g12-records');
@@ -308,7 +308,7 @@ it('places Scoring below Assign Exam Center with searchable filter data',functio
     $meta=$controller->meta(g12Request($user,['tab'=>'scoring']))->getData(true);
     $list=$controller->list(g12Request($user,['tab'=>'scoring','academic_year'=>'2025-2026']))->getData(true);
     $template=file_get_contents(resource_path('views/g12-national-exams/index.blade.php'));
-    expect(array_slice(array_keys(Access::submenus()),0,3))->toBe(['records','assign-centers','scoring'])
+    expect(array_slice(array_keys(Access::submenus()),0,4))->toBe(['exam-language','records','assign-centers','scoring'])
         ->and($route->getName())->toBe('g12-national-exams.scoring')
         ->and($view->getData()['tab'])->toBe('scoring')
         ->and($template)->toContain('g12-scoring-filter-fields','g12-scoring-table','Scoring List',"'academic_year'=>'Academic Year','campus_id'=>'Campus','class_selected'=>'Selected','language_exam'=>'Language Exam','center_id'=>'Exam Center','record_id'=>'Student Name'")

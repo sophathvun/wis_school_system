@@ -78,6 +78,7 @@ export default defineConfig({
                 "resources/js/attendanceReports.js",
                 "resources/js/g9Candidates.js",
                 "resources/js/g9ExamLanguage.js",
+                "resources/js/g12ExamLanguage.js",
                 "resources/js/g9Imports.js",
                 "resources/js/g9Settings.js",
                 "resources/js/g9EoyAverage.js",

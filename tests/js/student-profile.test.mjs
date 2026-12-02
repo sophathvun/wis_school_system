@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatStudentBirthplace } from '../../resources/js/helpers/student-profile.js';
+import { formatStudentBirthplace, cleanKhmerLocationName } from '../../resources/js/helpers/student-profile.js';
+
+test('preserves Krong Thmei as a village name while removing only its own label', () => {
+    for (const village of ['ក្រុងថ្មី', 'ភូមិក្រុងថ្មី']) {
+        assert.equal(`ភូមិ${cleanKhmerLocationName(village, 'village')}`, 'ភូមិក្រុងថ្មី');
+        assert.equal(formatStudentBirthplace({ birth_village_kh: village }), 'ភូមិក្រុងថ្មី');
+    }
+    assert.equal(cleanKhmerLocationName('ក្រុងថ្មី', 'district'), 'ថ្មី');
+    assert.equal(cleanKhmerLocationName('សង្កាត់ក្រុងថ្មី', 'commune'), 'ក្រុងថ្មី');
+    assert.equal(cleanKhmerLocationName('រាជធានីភ្នំពេញ', 'province'), 'ភ្នំពេញ');
+});
 
 const provinceStudent = {
     birth_village: { village_name_kh: 'ជោគជ័យ', village_name_en: 'Chok Chey' },

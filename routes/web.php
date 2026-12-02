@@ -645,7 +645,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/grade-a-certificate/settings',[\App\Http\Controllers\G12GradeACertificateController::class,'save'])->name('grade-a-certificate.save');
         Route::post('/grade-a-certificate/assign-numbers',[\App\Http\Controllers\G12GradeACertificateController::class,'assignNumbers'])->name('grade-a-certificate.assign-numbers');
         Route::post('/grade-a-certificate/pdf',[\App\Http\Controllers\G12GradeACertificateController::class,'pdf'])->name('grade-a-certificate.pdf');
-        foreach(\App\Support\G12NationalExamPermissions::PATHS as $section=>$path)Route::get('/'.$path,'index')->defaults('section',$section)->name($section);
+        Route::get('/exam-language',[\App\Http\Controllers\G12ExamLanguageController::class,'index'])->defaults('section','exam-language')->name('exam-language');
+        Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G12ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
+        foreach(\App\Support\G12NationalExamPermissions::PATHS as $section=>$path)if($section!=='exam-language')Route::get('/'.$path,'index')->defaults('section',$section)->name($section);
         Route::get('/','index')->name('index');Route::get('/meta','meta')->name('meta');Route::get('/list','list')->name('list');Route::get('/report','report')->name('report');
         Route::post('/records','save')->name('store');Route::get('/records/{record}','show')->name('show');Route::post('/records/{record}','save')->name('update');Route::post('/records/{record}/exam-assignment','saveExamAssignment')->name('assignment.update');Route::post('/records/{record}/scores','saveScores')->name('scores.update');
         Route::get('/scoring/csv/export','scoringCsvExport')->name('scoring.csv.export');Route::post('/scoring/csv/preview','scoringCsvPreview')->name('scoring.csv.preview');Route::get('/scoring/csv/{batch}','scoringCsvInspect')->name('scoring.csv.inspect');Route::post('/scoring/csv/{batch}/confirm','scoringCsvConfirm')->name('scoring.csv.confirm');

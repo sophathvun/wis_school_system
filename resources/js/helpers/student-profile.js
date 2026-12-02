@@ -1,7 +1,19 @@
 const locationPrefixes = {
-    kh: /^(?:ភូមិ|ឃុំ|សង្កាត់|ស្រុក|ខណ្ឌ|ក្រុង|ខេត្ត|រាជធានី)\s*/u,
     en: /^(?:village|phum|commune|khum|sangkat|sk\.?|district|srok|sruk|khan|province|capital)\s+/i,
 };
+
+// Only remove a label for this administrative level. Other labels can be
+// part of the actual name, such as the village ក្រុងថ្មី.
+export function cleanKhmerLocationName(value, type) {
+    const prefixes = {
+        village: /^(?:ភូមិ)\s*/u,
+        commune: /^(?:ឃុំ|សង្កាត់)\s*/u,
+        district: /^(?:ស្រុក|ខណ្ឌ|ក្រុង)\s*/u,
+        province: /^(?:ខេត្ត|រាជធានី)\s*/u,
+    };
+    const name = String(value || '').trim();
+    return prefixes[type] ? name.replace(prefixes[type], '').trim() : name;
+}
 
 export function formatStudentBirthplace(student = {}, language = "kh") {
     const suffix = language === "kh" ? "kh" : "en";
@@ -17,7 +29,8 @@ export function formatStudentBirthplace(student = {}, language = "kh") {
         if (!name) return "";
         if (type === "province" && phnomPenh) name = suffix === "kh" ? "ភ្នំពេញ" : "Phnom Penh";
         // Imported location names may already include their administrative label.
-        while (locationPrefixes[suffix].test(name)) name = name.replace(locationPrefixes[suffix], "").trim();
+        if (suffix === 'kh') name = cleanKhmerLocationName(name, type);
+        else while (locationPrefixes.en.test(name)) name = name.replace(locationPrefixes.en, "").trim();
         if (suffix === "en" && type === "province") name = name.replace(/\s+(?:province|capital)$/i, "").trim();
         return name ? `${labels[index]}${suffix === "en" && labels[index] ? " " : ""}${name}` : "";
     }).filter(Boolean).join(language === "kh" ? " " : ", ") || "-";

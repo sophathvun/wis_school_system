@@ -1,7 +1,7 @@
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { renderPagination, renderPageInfo } from "./helpers/pagination.js";
 import { showSuccess, showConfirm, showError } from "./helpers/sweet-alert2.js";
-import { formatStudentBirthplace } from "./helpers/student-profile.js";
+import { formatStudentBirthplace, cleanKhmerLocationName } from "./helpers/student-profile.js";
 import { isDuplicateStudentIdMessage, isDuplicateStudentIdResponse, readEnrollmentSaveResponse } from "./helpers/enrollment-response.js";
 import { createStudentPhotoEditor, studentPhotoJpeg } from "./helpers/studentPhotoEditor.js";
 import { createEnrollmentFamilyOptionsLoader } from "./helpers/enrollment-family-options.js";
@@ -3009,13 +3009,6 @@ const updateCurrentAddress = () => {
         });
         return text;
     };
-    const cleanKhmerLocationName = (value, prefixes = []) => {
-        let text = String(value || "").trim();
-        prefixes.forEach((prefix) => {
-            text = text.replace(new RegExp(`^${prefix}\\s*`), "").trim();
-        });
-        return text;
-    };
     const withEnglishHouseLabel = (value) => {
         const text = cleanEnglishLocationName(value, ["House No", "House", "No", "#"]);
         return text ? `#${text}` : "";
@@ -3044,16 +3037,7 @@ const updateCurrentAddress = () => {
         return text;
     };
     const withKhmerLocationLabel = (type, value) => {
-        const text = cleanKhmerLocationName(value, [
-            "ភូមិ",
-            "ឃុំ",
-            "សង្កាត់",
-            "ស្រុក",
-            "ខណ្ឌ",
-            "ក្រុង",
-            "ខេត្ត",
-            "រាជធានី",
-        ]);
+        const text = cleanKhmerLocationName(value, type);
         if (!text) return "";
         if (type === "village") return `ភូមិ${text}`;
         if (type === "commune") return `${isPhnomPenhAddress ? "សង្កាត់" : "ឃុំ"}${text}`;

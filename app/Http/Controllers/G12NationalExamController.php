@@ -12,11 +12,11 @@ class G12NationalExamController {
     public function __construct(private G12NationalExams $exams,private G12NationalExamFiles $files,private G12ScoringImports $scoringImports,private G12ResultImageOcr $resultOcr,private G12CertificateImage $certificateImages,private G12ResultReports $resultReports){}
     private function tab(Request $request): string {
         $tab=$request->route('section')??$request->input('section',$request->input('tab'));$tabs=array_keys(Access::submenus());
-        if(!$tab)$tab=collect($tabs)->first(fn($t)=>Access::allows($request->user(),$t));
+        if(!$tab)$tab=Access::allows($request->user(),'records')?'records':collect($tabs)->first(fn($t)=>Access::allows($request->user(),$t));
         abort_unless(in_array($tab,$tabs,true)&&Access::allows($request->user(),$tab),403);return $tab;
     }
     public function index(Request $request){
-        $tab=$this->tab($request);$permissions=[];foreach(Access::catalog() as $action=>$label)$permissions[$action]=Access::allows($request->user(),$action);
+        $tab=$this->tab($request);if($tab==='exam-language')return redirect()->route('g12-national-exams.exam-language');$permissions=[];foreach(Access::catalog() as $action=>$label)$permissions[$action]=Access::allows($request->user(),$action);
         return view('g12-national-exams.index',compact('tab','permissions'));
     }
     private function query(Request $request,string $action){
