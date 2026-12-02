@@ -95,6 +95,12 @@ Campus statistics totals equal the sum of the four displayed exam-choice rows. S
 
 ## Combined MoEYS student lists and statistics
 
+**Print / PDF > ស្ថិតិសិស្សត្រួតថ្នាក់ទី១២ (MoEYS)** produces A4 landscape output matching Excel's **ស្ថិតិសិស្សត្រួតថ្នាក់** sheet, including the template's repeater headings, exam-session line, merged columns, and blank/zero counts. It uses the same school heading and Approved Date lines as the Excel repeater sheet. It does not fill repeater counts from the main student list. Select Campus and Exam Language first; existing Print/PDF report permissions apply.
+
+**Print / PDF > ស្ថិតិសិស្សប្រឡងថ្នាក់ទី១២ (MoEYS)** opens or downloads A4 landscape statistics matching the **ស្ថិតិសិស្ស** Excel sheet. Select Campus and Exam Language first. The report uses the same stream totals, female counts, English/general-education blocks, remaining zeros, school/province headings, academic year, and Approved Date as Excel. It includes all exam streams regardless of the Exam Stream filter and applies the other student filters. Existing Print/PDF report permissions apply.
+
+**Print / PDF > បញ្ជីឈ្មោះសិស្ស (MoEYS)** produces A4 portrait student lists matching the Excel list columns, Khmer-name order, school and stream headings, dates, and signature block. Select Campus and Exam Language first. Khmer includes separate Science and Social Science lists; English includes Science. These lists include all exam streams regardless of the Exam Stream filter, while the other student filters apply across all list pages. Column headers repeat on each page, and only rows containing students are printed. Each action requires its existing Print or PDF report permission.
+
 Choose **Excel > បញ្ជីឈ្មោះសិស្ស និងស្ថិតិ (MoEYS)** after selecting a Campus and Exam Language (Khmer or English). This export includes all exam streams regardless of the Exam Stream filter; the other student filters still apply across all pages. The existing Excel report permission is required.
 
 Khmer exports use four template sheets: Science, Social Science, student statistics, and repeater statistics. English exports use three: Science, student statistics, and repeater statistics. The repeater sheet keeps its template student data and uses the same date lines as the student-statistics sheet. English/Social Science selections are outside the English template's Science list and statistics.

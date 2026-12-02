@@ -417,6 +417,107 @@ it('keeps empty combined lists and uses the campus province and approved date',f
     $zip->close();unlink($path);
 });
 
+it('prints and downloads MoEYS lists matching Excel with separate report permissions',function(){
+    g12SurveyEnrollments($this);
+    DB::table('tb_student_enrollment')->whereIn('student_id',[1,2,5])->update(['campus_id'=>1]);
+    foreach([1=>'science',2=>'social_science',5=>'science'] as $student=>$stream)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'khmer','exam_stream'=>$stream,'updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer','exam_stream'=>'science'];
+    $report=fn($f,$format='print',$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),'moeys-list',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $print=$report($filters)->getContent();
+    expect($print)->toContain('moeys-list','A4 portrait',\App\Models\Student::find(1)->full_name_kh,\App\Models\Student::find(2)->full_name_kh);
+    $rows=$this->forms->rows(g12Request($this->admin,array_diff_key($filters,['exam_stream'=>true])));
+    $service=new \App\Services\G12ExamLanguageMoeysReport;
+    $pages=$service->pages($rows,'2026-2027','khmer');
+    expect(count($pages))->toBe(2)->and(count($pages[0]['rows']))->toBe(2)->and(count($pages[1]['rows']))->toBe(1);
+    $expanded=new \Illuminate\Database\Eloquent\Collection([...array_fill(0,25,$rows->firstWhere('student_id',1)),$rows->firstWhere('student_id',2)]);
+    $pages=$service->pages($expanded,'2026-2027','khmer');
+    expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,3,1]);
+    expect($pages[0]['footer'])->toBe([])->and($pages[1]['footer'])->not->toBeEmpty();
+    expect($pages[1]['rows'][0][0])->toBe('23');
+    $pdf=$report($filters,'pdf');expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Type'))->toBe('application/pdf');
+    if(getenv('G12_MOEYS_PRINT_QA')){
+        file_put_contents(storage_path('app/private/g12-moeys-list-qa.pdf'),$service->pdf($pages));
+        file_put_contents(storage_path('app/private/g12-moeys-list-qa.html'),view('g12-national-exams.moeys-list-print',compact('pages'))->render());
+    }
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($report($filters,'print',$printOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'pdf',$printOnly))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    $pdfOnly=g12ExamUser(['view','exam-language','exam-language-reports-pdf']);
+    expect($report($filters,'pdf',$pdfOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'print',$pdfOnly))->toThrow(HttpException::class);
+    G12ExamLanguageSelection::query()->update(['exam_language'=>'english']);
+    $english=$service->pages($rows,'2026-2027','english');expect(count($english))->toBe(1)->and(count($english[0]['rows']))->toBe(2);
+});
+
+it('prints and downloads MoEYS statistics directly from the Excel statistics sheet',function(){
+    g12SurveyEnrollments($this);
+    DB::table('tb_student_enrollment')->whereIn('student_id',[1,2,5])->update(['campus_id'=>1]);
+    foreach([1=>'science',2=>'social_science',5=>'science'] as $student=>$stream)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'khmer','exam_stream'=>$stream,'updated_by'=>1]);
+    DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer','exam_stream'=>'science'];
+    $report=fn($f,$format='print',$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),'moeys-statistics',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $service=new \App\Services\G12ExamLanguageMoeysReport;
+    foreach(['khmer','english'] as $language){
+        G12ExamLanguageSelection::query()->update(['exam_language'=>$language]);
+        $scoped=array_replace($filters,['exam_language'=>$language]);
+        $rows=$this->forms->rows(g12Request($this->admin,array_diff_key($scoped,['exam_stream'=>true])));
+        $pages=$service->statistics($rows,'2026-2027',$language);
+        expect(count($pages))->toBe(1)->and(count($pages[0]['counts']))->toBe(22)->and(count($pages[0]['headers']))->toBe(4);
+        expect($pages[0]['counts'][0])->toBe('2')->and($pages[0]['counts'][8])->toBe('2');
+        expect($pages[0]['counts'][10])->toBe($language==='khmer'?'1':'0')->and($pages[0]['counts'][20])->toBe($language==='khmer'?'3':'2');
+        expect($pages[0]['headers'][0][1])->toMatchArray(['colspan'=>2,'rowspan'=>3]);
+        $print=$report($scoped)->getContent();expect($print)->toContain('A4 landscape','moeys-statistics-table','ស្ថិតិសិស្សប្រឡងថ្នាក់ទី១២ (MoEYS)',$pages[0]['heading'][6],$pages[0]['footer'][1]);
+        $pdf=$report($scoped,'pdf');expect($pdf->getContent())->toStartWith('%PDF-');
+        if(getenv('G12_MOEYS_STATISTICS_QA')){
+            file_put_contents(storage_path('app/private/g12-moeys-statistics-'.$language.'.pdf'),$pdf->getContent());
+            file_put_contents(storage_path('app/private/g12-moeys-statistics-'.$language.'.html'),$print);
+        }
+    }
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    $filters['exam_language']='english';expect($report($filters,'print',$printOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'pdf',$printOnly))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    $pdfOnly=g12ExamUser(['view','exam-language','exam-language-reports-pdf']);
+    expect($report($filters,'pdf',$pdfOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'print',$pdfOnly))->toThrow(HttpException::class);
+});
+
+it('prints the MoEYS repeater sheet without filling counts from enrolled students',function(){
+    g12SurveyEnrollments($this);
+    G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>1,'exam_language'=>'khmer','exam_stream'=>'science','updated_by'=>1]);
+    DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer'];
+    $report=fn($f,$format='print',$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),'moeys-repeaters',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $service=new \App\Services\G12ExamLanguageMoeysReport;
+    foreach(['khmer','english'] as $language){
+        G12ExamLanguageSelection::query()->update(['exam_language'=>$language]);$filters['exam_language']=$language;
+        $rows=$this->forms->rows(g12Request($this->admin,$filters));
+        $pages=$service->statistics($rows,'2026-2027',$language,true);
+        $main=$service->statistics($rows,'2026-2027',$language);
+        expect($pages[0]['footer'])->toBe($main[0]['footer']);
+        expect(count($pages[0]['counts']))->toBe(22)->and(count($pages[0]['headers']))->toBe(4);
+        foreach($pages[0]['counts'] as $count)expect(in_array($count,['','0'],true))->toBeTrue();
+        expect($pages[0]['heading'][5])->toContain('ប្រឡងធ្លាក់')->and($pages[0]['heading'][6])->toContain('សម័យប្រឡង');
+        $print=$report($filters)->getContent();expect($print)->toContain('A4 landscape','ស្ថិតិសិស្សត្រួតថ្នាក់ទី១២ (MoEYS)',$pages[0]['heading'][6]);
+        $pdf=$report($filters,'pdf');expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Disposition'))->toContain('repeater-statistics');
+        if(getenv('G12_MOEYS_REPEATER_QA')){
+            file_put_contents(storage_path('app/private/g12-moeys-repeaters-'.$language.'.pdf'),$pdf->getContent());
+            file_put_contents(storage_path('app/private/g12-moeys-repeaters-'.$language.'.html'),$print);
+        }
+    }
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($report($filters,'print',$printOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'pdf',$printOnly))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    $pdfOnly=g12ExamUser(['view','exam-language','exam-language-reports-pdf']);
+    expect($report($filters,'pdf',$pdfOnly)->status())->toBe(200);
+    expect(fn()=>$report($filters,'print',$pdfOnly))->toThrow(HttpException::class);
+});
+
 it('commits pending ZIP entries before compatibility cleanup reads them',function(){
     $file=tempnam(sys_get_temp_dir(),'excel-zip');copy(resource_path('templates/g12-exam-language-moeys.xlsx'),$file);
     $zip=new class extends \ZipArchive {

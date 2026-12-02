@@ -1,0 +1,14 @@
+.moeys-page{font-family:moeysbody;font-size:10pt;color:#000}
+.moeys-motto{font-family:moeysheading;text-align:center;font-size:13pt;line-height:1.8}
+.moeys-ornament{font-family:moeysornament;text-align:center;font-size:16pt;height:8mm;line-height:1.2}
+.moeys-school{line-height:1.9;margin:0 0 3mm}
+.moeys-page h1{font-family:moeysbody;font-size:12pt;font-weight:normal;text-align:center;margin:2mm 0 4mm;line-height:1.8}
+.moeys-list{border-collapse:collapse;width:100%;table-layout:fixed}
+.moeys-list th,.moeys-list td{border:0.5pt solid #000;padding:1.2mm 1mm;line-height:1.5}
+.moeys-list th{font-weight:normal;text-align:center;height:9mm}
+.moeys-list td{height:5mm}
+.moeys-center{text-align:center}
+.moeys-name{text-align:left}
+.moeys-list thead{display:table-header-group}
+.moeys-list tr{break-inside:avoid;page-break-inside:avoid}
+.moeys-footer{width:67%;margin:6mm 0 0 auto;text-align:center;line-height:1.9;page-break-inside:avoid}
