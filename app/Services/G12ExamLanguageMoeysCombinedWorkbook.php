@@ -50,7 +50,13 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
                 :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
             $this->put($doc,$xp,'O14',$dates[0]);$this->put($doc,$xp,'O15',$dates[1]);
             $zip->addFromString('xl/worksheets/sheet'.$statsSheet.'.xml',$doc->saveXML());
-            // The last (repeater) sheet retains the supplied template's cells.
+            // Repeater counts remain as supplied; its dates match student statistics.
+            $repeaterSheet=$statsSheet+1;
+            [$repeaterDoc,$repeaterXp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$repeaterSheet.'.xml'));
+            $this->put($repeaterDoc,$repeaterXp,'A5',$listXp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
+            $this->put($repeaterDoc,$repeaterXp,'O15',$dates[0]);
+            $this->put($repeaterDoc,$repeaterXp,'O16',$dates[1]);
+            $zip->addFromString('xl/worksheets/sheet'.$repeaterSheet.'.xml',$repeaterDoc->saveXML());
             ExcelTemplateCompatibility::clean($zip);$zip->close();
             return file_get_contents($path);
         } finally {

@@ -378,8 +378,10 @@ it('exports language-specific combined MoEYS lists and reconciled statistics',fu
         expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain(\App\Models\Student::find(1)->full_name_kh)->not->toContain(\App\Models\Student::find(2)->full_name_kh);
         if($language==='khmer')expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain(\App\Models\Student::find(2)->full_name_kh);
         $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys-combined-'.$language.'.xlsx'));
-        foreach([$source,$zip] as $archive){$doc=new \DOMDocument;$doc->loadXML($archive->getFromName('xl/worksheets/sheet'.$sheetCount.'.xml'));$cells=[];foreach($doc->getElementsByTagName('c') as $cell)$cells[$cell->getAttribute('r')]=$doc->saveXML($cell);$snapshots[]=$cells;}
+        foreach([$source,$zip] as $archive){$doc=new \DOMDocument;$doc->loadXML($archive->getFromName('xl/worksheets/sheet'.$sheetCount.'.xml'));$cells=[];foreach($doc->getElementsByTagName('c') as $cell)if(!in_array($cell->getAttribute('r'),['A5','O15','O16'],true))$cells[$cell->getAttribute('r')]=$doc->saveXML($cell);$snapshots[]=$cells;}
         expect(array_pop($snapshots))->toBe(array_pop($snapshots));
+        $repeaterXp=new \DOMXPath($doc);$repeaterXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach(['O14'=>'O15','O15'=>'O16'] as $statsCell=>$repeaterCell)expect($repeaterXp->evaluate('string(//s:c[@r="'.$repeaterCell.'"]/s:is/s:t)'))->toBe($xp->evaluate('string(//s:c[@r="'.$statsCell.'"]/s:is/s:t)'));
         for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
         $source->close();$zip->close();unlink($path);
     }
@@ -390,6 +392,8 @@ it('keeps empty combined lists and uses the campus province and approved date',f
     G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>1,'exam_language'=>'khmer','exam_stream'=>'social_science','updated_by'=>1]);
     $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer']));
     $campus=$rows->first()->campus;
+    $campus->school_name_kh='សាលាវេស្ទើនអន្តរជាតិ';
+    $campus->campus_name_kh='សាខាបឹងត្របែក៣';
     $campus->setRelation('addressProvince',new \App\Models\Province(['province_name_kh'=>'ព្រះសីហនុ']));
     DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
     $dates=app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines('2026-12-02',$campus);
@@ -399,6 +403,12 @@ it('keeps empty combined lists and uses the campus province and approved date',f
     expect($zip->getFromName('xl/worksheets/sheet1.xml'))->not->toContain($rows->first()->student->full_name_kh);
     expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain($rows->first()->student->full_name_kh);
     expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('មន្ទីរអប់រំ យុវជន និងកីឡា ខេត្តព្រះសីហនុ',htmlspecialchars($dates[0],ENT_XML1),htmlspecialchars($dates[1],ENT_XML1));
+    expect($zip->getFromName('xl/worksheets/sheet4.xml'))->toContain(htmlspecialchars($dates[0],ENT_XML1),htmlspecialchars($dates[1],ENT_XML1));
+    foreach([1=> 'A4',2=>'A4',3=>'A5',4=>'A5'] as $sheet=>$cell){
+        $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$sheet.'.xml'));
+        $xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        expect($xp->evaluate('string(//s:c[@r="'.$cell.'"]/s:is/s:t)'))->toBe('វិទ្យាល័យ វេស្ទើនអន្តរជាតិ សាខាបឹងត្របែក');
+    }
     $zip->close();unlink($path);
 });
 

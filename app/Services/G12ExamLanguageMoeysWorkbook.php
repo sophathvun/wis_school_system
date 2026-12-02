@@ -81,6 +81,7 @@ class G12ExamLanguageMoeysWorkbook
             $campusName=preg_replace('/^បឹងត្របែក\s*[៣3]$/u','បឹងត្របែក',$campusName);
             $campusName=preg_replace('/^ចំការដូង\s*[១1]$/u','ចំការដូង',$campusName);
             $schoolName=preg_replace('/\s*សាខា.*$/u','',trim((string)($campus?->school_name_kh?:'វិទ្យាល័យ វេស្ទើនអន្តរជាតិ')));
+            if($grade===12)$schoolName='វិទ្យាល័យ វេស្ទើនអន្តរជាតិ';
             $this->put($doc,$xp,'A4',$schoolName.' សាខា'.$campusName.($language==='english'?' (អង់គ្លេស)':''));
             if($grade===12)$this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
             $this->put($doc,$xp,'A'.($start-2),'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី'.G9CandidateReport::digits((string)$grade).' ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
