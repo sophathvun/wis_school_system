@@ -28,7 +28,7 @@ class G12ExamLanguageMoeysWorkbook
         if(is_int($value)||is_float($value)){$node=$doc->createElementNS(self::NS,'v');$node->appendChild($doc->createTextNode((string)$value));$cell->appendChild($node);}
         else{$cell->setAttribute('t','inlineStr');$is=$doc->createElementNS(self::NS,'is');$text=$doc->createElementNS(self::NS,'t');$text->appendChild($doc->createTextNode((string)$value));$is->appendChild($text);$cell->appendChild($is);}
     }
-    public function generate($rows,string $year,string $stream): string
+    public function generate($rows,string $year,string $stream,string $language='khmer'): string
     {
         $path=tempnam(sys_get_temp_dir(),'g12-moeys-');copy(resource_path('templates/g12-exam-language-moeys.xlsx'),$path);
         try{
@@ -39,6 +39,11 @@ class G12ExamLanguageMoeysWorkbook
             $bodyStyle=$formats->childNodes->item(1)->cloneNode(true);
             $bodyStyle->setAttribute('fontId','1');$bodyStyle->setAttribute('applyFont','1');
             $bodyStyleId=$formats->childNodes->length;$formats->appendChild($bodyStyle);$formats->setAttribute('count',(string)$formats->childNodes->length);
+            $centerStyle=$bodyStyle->cloneNode(true);
+            $alignment=$centerStyle->getElementsByTagNameNS(self::NS,'alignment')->item(0);
+            if(!$alignment){$alignment=$styleDoc->createElementNS(self::NS,'alignment');$centerStyle->appendChild($alignment);}
+            $alignment->setAttribute('horizontal','center');$alignment->setAttribute('vertical','center');$centerStyle->setAttribute('applyAlignment','1');
+            $centerStyleId=$formats->childNodes->length;$formats->appendChild($centerStyle);$formats->setAttribute('count',(string)$formats->childNodes->length);
             $zip->addFromString('xl/styles.xml',$styleDoc->saveXML());
             $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="8"]')->item(0)->cloneNode(true);
             $count=max(21,$rows->count());$shift=$count-21;
@@ -49,10 +54,12 @@ class G12ExamLanguageMoeysWorkbook
                 foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c'){
                     $cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));
                     if(preg_match('/^[BC]\d+$/',$cell->getAttribute('r')))$cell->setAttribute('s',(string)$bodyStyleId);
+                    if(preg_match('/^[ACDE]\d+$/',$cell->getAttribute('r')))$cell->setAttribute('s',(string)$centerStyleId);
                 }
                 $data->appendChild($r);$e=$rows->values()->get($i);
                 $gender=$e?match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប្រុស','female','f','ស្រី'=>'ស្រី',default=>''}:'';
-                $values=$e?[$i+1,$e->student->full_name_kh,$gender,$e->student->date_of_birth?->format('d-m-Y')??'',G12ExamLanguageChoices::classLabel($e->schoolClass?->class_name),'']:array_fill(0,6,'');
+                $class=$e?preg_replace('/^(?:GRADE\s*|G)?12\s*[-_]?\s*/i','',trim((string)$e->schoolClass?->class_name)):'';
+                $values=$e?[$i+1,$e->student->full_name_kh,$gender,$e->student->date_of_birth?->format('d-m-Y')??'',$class,'']:array_fill(0,6,'');
                 foreach($values as $ci=>$value)$this->put($doc,$xp,chr(65+$ci).$rn,$value??'');
             }
             foreach($footers as $r){$rn=(int)$r->getAttribute('r')+$shift;$r->setAttribute('r',(string)$rn);foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c')$cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));$data->appendChild($r);}
@@ -64,8 +71,9 @@ class G12ExamLanguageMoeysWorkbook
             $this->put($doc,$xp,'A3',$district);
             $campusName=preg_replace('/^(?:សាខា\s*)+/u','',trim((string)($campus?->campus_name_kh?:$campus?->campus_name_en)));
             $campusName=preg_replace('/^បឹងត្របែក\s*[៣3]$/u','បឹងត្របែក',$campusName);
+            $campusName=preg_replace('/^ចំការដូង\s*[១1]$/u','ចំការដូង',$campusName);
             $schoolName=preg_replace('/\s*សាខា.*$/u','',trim((string)($campus?->school_name_kh?:'វិទ្យាល័យ វេស្ទើនអន្តរជាតិ')));
-            $this->put($doc,$xp,'A4',$schoolName.' សាខា'.$campusName);
+            $this->put($doc,$xp,'A4',$schoolName.' សាខា'.$campusName.($language==='english'?' (អង់គ្លេស)':''));
             $this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
             $this->put($doc,$xp,'A6','បញ្ជីឈ្មោះសិស្សថ្នាក់ទី១២ ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
             $this->put($doc,$xp,'C'.(30+$shift),'ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........');
