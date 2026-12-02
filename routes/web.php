@@ -639,6 +639,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/certificates/{candidate}',[\App\Http\Controllers\G9CertificateTrackingController::class,'save'])->whereNumber('candidate')->name('certificates.save');
     });
 
+    Route::get('/exam-language-signoffs/{module}',[\App\Http\Controllers\ExamLanguageSignoffController::class,'edit'])->name('exam-language-signoff.edit');
+    Route::post('/exam-language-signoffs/{module}',[\App\Http\Controllers\ExamLanguageSignoffController::class,'save'])->name('exam-language-signoff.save');
     Route::prefix('g12-national-exams')->name('g12-national-exams.')->controller(\App\Http\Controllers\G12NationalExamController::class)->group(function(){
         Route::post('/graph/pdf',[\App\Http\Controllers\G12GraphExportController::class,'pdf'])->name('graph.pdf');
         Route::get('/grade-a-certificate/editor',[\App\Http\Controllers\G12GradeACertificateController::class,'show'])->name('grade-a-certificate.editor');

@@ -75,3 +75,10 @@ Choices recorded here are separate from Student Exam Records. Saving a choice do
 - **Edit missing:** ask an administrator to check the edit permission and campus access.
 - **Stream required:** English and Khmer choices require Science or Social Science.
 - **Reason required:** Not Exam requires a reason.
+
+
+## Campus statistics signature settings
+
+Click **Statistics Signature Settings** immediately before the Blank Form button in the list header. Choose a permitted campus and load its settings, then enter the **Prepared by** and **Approved by** name, date, and position. Save Settings. Settings are separate for each campus, academic year, and G9/G12 workspace. Users need the existing campus exam-language edit permission.
+
+Campus statistics use these settings in Print, Excel, and PDF. The student-list workbook also uses them on its statistics sheet when exporting a single campus. For combined campus workbooks, signature fields remain blank. Blank settings leave spaces for handwritten completion. These fields describe report signatories and do not approve or change student exam choices.

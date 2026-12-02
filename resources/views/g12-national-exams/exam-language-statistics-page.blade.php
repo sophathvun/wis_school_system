@@ -9,7 +9,7 @@
     </thead><tbody>@foreach($table['rows'] as $row)@php($bodyColumn=0)<tr class="{{ !empty($row['total'])?'language-report-total':'' }}">@foreach($row['cells'] as $column=>$cell)<td width="{{ array_sum(array_slice($table['widths'],$bodyColumn,$cell['colspan']))/array_sum($table['widths'])*100 }}%" colspan="{{ $cell['colspan'] }}" rowspan="{{ $cell['rowspan'] }}" class="{{ $cell['style'] }}">{{ str_contains($cell['style'],'percent') ? ($cell['value']===null ? '?' : number_format($cell['value']*100,0).'%') : $cell['value'] }}</td>@php($bodyColumn+=$cell['colspan'])@endforeach</tr>@endforeach</tbody></table>
     @endforeach
     @foreach($page['notes'] as $note)<p class="language-report-note">{{ $note }}</p>@endforeach
-    @if(!empty($page['campus_signatures']))<table class="language-report-signatures"><tr><td>ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........<br>រៀបចំដោយ<br><br><br>................................<br>មន្ត្រីការិយាល័យសិក្សា</td><td>ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........<br>អនុម័តដោយ<br><br><br>................................<br>នាយកសាលា {{ $page['tables'][0]['caption'] }}</td></tr></table>@endif
+    @if(!empty($page['campus_signatures']))@include('shared.exam-language-signatures')@endif
     @if($page['type']==='all')<div class="language-report-office"><strong>ការិយាល័យសិក្សា</strong><br>{{ $page['office_date'] }}</div>@endif
     <p class="language-report-page-number">ទំព័រ {{ \App\Support\G9CandidateReport::digits($page['page']) }} / {{ \App\Support\G9CandidateReport::digits($page['pages']) }}</p>
 </section>

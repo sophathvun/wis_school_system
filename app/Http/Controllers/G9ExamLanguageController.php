@@ -18,6 +18,7 @@ class G9ExamLanguageController
         $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
         $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
         $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 9 students match the selected filters.');
+        if($type==='list'&&$format==='excel')return response(app(\App\Services\G9ExamLanguageListWorkbook::class)->generate($rows,$year->academic_year))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g9-exam-language-students.xlsx"')->header('Cache-Control','private, no-store');
         $pages=$reports->pages($rows,$year->academic_year,$type);
         if($format==='print')return response()->view('g9-national-exams.exam-language-report',['pages'=>$pages,'logo'=>$forms->logo()])->header('Cache-Control','private, no-store');
         $content=$format==='pdf'?$reports->pdf($pages,$forms->logo()):$reports->excel($pages,$forms->logo());

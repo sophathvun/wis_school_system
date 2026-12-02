@@ -43,7 +43,7 @@ class G9ExamLanguageReports
                     $table['rows'][]=['cells'=>[$this->cell($label,'left'),$this->cell($counted->count()),$this->cell($counted->where('female',true)->count()),$this->cell('')]];
                 }
                 $table['rows'][]=['total'=>true,'cells'=>[$this->cell('សរុប','left'),$this->cell($campus->count()),$this->cell($campus->where('female',true)->count()),$this->cell('')]];
-                $pages[]=$base+['tables'=>[$table],'campus_signatures'=>true];
+                $pages[]=$base+['tables'=>[$table],'campus_signatures'=>true,'campus_id'=>(int)$campus->first()['campus_id']];
             }
         }else{
             $table=['widths'=>[4,27,7,7,...array_fill(0,18,6)],'caption'=>'','headers'=>[
@@ -73,7 +73,7 @@ class G9ExamLanguageReports
             if($type==='campus')$page['footer']=['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','រៀបចំដោយ៖ ................................     អនុម័តដោយ៖ ................................'];
         }
         unset($page);
-        return $pages;
+        return app(ExamLanguageSignoffs::class)->attach($pages,'g9',(int)$enrollments->first()->academic_year_id);
     }
 
     private function language(?string $value): string

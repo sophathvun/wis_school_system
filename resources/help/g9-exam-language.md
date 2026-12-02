@@ -69,6 +69,8 @@ The school logo uses **Branding → Report Logo 1**. Print and PDF use A4 portra
 
 ## Common problems
 
+The **Excel → បញ្ជីសិស្សជ្រើសរើសភាសាប្រឡង** export follows the supplied G9 template with four sheets: Khmer, English, Not Exam, and statistics. It includes student, parent, birthplace, address, class, phone, and Not Exam reason details. All filters apply across every page. Identifiers and phone numbers remain text to preserve leading zeros. Students with no saved choice are excluded from the three choice lists and noted separately in statistics; total enrollment includes them. The template's old comparison blocks with broken references are omitted. Print and PDF student lists keep their existing format.
+
 - **Student missing:** check the academic year, Grade 9 enrollment, enrollment status, filters, and workspace access.
 - **Printing unavailable:** ask the administrator to check Select Exam Language workspace access.
 - **Print, Excel, or PDF report menu missing:** select an academic year with matching students and ask the administrator to check the separate permission for that report format.
@@ -76,3 +78,10 @@ The school logo uses **Branding → Report Logo 1**. Print and PDF use A4 portra
 - **Unexpected summary totals:** check all filters, especially Exam Language. Totals include every matching page, not just the visible students.
 - **Student information is missing:** update Student Information or family records, or complete the missing details by hand.
 - **More forms than the visible list page:** batch printing includes all filtered pages. Select one class or student to reduce the batch.
+
+
+## Campus statistics signature settings
+
+Click **Statistics Signature Settings** immediately before the Blank Form button in the list header. Choose a permitted campus and load its settings, then enter the **Prepared by** and **Approved by** name, date, and position. Save Settings. Settings are separate for each campus, academic year, and G9/G12 workspace. Users need the existing campus exam-language edit permission.
+
+Campus statistics use these settings in Print, Excel, and PDF. The student-list workbook also uses them on its statistics sheet when exporting a single campus. For combined campus workbooks, signature fields remain blank. Blank settings leave spaces for handwritten completion. These fields describe report signatories and do not approve or change student exam choices.

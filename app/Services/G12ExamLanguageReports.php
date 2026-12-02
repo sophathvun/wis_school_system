@@ -27,7 +27,7 @@ class G12ExamLanguageReports
                     $table['rows'][]=['cells'=>$cells];
                 }
                 $cells=[$this->cell('សរុប','blue'),$this->cell('','blue')];foreach(['pt','full','all'] as $study)$cells=[...$cells,...$this->countCells($study==='all'?$campus:$campus->where('study',$study),match($study){'pt'=>'pale-yellow','full'=>'pale-green',default=>'blue'})];
-                $table['rows'][]=['total'=>true,'cells'=>$cells];$pages[]=$base+['tables'=>[$table],'campus_signatures'=>true];
+                $table['rows'][]=['total'=>true,'cells'=>$cells];$pages[]=$base+['tables'=>[$table],'campus_signatures'=>true,'campus_id'=>(int)$campus->first()['campus_id']];
             }
         }else{
             $headers=[[$this->cell('ល.រ','blue',1,3),$this->cell('សាខា','blue',1,3),$this->cell('ចំនួនសិស្សសរុប','blue',1,3)],[],[]];
@@ -41,7 +41,7 @@ class G12ExamLanguageReports
             foreach(collect($table['rows'])->slice(0,-3)->chunk(12) as $i=>$chunk){$pageTable=$table;$pageTable['rows']=$chunk->values()->all();if(($i+1)*12>=max(1,$rows->groupBy('campus_id')->count()))$pageTable['rows']=[...$pageTable['rows'],...array_slice($table['rows'],-3)];$pages[]=$base+['tables'=>[$pageTable],'academic_office'=>true];}
         }
         foreach($pages as $i=>&$page){$page['page']=$i+1;$page['pages']=count($pages);$scope=$type==='campus'?$rows->where('campus',$page['tables'][0]['caption']):$rows;$other=$scope->filter(fn($r)=>$this->category($r)==='other')->count();$unknown=$scope->where('study','other')->count();$missingGender=$scope->where('gender','other')->count();$page['notes']=['មិនទាន់ជ្រើសរើស / ជម្រើសផ្សេងៗ៖ '.$other.'។ មិនទាន់កំណត់ក្រុម A/M/III៖ '.$unknown.'។ មិនទាន់កំណត់ភេទ៖ '.$missingGender.'។'];$page['footer']=$type==='campus'?['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','រៀបចំដោយ៖ ................................    អនុម័តដោយ៖ ................................']:[];$page['table_header_height']=40;}
-        return $pages;
+        return app(ExamLanguageSignoffs::class)->attach($pages,'g12',(int)$enrollments->first()->academic_year_id);
     }
     private function summaryCells($rows): array{$cells=[];foreach(['pt'=>'pale-yellow','full'=>'pale-green','all'=>'blue'] as $study=>$style){$scope=$study==='all'?$rows:$rows->where('study',$study);foreach(['english_science','khmer_science','khmer_social','not_exam'] as $category)$cells[]=$this->cell($scope->filter(fn($r)=>$this->category($r)===$category)->count(),$style);}return $cells;}
     public function excel(array $pages,?string $logo): string{return app(G9ExamLanguageReports::class)->excel($pages,$logo);}

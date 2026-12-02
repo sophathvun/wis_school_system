@@ -49,13 +49,22 @@ it('exports list, campus and all-campus reports as print, native Excel and Khmer
         expect($excel->getContent())->toStartWith('PK')->and($excel->headers->get('Content-Type'))->toContain('spreadsheetml');
         $temp=tempnam(sys_get_temp_dir(),'language-xlsx-');file_put_contents($temp,$excel->getContent());
         $zip=new ZipArchive;$zip->open($temp);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
-        expect($zip->getFromName('xl/media/language-logo.png'))->toBe($logo);
-        expect($zip->getFromName('xl/drawings/language1.xml'))->toContain('School report logo');
+        if($type!=='list'){
+            expect($zip->getFromName('xl/media/language-logo.png'))->toBe($logo);
+            expect($zip->getFromName('xl/drawings/language1.xml'))->toContain('School report logo');
+        }
         foreach(range(0,$zip->numFiles-1) as $entry){
             $name=$zip->getNameIndex($entry);if(str_ends_with($name,'.xml')||str_ends_with($name,'.rels'))expect(simplexml_load_string($zip->getFromIndex($entry)))->not->toBeFalse();
         }
-        expect($sheet)->toContain(G9ExamLanguageReports::TITLES[$type],'paperSize="9"');
-        if($type==='list')expect($sheet)->toContain('00123','t="inlineStr"');
+        if($type!=='list')expect($sheet)->toContain(G9ExamLanguageReports::TITLES[$type],'paperSize="9"');
+        if($type==='list'){
+            expect($sheet)->toContain('00123','t="inlineStr"');
+            expect(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '))->toBe(4);
+            expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain('Student 2')->not->toContain('00123');
+            expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('Abroad');
+            expect($zip->getFromName('xl/worksheets/sheet4.xml'))->not->toContain('#REF!','<f');
+            foreach(range(1,4) as $n){$doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$n.'.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');foreach($xp->query('//s:sheetData/s:row') as $row){$previous=0;foreach($xp->query('s:c',$row) as $cell){$column=0;foreach(str_split(preg_replace('/\d+$/','',$cell->getAttribute('r'))) as $letter)$column=$column*26+ord($letter)-64;expect($column)->toBeGreaterThan($previous);$previous=$column;}}}
+        }
         if($type==='all')expect($sheet)->toContain('orientation="landscape"','mergeCell');
         $zip->close();unlink($temp);
         $pdf=$this->controller->report($request(),$type,'pdf',$this->forms,$reports);

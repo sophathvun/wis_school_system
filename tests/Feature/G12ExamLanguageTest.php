@@ -193,6 +193,20 @@ it('exports the five-sheet student list template with choices and preserved iden
     if(getenv('G12_REPORT_QA'))file_put_contents(storage_path('app/private/g12-language-student-list.xlsx'),$response->getContent());
 });
 
+it('saves campus-year signatories with campus authorization and displays them in statistics and template Excel',function(){
+    g12SurveyEnrollments($this);$controller=new \App\Http\Controllers\ExamLanguageSignoffController;$service=new \App\Services\ExamLanguageSignoffs;$user=g12ExamUser(['view','exam-language','exam-language-edit']);
+    $data=['academic_year_id'=>1,'campus_id'=>1,'prepared_name'=>'Prepared Person','prepared_date'=>'2026-12-01','prepared_position'=>'Academic Officer','approved_name'=>'Approved Person','approved_date'=>'2026-12-02','approved_position'=>'Campus Director'];
+    $controller->save(g12Request($user,$data),'g12');
+    expect($service->get('g12',1,1)['prepared_name'])->toBe('Prepared Person')->and($service->get('g12',2,1))->toBe([])->and($service->get('g9',1,1))->toBe([]);
+    expect(fn()=>$controller->save(g12Request($user,array_replace($data,['campus_id'=>2])),'g12'))->toThrow(HttpException::class);
+    expect(fn()=>$controller->edit(g12Request($user,['academic_year_id'=>1,'campus_id'=>2]),'g12',$service))->toThrow(HttpException::class);
+    $view=$controller->edit(g12Request($user,['academic_year_id'=>1,'campus_id'=>1]),'g12',$service);expect($view->with('errors',new \Illuminate\Support\ViewErrorBag)->render())->toContain('Prepared Person','Campus Director');
+    $report=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'campus','print',$this->forms,new \App\Services\G12ExamLanguageReports);
+    expect($report->getContent())->toContain('Prepared Person','Approved Person','Academic Officer','Campus Director');
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
+    $path=tempnam(sys_get_temp_dir(),'signoff');file_put_contents($path,$response->getContent());$zip=new \ZipArchive;$zip->open($path);expect($zip->getFromName('xl/worksheets/sheet5.xml'))->toContain('Prepared Person','Campus Director');$zip->close();unlink($path);
+});
+
 it('chooses the three survey templates from enrollment group and track instead of the recorded exam choice',function(){
     g12SurveyEnrollments($this);$surveys=new \App\Services\G12ExamSurveyForms;
     $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));$rows->loadMissing('academicTrack');

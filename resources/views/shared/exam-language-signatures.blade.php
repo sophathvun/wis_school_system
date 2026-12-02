@@ -1,0 +1,2 @@
+@php($signoff=$page['signoff']??[])
+<table class="language-report-signatures"><tr>@foreach(['prepared'=>'រៀបចំដោយ','approved'=>'អនុម័តដោយ'] as $role=>$label)<td>{{ !empty($signoff[$role.'_date'])?\App\Support\G9CandidateReport::khmerDate($signoff[$role.'_date']):'ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........' }}<br>{{ $label }}<br><br><br>{{ $signoff[$role.'_name']??'................................' }}<br>{{ $signoff[$role.'_position']??($role==='prepared'?'មន្ត្រីការិយាល័យសិក្សា':'នាយកសាលា '.$page['tables'][0]['caption']) }}</td>@endforeach</tr></table>
