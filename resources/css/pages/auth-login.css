@@ -1,5 +1,34 @@
 /* Extracted from resources/views/auth/login.blade.php. Keep page-specific styles in this file. */
 
+.auth-flip-page.auth-christmas{background:radial-gradient(ellipse at 12% 20%,#c8e3d5 0,transparent 50%),radial-gradient(ellipse at 90% 90%,#f1dfc1 0,transparent 45%),#f5f7f1}
+.auth-christmas-snow{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#fff 1.5px,transparent 2px),radial-gradient(circle,#fff9 1px,transparent 2px);background-size:83px 97px,137px 151px;background-position:15px 20px,48px 60px}
+.auth-christmas .auth-flip-card{border-color:#bdcfc3;box-shadow:0 24px 80px #163d3029}
+.auth-season-greeting{display:flex;justify-content:center;align-items:center;gap:.35rem;flex-wrap:wrap;margin:0 0 .8rem;color:#8e3044;font-size:.78rem;font-weight:700;letter-spacing:.02em}
+.auth-season-greeting span{font-weight:400;color:var(--tblr-secondary-color)}
+.auth-christmas .auth-switch-panel{background:radial-gradient(ellipse at top right,#2e7256,transparent 70%),linear-gradient(145deg,#164b3d,#0d302b)}
+.auth-christmas .auth-submit{background:#a82f46;border-color:#a82f46}
+.auth-christmas .auth-submit:hover{box-shadow:0 8px 20px #a82f4633}
+.auth-christmas .auth-passkey-button{border-color:#a82f46;color:#a82f46}
+.auth-christmas .auth-passkey-button:hover:not(:disabled){background:#a82f46;color:white}
+.auth-christmas .auth-input-wrap:focus-within{border-color:#377a60;box-shadow:0 0 0 3px #377a6026}
+.auth-christmas .auth-christmas-art{margin:-1rem auto 1rem;max-width:250px}
+.auth-christmas-art svg{display:block;width:100%;height:auto}
+.auth-christmas .auth-christmas-art{position:relative}
+.auth-christmas-art .auth-santa{position:absolute;width:112px;height:auto;left:-22px;bottom:30px;z-index:1;overflow:visible}
+.auth-santa-body{animation:auth-santa-bob 3s ease-in-out infinite;transform-origin:75px 170px}
+.auth-santa-wave{animation:auth-santa-wave 2.4s ease-in-out infinite;transform-origin:105px 97px}
+@keyframes auth-santa-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes auth-santa-wave{0%,55%,100%{transform:rotate(0)}15%,40%{transform:rotate(-14deg)}27%{transform:rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.auth-santa-body,.auth-santa-wave{animation:none!important}}
+.auth-switch-content .auth-christmas-wish{color:#f1d69e;font-size:.82rem;letter-spacing:.04em;margin:.2rem 0 1rem}
+.auth-christmas .auth-switch-content>.ti{display:none}
+.auth-christmas .auth-switch-button:hover{color:#164b3d;background:#fff}
+[data-bs-theme="dark"] .auth-flip-page.auth-christmas{background:radial-gradient(ellipse at top left,#204f40,transparent 65%),linear-gradient(135deg,#0b201d,#142e2b)}
+[data-bs-theme="dark"] .auth-christmas .auth-flip-card{border-color:#426356}
+[data-bs-theme="dark"] .auth-season-greeting,[data-bs-theme="dark"] .auth-christmas .auth-passkey-button{color:#f2aab5}
+@media(max-width:767.98px){.auth-christmas .auth-christmas-art{display:none}.auth-christmas .auth-switch-panel{background:var(--tblr-bg-surface,var(--tblr-body-bg,#fff))}.auth-christmas .auth-form-panel{border-top:4px solid #377a60}.auth-christmas .auth-switch-button{border-color:#377a60;color:#377a60}.auth-christmas .auth-switch-button:hover{background:#164b3d;color:#fff}.auth-christmas .auth-form-content{position:relative}}
+@media(prefers-reduced-motion:reduce){.auth-christmas .auth-form-panel,.auth-christmas .auth-passkey-button.is-loading .ti{animation:none!important}.auth-christmas .auth-submit{transition:none}}
+
 .auth-flip-page {
     position: relative;
     min-height: 100vh;
