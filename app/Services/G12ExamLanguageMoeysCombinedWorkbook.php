@@ -38,7 +38,7 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
             // Reuse the list's normalized school/campus heading.
             [$listDoc,$listXp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
             $this->put($doc,$xp,'A5',$listXp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
-            $this->put($doc,$xp,'A7','ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
+            $this->put($doc,$xp,'A7','សម្រាប់ឆ្នាំសិក្សា៖ '.G9CandidateReport::digits($year));
             $female=fn($group)=>$group->filter(fn($row)=>in_array(mb_strtolower(trim((string)$row->student->gender)),['female','f','ស្រី'],true))->count();
             $science=$groups['science'];$social=$groups['social_science']??collect();
             // WIS students use English in each stream's general-education block.
