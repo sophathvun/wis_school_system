@@ -40,7 +40,22 @@ it('exports the G9 MoEYS template with required filters and shared G12 formattin
     expect($value('C7'))->toBe('ស')->and($value('C8'))->toBe('ប')->and($value('D7'))->toBe('15/02/2010')->and($value('E7'))->toBe('A');
     expect($xp->evaluate('string(//s:c[@r="A7"]/s:v)'))->toBe('1');
     $dates=app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines('2026-12-02',$this->forms->rows(g12Request($this->admin,$filters))->first()->campus);
-    expect($value('C29'))->toBe($dates[0])->and($value('C30'))->toBe($dates[1]);
+    expect($value('C10'))->toBe($dates[0])->and($value('C11'))->toBe($dates[1]);
+    expect($xp->query('//s:sheetData/s:row[@r="9"]')->length)->toBe(0);
+    $workbook=new \DOMDocument;$workbook->loadXML($zip->getFromName('xl/workbook.xml'));expect($workbook->getElementsByTagName('sheet')->length)->toBe(2);
+    $wx=new \DOMXPath($workbook);$wx->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    expect($wx->evaluate('string(//s:definedName[@name="_xlnm.Print_Titles"][@localSheetId="0"])'))->toEndWith('!$6:$6');
+    $stats=new \DOMDocument;$stats->loadXML($zip->getFromName('xl/worksheets/sheet2.xml'));$statsXp=new \DOMXPath($stats);$statsXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    $statValue=fn($ref)=>$statsXp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+    $statNumber=fn($ref)=>(int)$statsXp->evaluate('string(//s:c[@r="'.$ref.'"]/s:v)');
+    expect($statNumber('A12'))->toBe(2)->and($statNumber('B12'))->toBe(1)->and($statNumber('I12'))->toBe(2)->and($statNumber('J12'))->toBe(1);
+    foreach(range('C','H') as $column)expect($statNumber($column.'12'))->toBe(0);
+    expect($statValue('A5'))->toBe($value('A4'))->and($statValue('F14'))->toBe($dates[0])->and($statValue('F15'))->toBe($dates[1]);
+    expect($statValue('A7'))->toBe('សម្រាប់ឆ្នាំសិក្សា៖ ២០២៦-២០២៧');
+    $source=new \ZipArchive;$source->open(resource_path('templates/g9-exam-language-moeys.xlsx'));
+    $template=new \DOMDocument;$template->loadXML($source->getFromName('xl/worksheets/sheet2.xml'));$source->close();
+    foreach(['cols','mergeCells','pageMargins'] as $element)expect($stats->saveXML($stats->getElementsByTagName($element)->item(0)))->toBe($template->saveXML($template->getElementsByTagName($element)->item(0)));
+    if(getenv('G9_MOEYS_QA'))file_put_contents(storage_path('app/private/g9-moeys-students-statistics-qa.xlsx'),$response->getContent());
     $styles=new \DOMDocument;$styles->loadXML($zip->getFromName('xl/styles.xml'));$sx=new \DOMXPath($styles);$sx->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
     foreach(['A7','C7','D7','E7'] as $ref){$id=(int)$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)')+1;expect($sx->evaluate('string(//s:cellXfs/s:xf['.$id.']/s:alignment/@horizontal)'))->toBe('center');}
     foreach(['B7','C7'] as $ref){$id=(int)$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)')+1;$font=(int)$sx->evaluate('string(//s:cellXfs/s:xf['.$id.']/@fontId)')+1;expect($sx->evaluate('string(//s:fonts/s:font['.$font.']/s:name/@val)'))->toBe('Khmer OS Siemreap');}
