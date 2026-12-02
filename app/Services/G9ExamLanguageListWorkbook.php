@@ -68,7 +68,7 @@ class G9ExamLanguageListWorkbook
                     foreach($r->childNodes as $c)if($c instanceof \DOMElement&&$c->localName==='c')$c->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$c->getAttribute('r')));
                     $data->appendChild($r);$f=$forms->form($e);$choice=$choices->get($e->student_id);
                     $gender=match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប្រុស','female','f','ស្រី'=>'ស្រី',default=>''};
-                    $values=[$i+1,$f['name_kh'],$f['name_en'],$gender,$f['dob'],$f['nationality'],$f['birthplace'],G9ExamLanguageForms::currentAddress($e->student),(string)$f['student_code'],$f['grade'],(string)$f['phone'],$f['father'],$f['father_occupation'],$f['mother'],$f['mother_occupation'],['khmer'=>'Khmer','english'=>'English','not_exam'=>'Not Exam'][$choice->exam_language],$e->campus?->campus_name_en??'',$choice->reason??''];
+                    $values=[$i+1,$f['name_kh'],$f['name_en'],$gender,$f['dob'],$f['nationality'],$f['birthplace'],G9ExamLanguageForms::currentAddress($e->student),(string)$f['student_code'],$f['grade'],\App\Support\PhoneNumber::formatCambodian($choice->phone_number),$f['father'],$f['father_occupation'],$f['mother'],$f['mother_occupation'],['khmer'=>'Khmer','english'=>'English','not_exam'=>'Not Exam'][$choice->exam_language],$e->campus?->campus_name_en??'',$choice->reason??''];
                     foreach($values as $ci=>$value)$this->put($doc,$xp,chr(66+$ci).$rn,$value??'');
                 }
                 $xp->query('//s:dimension')->item(0)->setAttribute('ref','B1:S'.max(5,$records->count()+4));

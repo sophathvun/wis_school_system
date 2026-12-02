@@ -84,3 +84,5 @@ Click **Statistics Signature Settings** immediately before the Blank Form button
 Campus statistics use these settings in Print, Excel, and PDF. The student-list workbook also uses them on its statistics sheet when exporting a single campus. For combined campus workbooks, signature fields remain blank. Blank settings leave spaces for handwritten completion. These fields describe report signatories and do not approve or change student exam choices.
 
 The campus and staff dropdowns are searchable. Staff choices are limited to the loaded campus; selecting a staff member fills their HRM position automatically. Dates can be typed as DD-MMM-YYYY or selected from the calendar. Click Today in the calendar to use today's date.
+
+In Edit Exam Language, Phone Number appears below Exam Stream. Enter a Cambodian number such as `011 989 898` or `097 898 8987`. The saved number is used in the Excel student lists for this student and academic year. Phone numbers stay blank until entered and saved in Edit Exam Language.

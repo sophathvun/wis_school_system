@@ -103,12 +103,16 @@ it('saves year specific language choices and requires a reason only for Not Exam
     expect(fn()=>$save(['exam_language'=>'not_exam','reason'=>'   ','version'=>0]))->toThrow(\Illuminate\Validation\ValidationException::class);
     expect(fn()=>$save(['exam_language'=>'french','version'=>0]))->toThrow(\Illuminate\Validation\ValidationException::class);
     $saved=$save(['exam_language'=>'not_exam','reason'=>' Studying abroad ','version'=>0])->getData(true);
-    expect($saved['selection'])->toBe(['exam_language'=>'not_exam','reason'=>'Studying abroad','version'=>1]);
+    expect($saved['selection'])->toBe(['exam_language'=>'not_exam','reason'=>'Studying abroad','phone_number'=>null,'version'=>1]);
     expect(fn()=>$save(['exam_language'=>'english','version'=>0]))->toThrow(HttpException::class);
     $save(['exam_language'=>'english','reason'=>'old reason','version'=>1]);
     $selection=\App\Models\G9ExamLanguageSelection::sole();
     expect($selection->exam_language)->toBe('english')->and($selection->reason)->toBeNull()->and($selection->version)->toBe(2)->and($selection->academic_year_id)->toBe(1)->and($selection->updated_by)->toBe(2);
-    $save(['exam_language'=>'khmer','version'=>2]);
+    expect(fn()=>$save(['exam_language'=>'khmer','version'=>2,'phone_number'=>'bad number']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $save(['exam_language'=>'khmer','version'=>2,'phone_number'=>'0978988987']);
+    expect($selection->fresh()->phone_number)->toBe('097 898 8987');
+    $save(['exam_language'=>'khmer','version'=>3,'phone_number'=>'011989898']);
+    expect($selection->fresh()->phone_number)->toBe('011 989 898');
     expect(\App\Models\G9ExamLanguageSelection::sole()->exam_language)->toBe('khmer');
     expect($this->controller->index(g12Request($user,['academic_year_id'=>2]),$this->forms)->getData()['selections'])->toHaveCount(0);
 });

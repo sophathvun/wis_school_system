@@ -15,6 +15,7 @@ function createG9ExamLanguageSchema($test): void
     createG12NationalSchema();Access::register();
     (require database_path('migrations/2026_12_02_000004_create_exam_language_signoffs.php'))->up();
     (require database_path('migrations/2026_12_01_000005_create_g9_exam_language_selections.php'))->up();
+    (require database_path('migrations/2026_12_02_000005_add_phone_to_g9_exam_language_selection.php'))->up();
     Schema::table('tb_student',function(Blueprint $t){$t->string('full_name_kh')->nullable();$t->boolean('status')->default(true);$t->date('date_of_birth')->nullable();});
     Schema::table('tb_student',fn(Blueprint $t)=>$t->integer('nationality_country_id')->nullable());
     Schema::table('tb_student',fn(Blueprint $t)=>$t->text('current_address_kh')->nullable());

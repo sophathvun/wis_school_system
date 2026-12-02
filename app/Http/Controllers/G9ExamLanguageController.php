@@ -74,7 +74,9 @@ class G9ExamLanguageController
         abort_unless($forms->base($request,'exam-language-edit')->whereKey($enrollment->id)->exists(),422,'Only eligible Grade 9 enrollments can be updated.');
         \App\Support\CampusAcademicYear::assertOperating((int)$enrollment->campus_id,(int)$enrollment->academic_year_id);
         $request->merge(['reason'=>trim((string)$request->input('reason'))]);
+        if($request->has('phone_number'))$request->merge(['phone_number'=>\App\Support\PhoneNumber::formatCambodian($request->input('phone_number'))]);
         $data=$request->validate(['exam_language'=>['required',Rule::in(['english','khmer','not_exam'])],
+            'phone_number'=>['nullable','string','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],
             'reason'=>['nullable','required_if:exam_language,not_exam','string','max:2000'],'version'=>'required|integer|min:0']);
         $selection=DB::transaction(function()use($enrollment,$request,$data){
             // Serialize choices across duplicate placements for the same student/year.
@@ -82,11 +84,12 @@ class G9ExamLanguageController
             $selection=G9ExamLanguageSelection::where('academic_year_id',$enrollment->academic_year_id)->where('student_id',$enrollment->student_id)->lockForUpdate()->first();
             abort_unless((int)($selection?->version??0)===(int)$data['version'],409,'This selection changed since you opened it. Refresh the page before editing again.');
             $selection??=new G9ExamLanguageSelection(['academic_year_id'=>$enrollment->academic_year_id,'student_id'=>$enrollment->student_id]);
+            if(array_key_exists('phone_number',$data))$selection->phone_number=$data['phone_number'];
             $selection->fill(['exam_language'=>$data['exam_language'],'reason'=>$data['exam_language']==='not_exam'?$data['reason']:null,
                 'version'=>($selection->exists?$selection->version:0)+1,'updated_by'=>$request->user()->id])->save();
             return $selection;
         });
-        return response()->json(['message'=>'Exam language selection saved.','selection'=>$selection->only(['exam_language','reason','version'])])->header('Cache-Control','private, no-store');
+        return response()->json(['message'=>'Exam language selection saved.','selection'=>$selection->only(['exam_language','reason','phone_number','version'])])->header('Cache-Control','private, no-store');
     }
 
     public function print(Request $request,G9ExamLanguageForms $forms)

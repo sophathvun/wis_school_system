@@ -31,6 +31,19 @@ if(root){
     const languageCombo=setupStaffLocationSelect(editor,languageSelect,{labelId:'editExamLanguageLabel',optionsId:'editExamLanguageOptions',locationLabel:'Exam language'});
     languageSelect.addEventListener('invalid',event=>{event.preventDefault();languageCombo.toggle.focus();languageCombo.toggle.setAttribute('aria-invalid','true');});
     languageSelect.addEventListener('change',()=>languageCombo.toggle.removeAttribute('aria-invalid'));
+    const phone=editor.elements.phone_number;
+    const formatPhone=()=>{
+        const raw=phone.value,start=phone.selectionStart;
+        const digits=raw.replace(/\D/g,'');
+        // Keep international pasted numbers intact until blur; the server also normalizes them.
+        if(digits.startsWith('855')||digits.startsWith('00855'))return;
+        const formatted=[digits.slice(0,3),digits.slice(3,6),digits.slice(6)].filter(Boolean).join(' ');
+        const before=raw.slice(0,start??raw.length).replace(/\D/g,'').length;
+        phone.value=formatted;
+        if(document.activeElement===phone&&start!==null){let position=0,count=0;while(position<formatted.length&&count<before){if(/\d/.test(formatted[position]))count++;position++;}phone.setSelectionRange(position,position);}
+    };
+    phone.addEventListener('input',formatPhone);
+    phone.addEventListener('blur',()=>{let digits=phone.value.replace(/\D/g,'');if(digits.startsWith('00855'))digits='0'+digits.slice(5);else if(digits.startsWith('855'))digits='0'+digits.slice(3);phone.value=digits;formatPhone();});
     let activeButton=null,saving=false;
     const syncReason=()=>{const required=editor.elements.exam_language.value==='not_exam';reasonField.hidden=!required;editor.elements.reason.required=required;};
     editor.elements.exam_language.addEventListener('change',syncReason);
@@ -39,6 +52,7 @@ if(root){
         root.querySelector('[data-language-student]').textContent=button.dataset.student;
         editor.elements.exam_language.value=button.dataset.language;
         languageCombo.sync();languageCombo.toggle.removeAttribute('aria-invalid');
+        phone.value=button.dataset.phone??'';formatPhone();
         editor.elements.reason.value=button.dataset.reason;syncReason();
         Modal.getOrCreateInstance(modalElement).show();
     }));
@@ -47,7 +61,7 @@ if(root){
         event.preventDefault();if(saving||!activeButton||!editor.reportValidity())return;
         saving=true;save.disabled=true;error.hidden=true;
         try{
-            const response=await fetch(activeButton.dataset.url,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content??''},body:JSON.stringify({exam_language:editor.elements.exam_language.value,reason:editor.elements.reason.value,version:Number(activeButton.dataset.version)})});
+            const response=await fetch(activeButton.dataset.url,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content??''},body:JSON.stringify({exam_language:editor.elements.exam_language.value,reason:editor.elements.reason.value,phone_number:phone.value,version:Number(activeButton.dataset.version)})});
             if(response.redirected||[401,419].includes(response.status))throw new Error('Your session expired. Refresh the page and sign in again.');
             const data=await response.json();
             if(!response.ok)throw new Error(Object.values(data.errors??{}).flat().join('\n')||data.message||'Unable to save the exam language selection.');

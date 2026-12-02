@@ -14,6 +14,7 @@ beforeEach(function(){
     \Illuminate\Support\Facades\Schema::table('tb_student_enrollment',fn($table)=>$table->unsignedBigInteger('academic_track_id')->nullable());
     \Illuminate\Support\Facades\Schema::create('tb_academic_track',function($table){$table->id();$table->string('name_en')->nullable();$table->string('name_kh')->nullable();$table->string('stream_type')->nullable();$table->string('language')->nullable();$table->softDeletes();});
     (require database_path('migrations/2026_12_02_000001_create_g12_exam_language_selections.php'))->up();
+    (require database_path('migrations/2026_12_02_000006_add_phone_to_g12_exam_language_selection.php'))->up();
     (require database_path('migrations/2026_11_04_000002_create_g9_exam_candidates.php'))->up();
     (require database_path('migrations/2026_12_02_000002_create_student_g9_exam_histories.php'))->up();
     DB::table('tb_grade')->where('id',1)->update(['grade'=>'Grade 12','grade_short_name'=>'G12']);
@@ -178,11 +179,15 @@ it('keeps unselected and unknown groups separate from Not Exam and handles empty
 it('exports the five-sheet student list template with choices and preserved identifiers',function(){
     g12SurveyEnrollments($this);
     foreach([1=>['english','science'],2=>['khmer','science'],5=>['not_exam',null]] as $id=>[$language,$stream])G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$id,'exam_language'=>$language,'exam_stream'=>$stream,'reason'=>$id===5?'Abroad':null,'updated_by'=>1]);
+    G12ExamLanguageSelection::where('student_id',1)->update(['phone_number'=>'097 898 8987']);
     $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
     $file=tempnam(sys_get_temp_dir(),'g12-list');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
     expect(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '))->toBe(5);
-    expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('CHAN SREYSOPHEA','00123','005','inlineStr');
+    expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('CHAN SREYSOPHEA','00123','005','inlineStr','097 898 8987');
     expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('SOK VISAL')->not->toContain('CHAN SREYSOPHEA');
+    $phoneDoc=new \DOMDocument;$phoneDoc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$phoneXp=new \DOMXPath($phoneDoc);$phoneXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    expect($phoneXp->evaluate('string(//s:c[@r="L6"]/s:is/s:t)'))->toBe('');
+
     expect($zip->getFromName('xl/worksheets/sheet4.xml'))->toContain('Abroad','HENG SOVANNARA');
     for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
     foreach(range(1,5) as $sheet){
@@ -261,4 +266,12 @@ it('prints filtered cross-campus surveys without pagination or saving choices an
     expect($warning)->toContain('1 student(s) not included','SOK VISAL')->and(substr_count($warning,'data-survey-type='))->toBe(2);
     expect(fn()=>$this->controller->printSurvey(g12Request(new \App\Models\User(['id'=>999]),['academic_year_id'=>1]),$this->forms,$surveys))->toThrow(HttpException::class);
     if(getenv('G12_SURVEY_QA'))file_put_contents(storage_path('app/private/g12-survey-qa.html'),$html);
+});
+
+it('saves formatted G12 contact numbers and preserves them when an older request omits the field',function(){
+    $save=fn($phone,$version)=>$this->controller->save(g12Request($this->admin,['exam_language'=>'english','exam_stream'=>'science','version'=>$version]+$phone),StudentEnrollment::find(1),$this->forms);
+    expect(fn()=>$save(['phone_number'=>'invalid'],0))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($save(['phone_number'=>'0978988987'],0)->getData(true)['selection']['phone_number'])->toBe('097 898 8987');
+    $save([],1);expect(G12ExamLanguageSelection::sole()->phone_number)->toBe('097 898 8987');
+    $save(['phone_number'=>'011989898'],2);expect(G12ExamLanguageSelection::sole()->phone_number)->toBe('011 989 898');
 });

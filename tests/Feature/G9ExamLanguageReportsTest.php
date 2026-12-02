@@ -37,6 +37,7 @@ it('reconciles language totals by campus, study group and gender without treatin
 
 it('exports list, campus and all-campus reports as print, native Excel and Khmer PDF',function(){
     languageReportRecords($this);$reports=new G9ExamLanguageReports;
+    G9ExamLanguageSelection::where('student_id',1)->update(['phone_number'=>'011 989 898']);
     \Illuminate\Support\Facades\Storage::fake('public');
     $image=imagecreatetruecolor(200,120);imagefill($image,0,0,imagecolorallocate($image,35,65,110));imagestring($image,5,80,50,'WIS',imagecolorallocate($image,255,255,255));ob_start();imagepng($image);$logo=ob_get_clean();imagedestroy($image);
     \Illuminate\Support\Facades\Storage::disk('public')->put('test-report-logo.png',$logo);
@@ -66,6 +67,7 @@ it('exports list, campus and all-campus reports as print, native Excel and Khmer
             foreach([1=>'khmer',2=>'english',3=>'not_exam'] as $sheetNumber=>$language){
                 $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$sheetNumber.'.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
                 $text=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+                expect($text('L5'))->toBe($sheetNumber===1?'011 989 898':'');
                 expect($text('R4'))->toBe('សាខា');
                 $studentId=['khmer'=>1,'english'=>2,'not_exam'=>5][$language];
                 $campus=DB::table('tb_student_enrollment as e')->join('tb_school_info as c','c.id','=','e.campus_id')->where('e.student_id',$studentId)->value('c.campus_name_en');
