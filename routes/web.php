@@ -612,6 +612,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/candidates',[\App\Http\Controllers\G9NationalExamController::class,'index'])->name('candidates');
         Route::get('/exam-language',[\App\Http\Controllers\G9ExamLanguageController::class,'index'])->name('exam-language');
         Route::get('/exam-language/print',[\App\Http\Controllers\G9ExamLanguageController::class,'print'])->name('exam-language.print');
+        Route::get('/exam-language/blank-contract/{language}',[\App\Http\Controllers\G9ExamLanguageController::class,'blankContract'])->where('language','khmer|english')->name('exam-language.blank-contract');
         Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G9ExamLanguageController::class,'report'])->where('type','list|campus|all')->where('format','print|excel|pdf')->name('exam-language.report');
         Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G9ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
         Route::get('/candidates/list',[\App\Http\Controllers\G9NationalExamController::class,'listing'])->name('candidates.list');
@@ -649,6 +650,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/grade-a-certificate/pdf',[\App\Http\Controllers\G12GradeACertificateController::class,'pdf'])->name('grade-a-certificate.pdf');
         Route::get('/exam-language',[\App\Http\Controllers\G12ExamLanguageController::class,'index'])->defaults('section','exam-language')->name('exam-language');
         Route::get('/exam-language/print-survey',[\App\Http\Controllers\G12ExamLanguageController::class,'printSurvey'])->name('exam-language.print-survey');
+        Route::get('/exam-language/blank-contract/{language}',[\App\Http\Controllers\G12ExamLanguageController::class,'blankContract'])->where('language','khmer|english')->name('exam-language.blank-contract');
         Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G12ExamLanguageController::class,'report'])->where('type','campus|all|list')->where('format','print|excel|pdf')->name('exam-language.report');
         Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G12ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
         Route::post('/exam-language/{enrollment}/g9-history',[\App\Http\Controllers\G12ExamLanguageController::class,'saveG9History'])->whereNumber('enrollment')->name('exam-language.g9-history.save');

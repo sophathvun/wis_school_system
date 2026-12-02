@@ -158,3 +158,32 @@ it('filters language choices and not selected consistently in the list and repor
     }
     expect(fn()=>$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'exam_language'=>'other']),$this->forms))->toThrow(\Illuminate\Validation\ValidationException::class);
 });
+
+it('prints both blank language contracts from the supplied templates with print authorization',function(){
+    foreach(['khmer','english'] as $language){
+        $response=$this->controller->blankContract(g12Request($this->admin,[]),$language);
+        $expected='data:image/jpeg;base64,'.base64_encode(file_get_contents(resource_path('templates/g9-exam-language-contract-'.$language.'.jpg')));
+        expect($response->getContent())->toContain($expected,'size:A4 portrait','Blank form','data-contract-print')->not->toContain('Student 1','00123');
+        expect($response->headers->get('Cache-Control'))->toContain('no-store');
+        if(getenv('G9_CONTRACT_QA'))file_put_contents(storage_path('app/private/g9-contract-'.$language.'.html'),$response->getContent());
+    }
+    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,[]),'invalid'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $user=examLanguageUser(['view','exam-language']);
+    expect(fn()=>$this->controller->blankContract(g12Request($user,[]),'khmer'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $user=examLanguageUser(['view','exam-language','exam-language-reports-print']);
+    expect($this->controller->blankContract(g12Request($user,[]),'english')->status())->toBe(200);
+});
+
+it('downloads both blank contract PDFs and enforces the separate PDF permission',function(){
+    foreach(['khmer','english'] as $language){
+        $response=$this->controller->blankContract(g12Request($this->admin,['format'=>'pdf']),$language);
+        expect($response->getContent())->toStartWith('%PDF')->and($response->headers->get('Content-Type'))->toBe('application/pdf');
+        expect($response->headers->get('Content-Disposition'))->toContain('attachment;','contract-'.$language.'.pdf');
+        expect($response->headers->get('Cache-Control'))->toContain('no-store');
+        if(getenv('G9_CONTRACT_QA'))file_put_contents(storage_path('app/private/g9-contract-'.$language.'.pdf'),$response->getContent());
+    }
+    $printOnly=examLanguageUser(['view','exam-language','exam-language-reports-print']);
+    expect(fn()=>$this->controller->blankContract(g12Request($printOnly,['format'=>'pdf']),'khmer'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $pdfOnly=examLanguageUser(['view','exam-language','exam-language-reports-pdf']);
+    expect($this->controller->blankContract(g12Request($pdfOnly,['format'=>'pdf']),'english')->status())->toBe(200);
+});

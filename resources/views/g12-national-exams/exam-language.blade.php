@@ -53,12 +53,20 @@
                 </div>
             </div>
             @endif
-            @if(request('academic_year_id') && $records->total())
+            @if(request('academic_year_id'))
             @foreach(['print'=>['Print','ti-printer','primary'],'excel'=>['Excel','ti-file-spreadsheet','success'],'pdf'=>['PDF','ti-file-type-pdf','danger']] as $format=>[$label,$icon,$color])
-            @if(\App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format))
-            <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose statistics report</div>
+            @if(\App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format) && (in_array($format,['print','pdf'],true) || $records->total()))
+            <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose a report</div>
+                @if($records->total())
                 @if($format==='excel')<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'list','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}"><span class="g9-report-option-icon"><i class="ti ti-list-details" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្សជ្រើសរើសភាសាប្រឡង</span></a>@endif
                 @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
+                @endif
+                    @if(in_array($format,['print','pdf'],true))
+                    <div class="dropdown-divider"></div>
+                    @foreach(['khmer'=>'កិច្ចសន្យាប្រឡងភាសាខ្មែរ','english'=>'កិច្ចសន្យាប្រឡងភាសាអង់គ្លេស'] as $language=>$contractTitle)
+                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.blank-contract',['language'=>$language,'format'=>$format]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $contractTitle }}</span><small>Blank form only</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
+                    @endforeach
+                    @endif
             </div></div>
             @endif
             @endforeach

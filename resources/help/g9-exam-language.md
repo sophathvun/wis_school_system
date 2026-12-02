@@ -89,3 +89,7 @@ Campus statistics use these settings in Print, Excel, and PDF. The student-list 
 The campus and staff dropdowns are searchable. Staff choices are limited to the loaded campus; selecting a staff member fills their HRM position automatically. Dates can be typed as DD-MMM-YYYY or selected from the calendar. Click Today in the calendar to use today's date.
 
 In Edit Exam Language, enter the Phone Number below Exam Language. Numbers are formatted as `011 989 898` or `097 898 8987`. The saved number is used in the Excel student-list phone column for this student and academic year. Phone numbers stay blank until entered and saved in Edit Exam Language.
+
+The Print dropdown includes Khmer and English examination language contracts. These open the supplied blank templates on one A4 portrait page for handwritten completion and signatures. No student data is filled in. The Print report permission is required.
+
+The PDF dropdown also includes both blank examination language contracts. Each downloads as a single A4 PDF matching its supplied template. This uses the separate PDF report permission. Blank contracts remain available when the selected filters return no students.

@@ -86,3 +86,5 @@ Campus statistics use these settings in Print, Excel, and PDF. The student-list 
 The campus and staff dropdowns are searchable. Staff choices are limited to the loaded campus; selecting a staff member fills their HRM position automatically. Dates can be typed as DD-MMM-YYYY or selected from the calendar. Click Today in the calendar to use today's date.
 
 In Edit Exam Language, Phone Number appears below Exam Stream. Enter a Cambodian number such as `011 989 898` or `097 898 8987`. The saved number is used in the Excel student lists for this student and academic year. Phone numbers stay blank until entered and saved in Edit Exam Language.
+
+The Print and PDF menus include Khmer and English blank examination language contracts for Grade 12, matching the supplied templates. Print opens an A4 preview; PDF downloads one A4 page. Student details and signatures remain blank. Separate Print/PDF report permissions apply, and these contracts remain available even if the selected filters return no students.

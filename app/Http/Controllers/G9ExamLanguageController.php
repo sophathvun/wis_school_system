@@ -11,6 +11,26 @@ use Illuminate\Validation\Rule;
 
 class G9ExamLanguageController
 {
+    public function blankContract(Request $request,string $language)
+    {
+        abort_unless(in_array($language,['khmer','english'],true),404);
+        $request->validate(['format'=>'nullable|in:print,pdf']);$format=$request->input('format','print');
+        abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
+        $path=resource_path('templates/g9-exam-language-contract-'.$language.'.jpg');
+        if($format==='pdf'){
+            $folder=storage_path('app/private/mpdf');if(!is_dir($folder))mkdir($folder,0775,true);
+            $pdf=new \Mpdf\Mpdf(['format'=>'A4','tempDir'=>$folder,'margin_left'=>10,'margin_right'=>10,'margin_top'=>10,'margin_bottom'=>10]);
+            [$width,$height]=getimagesize($path);$scale=min(190/$width,277/$height);
+            $pdf->AddPage();$pdf->Image($path,10,10,$width*$scale,$height*$scale,'jpg');
+            return response($pdf->Output('',\Mpdf\Output\Destination::STRING_RETURN))->header('Content-Type','application/pdf')
+                ->header('Content-Disposition','attachment; filename="g9-exam-language-contract-'.$language.'.pdf"')
+                ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+        }
+        return response()->view('g9-national-exams.exam-language-contract-print',[
+            'title'=>$language==='khmer'?'កិច្ចសន្យាប្រឡងភាសាខ្មែរ':'កិច្ចសន្យាប្រឡងភាសាអង់គ្លេស',
+            'image'=>'data:image/jpeg;base64,'.base64_encode(file_get_contents($path)),
+        ])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+    }
     public function report(Request $request,string $type,string $format,G9ExamLanguageForms $forms,\App\Services\G9ExamLanguageReports $reports)
     {
         abort_unless(in_array($type,['list','campus','all'],true)&&in_array($format,['print','excel','pdf'],true),404);

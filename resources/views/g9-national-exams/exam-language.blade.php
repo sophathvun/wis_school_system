@@ -37,13 +37,21 @@
             @if(request('academic_year_id'))<a class="btn btn-sm btn-outline-light" href="{{ route('g9-national-exams.exam-language.print',[...request()->except(['page','per_page','student_id']),'blank'=>1]) }}" target="_blank" rel="noopener"><i class="ti ti-file me-1" aria-hidden="true"></i>Blank Form</a>@endif
             @if($printCount)<a class="btn btn-sm btn-light" href="{{ route('g9-national-exams.exam-language.print',request()->except(['page','per_page'])) }}" target="_blank" rel="noopener" title="Print all matching Grade 9 students across every list page"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Forms ({{ $printCount }})</a>@else<button class="btn btn-sm btn-light" disabled>Print Forms</button>@endif
             @endif
-            @if(request('academic_year_id') && $records->total())
+            @if(request('academic_year_id'))
             <div class="d-flex flex-wrap gap-2" aria-label="Language selection reports">
                 @foreach(['print'=>['Print','ti-printer','primary'],'excel'=>['Excel','ti-file-spreadsheet','success'],'pdf'=>['PDF','ti-file-type-pdf','danger']] as $format=>[$label,$icon,$color])
-                @if(\App\Support\G9NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format))
+                @if(\App\Support\G9NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format) && (in_array($format,['print','pdf'],true) || $records->total()))
                 <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu">
                     <div class="g9-report-menu-heading"><span>Choose a report</span><span class="g9-report-format"><i class="ti {{ $icon }}" aria-hidden="true"></i>{{ $label }}</span></div>
+                    @if($records->total())
                     @foreach(\App\Services\G9ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ ['list'=>'ti-list-details','campus'=>'ti-building','all'=>'ti-buildings'][$type] }}" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $title }}{{ $format==='excel'&&$type==='list'?' (EXCEL)':'' }}</span><small>{{ ['list'=>'Student language selections','campus'=>'Statistics by campus','all'=>'Statistics across all campuses'][$type] }}</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>@endforeach
+                    @endif
+                    @if(in_array($format,['print','pdf'],true))
+                    <div class="dropdown-divider"></div>
+                    @foreach(['khmer'=>'កិច្ចសន្យាប្រឡងភាសាខ្មែរ','english'=>'កិច្ចសន្យាប្រឡងភាសាអង់គ្លេស'] as $language=>$contractTitle)
+                    <a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.blank-contract',['language'=>$language,'format'=>$format]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $contractTitle }}</span><small>Blank form only</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
+                    @endforeach
+                    @endif
                 </div></div>
                 @endif
                 @endforeach

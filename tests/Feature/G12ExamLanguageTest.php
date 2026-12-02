@@ -275,3 +275,23 @@ it('saves formatted G12 contact numbers and preserves them when an older request
     $save([],1);expect(G12ExamLanguageSelection::sole()->phone_number)->toBe('097 898 8987');
     $save(['phone_number'=>'011989898'],2);expect(G12ExamLanguageSelection::sole()->phone_number)->toBe('011 989 898');
 });
+
+it('prints and downloads both Grade 12 blank contracts with separate format permissions',function(){
+    foreach(['khmer','english'] as $language){
+        $print=$this->controller->blankContract(g12Request($this->admin,[]),$language);
+        $template='data:image/jpeg;base64,'.base64_encode(file_get_contents(resource_path('templates/g12-exam-language-contract-'.$language.'.jpg')));
+        expect($print->getContent())->toContain($template,'size:A4 portrait','Blank form')->not->toContain('CHAN SREYSOPHEA','00123');
+        $pdf=$this->controller->blankContract(g12Request($this->admin,['format'=>'pdf']),$language);
+        expect($pdf->getContent())->toStartWith('%PDF')->and($pdf->headers->get('Content-Type'))->toBe('application/pdf');
+        expect($pdf->headers->get('Content-Disposition'))->toContain('g12-exam-language-contract-'.$language.'.pdf');
+        if(getenv('G12_CONTRACT_QA'))file_put_contents(storage_path('app/private/g12-contract-'.$language.'.pdf'),$pdf->getContent());
+    }
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($this->controller->blankContract(g12Request($printOnly,[]),'khmer')->status())->toBe(200);
+    expect(fn()=>$this->controller->blankContract(g12Request($printOnly,['format'=>'pdf']),'khmer'))->toThrow(HttpException::class);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    $pdfOnly=g12ExamUser(['view','exam-language','exam-language-reports-pdf']);
+    expect($this->controller->blankContract(g12Request($pdfOnly,['format'=>'pdf']),'english')->status())->toBe(200);
+    expect(fn()=>$this->controller->blankContract(g12Request($pdfOnly,[]),'english'))->toThrow(HttpException::class);
+    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,[]),'invalid'))->toThrow(HttpException::class);
+});
