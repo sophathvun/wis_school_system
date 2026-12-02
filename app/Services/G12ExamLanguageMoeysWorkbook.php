@@ -8,9 +8,12 @@ use ZipArchive;
 class G12ExamLanguageMoeysWorkbook
 {
     protected string $module='g12';
+    protected ?string $templatePath=null;
+    protected int $sheetNumber=1;
+    protected $contextEnrollment=null;
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-    private function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
-    private function put($doc,$xp,string $ref,$value): void
+    protected function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
+    protected function put($doc,$xp,string $ref,$value): void
     {
         $cell=$xp->query('//s:c[@r="'.$ref.'"]')->item(0);
         if(!$cell){
@@ -33,10 +36,10 @@ class G12ExamLanguageMoeysWorkbook
     {
         $grade=$this->module==='g9'?9:12;$start=$grade===9?7:8;$footer=$start+22;
         $rows=$rows->sortBy(fn($enrollment)=>trim((string)$enrollment->student->full_name_kh),SORT_STRING)->values();
-        $path=tempnam(sys_get_temp_dir(),$this->module.'-moeys-');copy(resource_path('templates/'.$this->module.'-exam-language-moeys.xlsx'),$path);
+        $path=tempnam(sys_get_temp_dir(),$this->module.'-moeys-');copy($this->templatePath??resource_path('templates/'.$this->module.'-exam-language-moeys.xlsx'),$path);
         try{
             $zip=new ZipArchive;if($zip->open($path)!==true)throw new \RuntimeException('Cannot open MoEYS template.');
-            [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
+            [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$this->sheetNumber.'.xml'));
             [$styleDoc,$styleXp]=$this->xml($zip->getFromName('xl/styles.xml'));
             $formats=$styleXp->query('//s:cellXfs')->item(0);
             $bodyStyle=$formats->childNodes->item(1)->cloneNode(true);
@@ -67,7 +70,8 @@ class G12ExamLanguageMoeysWorkbook
             }
             foreach($footers as $r){$rn=(int)$r->getAttribute('r')+$shift;$r->setAttribute('r',(string)$rn);foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c')$cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));$data->appendChild($r);}
             foreach($xp->query('//s:mergeCell') as $merge)if(preg_match('/^C(\d+):F(\d+)$/',$merge->getAttribute('ref'),$m))$merge->setAttribute('ref','C'.((int)$m[1]+$shift).':F'.((int)$m[2]+$shift));
-            $campus=$rows->first()->campus;
+            $context=$rows->first()??$this->contextEnrollment;
+            $campus=$context->campus;
             // Remove the sample district; use the selected campus's recorded district.
             $district=trim((string)$campus?->addressDistrict?->district_name_kh);
             if($district!==''&&!preg_match('/^(ខណ្ឌ|ស្រុក|ក្រុង)/u',$district))$district='ខណ្ឌ'.$district;
@@ -79,14 +83,37 @@ class G12ExamLanguageMoeysWorkbook
             $this->put($doc,$xp,'A4',$schoolName.' សាខា'.$campusName.($language==='english'?' (អង់គ្លេស)':''));
             if($grade===12)$this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
             $this->put($doc,$xp,'A'.($start-2),'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី'.G9CandidateReport::digits((string)$grade).' ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
-            $signoff=app(ExamLanguageSignoffs::class)->get($this->module,(int)$rows->first()->academic_year_id,(int)$rows->first()->campus_id);
+            $signoff=app(ExamLanguageSignoffs::class)->get($this->module,(int)$context->academic_year_id,(int)$context->campus_id);
             $dates=!empty($signoff['approved_date'])
                 ?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus)
                 :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
             $this->put($doc,$xp,'C'.($footer+$shift),$dates[0]);
             $this->put($doc,$xp,'C'.($footer+1+$shift),$dates[1]);
             $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.($footer+2+$shift));
-            $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());\App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();return file_get_contents($path);
+            $zip->addFromString('xl/worksheets/sheet'.$this->sheetNumber.'.xml',$doc->saveXML());
+            $this->repeatPrintHeader($zip,$start-1);
+            \App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();return file_get_contents($path);
         }finally{unlink($path);}
+    }
+
+    protected function repeatPrintHeader(ZipArchive $zip,int $headerRow): void
+    {
+        [$doc,$xp]=$this->xml($zip->getFromName('xl/workbook.xml'));
+        $sheetIndex=$this->sheetNumber-1;
+        $sheet=$xp->query('//s:sheets/s:sheet')->item($sheetIndex);
+        $names=$xp->query('/s:workbook/s:definedNames')->item(0);
+        if(!$names){
+            $names=$doc->createElementNS(self::NS,'definedNames');
+            $before=$xp->query('/s:workbook/*[self::s:calcPr or self::s:oleSize or self::s:customWorkbookViews or self::s:pivotCaches or self::s:smartTagPr or self::s:smartTagTypes or self::s:webPublishing or self::s:fileRecoveryPr or self::s:webPublishObjects or self::s:extLst]')->item(0);
+            $doc->documentElement->insertBefore($names,$before);
+        }
+        foreach(iterator_to_array($xp->query('/s:workbook/s:definedNames/s:definedName[@name="_xlnm.Print_Titles"]')) as $name){
+            if((int)$name->getAttribute('localSheetId')===$sheetIndex)$names->removeChild($name);
+        }
+        $name=$doc->createElementNS(self::NS,'definedName');
+        $name->setAttribute('name','_xlnm.Print_Titles');$name->setAttribute('localSheetId',(string)$sheetIndex);
+        $name->appendChild($doc->createTextNode("'".str_replace("'","''",$sheet->getAttribute('name'))."'!\$".$headerRow.':$'.$headerRow));
+        $names->appendChild($name);
+        $zip->addFromString('xl/workbook.xml',$doc->saveXML());
     }
 }

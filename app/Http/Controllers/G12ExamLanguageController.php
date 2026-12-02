@@ -33,12 +33,17 @@ class G12ExamLanguageController
     }
     public function report(Request $request,string $type,string $format,G12ExamLanguageChoices $forms,\App\Services\G12ExamLanguageReports $reports)
     {
-        abort_unless((in_array($type,['campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||(in_array($type,['list','moeys'],true)&&$format==='excel'),404);
+        abort_unless((in_array($type,['campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||(in_array($type,['list','moeys','moeys-combined'],true)&&$format==='excel'),404);
         abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
         $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
         if($type==='moeys')$request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer','exam_stream'=>'required|in:science,social_science']);
+        if($type==='moeys-combined'){
+            $request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer']);
+            $request=clone $request;$request->merge(['exam_stream'=>null]);
+        }
         $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
         $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
+        if($type==='moeys-combined')return response(app(\App\Services\G12ExamLanguageMoeysCombinedWorkbook::class)->combined($rows,$year->academic_year,$request->input('exam_language')))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g12-student-list-statistics-moeys.xlsx"')->header('Cache-Control','private, no-store');
         if($type==='moeys')return response(app(\App\Services\G12ExamLanguageMoeysWorkbook::class)->generate($rows,$year->academic_year,$request->input('exam_stream'),$request->input('exam_language')))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g12-student-list-moeys.xlsx"')->header('Cache-Control','private, no-store');
         if($type==='list')return response(app(\App\Services\G12ExamLanguageListWorkbook::class)->generate($rows,$year->academic_year))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g12-exam-language-students.xlsx"')->header('Cache-Control','private, no-store');
         $pages=$reports->pages($rows,$year->academic_year,$type);$logo=app(\App\Services\G9ExamLanguageForms::class)->logo();

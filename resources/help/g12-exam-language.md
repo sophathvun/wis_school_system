@@ -92,3 +92,11 @@ The Print and PDF menus include Khmer and English blank examination language con
 For **Excel > បញ្ជីឈ្មោះសិស្សថ្នាក់ទី១២ (MoEYS)**, select one Campus, Exam Language (Khmer or English), and Exam Stream first. The export follows the supplied MoEYS template and includes all students matching the filters across list pages. It preserves the template columns and signature block, uses the selected campus/stream/year, and leaves remarks blank. Not Exam and unselected choices are excluded. The Excel report permission is required.
 
 Campus statistics totals equal the sum of the four displayed exam-choice rows. Students who have not selected yet (or whose choice is not represented by those rows) are reported separately in the note, outside the total. The Excel student-list statistics sheet also totals its displayed choice rows.
+
+## Combined MoEYS student lists and statistics
+
+Choose **Excel > បញ្ជីឈ្មោះសិស្ស និងស្ថិតិ (MoEYS)** after selecting a Campus and Exam Language (Khmer or English). This export includes all exam streams regardless of the Exam Stream filter; the other student filters still apply across all pages. The existing Excel report permission is required.
+
+Khmer exports use four template sheets: Science, Social Science, student statistics, and repeater statistics. English exports use three: Science, student statistics, and repeater statistics. The repeater sheet stays as supplied, without added student data. English/Social Science selections are outside the English template's Science list and statistics.
+
+Lists sort by Khmer student name and retain the existing MoEYS date, gender, class, font, and alignment formats. Statistics show Science, Social Science, and overall totals with female counts. Foreign-language and vocational breakdown cells remain blank because this page does not record those categories. The education department heading follows the campus province. List and statistics date lines use the campus/year **Approved Date** from Statistics Signature Settings; unset dates leave spaces for handwriting.

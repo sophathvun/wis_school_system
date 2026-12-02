@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\G12ExamLanguageSelection;
+use App\Support\ExcelTemplateCompatibility;
+use App\Support\G9CandidateReport;
+use ZipArchive;
+
+class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
+{
+    public function combined($rows, string $year, string $language): string
+    {
+        $path=tempnam(sys_get_temp_dir(),'g12-moeys-combined-');
+        copy(resource_path('templates/g12-exam-language-moeys-combined-'.$language.'.xlsx'),$path);
+        $this->templatePath=$path;
+        $this->contextEnrollment=$rows->first();
+        $selections=G12ExamLanguageSelection::where('academic_year_id',$rows->first()->academic_year_id)
+            ->whereIn('student_id',$rows->pluck('student_id'))->get()->keyBy('student_id');
+        $streams=$language==='khmer'?['science','social_science']:['science'];
+        $groups=[];
+        try {
+            foreach($streams as $index=>$stream){
+                $groups[$stream]=$rows->filter(fn($row)=>$selections->get($row->student_id)?->exam_stream===$stream)->values();
+                $this->sheetNumber=$index+1;
+                $bytes=parent::generate($groups[$stream],$year,$stream,$language);
+                file_put_contents($path,$bytes);
+            }
+            $zip=new ZipArchive;
+            if($zip->open($path)!==true)throw new \RuntimeException('Cannot open combined MoEYS workbook.');
+            $statsSheet=count($streams)+1;
+            [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$statsSheet.'.xml'));
+            $campus=$rows->first()->campus;
+            $province=trim((string)$campus?->addressProvince?->province_name_kh);
+            $location=$province===''||str_contains($province,'ភ្នំពេញ')?'រាជធានីភ្នំពេញ':'ខេត្ត'.preg_replace('/^ខេត្ត\s*/u','',$province);
+            $this->put($doc,$xp,'A4','មន្ទីរអប់រំ យុវជន និងកីឡា '.$location);
+            // Reuse the list's normalized school/campus heading.
+            [$listDoc,$listXp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
+            $this->put($doc,$xp,'A5',$listXp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
+            $this->put($doc,$xp,'A7','ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
+            $female=fn($group)=>$group->filter(fn($row)=>in_array(mb_strtolower(trim((string)$row->student->gender)),['female','f','ស្រី'],true))->count();
+            $science=$groups['science'];$social=$groups['social_science']??collect();
+            // Enrollment does not record foreign-language/vocational categories.
+            // Keep those cells blank instead of attributing students to a category.
+            foreach(range('A','V') as $column)$this->put($doc,$xp,$column.'12','');
+            foreach(['I'=>$science->count(),'J'=>$female($science),'S'=>$social->count(),'T'=>$female($social),'U'=>$science->count()+$social->count(),'V'=>$female($science)+$female($social)] as $column=>$count)$this->put($doc,$xp,$column.'12',$count);
+            $signoff=app(ExamLanguageSignoffs::class)->get('g12',(int)$rows->first()->academic_year_id,(int)$rows->first()->campus_id);
+            $dates=!empty($signoff['approved_date'])
+                ?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus)
+                :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
+            $this->put($doc,$xp,'O14',$dates[0]);$this->put($doc,$xp,'O15',$dates[1]);
+            $zip->addFromString('xl/worksheets/sheet'.$statsSheet.'.xml',$doc->saveXML());
+            // The last (repeater) sheet retains the supplied template's cells.
+            ExcelTemplateCompatibility::clean($zip);$zip->close();
+            return file_get_contents($path);
+        } finally {
+            $this->templatePath=null;$this->contextEnrollment=null;$this->sheetNumber=1;
+            unlink($path);
+        }
+    }
+}
