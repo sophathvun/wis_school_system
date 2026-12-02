@@ -19,7 +19,7 @@
         <div class="language-logo">@if($logo)<img src="{{ $logo }}" alt="Western International School">@else<strong>សាលាវេស្ទើនអន្តរជាតិ</strong><small>WESTERN INTERNATIONAL SCHOOL</small>@endif</div>
         <div class="language-motto">ព្រះរាជាណាចក្រកម្ពុជា<br>ជាតិ សាសនា ព្រះមហាក្សត្រ<div class="language-ornament" aria-hidden="true">5</div></div>
     </header>
-    <h1>ពាក្យសុំប្រឡង<br>សញ្ញាបត្រមធ្យមសិក្សា បឋមភូមិជាតិ (ថ្នាក់ទី៩)</h1>
+    <h1>ពាក្យសុំប្រឡង<br>សញ្ញាបត្រមធ្យមសិក្សា បឋមភូមិ ថ្នាក់ជាតិ (ថ្នាក់ទី៩)</h1>
     <p class="language-year">ឆ្នាំសិក្សា: {{ \App\Support\G9CandidateReport::digits($year) }}</p>
     <section class="language-student" aria-label="Student information">
         <div class="language-info-row language-names"><span>ឈ្មោះសិស្ស: <b class="language-fill">{{ $form['name_kh'] ?? '' }}</b></span><span>ឈ្មោះឡាតាំង: <b class="language-fill language-latin">{{ $form['name_en'] ?? '' }}</b></span><span class="language-gender">ភេទ: <i class="language-small-box{{ $gender==='female'?' is-ticked':'' }}" aria-hidden="true"></i> ស្រី <i class="language-small-box{{ $gender==='male'?' is-ticked':'' }}" aria-hidden="true"></i> ប្រុស</span></div>
