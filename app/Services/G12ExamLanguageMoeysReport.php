@@ -36,6 +36,7 @@ class G12ExamLanguageMoeysReport
                 $footer=[$value('C'.($lastRow-2)),$value('C'.($lastRow-1)),$value('C'.$lastRow)];
                 $chunks=array_chunk($records,22)?:[[]];
                 foreach($chunks as $index=>$chunk)$pages[]=[
+                    'show_heading'=>$index===0,
                     'heading'=>array_map(fn($rn)=>$value('A'.$rn),range(1,6)),
                     'headers'=>array_map(fn($column)=>$value($column.'7'),range('A','F')),
                     'rows'=>$chunk,'footer'=>$index===count($chunks)-1?$footer:[],

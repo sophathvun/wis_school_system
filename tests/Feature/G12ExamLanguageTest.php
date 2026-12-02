@@ -433,6 +433,9 @@ it('prints and downloads MoEYS lists matching Excel with separate report permiss
     $expanded=new \Illuminate\Database\Eloquent\Collection([...array_fill(0,25,$rows->firstWhere('student_id',1)),$rows->firstWhere('student_id',2)]);
     $pages=$service->pages($expanded,'2026-2027','khmer');
     expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,3,1]);
+    expect(array_column($pages,'show_heading'))->toBe([true,false,true]);
+    $continuation=view('g12-national-exams.moeys-list-page',['page'=>$pages[1]])->render();
+    expect($continuation)->toContain('<thead>','23')->not->toContain('moeys-motto','moeys-school','<h1>');
     expect($pages[0]['footer'])->toBe([])->and($pages[1]['footer'])->not->toBeEmpty();
     expect($pages[1]['rows'][0][0])->toBe('23');
     $pdf=$report($filters,'pdf');expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Type'))->toBe('application/pdf');
