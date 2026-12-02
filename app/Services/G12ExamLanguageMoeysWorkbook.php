@@ -1,0 +1,64 @@
+<?php
+namespace App\Services;
+use App\Support\G9CandidateReport;
+use DOMDocument;
+use DOMXPath;
+use ZipArchive;
+
+class G12ExamLanguageMoeysWorkbook
+{
+    private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    private function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
+    private function put($doc,$xp,string $ref,$value): void
+    {
+        $cell=$xp->query('//s:c[@r="'.$ref.'"]')->item(0);
+        if(!$cell){
+            preg_match('/^([A-Z]+)(\d+)$/',$ref,$match);$rn=$match[2];$row=$xp->query('//s:row[@r="'.$rn.'"]')->item(0);
+            if(!$row)return;
+            $cell=$doc->createElementNS(self::NS,'c');$cell->setAttribute('r',$ref);
+            // Excel requires cells in ascending column order. Row 19 in the
+            // supplied template begins at D, so B19 must be inserted before D19.
+            $columnNumber=static function(string $address): int{$column=0;foreach(str_split(preg_replace('/\d+$/','',$address)) as $letter)$column=$column*26+ord($letter)-64;return $column;};
+            $before=null;
+            foreach($row->childNodes as $existing)if($existing instanceof \DOMElement&&$existing->localName==='c'&&$columnNumber($existing->getAttribute('r'))>$columnNumber($ref)){$before=$existing;break;}
+            $row->insertBefore($cell,$before);
+        }
+        while($cell->firstChild)$cell->removeChild($cell->firstChild);
+        $cell->removeAttribute('t');
+        if(is_int($value)||is_float($value)){$node=$doc->createElementNS(self::NS,'v');$node->appendChild($doc->createTextNode((string)$value));$cell->appendChild($node);}
+        else{$cell->setAttribute('t','inlineStr');$is=$doc->createElementNS(self::NS,'is');$text=$doc->createElementNS(self::NS,'t');$text->appendChild($doc->createTextNode((string)$value));$is->appendChild($text);$cell->appendChild($is);}
+    }
+    public function generate($rows,string $year,string $stream): string
+    {
+        $path=tempnam(sys_get_temp_dir(),'g12-moeys-');copy(resource_path('templates/g12-exam-language-moeys.xlsx'),$path);
+        try{
+            $zip=new ZipArchive;if($zip->open($path)!==true)throw new \RuntimeException('Cannot open MoEYS template.');
+            [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
+            $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="8"]')->item(0)->cloneNode(true);
+            $count=max(21,$rows->count());$shift=$count-21;
+            $footers=[];
+            foreach(iterator_to_array($xp->query('//s:sheetData/s:row[number(@r)>=8]')) as $row){if((int)$row->getAttribute('r')>=30)$footers[]=$row->cloneNode(true);$data->removeChild($row);}
+            for($i=0;$i<$count;$i++){
+                $rn=$i+8;$r=$prototype->cloneNode(true);$r->setAttribute('r',(string)$rn);
+                foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c')$cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));
+                $data->appendChild($r);$e=$rows->values()->get($i);
+                $gender=$e?match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប្រុស','female','f','ស្រី'=>'ស្រី',default=>''}:'';
+                $values=$e?[$i+1,$e->student->full_name_kh,$gender,$e->student->date_of_birth?G9CandidateReport::khmerDate($e->student->date_of_birth->format('Y-m-d')):'',G12ExamLanguageChoices::classLabel($e->schoolClass?->class_name),'']:array_fill(0,6,'');
+                foreach($values as $ci=>$value)$this->put($doc,$xp,chr(65+$ci).$rn,$value??'');
+            }
+            foreach($footers as $r){$rn=(int)$r->getAttribute('r')+$shift;$r->setAttribute('r',(string)$rn);foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c')$cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));$data->appendChild($r);}
+            foreach($xp->query('//s:mergeCell') as $merge)if(preg_match('/^C(\d+):F(\d+)$/',$merge->getAttribute('ref'),$m))$merge->setAttribute('ref','C'.((int)$m[1]+$shift).':F'.((int)$m[2]+$shift));
+            $campus=$rows->first()->campus;
+            // Remove the sample district; use the selected campus's recorded district.
+            $district=$campus?->addressDistrict?->district_name_kh;
+            $this->put($doc,$xp,'A3',$district??'');
+            $this->put($doc,$xp,'A4',trim(($campus?->school_name_kh?:'វិទ្យាល័យ វេស្ទើនអន្តរជាតិ').' សាខា'.($campus?->campus_name_kh?:$campus?->campus_name_en)));
+            $this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
+            $this->put($doc,$xp,'A6','បញ្ជីឈ្មោះសិស្សថ្នាក់ទី១២ ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
+            $this->put($doc,$xp,'C'.(30+$shift),'ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........');
+            $this->put($doc,$xp,'C'.(31+$shift),'ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........');
+            $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.(32+$shift));
+            $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
+        }finally{unlink($path);}
+    }
+}

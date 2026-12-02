@@ -295,3 +295,28 @@ it('prints and downloads both Grade 12 blank contracts with separate format perm
     expect(fn()=>$this->controller->blankContract(g12Request($pdfOnly,[]),'english'))->toThrow(HttpException::class);
     expect(fn()=>$this->controller->blankContract(g12Request($this->admin,[]),'invalid'))->toThrow(HttpException::class);
 });
+
+it('exports the MoEYS template only with campus language and stream selected',function(){
+    g12SurveyEnrollments($this);
+    foreach([1,2] as $id)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$id,'exam_language'=>'english','exam_stream'=>'science','updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'english','exam_stream'=>'science'];
+    $report=fn($f,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),'moeys','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
+    foreach(['campus_id','exam_language','exam_stream'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$report(array_replace($filters,['exam_language'=>'not_exam'])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $response=$report($filters+['page'=>99,'per_page'=>25]);
+    expect($response->getContent())->toStartWith('PK');
+    $file=tempnam(sys_get_temp_dir(),'moeys');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    $value=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+    expect($value('B8'))->toBe(\App\Models\Student::find(1)->full_name_kh)->and($value('B9'))->toBe('');
+    expect($value('A5'))->toBe('ថ្នាក់វិទ្យាសាស្ត្រ')->and($value('A4'))->toContain('BCH');
+    $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys.xlsx'));
+    expect($zip->getFromName('xl/styles.xml'))->toBe($source->getFromName('xl/styles.xml'));$source->close();
+    foreach(range(0,$zip->numFiles-1) as $i)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
+    $zip->close();unlink($file);
+    $user=g12ExamUser(['view','exam-language']);expect(fn()=>$report($filters,$user))->toThrow(HttpException::class);
+    $rows=$this->forms->rows(g12Request($this->admin,$filters));$expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,24,$rows->first()));
+    $bytes=app(\App\Services\G12ExamLanguageMoeysWorkbook::class)->generate($expanded,'2026-2027','social_science');
+    file_put_contents($file,$bytes);$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($xml)->toContain('A1:F35','C33:F33','r="A31"','ថ្នាក់វិទ្យាសាស្ត្រសង្គម');$zip->close();unlink($file);
+});

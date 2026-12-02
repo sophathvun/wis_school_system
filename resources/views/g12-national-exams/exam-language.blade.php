@@ -59,6 +59,12 @@
             <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose a report</div>
                 @if($records->total())
                 @if($format==='excel')<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'list','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}"><span class="g9-report-option-icon"><i class="ti ti-list-details" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្សជ្រើសរើសភាសាប្រឡង</span></a>@endif
+                @if($format==='excel')
+                @php($moeysReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true) && in_array(request('exam_stream'),['science','social_science'],true))
+                @if($moeysReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'moeys','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}">@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្សថ្នាក់ទី១២ (MoEYS)</span><small>{{ $moeysReady?'Export using the MoEYS template':'Select Campus, Exam Language, and Exam Stream first' }}</small></span>
+                @if($moeysReady)</a>@else</div>@endif
+                @endif
                 @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
                 @endif
                     @if(in_array($format,['print','pdf'],true))
