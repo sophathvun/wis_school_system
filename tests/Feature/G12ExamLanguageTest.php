@@ -430,9 +430,9 @@ it('prints and downloads MoEYS lists matching Excel with separate report permiss
     $service=new \App\Services\G12ExamLanguageMoeysReport;
     $pages=$service->pages($rows,'2026-2027','khmer');
     expect(count($pages))->toBe(2)->and(count($pages[0]['rows']))->toBe(2)->and(count($pages[1]['rows']))->toBe(1);
-    $expanded=new \Illuminate\Database\Eloquent\Collection([...array_fill(0,25,$rows->firstWhere('student_id',1)),$rows->firstWhere('student_id',2)]);
+    $expanded=new \Illuminate\Database\Eloquent\Collection([...array_fill(0,52,$rows->firstWhere('student_id',1)),$rows->firstWhere('student_id',2)]);
     $pages=$service->pages($expanded,'2026-2027','khmer');
-    expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,3,1]);
+    expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,30,1]);
     expect(array_column($pages,'show_heading'))->toBe([true,false,true]);
     $continuation=view('g12-national-exams.moeys-list-page',['page'=>$pages[1]])->render();
     expect($continuation)->toContain('<thead>','23')->not->toContain('moeys-motto','moeys-school','<h1>');

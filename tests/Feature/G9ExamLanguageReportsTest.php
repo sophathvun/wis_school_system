@@ -92,7 +92,8 @@ it('prints G9 MoEYS lists and statistics matching Excel with format permissions'
                 file_put_contents(storage_path('app/private/g9-'.$type.'-'.$language.'.html'),$print);
             }
         }
-        $expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,25,$rows->first()));$pages=$service->pages($expanded,'2026-2027',$language);
+        $expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,52,$rows->first()));$pages=$service->pages($expanded,'2026-2027',$language);
+        expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,30]);
         expect(array_column($pages,'show_heading'))->toBe([true,false]);
         expect(view('g12-national-exams.moeys-list-page',['page'=>$pages[1]])->render())->not->toContain('moeys-motto','<h1>');
     }
