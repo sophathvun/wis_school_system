@@ -53,6 +53,8 @@ Selections belong to the student and selected academic year. Switching from Not 
 
 ## Print or export language selection reports
 
+The **Print** and **PDF** menus include **បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)** and **ស្ថិតិសិស្សថ្នាក់ទី៩ (MoEYS)**. Select Campus and Exam Language first. Both reports use A4 portrait and read the same values as their Excel sheets. Lists sort by Khmer name, contain only student rows, and repeat only column headers on continuation pages. Statistics preserve the template's merged headers, counts, school/province heading, academic year, and approved-date lines. Each format uses its existing report permission.
+
 Use the **Print**, **Excel**, or **PDF** menu above the list, then choose:
 
 Each report menu requires its own permission under **Select Exam Language**: **Print exam language student lists and statistics for all campuses**, **Export … to Excel for all campuses**, or **Export … to PDF for all campuses**. These permissions allow that report format for students from every campus. Blank and individual application forms remain included in workspace access. Editing still requires permission for the student's campus.

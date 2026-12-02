@@ -68,6 +68,41 @@ it('exports the G9 MoEYS template with required filters and shared G12 formattin
     expect($xml)->toContain('A1:F34','C32:F32',' (អង់គ្លេស)');$zip->close();unlink($file);
 });
 
+it('prints G9 MoEYS lists and statistics matching Excel with format permissions',function(){
+    languageReportRecords($this);
+    G9ExamLanguageSelection::where('student_id',5)->update(['exam_language'=>'khmer','reason'=>null]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer'];
+    $report=fn($type,$format,$f,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),$type,$format,$this->forms,new G9ExamLanguageReports);
+    $service=new \App\Services\G9ExamLanguageMoeysReport;
+    foreach(['khmer','english'] as $language){
+        G9ExamLanguageSelection::whereIn('student_id',[1,5])->update(['exam_language'=>$language]);$filters['exam_language']=$language;
+        $rows=$this->forms->rows(g12Request($this->admin,$filters));
+        $list=$service->pages($rows,'2026-2027',$language);$stats=$service->statistics($rows,'2026-2027',$language);
+        expect(count($list))->toBe(1)->and(count($list[0]['rows']))->toBe(2);
+        expect($list[0]['heading'][5])->toContain('ថ្នាក់ទី៩')->not->toContain('ថ្នាក់ទី១២');
+        expect(count($stats[0]['counts']))->toBe(11)->and(count($stats[0]['headers']))->toBe(3);
+        expect($stats[0]['counts'][0])->toBe('2')->and($stats[0]['counts'][8])->toBe('2');
+        expect(array_slice($stats[0]['footer'],0,2))->toBe(array_slice($list[0]['footer'],0,2));
+        foreach(['moeys-list','moeys-statistics'] as $type){
+            $print=$report($type,'print',$filters)->getContent();expect($print)->toContain('A4 portrait',$type==='moeys-list'?'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)':'ស្ថិតិសិស្សថ្នាក់ទី៩ (MoEYS)');
+            $pdf=$report($type,'pdf',$filters);expect($pdf->getContent())->toStartWith('%PDF-');
+            foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report($type,'print',array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+            if(getenv('G9_MOEYS_PRINT_QA')){
+                file_put_contents(storage_path('app/private/g9-'.$type.'-'.$language.'.pdf'),$pdf->getContent());
+                file_put_contents(storage_path('app/private/g9-'.$type.'-'.$language.'.html'),$print);
+            }
+        }
+        $expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,25,$rows->first()));$pages=$service->pages($expanded,'2026-2027',$language);
+        expect(array_column($pages,'show_heading'))->toBe([true,false]);
+        expect(view('g12-national-exams.moeys-list-page',['page'=>$pages[1]])->render())->not->toContain('moeys-motto','<h1>');
+    }
+    $printOnly=examLanguageUser(['view','exam-language','exam-language-reports-print']);
+    foreach(['moeys-list','moeys-statistics'] as $type){expect($report($type,'print',$filters,$printOnly)->status())->toBe(200);expect(fn()=>$report($type,'pdf',$filters,$printOnly))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);}
+    DB::table('access_user_permission_overrides')->where('user_id',$printOnly->id)->delete();
+    $pdfOnly=examLanguageUser(['view','exam-language','exam-language-reports-pdf']);
+    foreach(['moeys-list','moeys-statistics'] as $type){expect($report($type,'pdf',$filters,$pdfOnly)->status())->toBe(200);expect(fn()=>$report($type,'print',$filters,$pdfOnly))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);}
+});
+
 function languageReportRecords($test)
 {
     DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'M'],['id'=>2,'session_short_name'=>'III'],['id'=>3,'session_short_name'=>'A']]);

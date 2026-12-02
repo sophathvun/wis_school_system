@@ -33,12 +33,18 @@ class G9ExamLanguageController
     }
     public function report(Request $request,string $type,string $format,G9ExamLanguageForms $forms,\App\Services\G9ExamLanguageReports $reports)
     {
-        abort_unless((in_array($type,['list','campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||($type==='moeys'&&$format==='excel'),404);
+        abort_unless((in_array($type,['list','campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||($type==='moeys'&&$format==='excel')||(in_array($type,['moeys-list','moeys-statistics'],true)&&in_array($format,['print','pdf'],true)),404);
         abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
         $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
-        if($type==='moeys')$request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer']);
+        if(in_array($type,['moeys','moeys-list','moeys-statistics'],true))$request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer']);
         $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
         $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 9 students match the selected filters.');
+        if(in_array($type,['moeys-list','moeys-statistics'],true)){
+            $report=app(\App\Services\G9ExamLanguageMoeysReport::class);$statistics=$type==='moeys-statistics';
+            $pages=$statistics?$report->statistics($rows,$year->academic_year,$request->input('exam_language')):$report->pages($rows,$year->academic_year,$request->input('exam_language'));
+            if($format==='print')return response()->view('g12-national-exams.moeys-list-print',compact('pages','statistics'))->header('Cache-Control','private, no-store');
+            return response($report->pdf($pages,$statistics))->header('Content-Type','application/pdf')->header('Content-Disposition','attachment; filename="g9-'.($statistics?'student-statistics':'student-list').'-moeys.pdf"')->header('Cache-Control','private, no-store');
+        }
         if($type==='moeys')return response(app(\App\Services\G9ExamLanguageMoeysWorkbook::class)->generate($rows,$year->academic_year,'',$request->input('exam_language')))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g9-student-list-statistics-moeys.xlsx"')->header('Cache-Control','private, no-store');
         if($type==='list'&&$format==='excel')return response(app(\App\Services\G9ExamLanguageListWorkbook::class)->generate($rows,$year->academic_year))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g9-exam-language-students.xlsx"')->header('Cache-Control','private, no-store');
         $pages=$reports->pages($rows,$year->academic_year,$type);

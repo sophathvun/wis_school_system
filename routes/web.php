@@ -613,7 +613,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/exam-language',[\App\Http\Controllers\G9ExamLanguageController::class,'index'])->name('exam-language');
         Route::get('/exam-language/print',[\App\Http\Controllers\G9ExamLanguageController::class,'print'])->name('exam-language.print');
         Route::get('/exam-language/blank-contract/{language}',[\App\Http\Controllers\G9ExamLanguageController::class,'blankContract'])->where('language','khmer|english')->name('exam-language.blank-contract');
-        Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G9ExamLanguageController::class,'report'])->where('type','list|campus|all|moeys')->where('format','print|excel|pdf')->name('exam-language.report');
+        Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G9ExamLanguageController::class,'report'])->where('type','list|campus|all|moeys|moeys-list|moeys-statistics')->where('format','print|excel|pdf')->name('exam-language.report');
         Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G9ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
         Route::get('/candidates/list',[\App\Http\Controllers\G9NationalExamController::class,'listing'])->name('candidates.list');
         Route::get('/candidates/options',[\App\Http\Controllers\G9NationalExamController::class,'options'])->name('candidates.options');

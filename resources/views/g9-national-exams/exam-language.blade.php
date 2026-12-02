@@ -44,6 +44,14 @@
                 <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu">
                     <div class="g9-report-menu-heading"><span>Choose a report</span><span class="g9-report-format"><i class="ti {{ $icon }}" aria-hidden="true"></i>{{ $label }}</span></div>
                     @if($records->total())
+                @if(in_array($format,['print','pdf'],true))
+                @php($moeysPrintReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true))
+                @foreach(['moeys-list'=>'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)','moeys-statistics'=>'ស្ថិតិសិស្សថ្នាក់ទី៩ (MoEYS)'] as $moeysType=>$moeysTitle)
+                @if($moeysPrintReady)<a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.report',['type'=>$moeysType,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti {{ $moeysType==='moeys-list'?'ti-list-details':'ti-chart-bar' }}" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $moeysTitle }}</span><small>{{ $moeysPrintReady?'A4 report matching the Excel template':'Select Campus and Exam Language first' }}</small></span>
+                @if($moeysPrintReady)</a>@else</div>@endif
+                @endforeach
+                @endif
                 @if($format==='excel')
                 @php($moeysReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true))
                 @if($moeysReady)<a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.report',['type'=>'moeys','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}">@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
