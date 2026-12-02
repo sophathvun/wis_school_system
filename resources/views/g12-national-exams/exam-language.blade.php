@@ -3,7 +3,7 @@
 @section('page-header','')
 @section('content')
 @vite(['resources/css/pages/g9-national-exams.css','resources/css/pages/g9-exam-language.css','resources/js/g12ExamLanguage.js'])
-<div data-exam-language>
+<div data-exam-language data-g12-exam-language>
     <section class="card mb-3">
         <div class="card-header g9-header"><h3 class="card-title"><i class="ti ti-language me-2" aria-hidden="true"></i>Select Exam Language</h3><a class="btn btn-sm btn-outline-light ms-auto" href="{{ route('help.show','g12-exam-language') }}"><i class="ti ti-book me-1" aria-hidden="true"></i>Help &amp; guides</a><button class="btn btn-sm btn-outline-light" type="button" data-language-toggle aria-controls="examLanguageFilters" aria-expanded="true" aria-label="Collapse filters"><i class="ti ti-chevron-up" aria-hidden="true"></i></button></div>
         <form method="GET" action="{{ route('g12-national-exams.exam-language') }}" id="examLanguageFilters" class="card-body exam-language-filters">
@@ -22,21 +22,55 @@
         @foreach(['khmer'=>['Exam in Khmer','ti-language','blue'],'english'=>['Exam in English','ti-world','green'],'not_exam'=>['Not Exam','ti-user-off','orange'],'unselected'=>['Not Selected Yet','ti-hourglass','purple']] as $key=>[$title,$icon,$color])
         <article class="card exam-language-summary-card" style="--summary-color:var(--tblr-{{ $color }});--summary-tint:var(--tblr-{{ $color }}-lt)">
             <div class="card-body"><div class="exam-language-summary-heading"><h3>{{ $title }}</h3><span class="exam-language-summary-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span></div>
+                @if(in_array($key,['khmer','english'],true))
+                <div class="exam-language-summary-streams">
+                    @foreach(['science'=>'Science','social_science'=>'Social Science'] as $stream=>$label)
+                    <div><span>{{ $label }}:</span><strong>{{ number_format($languageSummary[$key][$stream]) }}</strong><small>({{ number_format($languageSummary[$key]['total'] ? $languageSummary[$key][$stream]*100/$languageSummary[$key]['total'] : 0,1) }}%)</small></div>
+                    @endforeach
+                    <div class="exam-language-summary-stream-total"><span>Total:</span><strong>{{ number_format($languageSummary[$key]['total']) }}</strong></div>
+                </div>
+                @else
                 <div class="exam-language-summary-total"><span>Total:</span><strong>{{ number_format($languageSummary[$key]['total']) }}</strong></div>
                 <div class="exam-language-summary-genders"><span>M: <strong>{{ number_format($languageSummary[$key]['male']) }}</strong></span><span aria-hidden="true">|</span><span>F: <strong>{{ number_format($languageSummary[$key]['female']) }}</strong></span></div>
+                @endif
             </div>
         </article>
         @endforeach
     </section>
     <section class="card">
         <div class="card-header g9-header flex-wrap gap-2"><div><h3 class="card-title">Grade 12 Exam Language Choices</h3><div class="small mt-1">Record exam stream and examination language choices.</div></div><span class="exam-language-count ms-auto">{{ number_format($records->total()) }} students</span>
+            @if(request('academic_year_id'))
+            <div class="dropdown"><button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-file me-1" aria-hidden="true"></i>Print Blank Form</button>
+                <div class="dropdown-menu dropdown-menu-end g9-report-menu">
+                    <div class="g9-report-menu-heading">Choose a blank survey form</div>
+                    @foreach(\App\Services\G12ExamSurveyForms::TYPES as $type=>$label)
+                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.print-survey',['academic_year_id'=>request('academic_year_id'),'blank_type'=>$type]) }}" target="_blank" rel="noopener"><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title">{{ $label }}</span><small>Blank student details and choices</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+            @if(request('academic_year_id') && $records->total())
+            @foreach(['print'=>['Print','ti-printer','primary'],'excel'=>['Excel','ti-file-spreadsheet','success'],'pdf'=>['PDF','ti-file-type-pdf','danger']] as $format=>[$label,$icon,$color])
+            @if(\App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format))
+            <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose statistics report</div>
+                @if($format==='excel')<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'list','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}"><span class="g9-report-option-icon"><i class="ti ti-list-details" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្សជ្រើសរើសភាសាប្រឡង</span></a>@endif
+                @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
+            </div></div>
+            @endif
+            @endforeach
+            @endif
+            @if($surveyCount)
+            <a class="btn btn-sm btn-light" href="{{ route('g12-national-exams.exam-language.print-survey',request()->except(['page','per_page'])) }}" target="_blank" rel="noopener" title="Print matching survey forms across every list page"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Forms ({{ $surveyCount }})</a>
+            @else<button class="btn btn-sm btn-light" type="button" disabled title="A matching enrollment group and track are required"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Form</button>@endif
         </div>
         <div class="card-body py-3 text-secondary small">Choices are saved for the selected academic year. Student Exam Records are managed separately.</div>
-        <div class="table-responsive"><table class="table table-vcenter card-table exam-language-table"><thead><tr><th>No.</th><th>Photo</th><th>Student</th><th>Grade</th><th>Parent Information</th><th>Address</th><th>Exam Stream</th><th>Exam Language</th><th>Action</th></tr></thead><tbody>
+        @if($surveyUnsupported)<div class="alert alert-warning mx-3 mb-3" role="status">{{ $surveyUnsupported }} student(s) need a matching enrollment Group and Track before a survey form can be printed: A/M + Science-English, or III + Science-Khmer / Social Science-Khmer.</div>@endif
+        <div class="table-responsive"><table class="table table-vcenter card-table exam-language-table"><thead><tr><th>No.</th><th>Photo</th><th>Student</th><th>Grade</th><th>Parent Information</th><th>G9 National Exams</th><th>Exam Language</th><th>Action</th></tr></thead><tbody>
             @forelse($records as $enrollment)
             @php($selection = $selections->get($enrollment->student_id))
+            @php($g9 = $g9Histories[$enrollment->id])
             @php($gender = match(mb_strtolower(trim((string)$enrollment->student->gender))) { 'male','m','ប្រុស'=>'ប្រុស', 'female','f','ស្រី'=>'ស្រី', default=>'' })
-            <tr><td data-label="No."><span class="badge bg-blue-lt exam-language-row-number">{{ $records->firstItem()+$loop->index }}</span></td><td data-label="Photo"><div class="exam-language-photo-info"><span class="exam-language-student-photo">@if($enrollment->student->photo_path)<img src="{{ asset('storage/'.$enrollment->student->photo_path) }}" alt="{{ $enrollment->student->full_name_en }}" loading="lazy" width="50" height="66">@else<i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No student photo</span>@endif</span><small class="text-secondary">{{ $enrollment->student->student_id }}</small></div></td><td data-label="Student"><div><div class="exam-language-name-row"><span class="school-profile-khmer exam-language-name">{{ $enrollment->student->full_name_kh }}</span>@if($gender)<span class="badge bg-blue-lt school-profile-khmer exam-language-gender-badge">{{ $gender }}</span>@endif</div><div>{{ $enrollment->student->full_name_en }}</div><small class="text-secondary d-block">DOB.: <span class="school-profile-khmer exam-language-dob">{{ $enrollment->student->date_of_birth ? \App\Support\G9CandidateReport::khmerDate($enrollment->student->date_of_birth->format('Y-m-d')) : '—' }}</span></small><small class="text-secondary d-block">POB.: <span class="school-profile-khmer exam-language-dob">{{ $enrollment->student->birth_province_kh ?: $enrollment->student->birthProvince?->province_name_kh ?: '—' }}</span></small></div></td><td data-label="Grade"><div><strong>{{ $enrollment->academicYear?->academic_year }}</strong><div class="exam-language-grade-line">{{ $enrollment->campus?->campus_name_en }} - {{ \App\Services\G12ExamLanguageChoices::classLabel($enrollment->schoolClass?->class_name??'') }} - {{ \App\Services\G12ExamLanguageChoices::groupLabel($enrollment)?:'—' }}</div></div></td><td data-label="Parent Information">
+            <tr><td data-label="No."><span class="badge bg-blue-lt exam-language-row-number">{{ $records->firstItem()+$loop->index }}</span></td><td data-label="Photo"><div class="exam-language-photo-info"><span class="exam-language-student-photo">@if($enrollment->student->photo_path)<img src="{{ asset('storage/'.$enrollment->student->photo_path) }}" alt="{{ $enrollment->student->full_name_en }}" loading="lazy" width="50" height="66">@else<i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No student photo</span>@endif</span><small class="text-secondary">{{ $enrollment->student->student_id }}</small></div></td><td data-label="Student"><div><div class="exam-language-name-row"><span class="school-profile-khmer exam-language-name">{{ $enrollment->student->full_name_kh }}</span>@if($gender)<span class="badge bg-blue-lt school-profile-khmer exam-language-gender-badge">{{ $gender }}</span>@endif</div><div>{{ $enrollment->student->full_name_en }}</div><small class="text-secondary d-block">DOB.: <span class="school-profile-khmer exam-language-dob">{{ $enrollment->student->date_of_birth ? \App\Support\G9CandidateReport::khmerDate($enrollment->student->date_of_birth->format('Y-m-d')) : '—' }}</span></small><small class="text-secondary d-block">POB.: <span class="school-profile-khmer exam-language-dob">{{ $enrollment->student->birth_province_kh ?: $enrollment->student->birthProvince?->province_name_kh ?: '—' }}</span></small></div></td><td data-label="Grade"><div><strong>{{ $enrollment->academicYear?->academic_year }}</strong><div class="exam-language-grade-line">{{ $enrollment->campus?->campus_name_en }} - {{ \App\Services\G12ExamLanguageChoices::classLabel($enrollment->schoolClass?->class_name??'') }} - {{ \App\Services\G12ExamLanguageChoices::groupLabel($enrollment)?:'—' }}</div><div class="small text-secondary mt-1 exam-language-track"><span>{{ $enrollment->academicTrack?->name_en ?: $enrollment->academicTrack?->name_kh ?: '—' }}</span></div></div></td><td data-label="Parent Information">
                 <div class="school-profile-khmer exam-language-parents">
                     @foreach(['father','mother'] as $relationship)
                         @php($parent = $enrollment->student->familyMembers->first(fn($member)=>($member->pivot?->relationship_type ?: $member->relationship_type)===$relationship))
@@ -44,9 +78,10 @@
                         <span>មុខរបរ៖</span><div>{{ $parent?->occupationRecord?->occupation_name_kh ?: $parent?->occupation_kh ?: $parent?->occupationRecord?->occupation_name_en ?: $parent?->occupation_en ?: $parent?->occupation ?: '—' }}</div>
                     @endforeach
                 </div>
-            </td><td data-label="Address"><div class="school-profile-khmer exam-language-address">{{ \App\Services\G12ExamLanguageChoices::currentAddress($enrollment->student) ?: '—' }}</div></td><td data-label="Exam Stream"><span class="badge bg-blue-lt">{{ ['science'=>'Science','social_science'=>'Social Science'][$selection?->exam_stream]??'Not selected' }}</span></td><td data-label="Exam Language"><div data-language-selection="{{ $enrollment->id }}"><span class="badge bg-{{ $selection?->exam_language==='not_exam'?'orange':($selection?'blue':'secondary') }}-lt">{{ ['english'=>'English','khmer'=>'Khmer','not_exam'=>'Not Exam'][$selection?->exam_language]??'Not selected' }}</span><div class="exam-language-reason small text-secondary mt-2" @if(!$selection?->reason) hidden @endif>{{ $selection?->reason }}</div></div></td><td data-label="Action"><div class="d-flex flex-wrap gap-2">@if(in_array((int)$enrollment->campus_id,$editCampuses,true))<button type="button" class="btn btn-sm btn-outline-primary" data-language-edit data-url="{{ route('g12-national-exams.exam-language.save',$enrollment) }}" data-enrollment="{{ $enrollment->id }}" data-student="{{ $enrollment->student->student_id.' | '.$enrollment->student->full_name_kh.' | '.$enrollment->student->full_name_en }}" data-language="{{ $selection?->exam_language }}" data-stream="{{ $selection?->exam_stream }}" data-reason="{{ $selection?->reason }}" data-version="{{ $selection?->version??0 }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit</button>@endif
+            <div class="school-profile-khmer exam-language-address mt-2 pt-2 border-top">{{ \App\Services\G12ExamLanguageChoices::currentAddress($enrollment->student) ?: '—' }}</div></td>@include('g12-national-exams._exam-language-g9-history')<td data-label="Exam Language"><div data-language-selection="{{ $enrollment->id }}"><span class="badge bg-{{ $selection?->exam_language==='not_exam'?'orange':($selection?'blue':'secondary') }}-lt">{{ ['english'=>'English','khmer'=>'Khmer','not_exam'=>'Not Exam'][$selection?->exam_language]??'Not selected' }}</span><div class="small text-secondary mt-1"><span>{{ ['science'=>'Science','social_science'=>'Social Science'][$selection?->exam_stream]??'—' }}</span></div><div class="exam-language-reason small text-secondary mt-2" @if(!$selection?->reason) hidden @endif>{{ $selection?->reason }}</div></div></td><td data-label="Action"><div class="d-flex flex-wrap gap-2">@if(in_array((int)$enrollment->campus_id,$editCampuses,true))<button type="button" class="btn btn-sm btn-outline-primary" data-language-edit data-url="{{ route('g12-national-exams.exam-language.save',$enrollment) }}" data-enrollment="{{ $enrollment->id }}" data-student="{{ $enrollment->student->student_id.' | '.$enrollment->student->full_name_kh.' | '.$enrollment->student->full_name_en }}" data-language="{{ $selection?->exam_language }}" data-stream="{{ $selection?->exam_stream }}" data-reason="{{ $selection?->reason }}" data-version="{{ $selection?->version??0 }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit</button>@endif
+@if($surveyTypes[$enrollment->id])<a class="btn btn-sm btn-outline-primary" href="{{ route('g12-national-exams.exam-language.print-survey',['academic_year_id'=>$enrollment->academic_year_id,'student_id'=>$enrollment->student_id]) }}" target="_blank" rel="noopener"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Form</a>@endif
 </div></td></tr>
-            @empty<tr><td colspan="9" class="text-center text-secondary py-5">No Grade 12 students match these filters.</td></tr>@endforelse
+            @empty<tr><td colspan="8" class="text-center text-secondary py-5">No Grade 12 students match these filters.</td></tr>@endforelse
         </tbody></table></div>
         <div class="card-footer">
             <div id="exam-language-pagination"></div>
@@ -55,6 +90,19 @@
             <noscript>{{ $records->onEachSide(1)->links() }}</noscript>
         </div>
     </section>
+    <div class="modal modal-blur fade" id="g12G9HistoryModal" tabindex="-1" aria-hidden="true" aria-labelledby="g12G9HistoryTitle">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:520px"><form class="modal-content" data-g9-history-form>
+            <div class="modal-header g9-header"><div><h3 class="modal-title" id="g12G9HistoryTitle">G9 National Exams</h3><div class="small mt-2" data-g9-history-student></div></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <div class="alert alert-danger" role="alert" data-g9-history-error hidden></div>
+                <p class="form-hint mb-3">Enter the student's Grade 9 exam details from their previous school. Western G9 records are filled automatically.</p>
+                <div class="mb-3"><label class="form-label" for="g12G9Center">Exam Center</label><input class="form-control" id="g12G9Center" name="exam_center" maxlength="255"></div>
+                <div class="mb-3"><label class="form-label" for="g12G9Date">សម័យប្រឡង៖</label><input class="form-control" id="g12G9Date" name="exam_date" type="date" max="{{ now('Asia/Phnom_Penh')->toDateString() }}"></div>
+                <div class="row g-3"><div class="col-6"><label class="form-label" for="g12G9Room">លេខបន្ទប់៖</label><input class="form-control" id="g12G9Room" name="room_number" maxlength="80"></div><div class="col-6"><label class="form-label" for="g12G9Seat">លេខតុ៖</label><input class="form-control" id="g12G9Seat" name="seat_number" maxlength="80"></div></div>
+            </div>
+            <div class="modal-footer"><button class="btn" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit" data-g9-history-save><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save Changes</button></div>
+        </form></div>
+    </div>
     <div class="modal modal-blur fade" id="examLanguageModal" tabindex="-1" aria-hidden="true" aria-labelledby="examLanguageModalTitle">
         <div class="modal-dialog modal-dialog-centered"><form class="modal-content" data-language-edit-form>
             <div class="modal-header g9-header"><div><h3 class="modal-title" id="examLanguageModalTitle">Edit Exam Language</h3><div class="small mt-2" data-language-student></div></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>

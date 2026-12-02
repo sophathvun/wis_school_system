@@ -11,6 +11,18 @@ use Illuminate\Validation\Rule;
 
 class G12ExamLanguageController
 {
+    public function report(Request $request,string $type,string $format,G12ExamLanguageChoices $forms,\App\Services\G12ExamLanguageReports $reports)
+    {
+        abort_unless((in_array($type,['campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||($type==='list'&&$format==='excel'),404);
+        abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
+        $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
+        $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
+        $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
+        if($type==='list')return response(app(\App\Services\G12ExamLanguageListWorkbook::class)->generate($rows,$year->academic_year))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g12-exam-language-students.xlsx"')->header('Cache-Control','private, no-store');
+        $pages=$reports->pages($rows,$year->academic_year,$type);$logo=app(\App\Services\G9ExamLanguageForms::class)->logo();
+        if($format==='print')return response()->view('g9-national-exams.exam-language-report',compact('pages','logo'))->header('Cache-Control','private, no-store');
+        return response($reports->{$format}($pages,$logo))->header('Content-Type',$format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g12-exam-language-'.$type.'.'.($format==='pdf'?'pdf':'xlsx').'"')->header('Cache-Control','private, no-store');
+    }
     private function validateFilters(Request $request): void
     {
         $request->validate(['academic_year_id'=>'nullable|integer|exists:tb_academic_year,id',
@@ -36,20 +48,63 @@ class G12ExamLanguageController
         if($request->filled('group_id'))$options=$options->filter(fn($e)=>$forms::matchesGroup($e,(string)$request->input('group_id')));
         $students=$options->pluck('student')->filter()->unique('id')->sortBy('full_name_en');
         $records=$forms->rows($request);$total=$records->count();
+        $records->loadMissing('academicTrack');
+        $surveyForms=app(\App\Services\G12ExamSurveyForms::class);
+        $surveyTypes=$records->mapWithKeys(fn($e)=>[$e->id=>$surveyForms->type($e)]);
+        $surveyCount=$surveyTypes->filter()->count();$surveyUnsupported=$total-$surveyCount;
         $selections=G12ExamLanguageSelection::where('academic_year_id',$request->integer('academic_year_id'))->whereIn('student_id',$records->pluck('student_id'))->get()->keyBy('student_id');
-        $languageSummary=array_fill_keys(['khmer','english','not_exam','unselected'],['total'=>0,'male'=>0,'female'=>0]);
+        $languageSummary=array_fill_keys(['khmer','english','not_exam','unselected'],['total'=>0,'male'=>0,'female'=>0,'science'=>0,'social_science'=>0]);
         foreach($records as $record){
             $language=$selections->get($record->student_id)?->exam_language??'unselected';
             $languageSummary[$language]['total']++;
+            $stream=$selections->get($record->student_id)?->exam_stream;
+            if(in_array($language,['khmer','english'],true)&&in_array($stream,['science','social_science'],true))$languageSummary[$language][$stream]++;
             $gender=match(mb_strtolower(trim((string)$record->student->gender))){'male','m','ប្រុស'=>'male','female','f','ស្រី'=>'female',default=>null};
             if($gender)$languageSummary[$language][$gender]++;
         }
         $size=$request->input('per_page','25');$perPage=$size==='all'?max(1,$total):(int)$size;
         $page=max(1,min($request->integer('page',1),(int)ceil(max(1,$total)/$perPage)));
         $records=new \Illuminate\Pagination\LengthAwarePaginator($records->forPage($page,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]);
-        $records->getCollection()->loadMissing(['student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthProvince']);
+        $records->getCollection()->loadMissing(['academicTrack','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthProvince']);
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
-        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary'));
+        $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
+        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','surveyTypes','surveyCount','surveyUnsupported'));
+    }
+
+    public function printSurvey(Request $request,G12ExamLanguageChoices $forms,\App\Services\G12ExamSurveyForms $surveys)
+    {
+        $this->validateFilters($request);
+        abort_unless(Access::allows($request->user(),'exam-language'),403);
+        abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
+        $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
+        $request->validate(['blank_type'=>['nullable',Rule::in(array_keys($surveys::TYPES))]]);
+        if($request->filled('blank_type'))$data=['pages'=>[$surveys->blank($request->string('blank_type')->toString())],'unsupported'=>[]];
+        else{
+            $rows=$forms->rows($request);
+            abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
+            $data=$surveys->pages($rows);
+        }
+        return response()->view('g12-national-exams.exam-language-survey-print',$data+['year'=>$year->academic_year,'logo'=>app(\App\Services\G9ExamLanguageForms::class)->logo()])
+            ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+    }
+
+    public function saveG9History(Request $request,StudentEnrollment $enrollment,G12ExamLanguageChoices $forms,\App\Services\G12G9ExamHistory $history)
+    {
+        abort_unless(Access::allows($request->user(),'exam-language-edit',(int)$enrollment->campus_id),403);
+        abort_unless($forms->base($request,'exam-language-edit')->whereKey($enrollment->id)->exists(),422,'Only eligible Grade 12 enrollments can be updated.');
+        \App\Support\CampusAcademicYear::assertOperating((int)$enrollment->campus_id,(int)$enrollment->academic_year_id);
+        foreach(['exam_center','exam_date','room_number','seat_number'] as $field){$value=trim((string)$request->input($field));$request->merge([$field=>$value!==''?$value:null]);}
+        $data=$request->validate(['exam_center'=>'nullable|string|max:255','exam_date'=>'nullable|date_format:Y-m-d|before_or_equal:today','room_number'=>'nullable|string|max:80','seat_number'=>'nullable|string|max:80','version'=>'required|integer|min:0']);
+        DB::transaction(function()use($request,$enrollment,$history,$data){
+            $student=\App\Models\Student::whereKey($enrollment->student_id)->lockForUpdate()->firstOrFail();
+            $enrollment->setRelation('student',$student);$enrollment->loadMissing('academicYear');
+            abort_if($history->forEnrollments(collect([$enrollment]))[$enrollment->id]['automatic'],409,'This student has a Western G9 exam record. Update the original record in G9 National Exams.');
+            $saved=\App\Models\StudentG9ExamHistory::where('student_id',$student->id)->lockForUpdate()->first();
+            abort_unless((int)($saved?->version??0)===(int)$data['version'],409,'G9 exam details changed since you opened the form. Refresh before editing again.');
+            $saved??=new \App\Models\StudentG9ExamHistory(['student_id'=>$student->id]);
+            $saved->fill(collect($data)->except('version')->all()+['version'=>($saved->version??0)+1,'updated_by'=>$request->user()->id])->save();
+        });
+        return response()->json(['message'=>'G9 exam details saved.'])->header('Cache-Control','private, no-store');
     }
 
     public function save(Request $request,StudentEnrollment $enrollment,G12ExamLanguageChoices $forms)

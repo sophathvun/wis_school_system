@@ -11,7 +11,11 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function(){
     createG9ExamLanguageSchema($this);
+    \Illuminate\Support\Facades\Schema::table('tb_student_enrollment',fn($table)=>$table->unsignedBigInteger('academic_track_id')->nullable());
+    \Illuminate\Support\Facades\Schema::create('tb_academic_track',function($table){$table->id();$table->string('name_en')->nullable();$table->string('name_kh')->nullable();$table->string('stream_type')->nullable();$table->string('language')->nullable();$table->softDeletes();});
     (require database_path('migrations/2026_12_02_000001_create_g12_exam_language_selections.php'))->up();
+    (require database_path('migrations/2026_11_04_000002_create_g9_exam_candidates.php'))->up();
+    (require database_path('migrations/2026_12_02_000002_create_student_g9_exam_histories.php'))->up();
     DB::table('tb_grade')->where('id',1)->update(['grade'=>'Grade 12','grade_short_name'=>'G12']);
     $this->controller=new G12ExamLanguageController;$this->forms=new G12ExamLanguageChoices;
     $this->withoutVite();$this->actingAs($this->admin);
@@ -20,10 +24,12 @@ beforeEach(function(){
 });
 
 it('places the submenu before exam records and lists only Grade 12 enrollments',function(){
+    DB::table('tb_academic_track')->insert(['id'=>1,'name_en'=>'Science - English']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['academic_track_id'=>1]);
     expect(array_keys(G12NationalExamPermissions::submenus())[0])->toBe('exam-language');
     $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
     expect($view->getData()['records']->pluck('student_id')->sort()->values()->all())->toBe([1,2]);
-    expect($view->render())->toContain('Grade 12 Exam Language Choices','Exam Stream','data-stream=');
+    expect($view->render())->toContain('Grade 12 Exam Language Choices','Exam Stream','data-stream=','Science - English');
     $this->get('/g12-national-exams/exam-language')->assertOk();
 });
 
@@ -58,4 +64,165 @@ it('filters saved streams and languages and keeps choices separate by year',func
     expect($this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'exam_language'=>'khmer']))->pluck('student_id')->all())->toBe([2]);
     expect(G12ExamLanguageSelection::count())->toBe(3);
     expect(fn()=>$this->controller->save(g12Request($this->admin,['exam_language'=>'english','exam_stream'=>'science','version'=>0]),StudentEnrollment::find(3),$this->forms))->toThrow(HttpException::class);
+});
+
+it('breaks down language cards by stream with percentages of the filtered language total',function(){
+    foreach([1=>'science',2=>'social_science'] as $student=>$stream)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>$stream,'updated_by'=>1]);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['languageSummary']['english'])->toMatchArray(['total'=>2,'science'=>1,'social_science'=>1]);
+    expect($view->render())->toContain('(50.0%)','(0.0%)');
+    $filtered=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'exam_stream'=>'science']),$this->forms);
+    expect($filtered->getData()['languageSummary']['english'])->toMatchArray(['total'=>1,'science'=>1,'social_science'=>0]);
+    expect($filtered->render())->toContain('(100.0%)');
+});
+
+it('links Western G9 details by exact student code using the latest applicable year',function(){
+    $make=fn($year,$code,$center)=>\App\Models\G9ExamCandidate::create(['academic_year_id'=>$year,'campus_id'=>2,'student_code'=>$code,'name_en'=>'G9 student','data'=>['exam_center'=>$center,'exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
+    $make(2,'00123','Previous G9 center');$latest=$make(1,'00123','Western G9 center');
+    DB::table('tb_academic_year')->insert(['id'=>3,'academic_year'=>'2027-2028']);$make(3,'00123','Future record');
+    $make(1,'123','Different code');
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['g9Histories'][1])->toMatchArray(['automatic'=>true,'exam_center'=>'Western G9 center','room_number'=>'01','seat_number'=>'005']);
+    expect($view->render())->toContain('G9 National Exams','Western G9 center','Western G9');
+    expect(fn()=>$this->controller->saveG9History(g12Request($this->admin,['exam_center'=>'Override','version'=>0]),StudentEnrollment::find(1),$this->forms,new \App\Services\G12G9ExamHistory))->toThrow(HttpException::class);
+    expect($latest->fresh()->data['exam_center'])->toBe('Western G9 center');
+});
+
+it('records external G9 details independently of exam language and protects campus access and versions',function(){
+    $history=new \App\Services\G12G9ExamHistory;
+    $user=g12ExamUser(['view','exam-language','exam-language-edit']);
+    $data=['exam_center'=>'Previous School Center','exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','version'=>0];
+    $save=fn($student,$payload)=>$this->controller->saveG9History(g12Request($user,$payload),StudentEnrollment::find($student),$this->forms,$history);
+    expect(fn()=>$save(2,$data))->toThrow(HttpException::class);
+    $save(1,$data);
+    expect(G12ExamLanguageSelection::count())->toBe(0);
+    $saved=\App\Models\StudentG9ExamHistory::first();
+    expect($saved->room_number)->toBe('007')->and($saved->seat_number)->toBe('0009');
+    expect(fn()=>$save(1,$data))->toThrow(HttpException::class);
+    expect(fn()=>$save(1,array_replace($data,['exam_date'=>'bad date','version'=>1])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    DB::table('tb_student_enrollment')->where('id',4)->update(['student_id'=>1]);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>2]),$this->forms);
+    expect($view->getData()['g9Histories'][4])->toMatchArray(['automatic'=>false,'exam_center'=>'Previous School Center']);
+    expect($view->render())->toContain('Previous School Center','Edit G9 Details');
+});
+
+function g12SurveyEnrollments($test): void
+{
+    DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'M'],['id'=>2,'session_short_name'=>'III'],['id'=>3,'session_short_name'=>'A']]);
+    DB::table('tb_academic_track')->insert([
+        ['id'=>1,'name_en'=>'Science-English','stream_type'=>'science','language'=>'english'],
+        ['id'=>2,'name_en'=>'Science-Khmer','stream_type'=>'science','language'=>'khmer'],
+        ['id'=>3,'name_en'=>'Social Science-Khmer','stream_type'=>'social_science','language'=>'khmer'],
+    ]);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1,'academic_track_id'=>1]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['session_id'=>2,'academic_track_id'=>2]);
+    DB::table('tb_student')->where('id',1)->update(['full_name_kh'=>'ចាន់ ស្រីសុភា','full_name_en'=>'CHAN SREYSOPHEA','gender'=>'female','date_of_birth'=>'2008-01-11','birth_province_kh'=>'រាជធានីភ្នំពេញ']);
+    DB::table('tb_student')->where('id',2)->update(['full_name_kh'=>'សុខ វិសាល','full_name_en'=>'SOK VISAL','gender'=>'male','date_of_birth'=>'2008-05-25']);
+    DB::table('tb_student')->insert(['id'=>5,'student_id'=>'S5','full_name_kh'=>'ហេង សុវណ្ណារ៉ា','full_name_en'=>'HENG SOVANNARA','gender'=>'male','date_of_birth'=>'2008-08-02']);
+    DB::table('tb_student_enrollment')->insert(['id'=>5,'student_id'=>5,'campus_id'=>1,'grade_id'=>1,'class_id'=>1,'academic_year_id'=>1,'academic_track_id'=>3,'session_id'=>2]);
+    \App\Models\StudentG9ExamHistory::create(['student_id'=>1,'exam_center'=>'វិទ្យាល័យព្រះស៊ីសុវត្ថិ','exam_date'=>'2023-08-28','room_number'=>'01','seat_number'=>'005','updated_by'=>1]);
+}
+
+it('prints each blank survey without student information or matching enrollments',function(){
+    $surveys=new \App\Services\G12ExamSurveyForms;$user=g12ExamUser(['view','exam-language']);
+    foreach(array_keys($surveys::TYPES) as $type){
+        $response=$this->controller->printSurvey(g12Request($user,['academic_year_id'=>1,'campus_id'=>999,'blank_type'=>$type]),$this->forms,$surveys);
+        $html=$response->getContent();
+        expect($html)->toContain('data-survey-type="'.$type.'"')->not->toContain('Existing school name','00123',' is-ticked"')
+            ->and(substr_count($html,'data-survey-type='))->toBe(1);
+    }
+    expect(fn()=>$this->controller->printSurvey(g12Request($user,['academic_year_id'=>1,'blank_type'=>'unknown']),$this->forms,$surveys))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$this->controller->printSurvey(g12Request(new \App\Models\User(['id'=>999]),['academic_year_id'=>1,'blank_type'=>'pt_science']),$this->forms,$surveys))->toThrow(HttpException::class);
+});
+
+it('exports campus and overall language statistics with reconciled counts and format permissions',function(){
+    g12SurveyEnrollments($this);
+    foreach([1=>['english','science'],2=>['khmer','science'],5=>['not_exam',null]] as $id=>[$language,$stream])G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$id,'exam_language'=>$language,'exam_stream'=>$stream,'updated_by'=>1]);
+    $reports=new \App\Services\G12ExamLanguageReports;$rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));
+    $pages=$reports->pages($rows,'2026-2027','all');
+    $totals=$pages[0]['tables'][0]['rows'][2]['cells'];
+    expect(array_column(array_slice($totals,2),'value'))->toBe([3,1,0,0,0,0,1,0,1,1,1,0,1]);
+    $campus=$reports->pages($rows,'2026-2027','campus');
+    expect($campus)->toHaveCount(2)->and(count($campus[0]['tables'][0]['headers'][1]))->toBe(9);
+    foreach(['campus','all'] as $type){
+        foreach(['print','excel','pdf'] as $format){
+            $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'page'=>99]),$type,$format,$this->forms,$reports);
+            expect($response->getStatusCode())->toBe(200)->and($response->headers->get('Cache-Control'))->toContain('no-store');
+            if($format==='print')expect($response->getContent())->toContain('Full-day students',$reports::TITLES[$type]);
+            if($format==='pdf')expect($response->getContent())->toStartWith('%PDF');
+            if($format==='excel'){
+                expect($response->getContent())->toStartWith('PK');$file=tempnam(sys_get_temp_dir(),'g12-report');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+                for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
+                expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('orientation="landscape"');$zip->close();unlink($file);
+            }
+            if(getenv('G12_REPORT_QA'))file_put_contents(storage_path('app/private/g12-language-'.$type.'.'.($format==='print'?'html':($format==='excel'?'xlsx':'pdf'))),$response->getContent());
+        }
+    }
+    $user=g12ExamUser(['view','exam-language']);
+    foreach(['print','excel','pdf'] as $format)expect(fn()=>$this->controller->report(g12Request($user,['academic_year_id'=>1]),'all',$format,$this->forms,$reports))->toThrow(HttpException::class);
+    foreach(['print','excel','pdf'] as $format){$permission=DB::table('access_permissions')->where('code','g12-national-exams.exam-language-reports-'.$format)->value('id');DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>$permission,'allowed'=>true]);expect($this->controller->report(g12Request($user,['academic_year_id'=>1,'campus_id'=>2]),'campus',$format,$this->forms,$reports)->getStatusCode())->toBe(200);}
+});
+
+it('keeps unselected and unknown groups separate from Not Exam and handles empty percentages',function(){
+    g12SurveyEnrollments($this);$reports=new \App\Services\G12ExamLanguageReports;
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>null]);
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));
+    $all=$reports->pages($rows,'2026-2027','all');$table=$all[0]['tables'][0];
+    expect(array_column(array_slice($table['rows'][2]['cells'],3),'value'))->toBe(array_fill(0,12,0));
+    expect(array_column(array_slice($table['rows'][3]['cells'],3,4),'value'))->toBe([null,null,null,null]);
+    $campus=$reports->pages($rows,'2026-2027','campus');
+    expect($campus[0]['tables'][0]['rows'][4]['cells'][8]['value'])->toBe(2);
+    expect($campus[0]['tables'][0]['rows'][3]['cells'][8]['value'])->toBe(0);
+});
+
+it('exports the five-sheet student list template with choices and preserved identifiers',function(){
+    g12SurveyEnrollments($this);
+    foreach([1=>['english','science'],2=>['khmer','science'],5=>['not_exam',null]] as $id=>[$language,$stream])G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$id,'exam_language'=>$language,'exam_stream'=>$stream,'reason'=>$id===5?'Abroad':null,'updated_by'=>1]);
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
+    $file=tempnam(sys_get_temp_dir(),'g12-list');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    expect(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '))->toBe(5);
+    expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('CHAN SREYSOPHEA','00123','005','inlineStr');
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('SOK VISAL')->not->toContain('CHAN SREYSOPHEA');
+    expect($zip->getFromName('xl/worksheets/sheet4.xml'))->toContain('Abroad','HENG SOVANNARA');
+    for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
+    foreach(range(1,5) as $sheet){
+        $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$sheet.'.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach($xp->query('//s:sheetData/s:row') as $row){$previous=0;foreach($xp->query('s:c',$row) as $cell){$column=0;foreach(str_split(preg_replace('/\d+$/','',$cell->getAttribute('r'))) as $letter)$column=$column*26+ord($letter)-64;expect($column)->toBeGreaterThan($previous);$previous=$column;}}
+    }
+    $zip->close();unlink($file);
+    if(getenv('G12_REPORT_QA'))file_put_contents(storage_path('app/private/g12-language-student-list.xlsx'),$response->getContent());
+});
+
+it('chooses the three survey templates from enrollment group and track instead of the recorded exam choice',function(){
+    g12SurveyEnrollments($this);$surveys=new \App\Services\G12ExamSurveyForms;
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));$rows->loadMissing('academicTrack');
+    expect($rows->mapWithKeys(fn($e)=>[$e->id=>$surveys->type($e)])->all())->toMatchArray([1=>'pt_science',2=>'ft_science',5=>'ft_social_science']);
+    $e=$rows->firstWhere('id',1);$e->setRelation('session',new \App\Models\Session(['session_short_name'=>'A']));
+    expect($surveys->type($e))->toBe('pt_science');
+    $e->setRelation('session',new \App\Models\Session(['session_short_name'=>'III']));
+    expect($surveys->type($e))->toBeNull();
+    $e->setRelation('session',new \App\Models\Session(['session_short_name'=>'Unknown']));
+    expect($surveys->type($e))->toBeNull();
+    G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>1,'exam_language'=>'khmer','exam_stream'=>'social_science','updated_by'=>1]);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['surveyTypes'][1])->toBe('pt_science')->and($view->getData()['surveyCount'])->toBe(3);
+});
+
+it('prints filtered cross-campus surveys without pagination or saving choices and reports unsupported enrollments',function(){
+    g12SurveyEnrollments($this);$surveys=new \App\Services\G12ExamSurveyForms;
+    $user=g12ExamUser(['view','exam-language']);
+    $response=$this->controller->printSurvey(g12Request($user,['academic_year_id'=>1,'page'=>99,'per_page'=>25]),$this->forms,$surveys);
+    $html=$response->getContent();
+    expect($html)->toContain('data-survey-type="pt_science"','data-survey-type="ft_science"','data-survey-type="ft_social_science"','វិទ្យាល័យព្រះស៊ីសុវត្ថិ','CHAN SREYSOPHEA','005')
+        ->and(substr_count($html,'class="language-letterhead"'))->toBe(3)
+        ->and(substr_count($html,'class="language-checkbox"'))->toBe(13)
+        ->and(G12ExamLanguageSelection::count())->toBe(0)
+        ->and($response->headers->get('Cache-Control'))->toContain('no-store');
+    $single=$this->controller->printSurvey(g12Request($user,['academic_year_id'=>1,'student_id'=>2]),$this->forms,$surveys)->getContent();
+    expect(substr_count($single,'data-survey-type='))->toBe(1)->and($single)->toContain('ft_science')->not->toContain('CHAN SREYSOPHEA');
+    DB::table('tb_student_enrollment')->where('id',2)->update(['academic_track_id'=>null]);
+    $warning=$this->controller->printSurvey(g12Request($user,['academic_year_id'=>1]),$this->forms,$surveys)->getContent();
+    expect($warning)->toContain('1 student(s) not included','SOK VISAL')->and(substr_count($warning,'data-survey-type='))->toBe(2);
+    expect(fn()=>$this->controller->printSurvey(g12Request(new \App\Models\User(['id'=>999]),['academic_year_id'=>1]),$this->forms,$surveys))->toThrow(HttpException::class);
+    if(getenv('G12_SURVEY_QA'))file_put_contents(storage_path('app/private/g12-survey-qa.html'),$html);
 });

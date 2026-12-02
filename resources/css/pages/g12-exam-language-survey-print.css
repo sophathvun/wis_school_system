@@ -1,0 +1,40 @@
+.g12-survey-sheet{display:flex;flex-direction:column;padding:12mm 15mm;min-height:296mm}
+.g12-survey-sheet .language-letterhead{min-height:31mm}
+.g12-survey-sheet .language-logo{width:48mm;padding-top:1mm;left:0;right:auto}
+.g12-survey-sheet .language-motto{margin-left:auto;margin-right:0}
+.g12-survey-sheet .language-logo img{height:34mm}
+.g12-survey-sheet h1{font-size:13pt;line-height:1.85}
+.g12-survey-sheet .language-year{margin:1mm 0;font-family:language-heading,serif;font-size:11pt}
+.survey-subtitle{text-align:center;font:400 11pt/1.9 language-heading,serif;margin:1mm 0 5mm}
+.g12-survey-sheet .language-student{gap:1.5mm}
+.g12-survey-sheet .language-info-row{font-size:9pt;gap:2mm;line-height:1.9}
+.g12-survey-sheet .language-info-row strong{font-family:language-heading,serif;font-size:9pt;font-weight:400;white-space:nowrap}
+.g12-survey-sheet .language-fill{padding:0 .5mm;min-height:5mm;border-bottom-style:dotted}
+.g12-survey-sheet .language-info-row.language-names>span:nth-child(2){flex:1.2}
+.g12-survey-sheet .language-latin{font-size:8.5pt}
+.g12-survey-sheet .language-names .language-fill{font-size:11pt}
+.g12-survey-sheet .language-names .language-latin{font-size:10pt}
+.g12-survey-sheet .survey-birth>span:first-child{flex:1.4}
+.g12-survey-sheet .survey-birth>span:nth-child(2){flex:.7}
+.g12-survey-sheet .survey-birth>span:last-child{flex:1.8}
+.g12-survey-sheet .language-address{font-size:8.5pt}
+.survey-g9{margin-top:4mm;font-size:10pt;line-height:1.9}
+.survey-g9>strong{font-weight:400}
+.survey-g9 .language-info-row{margin-top:1mm}
+.survey-g9 .language-info-row>span:first-child{flex:1.7}
+.survey-g9 .language-info-row>span:first-child .language-fill{white-space:nowrap}
+.survey-g9 .language-info-row>span:nth-child(2){flex:2}
+.survey-g9 .language-info-row>span:nth-child(n+3){flex:.9}
+.g12-survey-sheet .language-declarations{margin-top:4mm;gap:2mm}
+.g12-survey-sheet .language-choice p{font-size:10pt;line-height:1.85}
+.g12-survey-sheet .language-choice strong{font-size:10pt;line-height:1.85}
+.survey-stream-choice{display:inline-flex;align-items:center;gap:1mm;white-space:nowrap}
+.survey-stream-choice .language-small-box{margin-left:0}
+.g12-survey-sheet .language-signatures{margin-top:auto;padding-top:2mm;row-gap:2mm;font-size:9pt;column-gap:4mm}
+.g12-survey-sheet .language-signatures p{font-size:9pt}
+.g12-survey-sheet .language-student-signature{min-height:20mm;position:relative;top:-7mm}
+.g12-survey-sheet .language-guardian-signature,.g12-survey-sheet .language-director-signature{min-height:25mm}
+.g12-survey-sheet .language-dots{min-width:9mm}
+.survey-notice{flex-basis:100%;padding:12px;border:1px solid #e1ad4e;background:#fff8e9;border-radius:10px;color:#6b4b18}
+.survey-notice p{margin:5px 0}.survey-notice ul{padding-left:20px}
+@media print{.g12-survey-sheet{height:auto;min-height:296mm}}

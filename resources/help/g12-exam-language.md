@@ -6,7 +6,13 @@ Go to **G12 National Exams → Select Exam Language**, above **Student Exam Reco
 
 Choose an academic year, campus, Grade 12 class, group, student, exam language, or **Exam Stream** (Science or Social Science). Filters apply automatically. Search within the dropdowns to find an option. The list defaults to 25 students per page; choose All, 25, 50, 75, or 100 in the page-size menu.
 
-The four summary cards show Khmer, English, Not Exam, and Not Selected Yet totals, with male and female counts. Counts follow all filters across every page.
+The **Exam in Khmer** and **Exam in English** cards show Science and Social Science counts with percentages, followed by Total. Each percentage is the stream count divided by that language card's total; empty totals show 0.0%. **Not Exam** and **Not Selected Yet** show totals with male and female counts. Counts follow all filters across every page.
+
+The **Grade** column shows the academic year, campus, class, and group, with the enrollment **Track** below. Track comes from Student Enrollment; **Exam Stream** is the national-exam choice recorded on this page.
+
+The student's current address appears below their parent details in **Parent Information**.
+
+The **Exam Language** column shows the language choice with **Exam Stream** underneath.
 
 ## Record a choice
 
@@ -16,6 +22,46 @@ The four summary cards show Khmer, English, Not Exam, and Not Selected Yet total
 4. Click **Save Changes**. The list and counts refresh.
 
 Each choice belongs to the student and selected academic year. Not Exam clears the examination stream. Changing back to English or Khmer requires a stream and clears the Not Exam reason. If another staff member changed the choice while your form was open, refresh before trying again.
+
+## G9 National Exams history
+
+The **G9 National Exams** column appears before Exam Language. It shows the exam center, **សម័យប្រឡង៖** (exam session date), and **លេខបន្ទប់៖ | លេខតុ៖** (room and seat).
+
+- For students with a Western G9 exam record, details are linked by their exact Student ID. The most recent G9 academic year up to the selected Grade 12 academic year is used. The **Western G9** badge identifies linked details. Correct these details in the original G9 National Exams record.
+- When no matching Western record exists, click **Add G9 Details** in the column. Enter the previous school's exam center, date, room, and seat, then save. Use **Edit G9 Details** to correct them later. You can save these details before selecting the Grade 12 exam language. Unknown details may remain blank.
+- Manual G9 history belongs to the student and is reused across Grade 12 academic years. A Western G9 record takes precedence if one becomes available later. Room and seat numbers preserve leading zeros.
+- Manual entry uses the same campus edit permission as exam-language choices. Other campuses remain view-only. Saving history does not change the original G9 records or create exam candidates.
+
+## Print survey forms
+
+Click **Print Survey Forms** above the list to print all matching eligible students across every page, or **Print Survey Form** beside one student. Viewing Select Exam Language includes survey printing across campuses. The system selects the form from the student's **enrollment Group and Track**, independently of their saved examination choice:
+
+| Group | Enrollment Track | Form |
+| --- | --- | --- |
+| A or M | Science-English | Grade 12 Part-Time Science |
+| III | Science-Khmer | Grade 12 Full-Day Science |
+| III | Social Science-Khmer | Grade 12 Full-Day Social Science |
+
+For an unfilled copy, open **Print Blank Form** and choose one of these three templates. The selected academic year is included; student and family details, G9 history, gender boxes, survey choices, and signatures are left blank. Blank forms can be printed even when no students match the filters.
+
+The preview includes the selected academic year, student and family details, and linked or manually entered G9 exam history. Survey declarations, language/stream choices, and signatures remain blank for the student and guardian to complete. Available gender information is marked automatically. Printing does not save a language choice or modify exam records.
+
+Students with missing or unsupported Group/Track combinations are listed in a warning and are not printed using a guessed form. Correct their enrollment and try again. The batch button count includes eligible forms across all filtered pages. The preview lists any excluded students for review.
+
+Print on **A4 portrait**, **100%** scale, with browser headers and footers turned off. Each student receives one page. All three forms display the Khmer national motto at the top right and **Branding → Report Logo 1** at the top left.
+
+## Print, Excel, and PDF statistics
+
+Use the **Print**, **Excel**, or **PDF** menu above the student list and choose:
+
+The **Excel** menu also includes **បញ្ជីឈ្មោះសិស្សជ្រើសរើសភាសាប្រឡង**. It follows the supplied five-sheet template: Science-Khmer, Social Science-Khmer, Science-English, Not Exam, and statistics. All filters apply across every page. Student IDs, phone numbers, G9 room and seat numbers remain text to preserve leading zeros. Students without a saved exam-language choice are excluded from the four choice lists and noted on the statistics sheet; overall totals include all matching enrollments. The same Excel export permission is required.
+
+- **ស្ថិតិសិស្សជ្រើសរើសភាសាប្រឡង (សាខា)**: one report per matching campus, with Science-English, Science-Khmer, Social Science-Khmer, Not Exam, and other/unselected choices. Each row shows total, male, and female counts for Part-Time, Full-Day, and combined students, with preparation and approval signature spaces.
+- **ស្ថិតិសិស្សជ្រើសរើសភាសាប្រឡង (សរុប)**: campus comparison grouped by Part-Time, Full-Day, and combined students, with overall counts, percentages, and group totals.
+
+Reports use all selected filters across every page. Select **All campus**, **All exam languages**, and **All exam streams** for a complete comparison. Group **A/M** means Part-Time; **III** means Full-Day. Other groups are included in combined totals and noted separately. Students with no saved language, missing stream, or an English/Social Science choice are not counted as Not Exam; they appear as other/unselected in the campus report and in the notes. Overall percentages use each group's total enrollment, so the displayed categories may sum to less than 100% when other/unselected choices exist. A zero denominator displays a dash.
+
+Each format requires its own permission under **Roles & Permissions → G12 National Exams → Select Exam Language**: **Print exam language statistics for all campuses**, **Export exam language statistics to Excel for all campuses**, or **Export exam language statistics to PDF for all campuses**. These actions include all campuses; editing remains restricted by campus. Reports use **Report Logo 1**, internal Khmer fonts, and A4 landscape. Exporting does not modify student choices.
 
 ## Permissions
 

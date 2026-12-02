@@ -26,6 +26,29 @@ if(root){
         pageSize.id='examLanguagePageSize';pageSize.parentElement.replaceWith(field);field.append(label,pageSize);
         setupStaffLocationSelect(form,pageSize,{labelId:'examLanguagePageSizeLabel',optionsId:'examLanguagePageSizeOptions',locationLabel:'Entries per page'});
     }
+    const historyModal=root.querySelector('#g12G9HistoryModal'),historyForm=root.querySelector('[data-g9-history-form]'),historyError=root.querySelector('[data-g9-history-error]'),historySave=root.querySelector('[data-g9-history-save]');
+    let historyButton=null,historyVersion=0,historySaving=false;
+    root.querySelectorAll('[data-g9-history-edit]').forEach(button=>button.addEventListener('click',()=>{
+        historyButton=button;historyError.hidden=true;historyForm.reset();
+        root.querySelector('[data-g9-history-student]').textContent=button.dataset.student;
+        const details=JSON.parse(button.dataset.history);historyVersion=details.version;
+        ['exam_center','exam_date','room_number','seat_number'].forEach(field=>historyForm.elements[field].value=details[field]??'');
+        Modal.getOrCreateInstance(historyModal).show();
+    }));
+    historyModal.addEventListener('hide.bs.modal',event=>{if(historySaving)event.preventDefault();});
+    historyForm.addEventListener('submit',async event=>{
+        event.preventDefault();if(historySaving||!historyButton||!historyForm.reportValidity())return;
+        historySaving=true;historySave.disabled=true;historyError.hidden=true;
+        try{
+            const payload=Object.fromEntries(new FormData(historyForm));payload.version=historyVersion;
+            const response=await fetch(historyButton.dataset.url,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content??''},body:JSON.stringify(payload)});
+            if(response.redirected||[401,419].includes(response.status))throw new Error('Your session expired. Refresh the page and sign in again.');
+            const data=await response.json();
+            if(!response.ok)throw new Error(Object.values(data.errors??{}).flat().join('\n')||data.message||'Unable to save G9 exam details.');
+            historySaving=false;Modal.getOrCreateInstance(historyModal).hide();window.location.reload();
+        }catch(failure){historyError.textContent=failure.message;historyError.hidden=false;}
+        finally{historySaving=false;historySave.disabled=false;}
+    });
     const modalElement=root.querySelector('#examLanguageModal'),editor=root.querySelector('[data-language-edit-form]'),reasonField=root.querySelector('[data-language-reason-field]'),error=root.querySelector('[data-language-edit-error]'),save=root.querySelector('[data-language-save]');
     const languageSelect=editor.elements.exam_language;
     const languageCombo=setupStaffLocationSelect(editor,languageSelect,{labelId:'editExamLanguageLabel',optionsId:'editExamLanguageOptions',locationLabel:'Exam language'});

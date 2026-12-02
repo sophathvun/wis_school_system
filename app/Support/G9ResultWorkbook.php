@@ -56,13 +56,14 @@ class G9ResultWorkbook
                         }
                         $column+=$cell['colspan'];
                     }
-                    $add($cells,$type==='list'?30:24);
+                    $add($cells,$page['table_header_height']??($type==='list'?30:24));
                 }
                 if($type==='subject'&&!empty($table['caption']))$merged($table['caption'],'section',27);
                 foreach($table['rows'] as $row){
                     if(!empty($row['grand_total']))$merged('','plain',9);
                     if(isset($row['section'])){$merged($row['section'],'section',25);continue;}
                     $cells=[];
+                    $bodyColumn=0;
                     foreach($row['cells'] as $cell){
                         $style=$cell['style'];
                         if(in_array($type,['doeys','branch'],true))$style.=' doeys';
@@ -70,7 +71,10 @@ class G9ResultWorkbook
                         if($type==='wis')$style.=' fit';
                         if(!empty($row['total']))$style.=' total';
                         if(in_array($row['outcome']??'',['failed','absent'],true))$style.=' strike';
-                        $cells[]=['value'=>$cell['value'],'style'=>$style];
+                        $cells[$bodyColumn]=['value'=>$cell['value'],'style'=>$style];
+                        $span=$cell['colspan']??1;
+                        if($span>1)$merges[]=$this->column($bodyColumn+1).(count($sheetRows)+1).':'.$this->column($bodyColumn+$span).(count($sheetRows)+1);
+                        $bodyColumn+=$span;
                     }
                     $add($cells,$type==='list'?20:22);
                 }

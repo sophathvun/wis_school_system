@@ -129,7 +129,7 @@ class G9ExamLanguageReports
             'default_font'=>'languagebody','default_font_size'=>9]);
         $pdf->SetTitle($pages[0]['custom_title']);
         $pdf->WriteHTML(file_get_contents(resource_path('css/pages/g9-exam-language-report.css')),\Mpdf\HTMLParserMode::HEADER_CSS);
-        foreach($pages as $index=>$page){if($index)$pdf->AddPage();$pdf->WriteHTML(view('g9-national-exams.exam-language-report-page',compact('page','logo'))->render());}
+        foreach($pages as $index=>$page){if($index)$pdf->AddPage();$pdf->WriteHTML(view($page['report_page_view']??'g9-national-exams.exam-language-report-page',compact('page','logo'))->render());}
         return $pdf->Output('',\Mpdf\Output\Destination::STRING_RETURN);
     }
 }

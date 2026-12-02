@@ -1,0 +1,12 @@
+<td data-label="G9 National Exams">
+    <div class="exam-language-g9-history">
+        <div class="school-profile-khmer fw-semibold text-nowrap">{{ $g9['exam_center'] ?: '—' }}</div>
+        <div class="school-profile-khmer small mt-1">សម័យប្រឡង៖ {{ filled($g9['exam_date']) ? \App\Support\G9CandidateReport::khmerDate($g9['exam_date']) : '—' }}</div>
+        <div class="school-profile-khmer small mt-1 text-nowrap">លេខបន្ទប់៖ {{ filled($g9['room_number']) ? $g9['room_number'] : '—' }} <span class="text-secondary mx-1">|</span> លេខតុ៖ {{ filled($g9['seat_number']) ? $g9['seat_number'] : '—' }}</div>
+        @if($g9['automatic'])
+            <span class="badge bg-blue-lt mt-2" title="Filled from the student's most recent Western G9 exam record up to this academic year"><i class="ti ti-link me-1" aria-hidden="true"></i>Western G9</span>
+        @elseif(in_array((int)$enrollment->campus_id,$editCampuses,true))
+            <button class="btn btn-sm btn-outline-primary mt-2" type="button" data-g9-history-edit data-url="{{ route('g12-national-exams.exam-language.g9-history.save',$enrollment) }}" data-student="{{ $enrollment->student->student_id.' | '.$enrollment->student->full_name_kh.' | '.$enrollment->student->full_name_en }}" data-history="{{ json_encode($g9) }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>{{ $g9['version'] ? 'Edit G9 Details' : 'Add G9 Details' }}</button>
+        @endif
+    </div>
+</td>
