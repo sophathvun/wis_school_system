@@ -7,6 +7,7 @@ use ZipArchive;
 
 class G12ExamLanguageMoeysWorkbook
 {
+    protected string $module='g12';
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     private function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
     private function put($doc,$xp,string $ref,$value): void
@@ -30,8 +31,9 @@ class G12ExamLanguageMoeysWorkbook
     }
     public function generate($rows,string $year,string $stream,string $language='khmer'): string
     {
+        $grade=$this->module==='g9'?9:12;$start=$grade===9?7:8;$footer=$start+22;
         $rows=$rows->sortBy(fn($enrollment)=>trim((string)$enrollment->student->full_name_kh),SORT_STRING)->values();
-        $path=tempnam(sys_get_temp_dir(),'g12-moeys-');copy(resource_path('templates/g12-exam-language-moeys.xlsx'),$path);
+        $path=tempnam(sys_get_temp_dir(),$this->module.'-moeys-');copy(resource_path('templates/'.$this->module.'-exam-language-moeys.xlsx'),$path);
         try{
             $zip=new ZipArchive;if($zip->open($path)!==true)throw new \RuntimeException('Cannot open MoEYS template.');
             [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
@@ -46,12 +48,12 @@ class G12ExamLanguageMoeysWorkbook
             $alignment->setAttribute('horizontal','center');$alignment->setAttribute('vertical','center');$centerStyle->setAttribute('applyAlignment','1');
             $centerStyleId=$formats->childNodes->length;$formats->appendChild($centerStyle);$formats->setAttribute('count',(string)$formats->childNodes->length);
             $zip->addFromString('xl/styles.xml',$styleDoc->saveXML());
-            $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="8"]')->item(0)->cloneNode(true);
+            $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="'.$start.'"]')->item(0)->cloneNode(true);
             $count=max(21,$rows->count());$shift=$count-21;
             $footers=[];
-            foreach(iterator_to_array($xp->query('//s:sheetData/s:row[number(@r)>=8]')) as $row){if((int)$row->getAttribute('r')>=30)$footers[]=$row->cloneNode(true);$data->removeChild($row);}
+            foreach(iterator_to_array($xp->query('//s:sheetData/s:row[number(@r)>='.$start.']')) as $row){if((int)$row->getAttribute('r')>=$footer)$footers[]=$row->cloneNode(true);$data->removeChild($row);}
             for($i=0;$i<$count;$i++){
-                $rn=$i+8;$r=$prototype->cloneNode(true);$r->setAttribute('r',(string)$rn);
+                $rn=$i+$start;$r=$prototype->cloneNode(true);$r->setAttribute('r',(string)$rn);
                 foreach($r->childNodes as $cell)if($cell instanceof \DOMElement&&$cell->localName==='c'){
                     $cell->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$cell->getAttribute('r')));
                     if(preg_match('/^[BC]\d+$/',$cell->getAttribute('r')))$cell->setAttribute('s',(string)$bodyStyleId);
@@ -59,7 +61,7 @@ class G12ExamLanguageMoeysWorkbook
                 }
                 $data->appendChild($r);$e=$rows->values()->get($i);
                 $gender=$e?match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប','female','f','ស្រី'=>'ស',default=>''}:'';
-                $class=$e?preg_replace('/^(?:GRADE\s*|G)?12\s*[-_]?\s*/i','',trim((string)$e->schoolClass?->class_name)):'';
+                $class=$e?preg_replace('/^(?:GRADE\s*|G)?'.$grade.'\s*[-_]?\s*/i','',trim((string)$e->schoolClass?->class_name)):'';
                 $values=$e?[$i+1,$e->student->full_name_kh,$gender,$e->student->date_of_birth?->format('d/m/Y')??'',$class,'']:array_fill(0,6,'');
                 foreach($values as $ci=>$value)$this->put($doc,$xp,chr(65+$ci).$rn,$value??'');
             }
@@ -75,15 +77,15 @@ class G12ExamLanguageMoeysWorkbook
             $campusName=preg_replace('/^ចំការដូង\s*[១1]$/u','ចំការដូង',$campusName);
             $schoolName=preg_replace('/\s*សាខា.*$/u','',trim((string)($campus?->school_name_kh?:'វិទ្យាល័យ វេស្ទើនអន្តរជាតិ')));
             $this->put($doc,$xp,'A4',$schoolName.' សាខា'.$campusName.($language==='english'?' (អង់គ្លេស)':''));
-            $this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
-            $this->put($doc,$xp,'A6','បញ្ជីឈ្មោះសិស្សថ្នាក់ទី១២ ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
-            $signoff=app(ExamLanguageSignoffs::class)->get('g12',(int)$rows->first()->academic_year_id,(int)$rows->first()->campus_id);
+            if($grade===12)$this->put($doc,$xp,'A5',$stream==='science'?'ថ្នាក់វិទ្យាសាស្ត្រ':'ថ្នាក់វិទ្យាសាស្ត្រសង្គម');
+            $this->put($doc,$xp,'A'.($start-2),'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី'.G9CandidateReport::digits((string)$grade).' ចំណេះទូទៅ សម្រាប់ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
+            $signoff=app(ExamLanguageSignoffs::class)->get($this->module,(int)$rows->first()->academic_year_id,(int)$rows->first()->campus_id);
             $dates=!empty($signoff['approved_date'])
                 ?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus)
                 :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
-            $this->put($doc,$xp,'C'.(30+$shift),$dates[0]);
-            $this->put($doc,$xp,'C'.(31+$shift),$dates[1]);
-            $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.(32+$shift));
+            $this->put($doc,$xp,'C'.($footer+$shift),$dates[0]);
+            $this->put($doc,$xp,'C'.($footer+1+$shift),$dates[1]);
+            $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.($footer+2+$shift));
             $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());\App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();return file_get_contents($path);
         }finally{unlink($path);}
     }

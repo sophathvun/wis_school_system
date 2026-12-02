@@ -8,6 +8,39 @@ use App\Models\{G9ExamLanguageSelection,User};
 use App\Services\G9ExamLanguageReports;
 use Illuminate\Support\Facades\DB;
 
+it('exports the G9 MoEYS template with required filters and shared G12 formatting',function(){
+    languageReportRecords($this);
+    G9ExamLanguageSelection::where('student_id',5)->update(['exam_language'=>'khmer','reason'=>null]);
+    DB::table('tb_student')->where('id',1)->update(['full_name_kh'=>'ខ សិស្ស','gender'=>'male','date_of_birth'=>'2011-01-25']);
+    DB::table('tb_student')->where('id',5)->update(['full_name_kh'=>'ក សិស្ស','gender'=>'female','date_of_birth'=>'2010-02-15']);
+    DB::table('tb_class')->where('id',1)->update(['class_name'=>'9A']);
+    DB::table('exam_language_signoffs')->insert(['module'=>'g9','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer'];
+    $report=fn($f,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f),'moeys','excel',$this->forms,new G9ExamLanguageReports);
+    foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$report(array_replace($filters,['exam_language'=>'not_exam'])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $response=$report($filters+['page'=>99,'per_page'=>25]);expect($response->getContent())->toStartWith('PK');
+    $file=tempnam(sys_get_temp_dir(),'g9-moeys');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    $value=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+    expect($value('A5'))->toContain('ថ្នាក់ទី៩')->not->toContain('ថ្នាក់ទី១២');
+    expect($value('B7'))->toBe('ក សិស្ស')->and($value('B8'))->toBe('ខ សិស្ស')->and($value('B9'))->toBe('');
+    expect($value('C7'))->toBe('ស')->and($value('C8'))->toBe('ប')->and($value('D7'))->toBe('15/02/2010')->and($value('E7'))->toBe('A');
+    expect($xp->evaluate('string(//s:c[@r="A7"]/s:v)'))->toBe('1');
+    $dates=app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines('2026-12-02',$this->forms->rows(g12Request($this->admin,$filters))->first()->campus);
+    expect($value('C29'))->toBe($dates[0])->and($value('C30'))->toBe($dates[1]);
+    $styles=new \DOMDocument;$styles->loadXML($zip->getFromName('xl/styles.xml'));$sx=new \DOMXPath($styles);$sx->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    foreach(['A7','C7','D7','E7'] as $ref){$id=(int)$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)')+1;expect($sx->evaluate('string(//s:cellXfs/s:xf['.$id.']/s:alignment/@horizontal)'))->toBe('center');}
+    foreach(['B7','C7'] as $ref){$id=(int)$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)')+1;$font=(int)$sx->evaluate('string(//s:cellXfs/s:xf['.$id.']/@fontId)')+1;expect($sx->evaluate('string(//s:fonts/s:font['.$font.']/s:name/@val)'))->toBe('Khmer OS Siemreap');}
+    foreach(range(0,$zip->numFiles-1) as $i)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
+    $zip->close();unlink($file);
+    $user=examLanguageUser(['view','exam-language']);expect(fn()=>$report($filters,$user))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $rows=$this->forms->rows(g12Request($this->admin,$filters));$expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,24,$rows->first()));
+    $bytes=app(\App\Services\G9ExamLanguageMoeysWorkbook::class)->generate($expanded,'2026-2027','','english');
+    file_put_contents($file,$bytes);$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($xml)->toContain('A1:F34','C32:F32',' (អង់គ្លេស)');$zip->close();unlink($file);
+});
+
 function languageReportRecords($test)
 {
     DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'M'],['id'=>2,'session_short_name'=>'III'],['id'=>3,'session_short_name'=>'A']]);

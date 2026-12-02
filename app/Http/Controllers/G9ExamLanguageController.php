@@ -33,11 +33,13 @@ class G9ExamLanguageController
     }
     public function report(Request $request,string $type,string $format,G9ExamLanguageForms $forms,\App\Services\G9ExamLanguageReports $reports)
     {
-        abort_unless(in_array($type,['list','campus','all'],true)&&in_array($format,['print','excel','pdf'],true),404);
+        abort_unless((in_array($type,['list','campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||($type==='moeys'&&$format==='excel'),404);
         abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
         $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
+        if($type==='moeys')$request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer']);
         $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
         $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 9 students match the selected filters.');
+        if($type==='moeys')return response(app(\App\Services\G9ExamLanguageMoeysWorkbook::class)->generate($rows,$year->academic_year,'',$request->input('exam_language')))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g9-student-list-moeys.xlsx"')->header('Cache-Control','private, no-store');
         if($type==='list'&&$format==='excel')return response(app(\App\Services\G9ExamLanguageListWorkbook::class)->generate($rows,$year->academic_year))->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->header('Content-Disposition','attachment; filename="g9-exam-language-students.xlsx"')->header('Cache-Control','private, no-store');
         $pages=$reports->pages($rows,$year->academic_year,$type);
         if($format==='print')return response()->view('g9-national-exams.exam-language-report',['pages'=>$pages,'logo'=>$forms->logo()])->header('Cache-Control','private, no-store');

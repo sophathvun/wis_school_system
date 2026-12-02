@@ -93,3 +93,5 @@ In Edit Exam Language, enter the Phone Number below Exam Language. Numbers are f
 The Print dropdown includes Khmer and English examination language contracts. These open the supplied blank templates on one A4 portrait page for handwritten completion and signatures. No student data is filled in. The Print report permission is required.
 
 The PDF dropdown also includes both blank examination language contracts. Each downloads as a single A4 PDF matching its supplied template. This uses the separate PDF report permission. Blank contracts remain available when the selected filters return no students.
+
+The Excel menu also offers the Grade 9 MoEYS student list. Select Campus and Exam Language (Khmer or English) first. It uses the supplied G9 template and all matching students across list pages, sorted by Khmer name. Names/gender use Khmer OS Siemreap; numbering, gender, DOB and class are centered. DOB uses DD/MM/YYYY, gender is abbreviated, and class shows its letter. Campus headings and approval-date lunar/solar lines follow the G12 MoEYS export, using G9 Statistics Signature Settings. The Excel report permission is required.

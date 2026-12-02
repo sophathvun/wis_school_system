@@ -44,6 +44,12 @@
                 <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu">
                     <div class="g9-report-menu-heading"><span>Choose a report</span><span class="g9-report-format"><i class="ti {{ $icon }}" aria-hidden="true"></i>{{ $label }}</span></div>
                     @if($records->total())
+                @if($format==='excel')
+                @php($moeysReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true))
+                @if($moeysReady)<a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.report',['type'=>'moeys','format'=>'excel',...request()->except(['page','per_page','type','format'])]) }}">@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)</span><small>{{ $moeysReady?'Export using the MoEYS template':'Select Campus and Exam Language first' }}</small></span>
+                @if($moeysReady)</a>@else</div>@endif
+                @endif
                     @foreach(\App\Services\G9ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g9-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ ['list'=>'ti-list-details','campus'=>'ti-building','all'=>'ti-buildings'][$type] }}" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $title }}{{ $format==='excel'&&$type==='list'?' (EXCEL)':'' }}</span><small>{{ ['list'=>'Student language selections','campus'=>'Statistics by campus','all'=>'Statistics across all campuses'][$type] }}</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>@endforeach
                     @endif
                     @if(in_array($format,['print','pdf'],true))
