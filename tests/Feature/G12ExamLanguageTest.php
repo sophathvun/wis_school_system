@@ -378,6 +378,11 @@ it('exports language-specific combined MoEYS lists and reconciled statistics',fu
         expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain(\App\Models\Student::find(1)->full_name_kh)->not->toContain(\App\Models\Student::find(2)->full_name_kh);
         if($language==='khmer')expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain(\App\Models\Student::find(2)->full_name_kh);
         $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys-combined-'.$language.'.xlsx'));
+        $templateStats=new \DOMDocument;$templateStats->loadXML($source->getFromName('xl/worksheets/sheet'.($sheetCount-1).'.xml'));
+        $templateXp=new \DOMXPath($templateStats);$templateXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach(['cols','mergeCells','pageMargins'] as $element)expect($stats->saveXML($xp->query('//s:'.$element)->item(0)))->toBe($templateStats->saveXML($templateXp->query('//s:'.$element)->item(0)));
+        foreach($templateXp->query('//s:sheetData/s:row') as $row)expect($xp->evaluate('string(//s:row[@r="'.$row->getAttribute('r').'"]/@ht)'))->toBe($row->getAttribute('ht'));
+        expect($xp->evaluate('string(//s:c[@r="A7"]/s:is/s:t)'))->toBe('សម្រាប់ឆ្នាំសិក្សា៖ ២០២៦-២០២៧');
         foreach([$source,$zip] as $archive){$doc=new \DOMDocument;$doc->loadXML($archive->getFromName('xl/worksheets/sheet'.$sheetCount.'.xml'));$cells=[];foreach($doc->getElementsByTagName('c') as $cell)if(!in_array($cell->getAttribute('r'),['A5','O15','O16'],true))$cells[$cell->getAttribute('r')]=$doc->saveXML($cell);$snapshots[]=$cells;}
         expect(array_pop($snapshots))->toBe(array_pop($snapshots));
         $repeaterXp=new \DOMXPath($doc);$repeaterXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
