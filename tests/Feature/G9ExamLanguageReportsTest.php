@@ -63,6 +63,18 @@ it('exports list, campus and all-campus reports as print, native Excel and Khmer
             expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain('Student 2')->not->toContain('00123');
             expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('Abroad');
             expect($zip->getFromName('xl/worksheets/sheet4.xml'))->not->toContain('#REF!','<f');
+            foreach([1=>'khmer',2=>'english',3=>'not_exam'] as $sheetNumber=>$language){
+                $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$sheetNumber.'.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                $text=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+                expect($text('R4'))->toBe('សាខា');
+                $studentId=['khmer'=>1,'english'=>2,'not_exam'=>5][$language];
+                $campus=DB::table('tb_student_enrollment as e')->join('tb_school_info as c','c.id','=','e.campus_id')->where('e.student_id',$studentId)->value('c.campus_name_en');
+                expect($text('R5'))->toBe($campus)->and($text('Q5'))->toBe(['khmer'=>'Khmer','english'=>'English','not_exam'=>'Not Exam'][$language]);
+                expect($text('S5'))->toBe($language==='not_exam'?'Abroad':'');
+                expect($xp->evaluate('string(//s:dimension/@ref)'))->toBe('B1:S5');
+                expect($xp->evaluate('string(//s:mergeCell[1]/@ref)'))->toBe('B1:S1');
+            }
+
             foreach(range(1,4) as $n){$doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$n.'.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');foreach($xp->query('//s:sheetData/s:row') as $row){$previous=0;foreach($xp->query('s:c',$row) as $cell){$column=0;foreach(str_split(preg_replace('/\d+$/','',$cell->getAttribute('r'))) as $letter)$column=$column*26+ord($letter)-64;expect($column)->toBeGreaterThan($previous);$previous=$column;}}}
         }
         if($type==='all')expect($sheet)->toContain('orientation="landscape"','mergeCell');

@@ -1,0 +1,7 @@
+[data-signoff-settings] .staff-form-field{min-width:0}
+[data-signoff-settings] .signoff-calendar-toggle{position:absolute;right:.6rem;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:var(--tblr-primary-lt);color:var(--tblr-primary)}
+[data-signoff-settings] .date-picker .form-control{padding-right:3rem}
+[data-signoff-settings] .card-header{flex-wrap:wrap;gap:1rem}
+[data-signoff-settings] fieldset{min-width:0}
+.signoff-modal .modal-dialog{width:calc(100% - 2rem);max-width:900px;margin-left:auto;margin-right:auto}
+.signoff-modal [data-signoff-settings]{width:100%;margin-bottom:0;border:0}

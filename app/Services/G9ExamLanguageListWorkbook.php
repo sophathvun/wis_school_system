@@ -12,6 +12,20 @@ use ZipArchive;
 class G9ExamLanguageListWorkbook
 {
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    private function addCampusColumn($doc,$xp): void
+    {
+        // Insert R after exam language (Q), moving the template's remarks to S.
+        foreach($xp->query('//s:sheetData/s:row') as $row){
+            $rn=$row->getAttribute('r');$row->setAttribute('spans','2:19');
+            $remarks=$xp->query('s:c[@r="R'.$rn.'"]',$row)->item(0);
+            if($remarks)$remarks->setAttribute('r','S'.$rn);
+            $source=$xp->query('s:c[@r="Q'.$rn.'"]',$row)->item(0);
+            if($source){$campus=$source->cloneNode(true);$campus->setAttribute('r','R'.$rn);$row->insertBefore($campus,$remarks);}
+        }
+        foreach($xp->query('//s:col') as $col)if($col->getAttribute('min')==='18'){$col->setAttribute('min','19');$col->setAttribute('max','19');$new=$col->cloneNode(true);$new->setAttribute('min','18');$new->setAttribute('max','18');$new->setAttribute('width','12');$col->parentNode->insertBefore($new,$col);}
+        foreach($xp->query('//s:mergeCell') as $merge)$merge->setAttribute('ref',preg_replace('/:R(\d+)$/',':S$1',$merge->getAttribute('ref')));
+        $this->put($doc,$xp,'R4','សាខា');
+    }
     private function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
     private function put($doc,$xp,string $ref,$value): void
     {
@@ -44,19 +58,20 @@ class G9ExamLanguageListWorkbook
             $zip=new ZipArchive;if($zip->open($path)!==true)throw new \RuntimeException('Cannot open G9 list template.');
             foreach($groups as $number=>$records){
                 [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$number.'.xml'));
+                $this->addCampusColumn($doc,$xp);
                 $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="5"]')->item(0)->cloneNode(true);
                 foreach(iterator_to_array($xp->query('//s:sheetData/s:row[number(@r)>=5]')) as $r)$data->removeChild($r);
                 $this->put($doc,$xp,'B2','ឆ្នាំសិក្សា៖ '.G9CandidateReport::digits($year).' (សាខា '.$campuses.')');
-                if($records->isEmpty()){$data->appendChild($prototype);foreach(range('B','R') as $col)$this->put($doc,$xp,$col.'5','');}
+                if($records->isEmpty()){$data->appendChild($prototype);foreach(range('B','S') as $col)$this->put($doc,$xp,$col.'5','');}
                 foreach($records->values() as $i=>$e){
                     $rn=$i+5;$r=$prototype->cloneNode(true);$r->setAttribute('r',(string)$rn);
                     foreach($r->childNodes as $c)if($c instanceof \DOMElement&&$c->localName==='c')$c->setAttribute('r',preg_replace('/\d+$/',(string)$rn,$c->getAttribute('r')));
                     $data->appendChild($r);$f=$forms->form($e);$choice=$choices->get($e->student_id);
                     $gender=match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប្រុស','female','f','ស្រី'=>'ស្រី',default=>''};
-                    $values=[$i+1,$f['name_kh'],$f['name_en'],$gender,$f['dob'],$f['nationality'],$f['birthplace'],G9ExamLanguageForms::currentAddress($e->student),(string)$f['student_code'],$f['grade'],(string)$f['phone'],$f['father'],$f['father_occupation'],$f['mother'],$f['mother_occupation'],['khmer'=>'Khmer','english'=>'English','not_exam'=>'Not Exam'][$choice->exam_language],$choice->reason??''];
+                    $values=[$i+1,$f['name_kh'],$f['name_en'],$gender,$f['dob'],$f['nationality'],$f['birthplace'],G9ExamLanguageForms::currentAddress($e->student),(string)$f['student_code'],$f['grade'],(string)$f['phone'],$f['father'],$f['father_occupation'],$f['mother'],$f['mother_occupation'],['khmer'=>'Khmer','english'=>'English','not_exam'=>'Not Exam'][$choice->exam_language],$e->campus?->campus_name_en??'',$choice->reason??''];
                     foreach($values as $ci=>$value)$this->put($doc,$xp,chr(66+$ci).$rn,$value??'');
                 }
-                $xp->query('//s:dimension')->item(0)->setAttribute('ref','B1:R'.max(5,$records->count()+4));
+                $xp->query('//s:dimension')->item(0)->setAttribute('ref','B1:S'.max(5,$records->count()+4));
                 $zip->addFromString('xl/worksheets/sheet'.$number.'.xml',$doc->saveXML());
             }
             [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet4.xml'));

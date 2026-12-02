@@ -2,6 +2,7 @@
 @section('title','G9 National Exams — Select Exam Language')
 @section('page-header','')
 @section('content')
+@vite(['resources/js/examLanguageSignoff.js','resources/css/pages/exam-language-signoff.css'])
 @vite(['resources/css/pages/g9-national-exams.css','resources/css/pages/g9-exam-language.css','resources/js/g9ExamLanguage.js'])
 <div data-exam-language>
     <section class="card mb-3">
@@ -30,7 +31,7 @@
     <section class="card">
         <div class="card-header g9-header flex-wrap gap-2"><div><h3 class="card-title">Grade 9 Language Selection Forms</h3><div class="small mt-1">Print, complete by hand, and sign.</div></div><span class="exam-language-count ms-auto">{{ number_format($records->total()) }} students</span>
             @if(request('academic_year_id') && $editCampuses)
-            <a class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g9','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
+            <a data-signoff-open class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g9','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
             @endif
             @if($printCampuses)
             @if(request('academic_year_id'))<a class="btn btn-sm btn-outline-light" href="{{ route('g9-national-exams.exam-language.print',[...request()->except(['page','per_page','student_id']),'blank'=>1]) }}" target="_blank" rel="noopener"><i class="ti ti-file me-1" aria-hidden="true"></i>Blank Form</a>@endif

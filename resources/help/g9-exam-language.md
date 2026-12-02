@@ -82,6 +82,8 @@ The **Excel → បញ្ជីសិស្សជ្រើសរើសភាស�
 
 ## Campus statistics signature settings
 
-Click **Statistics Signature Settings** immediately before the Blank Form button in the list header. Choose a permitted campus and load its settings, then enter the **Prepared by** and **Approved by** name, date, and position. Save Settings. Settings are separate for each campus, academic year, and G9/G12 workspace. Users need the existing campus exam-language edit permission.
+Click **Statistics Signature Settings** immediately before the Blank Form button in the list header. Choose a permitted campus; its settings load automatically in the modal. Then enter the **Prepared by** and **Approved by** name, date, and position. Click Save Settings. A SweetAlert confirmation appears after saving; click OK to close the modal. Settings are separate for each campus, academic year, and G9/G12 workspace. Users need the existing campus exam-language edit permission.
 
 Campus statistics use these settings in Print, Excel, and PDF. The student-list workbook also uses them on its statistics sheet when exporting a single campus. For combined campus workbooks, signature fields remain blank. Blank settings leave spaces for handwritten completion. These fields describe report signatories and do not approve or change student exam choices.
+
+The campus and staff dropdowns are searchable. Staff choices are limited to the loaded campus; selecting a staff member fills their HRM position automatically. Dates can be typed as DD-MMM-YYYY or selected from the calendar. Click Today in the calendar to use today's date.

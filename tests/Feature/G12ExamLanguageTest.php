@@ -194,6 +194,16 @@ it('exports the five-sheet student list template with choices and preserved iden
 });
 
 it('saves campus-year signatories with campus authorization and displays them in statistics and template Excel',function(){
+    \Illuminate\Support\Facades\Schema::create('access_positions',function($t){$t->id();$t->string('name');});
+    \Illuminate\Support\Facades\Schema::create('hrm_staff',function($t){$t->id();$t->string('name_kh')->nullable();$t->string('name_en');$t->string('staff_code')->nullable();$t->integer('primary_campus_id');$t->integer('position_id')->nullable();$t->boolean('status')->default(true);$t->softDeletes();});
+    \Illuminate\Support\Facades\Schema::create('hrm_staff_campuses',function($t){$t->integer('staff_id');$t->integer('campus_id');$t->boolean('status')->default(true);});
+    \Illuminate\Support\Facades\DB::table('access_positions')->insert(['id'=>1,'name'=>'HRM Position']);
+    \Illuminate\Support\Facades\DB::table('hrm_staff')->insert([
+        ['id'=>1,'name_en'=>'Own Campus Person','primary_campus_id'=>1,'position_id'=>1],
+        ['id'=>2,'name_en'=>'Other Campus Person','primary_campus_id'=>2,'position_id'=>1],
+        ['id'=>3,'name_en'=>'Assigned Campus Person','primary_campus_id'=>2,'position_id'=>1],
+    ]);
+    \Illuminate\Support\Facades\DB::table('hrm_staff_campuses')->insert(['staff_id'=>3,'campus_id'=>1,'status'=>true]);
     g12SurveyEnrollments($this);$controller=new \App\Http\Controllers\ExamLanguageSignoffController;$service=new \App\Services\ExamLanguageSignoffs;$user=g12ExamUser(['view','exam-language','exam-language-edit']);
     $data=['academic_year_id'=>1,'campus_id'=>1,'prepared_name'=>'Prepared Person','prepared_date'=>'2026-12-01','prepared_position'=>'Academic Officer','approved_name'=>'Approved Person','approved_date'=>'2026-12-02','approved_position'=>'Campus Director'];
     $controller->save(g12Request($user,$data),'g12');
@@ -205,6 +215,18 @@ it('saves campus-year signatories with campus authorization and displays them in
     expect($report->getContent())->toContain('Prepared Person','Approved Person','Academic Officer','Campus Director');
     $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
     $path=tempnam(sys_get_temp_dir(),'signoff');file_put_contents($path,$response->getContent());$zip=new \ZipArchive;$zip->open($path);expect($zip->getFromName('xl/worksheets/sheet5.xml'))->toContain('Prepared Person','Campus Director');$zip->close();unlink($path);
+    $modal=$controller->edit(g12Request($user,['academic_year_id'=>1,'campus_id'=>1,'modal'=>1]),'g12',$service);
+    expect($modal->name())->toBe('shared.exam-language-signoff-content');
+    expect($modal->with('errors',new \Illuminate\Support\ViewErrorBag)->render())->not->toContain('Back to students','>Load</button>')->toContain('data-signoff-save','data-bs-dismiss="modal"');
+    $jsonRequest=g12Request($user,['academic_year_id'=>1,'campus_id'=>1]);$jsonRequest->headers->set('Accept','application/json');
+    $options=$controller->edit($jsonRequest,'g12',$service)->getData(true);
+    expect(array_column($options['staff'],'id'))->toBe([3,1])->and($options['settings']['prepared_name'])->toBe('Prepared Person');
+    $saveRequest=g12Request($user,$data);$saveRequest->headers->set('Accept','application/json');
+    expect($controller->save($saveRequest,'g12')->getData(true)['message'])->toBe('Statistics signature settings saved.');
+    $html=$view->render();expect($html)->toContain('Own Campus Person','Assigned Campus Person','data-premium-date-today')->not->toContain('Other Campus Person');
+    expect(fn()=>$controller->save(g12Request($user,$data+['prepared_staff_id'=>2]),'g12'))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $controller->save(g12Request($user,$data+['prepared_staff_id'=>1]),'g12');
+    expect($service->get('g12',1,1)['prepared_name'])->toBe('Own Campus Person')->and($service->get('g12',1,1)['prepared_position'])->toBe('HRM Position');
 });
 
 it('chooses the three survey templates from enrollment group and track instead of the recorded exam choice',function(){

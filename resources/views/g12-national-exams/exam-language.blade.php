@@ -2,6 +2,7 @@
 @section('title','G12 National Exams — Select Exam Language')
 @section('page-header','')
 @section('content')
+@vite(['resources/js/examLanguageSignoff.js','resources/css/pages/exam-language-signoff.css'])
 @vite(['resources/css/pages/g9-national-exams.css','resources/css/pages/g9-exam-language.css','resources/js/g12ExamLanguage.js'])
 <div data-exam-language data-g12-exam-language>
     <section class="card mb-3">
@@ -40,7 +41,7 @@
     <section class="card">
         <div class="card-header g9-header flex-wrap gap-2"><div><h3 class="card-title">Grade 12 Exam Language Choices</h3><div class="small mt-1">Record exam stream and examination language choices.</div></div><span class="exam-language-count ms-auto">{{ number_format($records->total()) }} students</span>
             @if(request('academic_year_id') && $editCampuses)
-            <a class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g12','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
+            <a data-signoff-open class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g12','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
             @endif
             @if(request('academic_year_id'))
             <div class="dropdown"><button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-file me-1" aria-hidden="true"></i>Print Blank Form</button>
