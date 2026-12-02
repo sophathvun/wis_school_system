@@ -327,3 +327,20 @@ it('exports the MoEYS template only with campus language and stream selected',fu
     file_put_contents($file,$bytes);$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');
     expect($xml)->toContain('A1:F35','C33:F33','r="A31"','ថ្នាក់វិទ្យាសាស្ត្រសង្គម');$zip->close();unlink($file);
 });
+
+it('commits pending ZIP entries before compatibility cleanup reads them',function(){
+    $file=tempnam(sys_get_temp_dir(),'excel-zip');copy(resource_path('templates/g12-exam-language-moeys.xlsx'),$file);
+    $zip=new class extends \ZipArchive {
+        public bool $pending=true;
+        public function close(): bool {$result=parent::close();$this->pending=false;return $result;}
+        public function getFromName(string $name,int $len=0,int $flags=0): string|false {return $this->pending?false:parent::getFromName($name,$len,$flags);}
+    };
+    try{
+        $zip->open($file);
+        $zip->addFromString('xl/worksheets/sheet1.xml',file_get_contents('zip://'.resource_path('templates/g12-exam-language-moeys.xlsx').'#xl/worksheets/sheet1.xml'));
+        expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toBeFalse();
+        \App\Support\ExcelTemplateCompatibility::clean($zip);
+        expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('<worksheet');
+        $zip->close();
+    }finally{unlink($file);}
+});
