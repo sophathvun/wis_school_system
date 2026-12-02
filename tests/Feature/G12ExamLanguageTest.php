@@ -368,6 +368,13 @@ it('exports language-specific combined MoEYS lists and reconciled statistics',fu
         $xp=new \DOMXPath($stats);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
         $number=fn($cell)=>(int)$xp->evaluate('string(//s:c[@r="'.$cell.'"]/s:v)');
         expect($number('I12'))->toBe(2)->and($number('S12'))->toBe($language==='khmer'?1:0)->and($number('U12'))->toBe($language==='khmer'?3:2);
+        expect($number('A12'))->toBe($number('I12'))->and($number('B12'))->toBe($number('J12'));
+        expect($number('K12'))->toBe($number('S12'))->and($number('L12'))->toBe($number('T12'));
+        foreach(['C','D','E','F','G','H','M','N','O','P','Q','R'] as $column)expect($number($column.'12'))->toBe(0);
+        $list=new \DOMDocument;$list->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));
+        $listXp=new \DOMXPath($list);$listXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        expect($listXp->query('//s:sheetData/s:row[number(@r)>=8 and number(@r)<10]')->length)->toBe(2);
+        expect($listXp->query('//s:sheetData/s:row[@r="10"]')->length)->toBe(0);
         expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain(\App\Models\Student::find(1)->full_name_kh)->not->toContain(\App\Models\Student::find(2)->full_name_kh);
         if($language==='khmer')expect($zip->getFromName('xl/worksheets/sheet2.xml'))->toContain(\App\Models\Student::find(2)->full_name_kh);
         $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys-combined-'.$language.'.xlsx'));

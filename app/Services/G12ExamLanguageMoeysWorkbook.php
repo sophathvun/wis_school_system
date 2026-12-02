@@ -10,6 +10,7 @@ class G12ExamLanguageMoeysWorkbook
     protected string $module='g12';
     protected ?string $templatePath=null;
     protected int $sheetNumber=1;
+    protected bool $compactRows=false;
     protected $contextEnrollment=null;
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     protected function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
@@ -52,7 +53,7 @@ class G12ExamLanguageMoeysWorkbook
             $centerStyleId=$formats->childNodes->length;$formats->appendChild($centerStyle);$formats->setAttribute('count',(string)$formats->childNodes->length);
             $zip->addFromString('xl/styles.xml',$styleDoc->saveXML());
             $data=$xp->query('//s:sheetData')->item(0);$prototype=$xp->query('//s:row[@r="'.$start.'"]')->item(0)->cloneNode(true);
-            $count=max(21,$rows->count());$shift=$count-21;
+            $count=$this->compactRows?$rows->count():max(21,$rows->count());$shift=$count-21;
             $footers=[];
             foreach(iterator_to_array($xp->query('//s:sheetData/s:row[number(@r)>='.$start.']')) as $row){if((int)$row->getAttribute('r')>=$footer)$footers[]=$row->cloneNode(true);$data->removeChild($row);}
             for($i=0;$i<$count;$i++){

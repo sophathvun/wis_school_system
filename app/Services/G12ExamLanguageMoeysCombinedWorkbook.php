@@ -9,6 +9,7 @@ use ZipArchive;
 
 class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
 {
+    protected bool $compactRows=true;
     public function combined($rows, string $year, string $language): string
     {
         $path=tempnam(sys_get_temp_dir(),'g12-moeys-combined-');
@@ -40,10 +41,9 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
             $this->put($doc,$xp,'A7','ឆ្នាំសិក្សា '.G9CandidateReport::digits($year));
             $female=fn($group)=>$group->filter(fn($row)=>in_array(mb_strtolower(trim((string)$row->student->gender)),['female','f','ស្រី'],true))->count();
             $science=$groups['science'];$social=$groups['social_science']??collect();
-            // Enrollment does not record foreign-language/vocational categories.
-            // Keep those cells blank instead of attributing students to a category.
-            foreach(range('A','V') as $column)$this->put($doc,$xp,$column.'12','');
-            foreach(['I'=>$science->count(),'J'=>$female($science),'S'=>$social->count(),'T'=>$female($social),'U'=>$science->count()+$social->count(),'V'=>$female($science)+$female($social)] as $column=>$count)$this->put($doc,$xp,$column.'12',$count);
+            // WIS students use English in each stream's general-education block.
+            foreach(range('A','V') as $column)$this->put($doc,$xp,$column.'12',0);
+            foreach(['A'=>$science->count(),'B'=>$female($science),'I'=>$science->count(),'J'=>$female($science),'K'=>$social->count(),'L'=>$female($social),'S'=>$social->count(),'T'=>$female($social),'U'=>$science->count()+$social->count(),'V'=>$female($science)+$female($social)] as $column=>$count)$this->put($doc,$xp,$column.'12',$count);
             $signoff=app(ExamLanguageSignoffs::class)->get('g12',(int)$rows->first()->academic_year_id,(int)$rows->first()->campus_id);
             $dates=!empty($signoff['approved_date'])
                 ?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus)
