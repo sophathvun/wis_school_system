@@ -65,6 +65,7 @@ class G12ExamLanguageListWorkbook
             // Remove stale calculation caches and broken hidden names from the source.
             $zip->deleteName('xl/calcChain.xml');[$doc,$xp]=$this->xml($zip->getFromName('xl/workbook.xml'));foreach(iterator_to_array($xp->query('//s:definedNames')) as $node)$node->parentNode->removeChild($node);foreach($xp->query('//s:workbookView') as $node)$node->setAttribute('activeTab','0');$zip->addFromString('xl/workbook.xml',$doc->saveXML());
             foreach(['xl/_rels/workbook.xml.rels','[Content_Types].xml'] as $part){$d=new DOMDocument;$d->loadXML($zip->getFromName($part));foreach(iterator_to_array($d->documentElement->childNodes) as $node)if($node instanceof \DOMElement&&(str_contains($node->getAttribute('Type'),'calcChain')||str_contains($node->getAttribute('PartName'),'calcChain')))$node->parentNode->removeChild($node);$zip->addFromString($part,$d->saveXML());}
+            \App\Support\ExcelTemplateCompatibility::clean($zip);
             $zip->close();return file_get_contents($path);
         }finally{unlink($path);}
     }

@@ -58,7 +58,7 @@ class G12ExamLanguageMoeysWorkbook
             $this->put($doc,$xp,'C'.(30+$shift),'ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........');
             $this->put($doc,$xp,'C'.(31+$shift),'ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........');
             $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.(32+$shift));
-            $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
+            $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());\App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();return file_get_contents($path);
         }finally{unlink($path);}
     }
 }

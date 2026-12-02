@@ -152,7 +152,8 @@ it('exports campus and overall language statistics with reconciled counts and fo
             if($format==='print')expect($response->getContent())->toContain('Full-day students',$reports::TITLES[$type]);
             if($format==='pdf')expect($response->getContent())->toStartWith('%PDF');
             if($format==='excel'){
-                expect($response->getContent())->toStartWith('PK');$file=tempnam(sys_get_temp_dir(),'g12-report');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+                expect($response->getContent())->toStartWith('PK');
+    if(getenv('G12_MOEYS_QA'))file_put_contents(storage_path('app/private/g12-moeys-qa.xlsx'),$response->getContent());$file=tempnam(sys_get_temp_dir(),'g12-report');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
                 for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
                 expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('orientation="landscape"');$zip->close();unlink($file);
             }
@@ -183,6 +184,9 @@ it('exports the five-sheet student list template with choices and preserved iden
     $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
     $file=tempnam(sys_get_temp_dir(),'g12-list');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
     expect(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet '))->toBe(5);
+    expect($zip->getFromName('xl/workbook.xml'))->not->toContain('revisionPtr','absPath');
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->not->toContain('horizontalDpi="0"','verticalDpi="0"');
+    expect($zip->getFromName('xl/worksheets/_rels/sheet1.xml.rels'))->not->toContain('printerSettings');
     expect($zip->getFromName('xl/worksheets/sheet3.xml'))->toContain('CHAN SREYSOPHEA','00123','005','inlineStr','097 898 8987');
     expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('SOK VISAL')->not->toContain('CHAN SREYSOPHEA');
     $phoneDoc=new \DOMDocument;$phoneDoc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$phoneXp=new \DOMXPath($phoneDoc);$phoneXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
@@ -304,12 +308,15 @@ it('exports the MoEYS template only with campus language and stream selected',fu
     foreach(['campus_id','exam_language','exam_stream'] as $key)expect(fn()=>$report(array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
     expect(fn()=>$report(array_replace($filters,['exam_language'=>'not_exam'])))->toThrow(\Illuminate\Validation\ValidationException::class);
     $response=$report($filters+['page'=>99,'per_page'=>25]);
+    if(getenv('G12_MOEYS_QA'))file_put_contents(storage_path('app/private/g12-moeys-qa.xlsx'),$response->getContent());
     expect($response->getContent())->toStartWith('PK');
     $file=tempnam(sys_get_temp_dir(),'moeys');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
     $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
     $value=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
     expect($value('B8'))->toBe(\App\Models\Student::find(1)->full_name_kh)->and($value('B9'))->toBe('');
     expect($value('A5'))->toBe('ថ្នាក់វិទ្យាសាស្ត្រ')->and($value('A4'))->toContain('BCH');
+    expect($zip->getFromName('xl/worksheets/_rels/sheet1.xml.rels'))->not->toContain('printerSettings');
+    expect($zip->getFromName('xl/workbook.xml'))->not->toContain('revisionPtr','absPath');
     $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys.xlsx'));
     expect($zip->getFromName('xl/styles.xml'))->toBe($source->getFromName('xl/styles.xml'));$source->close();
     foreach(range(0,$zip->numFiles-1) as $i)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
