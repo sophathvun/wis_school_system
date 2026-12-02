@@ -322,6 +322,7 @@ it('exports the MoEYS template only with campus language and stream selected',fu
     foreach(['B8','C8'] as $ref){$styleId=$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)');$fontId=$styleXp->evaluate('string(//s:cellXfs/s:xf['.((int)$styleId+1).']/@fontId)');expect($styleXp->evaluate('string(//s:fonts/s:font['.((int)$fontId+1).']/s:name/@val)'))->toBe('Khmer OS Siemreap');}
     foreach(['A8','C8','D8','E8'] as $ref){$styleId=$xp->evaluate('string(//s:c[@r="'.$ref.'"]/@s)');expect($styleXp->evaluate('string(//s:cellXfs/s:xf['.((int)$styleId+1).']/s:alignment/@horizontal)'))->toBe('center');}
     expect($value('E8'))->toBe('A');
+    expect($value('C30'))->toContain('..........')->and($value('C31'))->toContain('..........');
     expect($value('A4'))->toContain(' (អង់គ្លេស)');
     $source->close();
     foreach(range(0,$zip->numFiles-1) as $i)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
@@ -332,9 +333,14 @@ it('exports the MoEYS template only with campus language and stream selected',fu
     $expanded->first()->campus->campus_name_kh='សាខាបឹងត្របែក៣';
     $expanded->first()->campus->setRelation('addressDistrict',new \App\Models\District(['district_name_kh'=>'ចំការមន']));
     $expanded->first()->student->date_of_birth='2020-01-15';
+    DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','prepared_date'=>'2026-11-01','updated_by'=>1]);
+    $expectedDates=app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines('2026-12-02',$expanded->first()->campus);
     $bytes=app(\App\Services\G12ExamLanguageMoeysWorkbook::class)->generate($expanded,'2026-2027','social_science');
     file_put_contents($file,$bytes);$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');
-    expect($xml)->toContain('15-01-2020');
+    expect($xml)->toContain('15/01/2020');
+    $datedDoc=new \DOMDocument;$datedDoc->loadXML($xml);$datedXp=new \DOMXPath($datedDoc);$datedXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    expect($datedXp->evaluate('string(//s:c[@r="C33"]/s:is/s:t)'))->toBe($expectedDates[0]);
+    expect($datedXp->evaluate('string(//s:c[@r="C34"]/s:is/s:t)'))->toBe($expectedDates[1]);
     expect($xml)->not->toContain(' (អង់គ្លេស)');
     expect($xml)->toContain('ខណ្ឌចំការមន','វិទ្យាល័យ វេស្ទើនអន្តរជាតិ សាខាបឹងត្របែក')->not->toContain('សាខាសាខា','បឹងត្របែក៣');
     expect($xml)->toContain('A1:F35','C33:F33','r="A31"','ថ្នាក់វិទ្យាសាស្ត្រសង្គម');$zip->close();unlink($file);
