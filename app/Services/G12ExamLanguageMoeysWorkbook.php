@@ -58,7 +58,7 @@ class G12ExamLanguageMoeysWorkbook
                     if(preg_match('/^[ACDE]\d+$/',$cell->getAttribute('r')))$cell->setAttribute('s',(string)$centerStyleId);
                 }
                 $data->appendChild($r);$e=$rows->values()->get($i);
-                $gender=$e?match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប្រុស','female','f','ស្រី'=>'ស្រី',default=>''}:'';
+                $gender=$e?match(mb_strtolower(trim((string)$e->student->gender))){'male','m','ប្រុស'=>'ប','female','f','ស្រី'=>'ស',default=>''}:'';
                 $class=$e?preg_replace('/^(?:GRADE\s*|G)?12\s*[-_]?\s*/i','',trim((string)$e->schoolClass?->class_name)):'';
                 $values=$e?[$i+1,$e->student->full_name_kh,$gender,$e->student->date_of_birth?->format('d/m/Y')??'',$class,'']:array_fill(0,6,'');
                 foreach($values as $ci=>$value)$this->put($doc,$xp,chr(65+$ci).$rn,$value??'');
