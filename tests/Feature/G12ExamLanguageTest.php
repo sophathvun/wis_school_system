@@ -173,7 +173,7 @@ it('keeps unselected and unknown groups separate from Not Exam and handles empty
     expect(array_column(array_slice($table['rows'][2]['cells'],3),'value'))->toBe(array_fill(0,12,0));
     expect(array_column(array_slice($table['rows'][3]['cells'],3,4),'value'))->toBe([null,null,null,null]);
     $campus=$reports->pages($rows,'2026-2027','campus');
-    expect($campus[0]['tables'][0]['rows'][4]['cells'][8]['value'])->toBe(2);
+    expect($campus[0]['tables'][0]['rows'][4]['cells'][8]['value'])->toBe(0);
     expect($campus[0]['tables'][0]['rows'][3]['cells'][8]['value'])->toBe(0);
 });
 
@@ -361,4 +361,18 @@ it('commits pending ZIP entries before compatibility cleanup reads them',functio
         expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('<worksheet');
         $zip->close();
     }finally{unlink($file);}
+});
+
+it('reconciles campus statistics totals to the displayed choices while keeping unselected in a note',function(){
+    g12SurveyEnrollments($this);
+    foreach([1=>['english','science'],2=>['khmer','science']] as $student=>[$language,$stream])G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>$language,'exam_stream'=>$stream,'updated_by'=>1]);
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));
+    $pages=app(\App\Services\G12ExamLanguageReports::class)->pages($rows,'2026-2027','campus');
+    foreach($pages as $page){$table=$page['tables'][0];expect($table['rows'])->toHaveCount(5);foreach(range(2,10) as $column){$sum=array_sum(array_map(fn($row)=>$row['cells'][$column]['value'],array_slice($table['rows'],0,4)));expect($table['rows'][4]['cells'][$column]['value'])->toBe($sum);}}
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'list','excel',$this->forms,new \App\Services\G12ExamLanguageReports);
+    $file=tempnam(sys_get_temp_dir(),'selected-total');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet5.xml'));$xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    foreach(range('D','L') as $column){$sum=0;foreach(range(14,17) as $row)$sum+=(int)$xp->evaluate('string(//s:c[@r="'.$column.$row.'"]/s:v)');expect((int)$xp->evaluate('string(//s:c[@r="'.$column.'18"]/s:v)'))->toBe($sum);}
+    expect((int)$xp->evaluate('string(//s:c[@r="J18"]/s:v)'))->toBe(2);
+    $zip->close();unlink($file);
 });

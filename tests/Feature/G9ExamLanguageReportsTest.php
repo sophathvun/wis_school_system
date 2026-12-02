@@ -8,6 +8,18 @@ use App\Models\{G9ExamLanguageSelection,User};
 use App\Services\G9ExamLanguageReports;
 use Illuminate\Support\Facades\DB;
 
+it('uses the campus and academic year signature settings for the G9 statistics preview',function(){
+    languageReportRecords($this);
+    DB::table('exam_language_signoffs')->insert([
+        ['module'=>'g9','academic_year_id'=>1,'campus_id'=>1,'prepared_name'=>'Campus Preparer','prepared_position'=>'Prepared Position','prepared_date'=>'2026-11-30','approved_name'=>'Campus Approver','approved_position'=>'Approved Position','approved_date'=>'2026-12-02','updated_by'=>1],
+        ['module'=>'g9','academic_year_id'=>2,'campus_id'=>1,'prepared_name'=>'Wrong Year','prepared_position'=>null,'prepared_date'=>null,'approved_name'=>null,'approved_position'=>null,'approved_date'=>null,'updated_by'=>1],
+    ]);
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'campus','print',$this->forms,new G9ExamLanguageReports);
+    expect($response->getContent())->toContain('Campus Preparer','Prepared Position','Campus Approver','Approved Position',\App\Support\G9CandidateReport::khmerDate('2026-11-30'),\App\Support\G9CandidateReport::khmerDate('2026-12-02'))->not->toContain('Wrong Year');
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>2]),'campus','print',$this->forms,new G9ExamLanguageReports);
+    expect($response->getContent())->not->toContain('Campus Preparer','Campus Approver','មន្ត្រីការិយាល័យសិក្សា');
+});
+
 it('exports the G9 MoEYS template with required filters and shared G12 formatting',function(){
     languageReportRecords($this);
     G9ExamLanguageSelection::where('student_id',5)->update(['exam_language'=>'khmer','reason'=>null]);

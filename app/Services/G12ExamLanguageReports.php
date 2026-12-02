@@ -21,12 +21,13 @@ class G12ExamLanguageReports
                 $headers=[[$this->cell('ជម្រើសភាសាប្រឡង','blue',1,2),$this->cell('ថ្នាក់','blue',1,2),$this->cell('សិស្សរៀនមួយពេល (PT. Students)','pale-yellow',3),$this->cell('សិស្សរៀនពេញមួយថ្ងៃ (Full-day students)','pale-green',3),$this->cell('សរុប','blue',3)],[]];
                 foreach(['pale-yellow','pale-green','blue'] as $style)foreach(['សិស្សសរុប','ប្រុស','ស្រី'] as $label)$headers[1][]=$this->cell($label,$style);
                 $table=['widths'=>[24,22,...array_fill(0,9,10)],'caption'=>$campus->first()['campus'],'headers'=>$headers,'rows'=>[]];
-                foreach(['english_science'=>['ប្រឡងភាសាអង់គ្លេស','វិទ្យាសាស្ត្រ'],'khmer_science'=>['ប្រឡងភាសាខ្មែរ','វិទ្យាសាស្ត្រ'],'khmer_social'=>['ប្រឡងភាសាខ្មែរ','វិទ្យាសាស្ត្រសង្គម'],'not_exam'=>['មិនប្រឡង',''],'other'=>['មិនទាន់ជ្រើសរើស / ផ្សេងៗ','']] as $category=>[$label,$stream]){
+                foreach(['english_science'=>['ប្រឡងភាសាអង់គ្លេស','វិទ្យាសាស្ត្រ'],'khmer_science'=>['ប្រឡងភាសាខ្មែរ','វិទ្យាសាស្ត្រ'],'khmer_social'=>['ប្រឡងភាសាខ្មែរ','វិទ្យាសាស្ត្រសង្គម'],'not_exam'=>['មិនប្រឡង','']] as $category=>[$label,$stream]){
                     $matching=$campus->filter(fn($r)=>$this->category($r)===$category);$cells=[$this->cell($label,'left'),$this->cell($stream,'left')];
                     foreach(['pt','full','all'] as $study)$cells=[...$cells,...$this->countCells($study==='all'?$matching:$matching->where('study',$study))];
                     $table['rows'][]=['cells'=>$cells];
                 }
-                $cells=[$this->cell('សរុប','blue'),$this->cell('','blue')];foreach(['pt','full','all'] as $study)$cells=[...$cells,...$this->countCells($study==='all'?$campus:$campus->where('study',$study),match($study){'pt'=>'pale-yellow','full'=>'pale-green',default=>'blue'})];
+                $selected=$campus->filter(fn($r)=>$this->category($r)!=='other');
+                $cells=[$this->cell('សរុប','blue'),$this->cell('','blue')];foreach(['pt','full','all'] as $study)$cells=[...$cells,...$this->countCells($study==='all'?$selected:$selected->where('study',$study),match($study){'pt'=>'pale-yellow','full'=>'pale-green',default=>'blue'})];
                 $table['rows'][]=['total'=>true,'cells'=>$cells];$pages[]=$base+['tables'=>[$table],'campus_signatures'=>true,'campus_id'=>(int)$campus->first()['campus_id']];
             }
         }else{
