@@ -43,15 +43,12 @@ class G12ExamLanguageMoeysReport
                 }
                 $lastRow=(int)$xp->query('//s:sheetData/s:row[last()]')->item(0)->getAttribute('r');
                 $footer=[$value('C'.($lastRow-2)),$value('C'.($lastRow-1)),$value('C'.$lastRow)];
-                // The first page reserves room for the letterhead. Continuation
-                // pages use that space for more students, keeping room for dates.
-                $chunks=[array_slice($records,0,22),...array_chunk(array_slice($records,22),30)];
-                foreach($chunks as $index=>$chunk)$pages[]=[
+                $pages[]=[
                     'report_title'=>$this->module==='g9'?'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)':'បញ្ជីឈ្មោះសិស្ស (MoEYS)',
-                    'show_heading'=>$index===0,
+                    'show_heading'=>true,
                     'heading'=>$this->module==='g9'?[$value('A1'),$value('A2'),$value('A3'),$value('A4'),'',$value('A5')]:array_map(fn($rn)=>$value('A'.$rn),range(1,6)),
                     'headers'=>array_map(fn($column)=>$value($column.($start-1)),range('A','F')),
-                    'rows'=>$chunk,'footer'=>$index===count($chunks)-1?$footer:[],
+                    'rows'=>$records,'footer'=>$footer,
                 ];
             }
             return $pages;

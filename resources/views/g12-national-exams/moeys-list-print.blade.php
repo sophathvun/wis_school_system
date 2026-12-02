@@ -12,6 +12,9 @@ body{margin:0;background:#eef2f7}.moeys-page{box-sizing:border-box;background:wh
 .moeys-toolbar{max-width:760px;margin:16px auto;padding:14px;background:white;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font:14px Arial,sans-serif}.moeys-toolbar button{background:#3b70c6;color:white;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
 @media screen and (max-width:760px){body{overflow-x:auto}.moeys-page{margin:12px}}
 @media print{body{background:#fff}.moeys-toolbar{display:none}.moeys-page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none;break-after:page;page-break-after:always}.moeys-page:last-child{break-after:auto;page-break-after:auto}}
+@if(!$statistics)
+@media screen{.moeys-page{min-height:0}}
+@endif
 </style></head><body><div class="moeys-toolbar"><strong>{{ $reportTitle }}</strong><span>A4 {{ $landscape?'landscape':'portrait' }} · 100% scale · Browser headers and footers off</span><button type="button" id="moeysPrint">Print</button></div>
 <main>@foreach($pages as $page)@include($statistics?'g12-national-exams.moeys-statistics-page':'g12-national-exams.moeys-list-page')@endforeach</main>
 <script>document.getElementById('moeysPrint').addEventListener('click',async()=>{await document.fonts.ready;window.print();});</script>

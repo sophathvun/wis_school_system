@@ -93,9 +93,8 @@ it('prints G9 MoEYS lists and statistics matching Excel with format permissions'
             }
         }
         $expanded=new \Illuminate\Database\Eloquent\Collection(array_fill(0,52,$rows->first()));$pages=$service->pages($expanded,'2026-2027',$language);
-        expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([22,30]);
-        expect(array_column($pages,'show_heading'))->toBe([true,false]);
-        expect(view('g12-national-exams.moeys-list-page',['page'=>$pages[1]])->render())->not->toContain('moeys-motto','<h1>');
+        expect(array_map(fn($page)=>count($page['rows']),$pages))->toBe([52]);
+        expect($pages[0]['rows'][51][0])->toBe('52');
     }
     $printOnly=examLanguageUser(['view','exam-language','exam-language-reports-print']);
     foreach(['moeys-list','moeys-statistics'] as $type){expect($report($type,'print',$filters,$printOnly)->status())->toBe(200);expect(fn()=>$report($type,'pdf',$filters,$printOnly))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);}
