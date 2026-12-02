@@ -14,6 +14,34 @@ require_once __DIR__.'/../Fixtures/G9ExamLanguage.php';
 
 beforeEach(function(){ createG9ExamLanguageSchema($this); });
 
+it('reads updated enrollment family records even when direct parent links are missing or stale',function(){
+    $this->withoutVite();app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
+    DB::table('tb_family')->insert([['id'=>1,'family_number'=>'FAMILY-1'],['id'=>2,'family_number'=>'FAMILY-2']]);
+    DB::table('tb_family_student')->insert(['student_id'=>1,'family_id'=>1]);
+    DB::table('tb_student')->where('id',2)->update(['family_number'=>'FAMILY-2']);
+    DB::table('tb_occupation')->insert(['id'=>1,'occupation_name_kh'=>'Updated Occupation']);
+    DB::table('tb_family_member')->insert([
+        ['id'=>1,'family_id'=>1,'relationship_type'=>'father','full_name_en'=>'Enrollment Father','occupation_id'=>1],
+        ['id'=>2,'family_id'=>1,'relationship_type'=>'mother','full_name_en'=>'Enrollment Mother','occupation_id'=>1],
+        ['id'=>3,'family_id'=>2,'relationship_type'=>'mother','full_name_en'=>'Family Number Mother','occupation_id'=>1],
+        ['id'=>4,'family_id'=>null,'relationship_type'=>'father','full_name_en'=>'Stale Father','occupation_id'=>null],
+    ]);
+    DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>4,'relationship_type'=>'father']);
+    $html=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect($html)->toContain('Enrollment Father','Enrollment Mother','Family Number Mother','Updated Occupation')->not->toContain('Stale Father');
+    DB::table('tb_family_member')->where('id',2)->update(['full_name_en'=>'Updated Enrollment Mother']);
+    $html=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect($html)->toContain('Updated Enrollment Mother');
+    $print=$this->controller->print(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->getContent();
+    expect($print)->toContain('Enrollment Father','Updated Enrollment Mother','Family Number Mother','Updated Occupation');
+    \App\Models\G9ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>1,'exam_language'=>'khmer','version'=>1,'updated_by'=>1]);
+    $response=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'list','excel',$this->forms,new \App\Services\G9ExamLanguageReports);
+    $file=tempnam(sys_get_temp_dir(),'family-export');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('Enrollment Father','Updated Enrollment Mother','Updated Occupation')->not->toContain('Stale Father');
+    $zip->close();unlink($file);
+    expect(DB::table('tb_student_family_member')->count())->toBe(1);
+});
+
 it('lists Grade 9 students from all campuses in the selected regular year',function(){
     $user=examLanguageUser(['view','exam-language']);
     expect($this->forms->rows(g12Request($user,['academic_year_id'=>1]))->pluck('student_id')->all())->toBe([1,2]);

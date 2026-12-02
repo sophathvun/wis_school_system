@@ -30,6 +30,7 @@ class G12ExamSurveyForms
     public function pages($enrollments): array
     {
         $enrollments->loadMissing(['academicTrack','student.nationalityCountry','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthVillage','student.birthCommune','student.birthDistrict','student.birthProvince']);
+        ExamLanguageFamilyMembers::load($enrollments);
         $histories=app(G12G9ExamHistory::class)->forEnrollments($enrollments);
         $pages=[];$unsupported=[];$forms=app(G9ExamLanguageForms::class);
         foreach($enrollments as $enrollment){

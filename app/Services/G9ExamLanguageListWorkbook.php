@@ -49,6 +49,7 @@ class G9ExamLanguageListWorkbook
     public function generate($rows,string $year): string
     {
         $rows->loadMissing(['student.nationalityCountry','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthVillage','student.birthCommune','student.birthDistrict','student.birthProvince']);
+        ExamLanguageFamilyMembers::load($rows);
         $choices=G9ExamLanguageSelection::where('academic_year_id',$rows->first()->academic_year_id)->whereIn('student_id',$rows->pluck('student_id'))->get()->keyBy('student_id');
         $groups=[1=>collect(),2=>collect(),3=>collect()];$unselected=0;
         foreach($rows as $row){$sheet=match($choices->get($row->student_id)?->exam_language){'khmer'=>1,'english'=>2,'not_exam'=>3,default=>null};if($sheet)$groups[$sheet]->push($row);else $unselected++;}

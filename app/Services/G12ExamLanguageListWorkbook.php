@@ -35,6 +35,7 @@ class G12ExamLanguageListWorkbook
     public function generate($rows,string $year): string
     {
         $rows->loadMissing(['academicTrack','student.nationalityCountry','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthVillage','student.birthCommune','student.birthDistrict','student.birthProvince']);
+        ExamLanguageFamilyMembers::load($rows);
         $choices=G12ExamLanguageSelection::where('academic_year_id',$rows->first()->academic_year_id)->whereIn('student_id',$rows->pluck('student_id'))->get()->keyBy('student_id');
         $groups=[1=>collect(),2=>collect(),3=>collect(),4=>collect()];$unselected=0;
         foreach($rows as $row){$s=$choices->get($row->student_id);$sheet=match(true){$s?->exam_language==='not_exam'=>4,$s?->exam_language==='khmer'&&$s?->exam_stream==='science'=>1,$s?->exam_language==='khmer'&&$s?->exam_stream==='social_science'=>2,$s?->exam_language==='english'=>3,default=>null};if($sheet)$groups[$sheet]->push($row);else $unselected++;}

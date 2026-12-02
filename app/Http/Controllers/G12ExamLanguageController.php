@@ -88,6 +88,7 @@ class G12ExamLanguageController
         $page=max(1,min($request->integer('page',1),(int)ceil(max(1,$total)/$perPage)));
         $records=new \Illuminate\Pagination\LengthAwarePaginator($records->forPage($page,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]);
         $records->getCollection()->loadMissing(['academicTrack','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthProvince']);
+        \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
         return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','surveyTypes','surveyCount','surveyUnsupported'));

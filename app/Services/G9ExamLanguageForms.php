@@ -79,8 +79,9 @@ class G9ExamLanguageForms
     {
         $student=$enrollment->student;
         $student->loadMissing(['nationalityCountry','familyMembers.occupationRecord','addressVillage','addressCommune','addressDistrict','addressProvince','birthVillage','birthCommune','birthDistrict','birthProvince']);
-        $parent=fn($type)=>$student->familyMembers->first(fn($m)=>($m->pivot?->relationship_type?:$m->relationship_type)===$type);
+        $parent=fn($type)=>ExamLanguageFamilyMembers::parent($student,$type);
         $father=$parent('father');$mother=$parent('mother');
+        $occupation=fn($member)=>$member?->occupationRecord?->occupation_name_kh?:$member?->occupation_kh?:$member?->occupationRecord?->occupation_name_en?:$member?->occupation_en?:$member?->occupation;
         $address=fn($level)=>(string)($student->getAttribute('address_'.$level.'_kh')?:$student->{'address'.ucfirst($level)}?->getAttribute($level.'_name_kh')?:'');
         return [
             'nationality'=>$student->nationalityCountry?->nationality_name_kh ?: $student->nationalityCountry?->country_name_kh ?: $student->nationalityCountry?->nationality_name_en ?: $student->nationalityCountry?->country_name_en ?: '',
@@ -91,8 +92,8 @@ class G9ExamLanguageForms
             'house'=>$student->address_house_no_kh?:$student->address_house_no_en,'street'=>$student->address_street_kh?:$student->address_street_en,
             'village'=>$address('village'),'commune'=>$address('commune'),'district'=>$address('district'),'province'=>$address('province'),
             'father'=>$father?->full_name_kh?:$father?->full_name_en,'mother'=>$mother?->full_name_kh?:$mother?->full_name_en,
-            'father_occupation'=>$father?->occupationRecord?->occupation_name_kh?:$father?->occupation_kh,
-            'mother_occupation'=>$mother?->occupationRecord?->occupation_name_kh?:$mother?->occupation_kh,
+            'father_occupation'=>$occupation($father),
+            'mother_occupation'=>$occupation($mother),
             'phone'=>$mother?->phone?:$father?->phone?:$student->home_phone,
         ];
     }

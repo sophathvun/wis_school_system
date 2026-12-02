@@ -86,6 +86,7 @@ class G9ExamLanguageController
         $page=max(1,min($request->integer('page',1),(int)ceil(max(1,$total)/$perPage)));
         $records=new \Illuminate\Pagination\LengthAwarePaginator($records->forPage($page,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]);
         $records->getCollection()->loadMissing(['student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthProvince']);
+        \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         return view('g9-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','printCount','printCampuses','editCampuses','selections','languageSummary'));
     }
@@ -126,6 +127,7 @@ class G9ExamLanguageController
         else{
             abort_if($rows->isEmpty(),422,'No Grade 9 students match these filters in your permitted campuses.');
             $rows->loadMissing(['student.nationalityCountry','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthVillage','student.birthCommune','student.birthDistrict','student.birthProvince']);
+            \App\Services\ExamLanguageFamilyMembers::load($rows);
             $pages=$rows->map(fn($e)=>$forms->form($e))->all();
         }
         return response()->view('g9-national-exams.exam-language-print',['pages'=>$pages,'year'=>$year->academic_year,'logo'=>$forms->logo()])
