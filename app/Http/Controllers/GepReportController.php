@@ -17,6 +17,8 @@ class GepReportController
         abort_unless(isset(GepReportPermissions::SECTIONS[$reportSection]), 404);
         abort_unless(isset($sections[$reportSection]), 403);
         if ($reportSection === 'student-list') return app(GepStudentListReportController::class)->index($request);
+        if ($reportSection === 'student-contact-list') return app(GepStudentContactListReportController::class)->index($request);
+        if ($reportSection === 'withdrawn-students') return app(GepWithdrawalReportController::class)->index($request);
         return view('gep.reports', ['current' => GepReportPermissions::SECTIONS[$reportSection]]);
     }
 }

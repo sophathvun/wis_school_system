@@ -9,9 +9,10 @@ use Illuminate\Validation\Rule;
 
 class GepStudentListReportController extends GepAttendanceController
 {
+    protected string $reportSection = 'student-list';
     public function payload(Request $request, bool $export = false): array
     {
-        abort_unless(GepReportPermissions::allows($request->user(), 'student-list'), 403);
+        abort_unless(GepReportPermissions::allows($request->user(), $this->reportSection), 403);
         $filters = $request->validate(array_fill_keys(['term_assignment_id', ...self::FIELDS, 'student_id'], ['nullable', 'integer', 'min:1']) + [
             'enrollment_status' => ['nullable', Rule::in(['active','pending','completed','graduated'])],
             'perPage' => ['nullable', Rule::in(['all',15,25,50,75,100])],
@@ -19,7 +20,7 @@ class GepStudentListReportController extends GepAttendanceController
             'class_ids.*' => ['required','integer','min:1','distinct'],
         ]);
         $campuses = SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id','campus_name_en'])
-            ->filter(fn($campus) => GepReportPermissions::allows($request->user(), 'student-list', (int)$campus->id))->values();
+            ->filter(fn($campus) => GepReportPermissions::allows($request->user(), $this->reportSection, (int)$campus->id))->values();
         abort_unless($campuses->isNotEmpty(), 403);
         if (!empty($filters['campus_id'])) abort_unless($campuses->contains('id', (int)$filters['campus_id']), 403);
         $terms = GepTermAssignment::with(['academicYear','term'])->get()->sortByDesc(fn($t) => [$t->academicYear->academic_year, $t->sort_order])->values();
@@ -60,13 +61,26 @@ class GepStudentListReportController extends GepAttendanceController
         $newTotal = $newGenders->sum();
         $perPage = $filters['perPage'] ?? 15;
         $records = $export ? $query->get() : $query->paginate($perPage === 'all' ? max(1, $total) : (int)$perPage)->withQueryString();
+        $contactList = $this->reportSection === 'student-contact-list';
+        $reportLabel = $contactList ? 'Student Contact List' : 'Student List';
+        $downloadRoute = 'gep.reports.'.$this->reportSection.'.download';
+        if ($contactList) {
+            $items = $export ? $records : $records->getCollection();
+            $families = \App\Models\GepFamily::whereIn('family_number', $items->map(fn($e)=>$e->gepStudent->profile['family_number']??'')->filter()->unique())->get()->keyBy('family_number');
+            foreach ($items as $item) {
+                $profile = $item->gepStudent->profile??[];
+                $family = $families->get($profile['family_number']??'');
+                $parents = $family ? ($family->parent_information??[]) : $item->gepStudent->familyInformation();
+                $item->setAttribute('contact_phones', ['home'=>$profile['home_phone']??'', 'mother'=>$parents['mother']['phone']??'', 'father'=>$parents['father']['phone']??'']);
+            }
+        }
         $termLabel = $term ? $term->academicYear->academic_year.' / '.$term->term->term_name : 'Select an academic year / term';
         $scopeLabel = collect(self::FIELDS)->map(function($key) use ($filters,$options) {
             $name = ['campus_id'=>'campus_name_en','level_id'=>'level_name','class_id'=>'class_name','class_type_id'=>'type_name','group_id'=>'session_name'][$key];
             return !empty($filters[$key]) ? $options[$key]->firstWhere('id',(int)$filters[$key])?->$name : null;
         })->filter()->implode(' / ');
         $sections = array_filter(GepReportPermissions::SECTIONS, fn($key) => GepReportPermissions::allows($request->user(), $key), ARRAY_FILTER_USE_KEY);
-        return compact('filters','campuses','terms','term','options','records','total','male','female','newTotal','newMale','newFemale','perPage','termLabel','scopeLabel','sections');
+        return compact('filters','campuses','terms','term','options','records','total','male','female','newTotal','newMale','newFemale','perPage','termLabel','scopeLabel','sections','contactList','reportLabel','downloadRoute');
     }
 
     public function index(Request $request)
@@ -84,6 +98,6 @@ class GepStudentListReportController extends GepAttendanceController
         $export = app(GepStudentListExport::class);
         $bytes = $format === 'pdf' ? $export->pdf($data) : $export->xlsx($data);
         return response($bytes, 200, ['Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="gep-student-list.'.$format.'"', 'Cache-Control' => 'private, no-store']);
+            'Content-Disposition' => 'attachment; filename="gep-'.$this->reportSection.'.'.$format.'"', 'Cache-Control' => 'private, no-store']);
     }
 }

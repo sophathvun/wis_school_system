@@ -13,5 +13,9 @@
 .gep-student-print-table tr>*:last-child{border-right:1px solid #98aac1}
 @media print{body{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}}
 .gep-print-totals{margin:3mm 0}.gep-print-totals td{padding:2mm}
+.gep-contact-print .gep-report-table,.gep-contact-print .gep-report-table th{font-size:8pt}
+.gep-contact-print .gep-report-table th,.gep-contact-print .gep-report-table td{padding-left:.5mm;padding-right:.5mm}
+.gep-contact-print .gep-contact-phone{font-family:Arial,sans-serif;font-size:7pt;white-space:nowrap;overflow-wrap:normal}
+.gep-contact-print .gep-report-table th:last-child{font-size:7pt;white-space:nowrap;overflow-wrap:normal}
 .badge{display:inline-block;font-family:Arial,sans-serif;font-size:6pt;padding:0.5mm 1mm;border-radius:1mm;background:#e9f6ed;color:#257343}
 @media screen{body{box-sizing:border-box;max-width:210mm;padding:10mm}}

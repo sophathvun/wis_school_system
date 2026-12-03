@@ -16,7 +16,13 @@ class GepStudentListExport
             $e->gepStudent->profile['gender']??'', $e->gepStudent->profile['date_of_birth']??'',
             $e->campus?->campus_name_en,$e->level?->level_name,$e->schoolClass?->class_name,$e->classType?->type_name,$e->group?->session_name,ucfirst($e->enrollment_status)])->all();
         $subtitle = $data['termLabel'].' | '.($data['scopeLabel']?:'All permitted campuses').' | '.ucfirst($data['filters']['enrollment_status']??'All statuses')."\nTotal: ".$data['total'].' | M: '.$data['male'].' | F: '.$data['female'];
-        return app(AttendanceRecordExport::class)->tableXlsx('GEP Student List',$subtitle,$headers,$rows,[7,18,28,30,10,18,14,14,14,18,14,16],$data['logo']??null);
+        $widths=[7,18,28,30,10,18,14,14,14,18,14,16];
+        if($data['contactList']??false){
+            array_push($headers,'Home Phone','Mother Phone','Father Phone');
+            foreach($data['records']->values() as $index=>$record)array_push($rows[$index],...array_values($record->contact_phones??['home'=>'','mother'=>'','father'=>'']));
+            array_push($widths,20,20,20);
+        }
+        return app(AttendanceRecordExport::class)->tableXlsx('GEP '.($data['reportLabel']??'Student List'),$subtitle,$headers,$rows,$widths,$data['logo']??null);
     }
 
     public function pdf(array $data): string
@@ -27,7 +33,7 @@ class GepStudentListExport
             'fontDir'=>[...(new ConfigVariables)->getDefaults()['fontDir'],public_path('fonts/khmer')],
             'fontdata'=>(new FontVariables)->getDefaults()['fontdata']+['gepattendancekhmer'=>['R'=>'KhmerOSsiemreap.ttf','useOTL'=>0xFF]],
             'default_font'=>'dejavusans','default_font_size'=>9]);
-        $pdf->SetTitle('GEP Student List');
+        $pdf->SetTitle('GEP '.($data['reportLabel']??'Student List'));
         $pdf->SetHTMLFooter('<div style="text-align:right;font-size:8pt">Page {PAGENO} of {nbpg}</div>');
         $pdf->WriteHTML(file_get_contents(resource_path('css/pages/gep-attendance-report-print.css')),HTMLParserMode::HEADER_CSS);
         $pdf->WriteHTML(view('gep.student-list-print',$data+['pdfExport'=>true])->render());

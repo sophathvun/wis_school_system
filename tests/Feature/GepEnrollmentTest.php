@@ -2004,3 +2004,65 @@ it('imports previews and exports optional GEP enrollment withdrawal details with
     }
     expect(GepEnrollment::first()->withdrawal_reason)->toBe('Moved to another school');
 });
+
+
+it('uses the student list layout for GEP contact reports with current family phone numbers',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $enrollment=GepEnrollment::first();$student=$enrollment->gepStudent;
+    $profile=$student->profile;$profile['home_phone']='011 989 898';
+    $profile['parent_information']=['mother'=>['phone'=>'OLD-MOTHER'],'father'=>['phone'=>'OLD-FATHER']];
+    $student->update(['profile'=>$profile]);
+    App\Models\GepFamily::where('family_number',$student->profile['family_number'])->update(['parent_information'=>['mother'=>['phone'=>'012 111 222'],'father'=>['phone'=>'097 898 8987']]]);
+    $report=app(App\Http\Controllers\GepStudentContactListReportController::class);
+    $scope=['term_assignment_id'=>1,'campus_id'=>1];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['contactList'])->toBeTrue()->and($data['total'])->toBe(1);
+    expect($data['records']->first()->contact_phones)->toBe(['home'=>'011 989 898','mother'=>'012 111 222','father'=>'097 898 8987']);
+    $this->withoutVite();
+    $table=view('gep._student-list-report-table',$data)->render();
+    expect($table)->toContain('Photo','Student Information','Contact Information','Gender:','Group: M','Mother Phone:','Father Phone:','012 111 222','gep-contact-number','gep-contact-photo')->not->toContain('OLD-MOTHER','OLD-FATHER');
+    $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();
+    expect($print)->toContain('Student Contact List of','size:A4 portrait','Home Phone','011 989 898','097 898 8987');
+    if(getenv('GEP_CONTACT_QA'))file_put_contents(storage_path('app/private/gep-contact-list-qa.html'),str_replace('</head>','<style>'.file_get_contents(resource_path('css/pages/gep-attendance-report-print.css')).'</style></head>',$print));
+    $xlsx=$report->download(($this->request)($scope,'GET'),'xlsx');$file=tempnam(sys_get_temp_dir(),'gep-contact');file_put_contents($file,$xlsx->getContent());
+    try{$zip=new ZipArchive;$zip->open($file);expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('Mother Phone','012 111 222','GEP Student Contact List');$zip->close();}finally{unlink($file);}
+    ($this->campusUser)(['gep-reports.student-list.view']);
+    expect($report->payload(($this->request)($scope,'GET'))['total'])->toBe(1);
+    expect(fn()=>$report->payload(($this->request)(['term_assignment_id'=>1,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-contact-list.view']);
+    expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+
+it('reports GEP withdrawal history with WIS-style columns and supports all report formats',function(){
+    $this->controller->save(($this->request)($this->payload));$enrollment=GepEnrollment::first();
+    $snapshot=array_replace($enrollment->getAttributes(),['display'=>['term'=>'2026 / Term 1','level'=>'Level 1','class'=>'A','group'=>'Morning'],
+        'withdrawn_on'=>'2026-11-27','withdrawal_reason'=>'Moving away','requested_by'=>'Parent Name','contact_phone'=>'012 345 678','new_school'=>'Other School','withdrawal_status'=>'approved']);
+    foreach([['withdrawal_request','approved'],['withdrawn','approved'],['withdrawal_request','pending'],['withdrawal_request','rejected']] as [$action,$status]){
+        DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$enrollment->id,'action'=>$action,'before_values'=>json_encode($snapshot),
+            'after_values'=>json_encode(array_replace($snapshot,['withdrawal_status'=>$status])),'changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    }
+    $report=app(App\Http\Controllers\GepWithdrawalReportController::class);$filters=['term_assignment_id'=>1,'campus_id'=>1];
+    $data=$report->payload(($this->request)($filters,'GET'));
+    expect($data['total'])->toBe(1)->and($data['withdrawals']->first()->requested_by_name)->toBe('Parent Name');
+    expect($enrollment->fresh()->enrollment_status)->toBe('active'); // Re-entry does not erase the historical withdrawal.
+    expect($report->payload(($this->request)([...$filters,'withdrawal_status'=>'all'],'GET'))['total'])->toBe(3);
+    expect($report->payload(($this->request)([...$filters,'withdrawal_status'=>'pending'],'GET'))['total'])->toBe(1);
+    $this->withoutVite();
+    $view=$report->index(($this->request)($filters,'GET'))->getContent();
+    expect($view)->toContain('Withdrawal Status','Requested By','Level / Class','Moving away','Parent Name','Total Students');
+    $print=$report->download(($this->request)($filters,'GET'),'print')->getContent();
+    expect($print)->toContain('List of Withdrawn Students','A4 landscape','Other School','012 345 678');
+    if(getenv('GEP_WITHDRAWAL_REPORT_QA')){
+        file_put_contents(storage_path('app/private/gep-withdrawal-report-qa.html'),str_replace('<script>document.fonts.ready.then(()=>window.print());</script>','',$print));
+        file_put_contents(storage_path('app/private/gep-withdrawal-report-qa.pdf'),$report->download(($this->request)($filters,'GET'),'pdf')->getContent());
+    }
+    expect($report->download(($this->request)($filters,'GET'),'xlsx')->getContent())->toStartWith('PK');
+    $pdf=$report->download(($this->request)($filters,'GET'),'pdf')->getContent();
+    expect($pdf)->toStartWith('%PDF-');
+    expect(preg_match_all('/\/Type\s*\/Page\b/',$pdf))->toBe(1);
+    ($this->campusUser)();
+    expect(fn()=>$report->payload(($this->request)(['campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.withdrawn-students.view']);
+    expect(fn()=>$report->payload(($this->request)($filters,'GET')))->toThrow(HttpException::class);
+});

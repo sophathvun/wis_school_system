@@ -46,3 +46,12 @@
 .gep-student-summary-genders{display:flex;align-items:center;gap:8px;color:var(--att-muted);font-size:14px}.gep-student-summary-genders strong{color:var(--att-ink)}.gep-student-summary-genders>span{margin:0 8px;color:var(--att-border)}
 .gep-student-summary-scope{padding:0 24px;font-size:12px}
 @media(max-width:600px){.gep-student-summary{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 16px 10px}.gep-student-summary-card{padding:10px 14px}.gep-student-summary-scope{padding:0 16px}}
+
+.gep-contact-list-table td{line-height:1.8;vertical-align:middle}
+.gep-contact-number{min-width:2rem;padding:.5rem .65rem;border-radius:.65rem}
+.gep-contact-photo{display:inline-flex;width:60px;height:80px;object-fit:cover;border-radius:10px;border:1px solid var(--att-border,#dfe5ef)}
+.gep-contact-photo-empty{align-items:center;justify-content:center;background:var(--tblr-bg-surface-secondary,#f1f5fa);color:var(--tblr-secondary-color);font-size:1.6rem}
+.gep-contact-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.15rem .75rem;margin:0;min-width:250px}
+.gep-contact-details dt{font-weight:500;color:var(--tblr-secondary-color)}
+.gep-contact-details dd{margin:0;white-space:nowrap}
+.gep-contact-details .gep-contact-email{white-space:normal;overflow-wrap:anywhere}
