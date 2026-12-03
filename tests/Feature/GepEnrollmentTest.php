@@ -108,7 +108,7 @@ it('exports all filtered GEP student list rows with the GEP report logo and prev
     $scope=['term_assignment_id'=>1,'campus_id'=>$first->campus_id,'page'=>2];$data=$report->payload(($this->request)($scope,'GET'));
     expect($data['total'])->toBe(16)->and($data['records']->count())->toBe(1)->and($data['male']+$data['female'])->toBe(16);
     expect($data['newTotal'])->toBe(15)->and($data['newMale'])->toBe(0)->and($data['newFemale'])->toBe(15);
-    $secondClass=$first->schoolClass->replicate();$secondClass->class_name='B';$secondClass->save();
+    $secondClass=$first->schoolClass->replicate();$secondClass->timestamps=false;$secondClass->class_name='B';$secondClass->save();
     $first->update(['class_id'=>$secondClass->id]);
     $classScope=['term_assignment_id'=>1,'campus_id'=>$first->campus_id];
     $singleClass=$report->payload(($this->request)([...$classScope,'class_ids'=>[$secondClass->id]],'GET'));
