@@ -612,3 +612,64 @@ it('populates repeater Excel and print statistics from recorded failures by stre
 
     expect($view->render())->toContain('ត្រួតថ្នាក់ជាតិទី ១២','Failed G12 National Exam: 2025-2026');
 });
+
+
+it('exports the two-sheet repeater template and prints only recorded failures with the prior exam session',function(){
+    g12SurveyEnrollments($this);
+    DB::table('tb_student_enrollment')->whereIn('student_id',[1,2,5])->update(['campus_id'=>1]);
+    DB::table('tb_student')->whereIn('id',[1,2])->update(['gender'=>'female']);
+    foreach([1=>'science',2=>'social_science',5=>'science'] as $student=>$stream){
+        G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'khmer','exam_stream'=>$stream,'updated_by'=>1]);
+        \App\Models\G12ExamRecord::create(['student_id'=>$student,'student_code'=>\App\Models\Student::find($student)->student_id,
+            'academic_year'=>'2025-2026','result_status'=>$student===5?'passed':'failed','overall_grade'=>$student===5?'A':'F',
+            'campus_id'=>2,'name_en'=>'Prior student','document_folder'=>'test','data'=>['g12_exam_date'=>'2026-08-10']]);
+    }
+    DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>'khmer','exam_stream'=>'science'];
+    $report=fn($format,$f=null,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$f??$filters),'moeys-repeater-list',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    foreach(['campus_id','exam_language'] as $key)expect(fn()=>$report('excel',array_diff_key($filters,[$key=>true])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $response=$report('excel');expect($response->headers->get('Content-Type'))->toContain('spreadsheetml');
+    $file=tempnam(sys_get_temp_dir(),'repeater-template');file_put_contents($file,$response->getContent());$zip=new \ZipArchive;$zip->open($file);
+    $source=new \ZipArchive;$source->open(resource_path('templates/g12-exam-language-moeys-repeaters.xlsx'));
+    $book=new \DOMDocument;$book->loadXML($zip->getFromName('xl/workbook.xml'));
+    $sheetNames=[];foreach($book->getElementsByTagName('sheet') as $sheet)$sheetNames[]=$sheet->getAttribute('name');
+    expect($sheetNames)->toHaveCount(2);
+    $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));
+    $xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    $text=fn($ref)=>$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
+    expect($text('A7'))->toContain(\App\Support\G9CandidateReport::khmerDate('2026-08-10'),\App\Support\G9CandidateReport::digits('2026-2027'));
+    expect($xp->query('//s:sheetData/s:row[number(@r)>=9 and number(@r)<=10]')->length)->toBe(2);
+    expect($xp->query('//s:row[@r="11"]')->length)->toBe(0);
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->not->toContain(\App\Models\Student::find(5)->full_name_kh);
+    expect($text('D9'))->toMatch('/^\d{2}\/\d{2}\/\d{4}$/');
+    $bookXp=new \DOMXPath($book);$bookXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+    expect($bookXp->evaluate('string(//s:definedName[@name="_xlnm.Print_Titles"][@localSheetId="0"])'))->toEndWith('!$8:$8');
+    foreach([1,2] as $i){
+        $out=new \DOMDocument;$out->loadXML($zip->getFromName('xl/worksheets/sheet'.$i.'.xml'));$outXp=new \DOMXPath($out);$outXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $template=new \DOMDocument;$template->loadXML($source->getFromName('xl/worksheets/sheet'.$i.'.xml'));$templateXp=new \DOMXPath($template);$templateXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach(['cols','pageMargins'] as $element)expect($out->saveXML($outXp->query('//s:'.$element)->item(0)))->toBe($template->saveXML($templateXp->query('//s:'.$element)->item(0)));
+        if($i===2){
+            expect($outXp->evaluate('string(//s:c[@r="U13"]/s:v)'))->toBe('2');
+            expect($outXp->evaluate('string(//s:c[@r="V13"]/s:v)'))->toBe('2');
+            expect($outXp->evaluate('string(//s:c[@r="A7"]/s:is/s:t)'))->toBe($text('A7'));
+            expect($outXp->evaluate('string(//s:c[@r="O15"]/s:is/s:t)'))->toBe($text('C12'));
+        }
+    }
+    for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
+    $print=$report('print')->getContent();expect($print)->toContain('A4 portrait','moeys-list-subtitle',\App\Support\G9CandidateReport::khmerDate('2026-08-10'));
+    $rows=$this->forms->rows(g12Request($this->admin,array_diff_key($filters,['exam_stream'=>true])));
+    $pages=app(\App\Services\G12ExamRepeaterMoeysReport::class)->pages($rows,'2026-2027','khmer');
+    expect($pages)->toHaveCount(1)->and($pages[0]['rows'])->toHaveCount(2);
+    $this->get('/g12-national-exams/exam-language/reports/moeys-repeater-list/print?'.http_build_query($filters))->assertOk();
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($report('print',null,$printOnly)->status())->toBe(200);
+    expect(fn()=>$report('excel',null,$printOnly))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn()=>$report('pdf'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    if(getenv('G12_REPEATER_LIST_QA')){
+        file_put_contents(storage_path('app/private/g12-repeater-list-qa.html'),$print);
+        file_put_contents(storage_path('app/private/g12-repeater-list-qa.xlsx'),$response->getContent());
+    }
+    $source->close();$zip->close();unlink($file);
+    \App\Models\G12ExamRecord::query()->update(['result_status'=>'passed','overall_grade'=>'A']);
+    expect(fn()=>$report('excel'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});

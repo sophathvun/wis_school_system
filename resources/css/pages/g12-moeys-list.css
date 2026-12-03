@@ -9,6 +9,7 @@
 .moeys-list td{height:5mm}
 .moeys-center{text-align:center}
 .moeys-name{text-align:left}
+.moeys-list-subtitle{text-align:center;font-size:10pt;line-height:1.8;margin:0 0 3mm}
 .moeys-list thead{display:table-header-group}
 .moeys-list tr{break-inside:avoid;page-break-inside:avoid}
 .moeys-footer{width:67%;margin:6mm 0 0 auto;text-align:center;line-height:1.9;page-break-inside:avoid}

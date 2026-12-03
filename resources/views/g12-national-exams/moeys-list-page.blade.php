@@ -4,6 +4,7 @@
     <div class="moeys-ornament">5</div>
     <div class="moeys-school">{{ $page['heading'][2] }}<br>{{ $page['heading'][3] }}@if($page['heading'][4])<br>{{ $page['heading'][4] }}@endif</div>
     <h1>{{ $page['heading'][5] }}</h1>
+    @if(!empty($page['subtitle']))<div class="moeys-list-subtitle">{{ $page['subtitle'] }}</div>@endif
     @endif
     <table class="moeys-list"><thead><tr>@foreach($page['headers'] as $header)<th width="{{ [10,32,9,20,10,19][$loop->index] }}%">{{ $header }}</th>@endforeach</tr></thead>
         <tbody>@foreach($page['rows'] as $row)<tr>@foreach($row as $value)<td class="{{ $loop->index===1?'moeys-name':'moeys-center' }}">{{ $value }}</td>@endforeach</tr>@endforeach</tbody>

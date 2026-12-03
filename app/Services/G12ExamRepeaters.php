@@ -31,7 +31,8 @@ class G12ExamRepeaters
             if (in_array($status, ['passed','absent','not_exam'], true)) continue;
             if (in_array($grade, ['A','B','C','D','E'], true)) continue;
             if ($status !== 'failed' && !in_array($grade, ['F','FAILED','ធ្លាក់'], true)) continue;
-            $result[$enrollment->id] = ['record_id' => $prior->id, 'academic_year' => $prior->academic_year];
+            $result[$enrollment->id] = ['record_id' => $prior->id, 'academic_year' => $prior->academic_year,
+                'exam_date' => trim((string) ($prior->data['g12_exam_date'] ?? ''))];
         }
         return $result;
     }

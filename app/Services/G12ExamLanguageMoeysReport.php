@@ -9,6 +9,7 @@ use ZipArchive;
 class G12ExamLanguageMoeysReport
 {
     protected string $module='g12';
+    protected bool $repeaterList=false;
 
     protected function workbook($rows,string $year,string $language): string
     {
@@ -27,7 +28,7 @@ class G12ExamLanguageMoeysReport
             $strings=[];$shared=new DOMDocument;$shared->loadXML($zip->getFromName('xl/sharedStrings.xml'));
             foreach($shared->getElementsByTagName('si') as $item)$strings[]=$item->textContent;
             $pages=[];
-            foreach(range(1,$this->module==='g9'?1:($language==='khmer'?2:1)) as $sheet){
+            foreach(range(1,$this->module==='g9'||$this->repeaterList?1:($language==='khmer'?2:1)) as $sheet){
                 $doc=new DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.$sheet.'.xml'));
                 $xp=new DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
                 $value=function(string $ref)use($xp,$strings): string{
@@ -35,7 +36,7 @@ class G12ExamLanguageMoeysReport
                     if($cell->getAttribute('t')==='s')return $strings[(int)$cell->textContent]??'';
                     return $cell->textContent;
                 };
-                $start=$this->module==='g9'?7:8;
+                $start=$this->repeaterList?9:($this->module==='g9'?7:8);
                 $records=[];
                 foreach($xp->query('//s:sheetData/s:row[number(@r)>='.$start.']') as $row){
                     $rn=$row->getAttribute('r');
@@ -46,6 +47,7 @@ class G12ExamLanguageMoeysReport
                 $pages[]=[
                     'report_title'=>$this->module==='g9'?'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)':'បញ្ជីឈ្មោះសិស្ស (MoEYS)',
                     'show_heading'=>true,
+                    'subtitle'=>$this->repeaterList?$value('A7'):'',
                     'heading'=>$this->module==='g9'?[$value('A1'),$value('A2'),$value('A3'),$value('A4'),'',$value('A5')]:array_map(fn($rn)=>$value('A'.$rn),range(1,6)),
                     'headers'=>array_map(fn($column)=>$value($column.($start-1)),range('A','F')),
                     'rows'=>$records,'footer'=>$footer,

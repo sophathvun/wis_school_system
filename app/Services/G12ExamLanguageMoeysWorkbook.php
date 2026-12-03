@@ -11,6 +11,7 @@ class G12ExamLanguageMoeysWorkbook
     protected ?string $templatePath=null;
     protected int $sheetNumber=1;
     protected bool $compactRows=false;
+    protected ?int $listStartRow=null;
     protected $contextEnrollment=null;
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     protected function xml(string $xml): array{$doc=new DOMDocument;$doc->loadXML($xml);$xp=new DOMXPath($doc);$xp->registerNamespace('s',self::NS);return [$doc,$xp];}
@@ -35,7 +36,7 @@ class G12ExamLanguageMoeysWorkbook
     }
     public function generate($rows,string $year,string $stream,string $language='khmer'): string
     {
-        $grade=$this->module==='g9'?9:12;$start=$grade===9?7:8;$footer=$start+22;
+        $grade=$this->module==='g9'?9:12;$start=$this->listStartRow??($grade===9?7:8);$footer=$start+22;
         $rows=$rows->sortBy(fn($enrollment)=>trim((string)$enrollment->student->full_name_kh),SORT_STRING)->values();
         $path=tempnam(sys_get_temp_dir(),$this->module.'-moeys-');copy($this->templatePath??resource_path('templates/'.$this->module.'-exam-language-moeys.xlsx'),$path);
         try{

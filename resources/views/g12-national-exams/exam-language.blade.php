@@ -58,6 +58,12 @@
             @if(\App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format) && (in_array($format,['print','pdf'],true) || $records->total()))
             <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose a report</div>
                 @if($records->total())
+                @if(in_array($format,['print','excel'],true))
+                @php($repeaterMoeysReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true))
+                @if($repeaterMoeysReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'moeys-repeater-list','format'=>$format,...request()->except(['page','per_page','type','format','exam_stream'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti ti-repeat" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">បញ្ជីសិស្សត្រួតថ្នាក់ជាតិទី១២ (MoEYS)</span><small>{{ $repeaterMoeysReady?($format==='excel'?'Repeater student list and statistics in two template sheets':'A4 repeater student list matching the Excel template'):'Select Campus and Exam Language first' }}</small></span>
+                @if($repeaterMoeysReady)</a>@else</div>@endif
+                @endif
                 @if(in_array($format,['print','pdf'],true))
                 @php($moeysPrintReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true))
                 @if($moeysPrintReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'moeys-list','format'=>$format,...request()->except(['page','per_page','type','format','exam_stream'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
