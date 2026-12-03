@@ -25,6 +25,19 @@ class ResolveProgramWorkspace
             return $next($request);
         }
         abort_unless($selected, 403, 'You do not have access to a program workspace.');
+        // Another tab may have changed the shared session after this menu was rendered.
+        // Only an HTML page navigation can activate its authorized destination workspace;
+        // background requests and form submissions must still match the selected workspace.
+        $pageNavigation = $request->isMethod('get') && !$request->expectsJson() && !$request->ajax()
+            && ($request->header('Sec-Fetch-Dest') === 'document' || str_contains($request->header('Accept', ''), 'text/html'));
+        if ($pageNavigation && !$request->is('/', 'dashboard')) {
+            $destination = $request->is('gep', 'gep/*') ? 'gep' : 'wis';
+            if ($destination !== $selected && isset(ProgramWorkspace::available($request->user())[$destination])) {
+                $selected = $destination;
+                $request->session()->put('selected_program', $selected);
+                $request->attributes->set('active_program', $selected);
+            }
+        }
         if ($request->is('gep', 'gep/*')) {
             abort_unless($selected==='gep' && isset(ProgramWorkspace::available($request->user())['gep']),403,'Switch to an authorized GEP workspace first.');
         } elseif ($selected==='gep') {

@@ -105,6 +105,42 @@ it('enforces GEP isolation through the complete web middleware pipeline',functio
     $this->get('/dashboard')->assertRedirect(route('gep.dashboard'));
 });
 
+it('opens an authorized workspace page from a menu left open in another tab',function($path,$saved,$destination){
+    $user=($this->give)(['wis','gep']);
+    $request=($this->workspaceRequest)($path,$user,$saved);
+    $request->headers->set('Accept','text/html');
+    $request->headers->set('Sec-Fetch-Dest','document');
+    $response=(new ResolveProgramWorkspace)->handle($request,fn()=>response('page'));
+    expect($response->getContent())->toBe('page')
+        ->and($request->session()->get('selected_program'))->toBe($destination)
+        ->and($request->attributes->get('active_program'))->toBe($destination);
+})->with([
+    ['/students/enrollment','gep','wis'],
+    ['/gep/enrollments','wis','gep'],
+]);
+
+it('does not switch workspace for stale submissions or background data requests',function($path,$method,$accept,$ajax){
+    $user=($this->give)(['wis','gep']);
+    $request=($this->workspaceRequest)($path,$user,'gep',$method);
+    $request->headers->set('Accept',$accept);
+    if($ajax)$request->headers->set('X-Requested-With','XMLHttpRequest');
+    expect(fn()=>(new ResolveProgramWorkspace)->handle($request,fn()=>response('data')))->toThrow(HttpException::class);
+    expect($request->session()->get('selected_program'))->toBe('gep');
+})->with([
+    ['/student-enrollments/save','POST','text/html',false],
+    ['/student-enrollments/fetch','GET','application/json',false],
+    ['/student-enrollments/fetch','GET','text/html',true],
+]);
+
+it('does not grant WIS access through page navigation to GEP-only users',function(){
+    $user=($this->give)(['gep']);
+    $request=($this->workspaceRequest)('/students/enrollment',$user,'gep');
+    $request->headers->set('Accept','text/html');
+    $request->headers->set('Sec-Fetch-Dest','document');
+    expect(fn()=>(new ResolveProgramWorkspace)->handle($request,fn()=>response('data')))->toThrow(HttpException::class);
+    expect($request->session()->get('selected_program'))->toBe('gep');
+});
+
 it('requires explicit workspace access even when a user has no selected program',function(){
     $user=($this->give)([]);
     expect(fn()=>(new ResolveProgramWorkspace)->handle(($this->workspaceRequest)('/dashboard',$user),fn()=>response('WIS')))->toThrow(HttpException::class);
@@ -531,6 +567,15 @@ it('opens each authorized GEP report with its own breadcrumb and sidebar item',f
     foreach(['gep-reports.view','gep-reports.'.$section.'.view'] as $code)DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$this->permissions[$code]]);
     $this->actingAs($user);$request=($this->workspaceRequest)('/gep/reports/'.$section,$user,'gep');
     $route=app('router')->getRoutes()->match($request);$request->setRouteResolver(fn()=>$route);
+    // Specialized report payloads are covered by GepEnrollmentTest; this test checks dispatch and navigation.
+    $controller=match($section){
+        'student-list'=>\App\Http\Controllers\GepStudentListReportController::class,
+        'student-contact-list'=>\App\Http\Controllers\GepStudentContactListReportController::class,
+        'withdrawn-students'=>\App\Http\Controllers\GepWithdrawalReportController::class,
+        default=>null,
+    };
+    if($controller)$this->mock($controller)->shouldReceive('index')->once()->with($request)
+        ->andReturn(view('gep.reports',['current'=>\App\Support\GepReportPermissions::SECTIONS[$section]]));
     $view=(new \App\Http\Controllers\GepReportController)->index($request,$section);
     expect($view->name())->toBe('gep.reports')->and($view->getData()['current']['label'])->toBe(\App\Support\GepReportPermissions::SECTIONS[$section]['label']);
     expect(view('layouts.partials.navbar')->render())->toContain('GEP Reports',route('gep.reports.section',['reportSection'=>$section]));

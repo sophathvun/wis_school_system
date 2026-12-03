@@ -43,6 +43,22 @@ it('prints all eligible filtered certificates across pages without changing trac
     expect(G9ExamCertificateTracking::count())->toBe(0)->and(G9ExamCertificateFile::count())->toBe(0);
 });
 
+it('returns certificate upload validation as JSON without redirecting to the form',function(){
+    $this->withoutMiddleware();$this->actingAs($this->admin);
+    $candidate=g9TrackedCandidate('upload-validation');
+    // Exercise the real save action and exception renderer independently of workspace middleware.
+    \Illuminate\Support\Facades\Route::post('/g9-national-exams/certificates/upload-validation-test',
+        fn(\Illuminate\Http\Request $request)=>$this->controller->save($request,$candidate,$this->tracking));
+    $url='/g9-national-exams/certificates/upload-validation-test';
+    $this->from('/g9-national-exams/certificates')->postJson($url,[
+        ...g9TrackingInput(),'receipt_file'=>UploadedFile::fake()->create('signed-copy.jpg',20481,'image/jpeg'),
+    ])->assertUnprocessable()->assertJsonValidationErrors('receipt_file')->assertHeader('Content-Type','application/json');
+    $this->from('/g9-national-exams/certificates')->postJson($url,[
+        ...g9TrackingInput(),'printed_signed_date'=>'invalid-date',
+    ])->assertUnprocessable()->assertJsonValidationErrors('printed_signed_date');
+    expect(G9ExamCertificateFile::count())->toBe(0)->and(G9ExamCertificateTracking::count())->toBe(0);
+});
+
 it('limits filtered certificate printing to permitted campuses and manage permission',function(){
     g9PrintBrandingSchema();
     g9TrackedCandidate('local');g9TrackedCandidate('private',[],['campus_id'=>2]);

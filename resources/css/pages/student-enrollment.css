@@ -427,30 +427,29 @@
 }
 
 .enrollment-list-header {
-    align-items: stretch;
-    gap: 1rem;
+    display: block;
 }
 
 .enrollment-list-header .card-title {
     align-self: center;
-    margin-right: auto;
+    margin: 0 0 0.65rem;
 }
 
 .enrollment-summary-cards {
     display: grid;
-    grid-template-columns: repeat(3, minmax(9.5rem, 1fr));
-    gap: 0.75rem;
-    flex: 1 1 58rem;
-    max-width: 62rem;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: 100%;
 }
 
 .enrollment-summary-card {
     --summary-color: #3b82f6;
-    min-height: 5.25rem;
-    padding: 0.7rem 0.85rem;
+    min-width: 0;
+    min-height: 4rem;
+    padding: 0.45rem 0.6rem;
     border: 1px solid var(--tblr-border-color, #dfe3ea);
-    border-left: 5px solid var(--summary-color);
-    border-radius: 0.75rem;
+    border-left: 3px solid var(--summary-color);
+    border-radius: 0.6rem;
     background: var(--tblr-bg-surface, #fff);
     box-shadow: 0 0.35rem 1rem rgba(15, 23, 42, 0.06);
 }
@@ -473,26 +472,26 @@
 
 .enrollment-summary-label {
     color: var(--tblr-secondary, #64748b);
-    font-size: 0.78rem;
+    font-size: 0.68rem;
     font-weight: 700;
     line-height: 1.15;
-    text-transform: uppercase;
 }
 
 .enrollment-summary-value {
-    margin-top: 0.2rem;
+    margin-top: 0.15rem;
     color: var(--summary-color);
-    font-size: 1.55rem;
+    font-size: 1.15rem;
     font-weight: 800;
     line-height: 1.1;
 }
 
 .enrollment-summary-gender {
     display: flex;
-    gap: 0.65rem;
-    margin-top: 0.25rem;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
     color: var(--tblr-secondary, #64748b);
-    font-size: 0.82rem;
+    font-size: 0.7rem;
+    flex-wrap: wrap;
 }
 
 .enrollment-summary-gender strong {
@@ -505,10 +504,9 @@
     box-shadow: none;
 }
 
-@media (max-width: 1199.98px) {
+@media (max-width: 991.98px) {
     .enrollment-summary-cards {
-        grid-template-columns: repeat(2, minmax(11rem, 1fr));
-        max-width: none;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
@@ -547,12 +545,6 @@
 
     .enrollment-mobile-details {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 479.98px) {
-    .enrollment-summary-cards {
-        grid-template-columns: 1fr;
     }
 }
 

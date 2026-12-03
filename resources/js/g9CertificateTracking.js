@@ -4,6 +4,7 @@ import {renderPagination} from './helpers/pagination.js';
 import {setupG9PhotoViewer} from './helpers/g9PhotoViewer.js';
 import {setupG9CertificateNumbers} from './helpers/g9CertificateNumbers.js';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
+import {readG9CertificateResponse} from './helpers/g9CertificateResponse.js';
 
 const root=document.querySelector('[data-g9-certificate-tracking]');
 if(root){
@@ -40,10 +41,7 @@ if(root){
         const json=body&&!(body instanceof FormData);
         const response=await fetch(root.dataset.base+path,{method:body?'POST':'GET',credentials:'same-origin',signal,
             headers:{Accept:'application/json',...(body?{'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content??''}:{}),...(json?{'Content-Type':'application/json'}:{})},body:json?JSON.stringify(body):body});
-        if([401,419].includes(response.status)||response.redirected)throw new Error('Your session expired. Refresh the page and sign in again.');
-        const data=await response.json();
-        if(!response.ok)throw new Error(Object.values(data.errors??{}).flat().join('\n')||data.message||'Unable to load certificate tracking.');
-        return data;
+        return readG9CertificateResponse(response);
     };
     filters.querySelectorAll('select').forEach(select=>{
         [...select.options].forEach(option=>option.dataset.en=option.textContent);
