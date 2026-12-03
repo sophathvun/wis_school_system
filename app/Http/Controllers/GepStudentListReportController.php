@@ -13,8 +13,10 @@ class GepStudentListReportController extends GepAttendanceController
     {
         abort_unless(GepReportPermissions::allows($request->user(), 'student-list'), 403);
         $filters = $request->validate(array_fill_keys(['term_assignment_id', ...self::FIELDS, 'student_id'], ['nullable', 'integer', 'min:1']) + [
-            'enrollment_status' => ['nullable', Rule::in(['active','pending','completed','withdrawn','graduated'])],
+            'enrollment_status' => ['nullable', Rule::in(['active','pending','completed','graduated'])],
             'perPage' => ['nullable', Rule::in(['all',15,25,50,75,100])],
+            'class_ids' => ['nullable','array'],
+            'class_ids.*' => ['required','integer','min:1','distinct'],
         ]);
         $campuses = SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id','campus_name_en'])
             ->filter(fn($campus) => GepReportPermissions::allows($request->user(), 'student-list', (int)$campus->id))->values();
@@ -25,8 +27,16 @@ class GepStudentListReportController extends GepAttendanceController
         $term = $terms->firstWhere('id', (int)($filters['term_assignment_id'] ?? 0));
         if (!empty($filters['term_assignment_id'])) abort_unless($term, 422, 'Choose an available GEP term.');
         $query = $this->enrollmentQuery($filters, $campuses->pluck('id'));
+        $query->where('enrollment_status', '!=', 'withdrawn');
         $requested = $filters;
         $options = $this->options(clone $query, $filters, $campuses);
+        if (!empty($filters['class_ids'])) {
+            $selectedClasses = collect($filters['class_ids'])->map(fn($id)=>(int)$id);
+            abort_unless($selectedClasses->diff($options['class_id']->pluck('id'))->isEmpty(),422,'Choose classes available in the selected campus and level.');
+            $query->whereIn('class_id',$selectedClasses);
+        }
+        if ($export) abort_if(empty($filters['campus_id']), 422, 'Select a campus before exporting.');
+        if (empty($filters['campus_id'])) $query->whereRaw('1 = 0');
         if ($export) foreach ([...self::FIELDS, 'student_id'] as $key) {
             abort_if(!empty($requested[$key]) && ($filters[$key] ?? null) != $requested[$key], 422, 'The report filters changed. Refresh before exporting.');
         }
@@ -42,6 +52,12 @@ class GepStudentListReportController extends GepAttendanceController
             ->reorder()->groupBy('report_gender')->get()->mapWithKeys(fn($row) => [$row->report_gender => (int)$row->aggregate]);
         $male = ($genders['m'] ?? 0) + ($genders['male'] ?? 0);
         $female = ($genders['f'] ?? 0) + ($genders['female'] ?? 0);
+        $newGenders = (clone $profiles)->where('tb_gep_enrollment.student_type', 'new')
+            ->selectRaw("LOWER(TRIM(COALESCE($genderColumn, ''))) as report_gender, COUNT(*) as aggregate")
+            ->reorder()->groupBy('report_gender')->get()->mapWithKeys(fn($row) => [$row->report_gender => (int)$row->aggregate]);
+        $newMale = ($newGenders['m'] ?? 0) + ($newGenders['male'] ?? 0);
+        $newFemale = ($newGenders['f'] ?? 0) + ($newGenders['female'] ?? 0);
+        $newTotal = $newGenders->sum();
         $perPage = $filters['perPage'] ?? 15;
         $records = $export ? $query->get() : $query->paginate($perPage === 'all' ? max(1, $total) : (int)$perPage)->withQueryString();
         $termLabel = $term ? $term->academicYear->academic_year.' / '.$term->term->term_name : 'Select an academic year / term';
@@ -50,7 +66,7 @@ class GepStudentListReportController extends GepAttendanceController
             return !empty($filters[$key]) ? $options[$key]->firstWhere('id',(int)$filters[$key])?->$name : null;
         })->filter()->implode(' / ');
         $sections = array_filter(GepReportPermissions::SECTIONS, fn($key) => GepReportPermissions::allows($request->user(), $key), ARRAY_FILTER_USE_KEY);
-        return compact('filters','campuses','terms','term','options','records','total','male','female','perPage','termLabel','scopeLabel','sections');
+        return compact('filters','campuses','terms','term','options','records','total','male','female','newTotal','newMale','newFemale','perPage','termLabel','scopeLabel','sections');
     }
 
     public function index(Request $request)

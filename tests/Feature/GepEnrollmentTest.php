@@ -84,7 +84,9 @@ it('scopes the GEP student list to report campuses and cascades placement filter
     $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
     $report=app(App\Http\Controllers\GepStudentListReportController::class);
     ($this->campusUser)();
-    $data=$report->payload(($this->request)(['term_assignment_id'=>1],'GET'));
+    $waiting=$report->payload(($this->request)(['term_assignment_id'=>1],'GET'));
+    expect($waiting['total'])->toBe(0);
+    $data=$report->payload(($this->request)(['term_assignment_id'=>1,'campus_id'=>1],'GET'));
     expect($data['total'])->toBe(1)->and($data['options']['campus_id']->pluck('id')->all())->toBe([1])
         ->and($data['options']['students']->count())->toBe(1)->and($data['male']+$data['female'])->toBe(1);
     expect(fn()=>$report->payload(($this->request)(['campus_id'=>2],'GET')))->toThrow(HttpException::class);
@@ -101,19 +103,38 @@ it('exports all filtered GEP student list rows with the GEP report logo and prev
         GepEnrollment::create([...$base,'gep_student_id'=>$s->id,'enrollment_status'=>$i===16?'withdrawn':'active']);
     }
     $report=app(App\Http\Controllers\GepStudentListReportController::class);
-    $scope=['term_assignment_id'=>1,'page'=>2];$data=$report->payload(($this->request)($scope,'GET'));
-    expect($data['total'])->toBe(17)->and($data['records']->count())->toBe(2)->and($data['male']+$data['female'])->toBe(17);
-    expect($report->payload(($this->request)(['enrollment_status'=>'withdrawn'],'GET'))['total'])->toBe(1);
+    $first->update(['student_type'=>'old']);
+    GepEnrollment::where('id','!=',$first->id)->update(['student_type'=>'new']);
+    $scope=['term_assignment_id'=>1,'campus_id'=>$first->campus_id,'page'=>2];$data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['total'])->toBe(16)->and($data['records']->count())->toBe(1)->and($data['male']+$data['female'])->toBe(16);
+    expect($data['newTotal'])->toBe(15)->and($data['newMale'])->toBe(0)->and($data['newFemale'])->toBe(15);
+    $secondClass=$first->schoolClass->replicate();$secondClass->class_name='B';$secondClass->save();
+    $first->update(['class_id'=>$secondClass->id]);
+    $classScope=['term_assignment_id'=>1,'campus_id'=>$first->campus_id];
+    $singleClass=$report->payload(($this->request)([...$classScope,'class_ids'=>[$secondClass->id]],'GET'));
+    expect($singleClass['total'])->toBe(1);
+    $multipleClasses=$report->payload(($this->request)([...$classScope,'class_ids'=>[$base['class_id'],$secondClass->id]],'GET'));
+    expect($multipleClasses['total'])->toBe(16);
+    expect(fn()=>$report->payload(($this->request)([...$classScope,'class_ids'=>[999999]],'GET')))->toThrow(HttpException::class);
+    $first->update(['class_id'=>$base['class_id']]);
+    expect(fn()=>$report->payload(($this->request)(['enrollment_status'=>'withdrawn','campus_id'=>$first->campus_id],'GET')))->toThrow(\Illuminate\Validation\ValidationException::class);
     $logoData='data:image/png;base64,'.base64_encode(\Illuminate\Http\UploadedFile::fake()->image('gep.png',80,20)->getContent());
     $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn($logoData);app()->instance(App\Support\GepReportBranding::class,$logo);
     $this->withoutVite();
     $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();
-    expect($print)->toContain($logoData,'GEP Report Logo','=Literal Student 16','Withdrawn');
+    expect($print)->toContain($logoData,'GEP Report Logo','Student List of','Session:','size:A4 portrait','=Literal Student 15')->not->toContain('=Literal Student 16','Withdrawn');
+    expect($print)->toContain('នាមត្រកូល និងនាមខ្លួន','Remarks','align="center">Student ID','align="left">=Literal Student',now('Asia/Bangkok')->format('F d, Y'));
     $xlsx=$report->download(($this->request)($scope,'GET'),'xlsx');$path=tempnam(sys_get_temp_dir(),'gep-list-');file_put_contents($path,$xlsx->getContent());
-    try{$zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($zip->getFromName('xl/media/image1.png'))->not->toBeFalse();$zip->close();expect($sheet)->toContain('=Literal Student 16','GEP Student List')->not->toContain('<f>');}finally{unlink($path);}
+    try{$zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($zip->getFromName('xl/media/image1.png'))->not->toBeFalse();$zip->close();expect($sheet)->toContain('=Literal Student 15','GEP Student List')->not->toContain('<f>','=Literal Student 16','Withdrawn');}finally{unlink($path);}
     expect($report->download(($this->request)($scope,'GET'),'pdf')->getContent())->toStartWith('%PDF-');
+    $printData=$report->payload(($this->request)($scope,'GET'),true);
+    $printData['records']=collect(array_fill(0,30,$printData['records']->first()));
+    $pagedPrint=view('gep.student-list-print',$printData+['logo'=>$logoData])->render();
+    expect(substr_count($pagedPrint,'<section class="gep-student-print-page">'))->toBe(2);
+    expect($pagedPrint)->toContain('align="center">26</td>','align="center">27</td>','align="center">30</td>');
+    if(getenv('GEP_STUDENT_PRINT_QA'))file_put_contents(storage_path('app/private/gep-student-list-qa.html'),str_replace('</head>','<style>'.file_get_contents(resource_path('css/pages/gep-attendance-report-print.css')).file_get_contents(resource_path('css/pages/gep-student-list-print.css')).'</style></head>',$pagedPrint));
     $html=view('gep._student-list-report-content',$data+['errors'=>new Illuminate\Support\ViewErrorBag])->render();
-    expect($html)->toContain('Student Name / ID','Class Type','REPORT PREVIEW','Enrollment Status');
+    expect($html)->toContain('Student Name / ID','Class Type','REPORT PREVIEW','Enrollment Status','Total Students','New Students');
 });
 
 it('records and corrects GEP attendance with optimistic locking and immutable audits without changing WIS',function(){
