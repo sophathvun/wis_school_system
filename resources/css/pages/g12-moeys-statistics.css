@@ -7,7 +7,7 @@
 .moeys-statistics-table td{height:10mm;font-size:12pt}
 .moeys-statistics-table thead{display:table-header-group}
 .moeys-statistics-footer{width:37%;margin:5mm 0 0 auto;text-align:center;line-height:1.9;font-size:10pt;page-break-inside:avoid}
-.moeys-statistics-caption{text-align:center;line-height:1.8;margin-bottom:2mm}
+.moeys-statistics-table .moeys-statistics-caption{text-align:center;line-height:1.8;padding:1mm}
 .moeys-statistics-grade9 .moeys-motto{width:47%;margin-left:auto;font-size:11pt}
 .moeys-statistics-grade9 .moeys-ornament{width:47%;margin-left:auto}
 .moeys-statistics-grade9 .moeys-statistics-footer{width:55%}

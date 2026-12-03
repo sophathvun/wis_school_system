@@ -1,4 +1,5 @@
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
+import Swal from 'sweetalert2';
 import { renderPagination, renderPageInfo } from "./helpers/pagination.js";
 import { showSuccess, showConfirm, showError } from "./helpers/sweet-alert2.js";
 import { formatStudentBirthplace, cleanKhmerLocationName } from "./helpers/student-profile.js";
@@ -14,6 +15,7 @@ import birthplaceStyles from "../css/components/student-profile-birthplace.css?r
 import intlTelInput from "intl-tel-input";
 import "intl-tel-input/styles";
 
+const enrollmentFilterRepetition = document.getElementById("enrollments-filter-repetition");
 const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
 const backToTop = document.getElementById("enrollmentBackToTop");
 const enrollmentScrollContainer = backToTop?.closest(".page-wrapper");
@@ -648,10 +650,14 @@ const enrollmentStatusBadgeClass = (item = {}) =>
               : "secondary";
 const enrollmentStatusLabel = (item = {}) =>
     item.enrollment_status || (item.status ? "active" : "inactive");
+const repetitionBadge = (item) => item.repetition_status === "confirmed"
+    ? '<span class="badge bg-red-lt ms-1">Repeating</span>'
+    : item.repetition_status === "possible" ? '<span class="badge bg-yellow-lt ms-1">Possible Repeater</span>' : '';
 const enrollmentActionButtons = (item = {}) => {
     const studentName = item.student?.full_name_en || item.student?.full_name_kh || "";
     return `
     <div class="enrollment-action-grid">
+        ${item.can_edit && item.academic_year?.period_type !== "summer" ? `<button class="btn ${item.repetition_status === "possible" ? "enrollment-repeat-review" : "btn-outline-secondary"} btn-sm" type="button" data-repetition-review="${escapeHtml(item.id)}" title="${item.repetition_status === "possible" ? "Matching prior grade found; review the academic history" : "Optional grade status review"}">${item.repetition_status === "possible" ? '<i class="ti ti-school" aria-hidden="true"></i><span>Review Repeated Grade</span><i class="ti ti-chevron-right" aria-hidden="true"></i>' : "Grade Status"}</button>` : ""}
         ${canEnrollment("profile") ? `<button class="btn btn-outline-primary btn-sm" type="button" onclick="enrollmentsPage.viewProfile(${item.id})" title="View student profile"><i class="ti ti-user me-1"></i>Profile</button>` : ""}
         ${canEnrollment("history") ? `<button class="btn btn-info btn-sm enrollment-history-button" type="button" data-enrollment-history-id="${escapeHtml(item.id)}" data-enrollment-history-student="${escapeHtml(studentName)}">History</button>` : ""}
         ${item.can_edit ? `<button class="btn btn-primary btn-sm" type="button" onclick="enrollmentsPage.edit(${item.id})"><i class="ti ti-edit me-1"></i>Edit</button>` : ""}
@@ -672,7 +678,7 @@ const enrollmentMobileCard = (item = {}, index = 0) => {
                 <div class="enrollment-mobile-photo">${studentPhotoMarkup(item.student)}</div>
                 <div class="enrollment-mobile-meta">
                     <div class="enrollment-mobile-id">${escapeHtml(item.student?.student_id ?? "-")} ${transferredCampusIcon(item)}</div>
-                    <div class="enrollment-mobile-name">${enrollmentListStudentName(item.student, item.id)}</div>
+                    <div class="enrollment-mobile-name">${enrollmentListStudentName(item.student, item.id)} ${repetitionBadge(item)}</div>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                         <span class="badge bg-${item.student_type === "old" ? "blue" : "green"}-lt">${item.student_type === "old" ? "Old" : "New"}</span>
                         <span class="badge bg-${statusClass}-lt">${escapeHtml(statusLabel)}</span>
@@ -1857,6 +1863,7 @@ const searchableEnrollmentSelects = [
     ["enrollments-filter-group", "Group"],
     ["enrollments-filter-student", "Student Name"],
     ["enrollments-filter-status", "Status"],
+    ["enrollments-filter-repetition", "Repeat Grade"],
     ["academic_year_id", "Academic Year"],
     ["existing_family_number", "Family"],
     ["grade_id", "Grade"],
@@ -3749,6 +3756,7 @@ const currentEnrollmentFilterParams = () =>
         group_id: enrollmentFilterGroup?.value || "",
         student_id: enrollmentFilterStudent?.value || "",
         enrollment_status: enrollmentFilterStatus?.value || "",
+        repetition_status: enrollmentFilterRepetition?.value || "",
     });
 
 const formatEnrollmentStatNumber = (value) =>
@@ -4642,6 +4650,7 @@ async function fetchRows(page = 1) {
         group_id: enrollmentFilterGroup?.value || "",
         student_id: enrollmentFilterStudent?.value || "",
         enrollment_status: enrollmentFilterStatus?.value || "",
+        repetition_status: enrollmentFilterRepetition?.value || "",
     });
     let result;
     try {
@@ -4663,7 +4672,7 @@ async function fetchRows(page = 1) {
         <tr>
             <td>${studentPhotoMarkup(item.student)}</td>
             <td>${escapeHtml(item.student?.student_id ?? "-")} ${transferredCampusIcon(item)}</td>
-            <td>${enrollmentListStudentName(item.student, item.id)}</td>
+            <td>${enrollmentListStudentName(item.student, item.id)} ${repetitionBadge(item)}</td>
             <td><span class="badge bg-${item.student_type === "old" ? "blue" : "green"}-lt">${item.student_type === "old" ? "Old" : "New"}</span></td>
             <td>${escapeHtml(item.academic_year?.academic_year ?? "-")}</td>
             <td>${escapeHtml(item.campus?.campus_name_en ?? "-")}</td>
@@ -4914,3 +4923,43 @@ window.enrollmentsPage = {
         fetchRows(currentEnrollmentPage);
     },
 };
+
+// Reviews are independent of demographic edits and remain specific to the year and grade.
+enrollmentFilterRepetition?.addEventListener("change", () => {
+    fetchRows(1).catch((error) => showError(error.message));
+    loadEnrollmentStats().catch((error) => showError(error.message));
+});
+document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-repetition-review]");
+    if (!button) return;
+    const item = rows.find((row) => String(row.id) === button.dataset.repetitionReview);
+    if (!item?.can_edit) return;
+    const decision = ["confirmed", "not_repeating"].includes(item.repetition_status) ? item.repetition_status : "automatic";
+    const result = await Swal.fire({
+        title: "Grade Status",
+        html: `<p>${escapeHtml(item.student?.full_name_en || item.student?.full_name_kh || "")}<br>${escapeHtml(item.academic_year?.academic_year || "")} | ${escapeHtml(item.grade?.grade || "")}</p>
+            <p class="small">${item.repetition_status === "none" ? "No repeated grade detected in the available WIS history. No review is required. You may record a decision if you have additional records from another school." : item.repetition_status === "possible" ? "The same grade was found in the latest earlier regular academic year. Please verify the academic history before confirming repetition." : "This grade status has already been reviewed. You may update the decision if additional information becomes available."}</p>
+            <label for="repetition-decision">Decision</label><select id="repetition-decision" class="form-select">
+            <option value="automatic">Automatic history check</option><option value="confirmed">Confirmed: Repeating Grade</option><option value="not_repeating">Reviewed: Not Repeating</option></select>
+            <label for="repetition-notes" class="mt-3">Review notes</label><textarea id="repetition-notes" class="form-control" maxlength="2000">${escapeHtml(item.repetition_notes || "")}</textarea>`,
+        didOpen: () => { document.getElementById("repetition-decision").value = decision; },
+        showCancelButton: true, confirmButtonText: "Save Review", showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: async () => {
+            try {
+                const response = await fetch(`/student-enrollments/${item.id}/repetition`, {
+                    method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+                    body: JSON.stringify({ decision: document.getElementById("repetition-decision").value,
+                        notes: document.getElementById("repetition-notes").value, version: Number(item.repetition_version || 0) }),
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || "Unable to save review.");
+                return data;
+            } catch (error) { Swal.showValidationMessage(error.message); return false; }
+        },
+    });
+    if (result.isConfirmed) {
+        showSuccess("Repeat-grade review saved.");
+        await Promise.all([fetchRows(currentEnrollmentPage), loadEnrollmentStats()]);
+    }
+});

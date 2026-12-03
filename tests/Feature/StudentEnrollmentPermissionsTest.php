@@ -58,6 +58,7 @@ it('allows campus editing and deleting only their own students with the correspo
     expect($access->canMutate(StudentEnrollment::find(1), 'update'))->toBeTrue()
         ->and($access->canMutate(StudentEnrollment::find(2), 'update'))->toBeFalse();
     $this->postJson('/student-enrollments/save', ['enrollment_id'=>2, 'campus_id'=>1])->assertForbidden();
+    $this->postJson('/student-enrollments/2/repetition', ['decision'=>'confirmed','version'=>0])->assertForbidden();
     $this->deleteJson('/student-enrollments/delete/2')->assertForbidden();
     expect(DB::table('tb_student_enrollment')->where('id',2)->exists())->toBeTrue();
     $this->deleteJson('/student-enrollments/delete/1')->assertOk();

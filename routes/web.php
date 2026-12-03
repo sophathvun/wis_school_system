@@ -887,6 +887,7 @@ Route::get('/student-enrollments/student/{student}/siblings', [StudentEnrollment
 Route::get('/student-enrollments/student/{student}/profile', [StudentEnrollmentController::class, 'profile'])->middleware('auth')->name('student-enrollments.profile');
 Route::get('/student-enrollments/{enrollment}/history', [StudentEnrollmentController::class, 'history'])->name('student-enrollments.history');
 Route::post('/student-enrollments/save', [StudentEnrollmentController::class, 'save'])->name('student-enrollments.save');
+Route::post('/student-enrollments/{enrollment}/repetition', [StudentEnrollmentController::class, 'reviewRepetition'])->middleware('auth')->name('student-enrollments.repetition');
 Route::post('/student-enrollments/photo/background', [\App\Http\Controllers\StudentPhotoController::class, 'background'])
     ->middleware('throttle:12,1')->name('student-enrollments.photo.background');
 Route::delete('/student-enrollments/delete/{id}', [StudentEnrollmentController::class, 'delete'])->name('student-enrollments.delete');

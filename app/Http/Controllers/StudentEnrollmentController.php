@@ -144,7 +144,7 @@ class StudentEnrollmentController
     public function fetchData(Request $request)
     {
         $this->authorizeAction('view');
-        if (collect(['search', 'academic_year_id', 'campus_id', 'grade_class', 'group_id', 'student_id', 'enrollment_status'])
+        if (collect(['search', 'academic_year_id', 'campus_id', 'grade_class', 'group_id', 'student_id', 'enrollment_status', 'repetition_status'])
             ->contains(fn ($key) => $request->filled($key))) $this->authorizeAction('filter');
         $search = trim((string) $request->query('search', ''));
         $sortBy = (string) $request->query('sortBy', 'student_name');
@@ -213,6 +213,9 @@ class StudentEnrollmentController
                 });
             });
 
+        $repetition = app(\App\Services\StudentGradeRepetition::class);
+        $repetition->applyFilter($query, $request->query('repetition_status'));
+        $repetition->annotate($query);
         match ($sortBy) {
             'student_id' => $query->orderBy('tb_student.student_id', $sortDir),
             'student_name' => $query->orderByRaw("LOWER(NULLIF(tb_student.full_name_en, '')) {$sortDir}")
@@ -249,6 +252,21 @@ class StudentEnrollmentController
     {
         $this->authorizeAction('view');
         return response()->json($this->enrollmentListStats($request));
+    }
+
+    public function reviewRepetition(Request $request, int $enrollment)
+    {
+        $this->authorizeAction('update');
+        $enrollment = StudentEnrollment::findOrFail($enrollment);
+        abort_unless(StudentEnrollmentPermissions::current()->canMutate($enrollment, 'update'), 403,
+            'You do not have permission to edit this student.');
+        $data = $request->validate([
+            'decision' => 'required|in:confirmed,not_repeating,automatic',
+            'notes' => 'nullable|string|max:2000',
+            'version' => 'required|integer|min:0',
+        ]);
+        app(\App\Services\StudentGradeRepetition::class)->review($enrollment, $data, (int) $request->user()->id);
+        return response()->json(['message' => 'Repeat-grade review saved.']);
     }
 
     public function studentAcademicYears(Student $student)
@@ -745,6 +763,7 @@ class StudentEnrollmentController
         [$filterGradeId, $filterClassId] = array_pad(explode(':', $gradeClass, 2), 2, null);
 
         return StudentEnrollment::query()
+            ->tap(fn ($q) => app(\App\Services\StudentGradeRepetition::class)->applyFilter($q, $request->query('repetition_status')))
             ->leftJoin('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->leftJoin('tb_school_info', 'tb_school_info.id', '=', 'tb_student_enrollment.campus_id')
             ->tap(fn ($q) => app(\App\Services\EnrollmentListSelection::class)->apply($q, $request))
@@ -793,7 +812,17 @@ class StudentEnrollmentController
             ")
             ->first();
 
+        $repetitionStats = [];
+        $statusSql = app(\App\Services\StudentGradeRepetition::class)->statusSql();
+        foreach (['repeating' => 'confirmed', 'possible' => 'possible'] as $key => $status) {
+            $counts = $this->filteredEnrollmentStatsQuery($request)->whereRaw("($statusSql) = ?", [$status])
+                ->selectRaw("COUNT(DISTINCT tb_student_enrollment.student_id) as count,
+                    COUNT(DISTINCT CASE WHEN LOWER(tb_student.gender) IN ('male','m') THEN tb_student_enrollment.student_id END) as male,
+                    COUNT(DISTINCT CASE WHEN LOWER(tb_student.gender) IN ('female','f') THEN tb_student_enrollment.student_id END) as female")->first();
+            $repetitionStats[$key] = ['count' => (int) $counts->count, 'male' => (int) $counts->male, 'female' => (int) $counts->female];
+        }
         return [
+            ...$repetitionStats,
             'total' => [
                 'count' => (int) ($row->total_students ?? 0),
                 'male' => (int) ($row->total_male ?? 0),

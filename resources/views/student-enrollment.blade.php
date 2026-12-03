@@ -56,6 +56,16 @@
                         <div class="enrollment-summary-value" data-enrollment-stat="new.count">0</div>
                         <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="new.male">0</strong></span><span>F: <strong data-enrollment-stat="new.female">0</strong></span></div>
                     </div>
+                    <div class="enrollment-summary-card" data-enrollment-stat-card="repeating">
+                        <div class="enrollment-summary-label">Repeating Students</div>
+                        <div class="enrollment-summary-value text-red" data-enrollment-stat="repeating.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="repeating.male">0</strong></span><span>F: <strong data-enrollment-stat="repeating.female">0</strong></span></div>
+                    </div>
+                    <div class="enrollment-summary-card" data-enrollment-stat-card="possible">
+                        <div class="enrollment-summary-label">Possible Repeaters</div>
+                        <div class="enrollment-summary-value text-yellow" data-enrollment-stat="possible.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="possible.male">0</strong></span><span>F: <strong data-enrollment-stat="possible.female">0</strong></span></div>
+                    </div>
                 </div>
             </div>
             <div class="card-body border-bottom py-3 {{ ($enrollmentPermissions['filter'] ?? false) ? '' : 'd-none' }}">
@@ -86,6 +96,13 @@
                         </select>
                         <select id="enrollments-filter-student" class="form-select form-select-sm enrollment-list-filter">
                             <option value="">Student Name</option>
+                        </select>
+                        <select id="enrollments-filter-repetition" class="form-select form-select-sm enrollment-list-filter">
+                            <option value="">Repeat Grade: All</option>
+                            <option value="confirmed">Repeating</option>
+                            <option value="possible">Possible Repeater</option>
+                            <option value="not_repeating">Reviewed: Not Repeating</option>
+                            <option value="none">No Repeat Indication</option>
                         </select>
                         <select id="enrollments-filter-status" class="form-select form-select-sm enrollment-list-filter">
                             <option value="">Status</option>

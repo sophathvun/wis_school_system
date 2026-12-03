@@ -49,6 +49,44 @@ beforeEach(function () {
     ($this->addRow)(10,2,3);
     ($this->addRow)(11,2,1); // Imported later, but chronologically older.
     ($this->addRow)(12,3,4);
+    (require database_path('migrations/2026_12_03_000001_create_student_grade_repetition_reviews.php'))->up();
+    auth()->user()->setAttribute('id', 99);
+});
+
+it('detects repeated grades by chronological history and ignores section changes and summer', function () {
+    DB::table('tb_student_enrollment')->where('id',4)->update(['class_id'=>2]);
+    $this->getJson('/student-enrollments/fetch?repetition_status=possible')->assertOk()
+        ->assertJsonPath('total',1)->assertJsonPath('data.0.id',4);
+    DB::table('tb_student_enrollment')->where('id',3)->update(['grade_id'=>2]);
+    // An older same-grade record must not override the latest earlier year.
+    $this->getJson('/student-enrollments/fetch?repetition_status=possible')->assertOk()->assertJsonPath('total',0);
+    DB::table('tb_academic_year')->where('id',3)->update(['period_type'=>'summer']);
+    $this->getJson('/student-enrollments/fetch?repetition_status=possible')->assertOk()->assertJsonPath('total',1);
+});
+
+it('records reviewed repeat status per year and grade with counts and stale-write protection', function () {
+    $url='/student-enrollments/4/repetition';
+    $this->postJson($url,['decision'=>'confirmed','notes'=>'Verified previous school report','version'=>0])->assertOk();
+    $this->getJson('/student-enrollments/fetch?repetition_status=confirmed')->assertOk()->assertJsonPath('total',1)
+        ->assertJsonPath('data.0.repetition_version',1);
+    $this->getJson('/student-enrollments/stats')->assertOk()->assertJsonPath('repeating.count',1)->assertJsonPath('repeating.female',1);
+    $this->getJson('/student-enrollments/fetch?academic_year_id=5&repetition_status=confirmed')->assertOk()->assertJsonPath('total',0);
+    $this->postJson($url,['decision'=>'not_repeating','version'=>0])->assertStatus(409);
+    $this->postJson($url,['decision'=>'not_repeating','version'=>1])->assertOk();
+    $this->getJson('/student-enrollments/fetch?repetition_status=not_repeating')->assertOk()->assertJsonPath('total',1);
+    $this->postJson($url,['decision'=>'automatic','version'=>2])->assertOk();
+    $this->getJson('/student-enrollments/fetch?repetition_status=possible')->assertOk()->assertJsonPath('total',1);
+    expect(DB::table('student_grade_repetition_events')->count())->toBe(3);
+    DB::table('tb_student_enrollment')->where('id',4)->update(['grade_id'=>2]);
+    $this->getJson('/student-enrollments/fetch?repetition_status=confirmed')->assertOk()->assertJsonPath('total',0);
+});
+
+it('allows manual confirmation without prior school history and validates reviews', function () {
+    $this->postJson('/student-enrollments/12/repetition',['decision'=>'confirmed','version'=>0])->assertOk();
+    $this->getJson('/student-enrollments/stats?repetition_status=confirmed')->assertOk()->assertJsonPath('total.count',1)->assertJsonPath('repeating.count',1);
+    $this->postJson('/student-enrollments/12/repetition',['decision'=>'invalid','version'=>1])->assertUnprocessable();
+    DB::table('tb_academic_year')->where('id',4)->update(['period_type'=>'summer']);
+    $this->postJson('/student-enrollments/12/repetition',['decision'=>'automatic','version'=>1])->assertUnprocessable();
 });
 
 it('opens with only the started regular academic year and one row per student', function () {

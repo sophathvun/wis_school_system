@@ -18,6 +18,14 @@ You can resume confirmed work from **Your recent batches** for 24 hours. Private
 
 ## Check for an existing student
 
+### Repeating a grade
+
+Select the academic year, campus, and grade to check repeaters. **Possible Repeater** means the student's latest placement in an earlier regular academic year has the same grade. Class section changes do not affect this check, and summer enrollment is excluded. This suggestion requires staff review; it does not automatically confirm repetition.
+
+Possible repeaters have an orange **Review Repeat Grade** button. Other students have a neutral **Grade Status** button; no review is required when no repeated grade is detected. Use either action to confirm **Repeating Grade**, mark **Not Repeating**, or restore the **Automatic history check**. Add notes explaining the evidence. Students arriving from another school can be confirmed manually when their previous enrollment is unavailable. Existing Student Enrollment update and campus permissions control this action.
+
+The **Repeating** badge, **Repeat Grade** filter, and summary cards show confirmed and possible repeaters, including male/female counts. Each review applies only to that student, academic year, and grade. Reviews retain an audit record; a later year needs its own review.
+
 Search by Student ID and name before registering. Confirm whether this is a new student identity or a new enrollment for an existing student.
 
 Check the academic year, campus, grade, class, session, and program context offered by the form. An enrollment belongs to its year; the student's identity and family links can be shared across years.

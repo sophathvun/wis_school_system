@@ -438,7 +438,7 @@
 
 .enrollment-summary-cards {
     display: grid;
-    grid-template-columns: repeat(4, minmax(9.5rem, 1fr));
+    grid-template-columns: repeat(3, minmax(9.5rem, 1fr));
     gap: 0.75rem;
     flex: 1 1 58rem;
     max-width: 62rem;
@@ -889,6 +889,37 @@
     justify-content: center;
     gap: 0.25rem;
     padding-inline: 0.45rem;
+}
+
+.enrollment-action-grid .enrollment-repeat-review {
+    grid-column: 1 / -1;
+    gap: 0.45rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid #edc477;
+    border-radius: 0.65rem;
+    color: #78430d;
+    background: linear-gradient(135deg, #fff8e8, #ffe5b6);
+    box-shadow: 0 2px 5px rgba(139, 83, 15, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.enrollment-action-grid .enrollment-repeat-review span {
+    flex: 1;
+}
+
+.enrollment-action-grid .enrollment-repeat-review:hover {
+    color: #653407;
+    border-color: #d8a34b;
+    background: linear-gradient(135deg, #fff0cf, #ffdaa0);
+    box-shadow: 0 3px 8px rgba(139, 83, 15, 0.17);
+}
+
+.enrollment-action-grid .enrollment-repeat-review:focus-visible {
+    outline: 3px solid #b57b21;
+    outline-offset: 2px;
 }
 
 .enrollment-expanded-row > td {
