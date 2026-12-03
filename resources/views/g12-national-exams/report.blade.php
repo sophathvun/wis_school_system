@@ -53,7 +53,7 @@
 </head>
 <body>
 @unless($pdfExport)
-<div class="report-toolbar"><button type="button" onclick="window.print()">Print A4</button></div>
+<div class="report-toolbar"><button type="button" onclick="window.print()">Print A4</button> <button type="button" onclick="window.close()">Close</button></div>
 @endunless
 <main class="report-paper">
     <header class="report-heading">

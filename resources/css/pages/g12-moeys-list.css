@@ -3,6 +3,7 @@
 .moeys-ornament{font-family:moeysornament;text-align:center;font-size:16pt;height:8mm;line-height:1.2}
 .moeys-school{line-height:1.9;margin:0 0 3mm}
 .moeys-page h1{font-family:moeysbody;font-size:12pt;font-weight:normal;text-align:center;margin:2mm 0 4mm;line-height:1.8}
+.moeys-page h1.moeys-title-muol{font-family:moeysheading,"Khmer OS Muol Light",serif}
 .moeys-list{border-collapse:collapse;width:100%;table-layout:fixed}
 .moeys-list th,.moeys-list td{border:0.5pt solid #000;padding:1.2mm 1mm;line-height:1.5}
 .moeys-list th{font-weight:normal;text-align:center;height:9mm}

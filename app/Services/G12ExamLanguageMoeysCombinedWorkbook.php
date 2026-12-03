@@ -32,8 +32,7 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
             $statsSheet=count($streams)+1;
             [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$statsSheet.'.xml'));
             $campus=$rows->first()->campus;
-            $province=trim((string)$campus?->addressProvince?->province_name_kh);
-            $location=$province===''||str_contains($province,'ភ្នំពេញ')?'រាជធានីភ្នំពេញ':'ខេត្ត'.preg_replace('/^ខេត្ត\s*/u','',$province);
+            $location=app(\App\Http\Controllers\ReportsController::class)->moeysLocation($campus);
             $this->put($doc,$xp,'A4','មន្ទីរអប់រំ យុវជន និងកីឡា '.$location);
             // Reuse the list's normalized school/campus heading.
             [$listDoc,$listXp]=$this->xml($zip->getFromName('xl/worksheets/sheet1.xml'));
@@ -49,6 +48,7 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
                 ?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus)
                 :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
             $this->put($doc,$xp,'O14',$dates[0]);$this->put($doc,$xp,'O15',$dates[1]);
+            $this->styleTitle($zip,$xp,'A6');
             $zip->addFromString('xl/worksheets/sheet'.$statsSheet.'.xml',$doc->saveXML());
             // Count current students whose latest earlier national-exam record is failed.
             $repeaterSheet=$statsSheet+1;
@@ -64,6 +64,7 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
             $this->put($repeaterDoc,$repeaterXp,'A5',$listXp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
             $this->put($repeaterDoc,$repeaterXp,'O15',$dates[0]);
             $this->put($repeaterDoc,$repeaterXp,'O16',$dates[1]);
+            $this->styleTitle($zip,$repeaterXp,'A6');
             $zip->addFromString('xl/worksheets/sheet'.$repeaterSheet.'.xml',$repeaterDoc->saveXML());
             ExcelTemplateCompatibility::clean($zip);$zip->close();
             return file_get_contents($path);

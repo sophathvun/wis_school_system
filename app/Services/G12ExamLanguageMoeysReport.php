@@ -47,6 +47,7 @@ class G12ExamLanguageMoeysReport
                 $pages[]=[
                     'report_title'=>$this->module==='g9'?'បញ្ជីឈ្មោះសិស្សថ្នាក់ទី៩ (MoEYS)':'បញ្ជីឈ្មោះសិស្ស (MoEYS)',
                     'show_heading'=>true,
+                    'title_font'=>$this->module==='g9'?'moeysheading':'moeysbody',
                     'subtitle'=>$this->repeaterList?$value('A7'):'',
                     'heading'=>$this->module==='g9'?[$value('A1'),$value('A2'),$value('A3'),$value('A4'),'',$value('A5')]:array_map(fn($rn)=>$value('A'.$rn),range(1,6)),
                     'headers'=>array_map(fn($column)=>$value($column.($start-1)),range('A','F')),

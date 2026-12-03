@@ -16,6 +16,7 @@
 @media screen{.profile-sheet{margin-bottom:16px;box-shadow:0 2px 12px #0002}}
 @endif
 </style></head><body>
+@include('partials.national-exam-print-toolbar')
 @endunless
 @if($isProfile && !($pdfExport ?? false))
     @foreach(array_chunk($pages,2) as $sheet)

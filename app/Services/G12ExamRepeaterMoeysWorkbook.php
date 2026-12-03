@@ -50,8 +50,7 @@ class G12ExamRepeaterMoeysWorkbook extends G12ExamLanguageMoeysWorkbook
 
             [$stats, $statsXp] = $this->xml($zip->getFromName('xl/worksheets/sheet2.xml'));
             $campus = $rows->first()->campus;
-            $province = trim((string) $campus?->addressProvince?->province_name_kh);
-            $location = $province === '' || str_contains($province, 'ភ្នំពេញ') ? 'រាជធានីភ្នំពេញ' : 'ខេត្ត'.preg_replace('/^ខេត្ត\s*/u', '', $province);
+            $location = app(\App\Http\Controllers\ReportsController::class)->moeysLocation($campus);
             $this->put($stats, $statsXp, 'A4', 'មន្ទីរអប់រំ យុវជន និងកីឡា '.$location);
             $this->put($stats, $statsXp, 'A5', $xp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
             $this->put($stats, $statsXp, 'A7', $sessionLine);
@@ -65,6 +64,7 @@ class G12ExamRepeaterMoeysWorkbook extends G12ExamLanguageMoeysWorkbook
             // Use the same approved date and signature as the generated student list.
             $last = (int) $xp->query('//s:sheetData/s:row[last()]')->item(0)->getAttribute('r');
             foreach (range(0, 2) as $offset) $this->put($stats, $statsXp, 'O'.(15+$offset), $xp->evaluate('string(//s:c[@r="C'.($last-2+$offset).'"]/s:is/s:t)'));
+            $this->styleTitle($zip,$statsXp,'A6');
             $zip->addFromString('xl/worksheets/sheet2.xml', $stats->saveXML());
             ExcelTemplateCompatibility::clean($zip);
             $zip->close();

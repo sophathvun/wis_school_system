@@ -18,8 +18,7 @@ class G9ExamLanguageMoeysWorkbook extends G12ExamLanguageMoeysWorkbook
             $listValue=fn($ref)=>$listXp->evaluate('string(//s:c[@r="'.$ref.'"]/s:is/s:t)');
             [$doc,$xp]=$this->xml($zip->getFromName('xl/worksheets/sheet2.xml'));
             $campus=$rows->first()->campus;
-            $province=trim((string)$campus?->addressProvince?->province_name_kh);
-            $location=$province===''||str_contains($province,'ភ្នំពេញ')?'រាជធានីភ្នំពេញ':'ខេត្ត'.preg_replace('/^ខេត្ត\s*/u','',$province);
+            $location=app(\App\Http\Controllers\ReportsController::class)->moeysLocation($campus);
             $this->put($doc,$xp,'A4','មន្ទីរអប់រំ យុវជន និងកីឡា '.$location);
             $this->put($doc,$xp,'A5',$listValue('A4'));
             $this->put($doc,$xp,'A7','សម្រាប់ឆ្នាំសិក្សា៖ '.\App\Support\G9CandidateReport::digits($year));
@@ -30,6 +29,7 @@ class G9ExamLanguageMoeysWorkbook extends G12ExamLanguageMoeysWorkbook
             $lastRow=(int)$listXp->query('//s:sheetData/s:row[last()]')->item(0)->getAttribute('r');
             $this->put($doc,$xp,'F14',$listValue('C'.($lastRow-2)));
             $this->put($doc,$xp,'F15',$listValue('C'.($lastRow-1)));
+            $this->styleTitle($zip,$xp,'A6');
             $zip->addFromString('xl/worksheets/sheet2.xml',$doc->saveXML());
             \App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();
             return file_get_contents($path);

@@ -15,7 +15,7 @@ body{margin:0;background:#eef2f7}.moeys-page{box-sizing:border-box;background:wh
 @if(!$statistics)
 @media screen{.moeys-page{min-height:0}}
 @endif
-</style></head><body><div class="moeys-toolbar"><strong>{{ $reportTitle }}</strong><span>A4 {{ $landscape?'landscape':'portrait' }} · 100% scale · Browser headers and footers off</span><button type="button" id="moeysPrint">Print</button></div>
+</style></head><body><div class="moeys-toolbar"><strong>{{ $reportTitle }}</strong><span>A4 {{ $landscape?'landscape':'portrait' }} · 100% scale · Browser headers and footers off</span><button type="button" id="moeysPrint">Print</button> <button type="button" onclick="window.close()">Close</button></div>
 <main>@foreach($pages as $page)@include($statistics?'g12-national-exams.moeys-statistics-page':'g12-national-exams.moeys-list-page')@endforeach</main>
 <script>document.getElementById('moeysPrint').addEventListener('click',async()=>{await document.fonts.ready;window.print();});</script>
 </body></html>

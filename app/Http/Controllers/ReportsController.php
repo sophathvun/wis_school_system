@@ -1304,8 +1304,8 @@ class ReportsController
                 ? ['ល.រ', 'អត្តលេខសិស្ស', 'នាមត្រកូល-នាមខ្លួន', 'ភេទ', 'ក្រុម', 'លទូរសព្ទផ្ទះ', 'លទូរសព្ទម្ដាយ', 'លទូរសព្ទឪពុក']
                 : ['ល.រ', 'អត្តលេខសិស្ស', 'នាមត្រកូល-នាមខ្លួន', 'ភេទ', 'ថ្នាក់ទី', 'ក្រុម', 'ផ្សងៗ'])
             : ($isContactList
-                ? ['No.', 'Student ID', 'នាមត្រកូល-នាមខ្លួន', 'Full-Name', 'Gender', 'Campus', 'Grade', 'Group', 'Home Phone', "Mother's Phone", "Father's Phone"]
-                : ['No.', 'Student ID', 'នាមត្រកូល-នាមខ្លួន', 'Full-Name', 'Gender', 'Campus', 'Grade', 'Group', 'Remarks']);
+                ? ['No.', 'នាមត្រកូល-នាមខ្លួន', 'Full-Name', 'Student ID', 'Gender', 'Campus', 'Grade', 'Group', 'Home Phone', "Mother's Phone", "Father's Phone"]
+                : ['No.', 'Full-Name', 'នាមត្រកូល-នាមខ្លួន', 'Student ID', 'Gender', 'Campus', 'Grade', 'Group', 'Remarks']);
         $lastColumn = $this->xlsxColumnName(count($headers));
         $first = $enrollments->first();
         $academicYear = $first?->academicYear?->academic_year ?: '-';
@@ -1329,7 +1329,7 @@ class ReportsController
             $this->xlsxRow(9, collect($headers)->map(fn ($header, $index) => [
                 $this->xlsxColumnName($index + 1),
                 $header,
-                (!$isMoeys && $index === 2) || $isMoeys ? 7 : 3,
+                (!$isMoeys && $index === ($isContactList ? 1 : 2)) || $isMoeys ? 7 : 3,
             ])->all(), 24),
         ];
 
@@ -1358,9 +1358,9 @@ class ReportsController
             } elseif ($isContactList) {
                 $cells = [
                     ['A', (string) ($index + 1), 5],
-                    ['B', $row->student?->student_id ?: '-', 5],
-                    ['C', $row->student?->full_name_kh ?: '-', 4],
-                    ['D', $row->student?->full_name_en ?: '-', 5],
+                    ['B', $row->student?->full_name_kh ?: '-', 4],
+                    ['C', $row->student?->full_name_en ?: '-', 5],
+                    ['D', $row->student?->student_id ?: '-', 5],
                     ['E', strtoupper(substr((string) $row->student?->gender, 0, 1)) === 'F' ? 'F' : 'M', 5],
                     ['F', $row->campus?->campus_name_en ?: '-', 5],
                     ['G', $this->gradeClassLabel($row), 5],
@@ -1372,9 +1372,9 @@ class ReportsController
             } else {
                 $cells = [
                     ['A', (string) ($index + 1), 5],
-                    ['B', $row->student?->student_id ?: '-', 5],
+                    ['B', $row->student?->full_name_en ?: '-', 5],
                     ['C', $row->student?->full_name_kh ?: '-', 4],
-                    ['D', $row->student?->full_name_en ?: '-', 5],
+                    ['D', $row->student?->student_id ?: '-', 5],
                     ['E', strtoupper(substr((string) $row->student?->gender, 0, 1)) === 'F' ? 'F' : 'M', 5],
                     ['F', $row->campus?->campus_name_en ?: '-', 5],
                     ['G', $this->gradeClassLabel($row), 5],
@@ -1408,8 +1408,8 @@ class ReportsController
                 ? '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="11.69921875" customWidth="1"/><col min="3" max="3" width="30" customWidth="1"/><col min="4" max="4" width="8" customWidth="1"/><col min="5" max="5" width="7" customWidth="1"/><col min="6" max="8" width="14" customWidth="1"/></cols>'
                 : '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="11.69921875" customWidth="1"/><col min="3" max="3" width="32" customWidth="1"/><col min="4" max="4" width="9.19921875" customWidth="1"/><col min="5" max="5" width="9.19921875" customWidth="1"/><col min="6" max="6" width="7.69921875" customWidth="1"/><col min="7" max="7" width="12.3984375" customWidth="1"/></cols>')
             : ($isContactList
-                ? '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="10.5" customWidth="1"/><col min="3" max="3" width="17" customWidth="1"/><col min="4" max="4" width="24" customWidth="1"/><col min="5" max="5" width="7" customWidth="1"/><col min="6" max="6" width="9" customWidth="1"/><col min="7" max="7" width="8" customWidth="1"/><col min="8" max="8" width="7" customWidth="1"/><col min="9" max="11" width="14" customWidth="1"/></cols>'
-                : '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="11.69921875" customWidth="1"/><col min="3" max="3" width="16.3984375" customWidth="1"/><col min="4" max="4" width="28.5" customWidth="1"/><col min="5" max="5" width="7.8984375" customWidth="1"/><col min="6" max="6" width="9.19921875" customWidth="1"/><col min="7" max="7" width="7.69921875" customWidth="1"/><col min="8" max="8" width="7.296875" customWidth="1"/><col min="9" max="9" width="12.3984375" customWidth="1"/></cols>');
+                ? '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="17" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/><col min="4" max="4" width="10.5" customWidth="1"/><col min="5" max="5" width="7" customWidth="1"/><col min="6" max="6" width="9" customWidth="1"/><col min="7" max="7" width="8" customWidth="1"/><col min="8" max="8" width="7" customWidth="1"/><col min="9" max="11" width="14" customWidth="1"/></cols>'
+                : '<cols><col min="1" max="1" width="5.296875" customWidth="1"/><col min="2" max="2" width="28.5" customWidth="1"/><col min="3" max="3" width="16.3984375" customWidth="1"/><col min="4" max="4" width="11.69921875" customWidth="1"/><col min="5" max="5" width="7.8984375" customWidth="1"/><col min="6" max="6" width="9.19921875" customWidth="1"/><col min="7" max="7" width="7.69921875" customWidth="1"/><col min="8" max="8" width="7.296875" customWidth="1"/><col min="9" max="9" width="12.3984375" customWidth="1"/></cols>');
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
@@ -2513,8 +2513,14 @@ JS;
         ];
     }
 
-    private function moeysLocation(?SchoolInfo $campus): string
+    public function moeysLocation(?SchoolInfo $campus): string
     {
+        $province = trim((string) $campus?->addressProvince?->province_name_kh);
+        if ($province !== '') {
+            $province = preg_replace('/^(?:ខេត្ត|រាជធានី)\s*/u', '', $province);
+            return in_array($province, ['ភ្នំពេញ', 'ភ្នំពញ'], true)
+                ? 'រាជធានីភ្នំពេញ' : 'ខេត្ត' . $province;
+        }
         $value = mb_strtolower(($campus?->campus_name_kh ?? '') . ' ' . ($campus?->campus_name_en ?? '') . ' ' . ($campus?->address ?? ''));
         $locations = [
             ['កំពង់ចាម|kampong cham', '្កំពង់ចាម'],
@@ -2539,16 +2545,16 @@ JS;
             ['មណ្ឌលគិរី|mondulkiri', '្មណ្ឌលគិរី'],
             ['រនគិរី|ratanakiri', '្រនគិរី'],
             ['្បូងឃ្មុំ|tboung khmum', '្្បូងឃ្មុំ'],
-            ['បឹងឈូក|bch', 'រាជធានីភ្នំពញ'],
-            ['ភ្នំពញ|phnom penh|រាជធានី', 'រាជធានីភ្នំពញ'],
+            ['បឹងឈូក|bch', 'រាជធានីភ្នំពេញ'],
+            ['ភ្នំពេញ|ភ្នំពញ|phnom penh|រាជធានី', 'រាជធានីភ្នំពេញ'],
         ];
         foreach ($locations as [$pattern, $location]) {
             if (preg_match('/' . $pattern . '/iu', $value)) {
-                return $location;
+                return str_starts_with($location, 'រាជធានី') ? $location : 'ខេត្ត' . preg_replace('/^្+/u', '', $location);
             }
         }
 
-        return 'រាជធានីភ្នំពញ';
+        return 'រាជធានីភ្នំពេញ';
     }
     private function xlsxStyles(): string
     {

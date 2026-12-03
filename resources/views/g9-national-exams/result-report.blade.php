@@ -4,6 +4,7 @@
 @endforeach
 {!! file_get_contents(resource_path('css/pages/g9-result-print.css')) !!}
 </style></head><body>
+@include('partials.national-exam-print-toolbar')
 @foreach($pages as $page)<section class="result-sheet result-{{ $type }}{{ $type==='branch'?' result-doeys':'' }}">@include('g9-national-exams.result-report-page')</section>@endforeach
 <script>document.fonts.ready.then(()=>{
     document.querySelectorAll('.result-students td,.result-wis .result-table tbody td').forEach(cell=>{

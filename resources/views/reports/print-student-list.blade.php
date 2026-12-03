@@ -32,10 +32,13 @@
             <thead>
                 <tr>
                     <th>{{ $printFormat === 'moeys' ? 'ល.រ' : 'No.' }}</th>
-                    <th>{{ $printFormat === 'moeys' ? 'អត្តលេខសិស្ស' : 'Student ID' }}</th>
+                    @if($printFormat === 'moeys')
+                        <th>អត្តលេខសិស្ស</th>
+                    @endif
                     <th class="left">{{ $printFormat === 'moeys' ? 'នាមត្រកូល-នាមខ្លួន' : 'Full-Name' }}</th>
                     @if($printFormat !== 'moeys')
                         <th class="left khmer-name-header">នាមត្រកូល និងនាមខ្លួន</th>
+                        <th>Student ID</th>
                     @endif
                     <th>{{ $printFormat === 'moeys' ? 'ភេទ' : 'Gender' }}</th>
                     <th>{{ $printFormat === 'moeys' ? 'ថ្នាក់ទី' : 'Grade' }}</th>
@@ -47,12 +50,13 @@
                 @foreach($classRows as $index => $row)
                     <tr>
                         <td>{{ $index + 1 }}</td>
-                        <td>{{ $row->student?->student_id ?? '-' }}</td>
                         @if($printFormat === 'moeys')
+                            <td>{{ $row->student?->student_id ?? '-' }}</td>
                             <td class="left khmer-name">{{ $row->student?->full_name_kh ?: '-' }}</td>
                         @else
                             <td class="left english-name">{{ $row->student?->full_name_en ?: '-' }}</td>
                             <td class="left khmer-name">{{ $row->student?->full_name_kh ?: '-' }}</td>
+                            <td>{{ $row->student?->student_id ?? '-' }}</td>
                         @endif
                         @if($printFormat === 'moeys')
                             <td class="khmer">{{ strtoupper(substr((string) $row->student?->gender, 0, 1)) === 'F' ? 'ស្រី' : 'ប្រុស' }}</td>

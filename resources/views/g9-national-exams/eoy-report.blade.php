@@ -5,6 +5,7 @@
 @endforeach
 {!! file_get_contents(resource_path('css/pages/g9-eoy-print.css')) !!}
 </style></head><body>
+@include('partials.national-exam-print-toolbar')
 @endunless
 @foreach(array_chunk($pages,2) as $sheet)
 <section class="eoy-print-sheet">

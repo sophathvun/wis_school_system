@@ -34,6 +34,30 @@ class G12ExamLanguageMoeysWorkbook
         if(is_int($value)||is_float($value)){$node=$doc->createElementNS(self::NS,'v');$node->appendChild($doc->createTextNode((string)$value));$cell->appendChild($node);}
         else{$cell->setAttribute('t','inlineStr');$is=$doc->createElementNS(self::NS,'is');$text=$doc->createElementNS(self::NS,'t');$text->appendChild($doc->createTextNode((string)$value));$is->appendChild($text);$cell->appendChild($is);}
     }
+    /** Use the 11pt heading font, retaining the template's other formatting. */
+    protected function styleTitle(ZipArchive $zip, DOMXPath $sheetXp, string $ref): void
+    {
+        $cell=$sheetXp->query('//s:c[@r="'.$ref.'"]')->item(0);
+        if(!$cell)return;
+        [$doc,$xp]=$this->xml($zip->getFromName('xl/styles.xml'));
+        $formats=$xp->query('//s:cellXfs')->item(0);
+        $fonts=$xp->query('//s:fonts')->item(0);
+        $style=$formats->childNodes->item((int)$cell->getAttribute('s'))->cloneNode(true);
+        $font=$fonts->childNodes->item((int)$style->getAttribute('fontId'))->cloneNode(true);
+        $name=$font->getElementsByTagNameNS(self::NS,'name')->item(0);
+        $size=$font->getElementsByTagNameNS(self::NS,'sz')->item(0);
+        if($name?->getAttribute('val')==='Khmer OS Muol Light'&&(float)$size?->getAttribute('val')===11.0)return;
+        if(!$size){$size=$doc->createElementNS(self::NS,'sz');$font->insertBefore($size,$font->firstChild);}
+        $size->setAttribute('val','11');
+        if(!$name){$name=$doc->createElementNS(self::NS,'name');$font->appendChild($name);}
+        $name->setAttribute('val','Khmer OS Muol Light');
+        $style->setAttribute('fontId',(string)$fonts->childNodes->length);
+        $fonts->appendChild($font);$fonts->setAttribute('count',(string)$fonts->childNodes->length);
+        $style->setAttribute('applyFont','1');
+        $cell->setAttribute('s',(string)$formats->childNodes->length);
+        $formats->appendChild($style);$formats->setAttribute('count',(string)$formats->childNodes->length);
+        $zip->addFromString('xl/styles.xml',$doc->saveXML());
+    }
     public function generate($rows,string $year,string $stream,string $language='khmer'): string
     {
         $grade=$this->module==='g9'?9:12;$start=$this->listStartRow??($grade===9?7:8);$footer=$start+22;
@@ -93,6 +117,7 @@ class G12ExamLanguageMoeysWorkbook
             $this->put($doc,$xp,'C'.($footer+$shift),$dates[0]);
             $this->put($doc,$xp,'C'.($footer+1+$shift),$dates[1]);
             $xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:F'.($footer+2+$shift));
+            $this->styleTitle($zip,$xp,$grade===9?'A5':'A6');
             $zip->addFromString('xl/worksheets/sheet'.$this->sheetNumber.'.xml',$doc->saveXML());
             $this->repeatPrintHeader($zip,$start-1);
             \App\Support\ExcelTemplateCompatibility::clean($zip);$zip->close();return file_get_contents($path);

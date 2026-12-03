@@ -6,6 +6,7 @@
 {!! file_get_contents(resource_path('css/pages/g9-scoring-print.css')) !!}
 @if($type==='scores'){!! file_get_contents(resource_path('css/pages/g9-score-collection-print.css')) !!}@endif
 </style></head><body>
+@include('partials.national-exam-print-toolbar')
 @foreach($pages as $page)<section class="verify-page">@include($type==='scores'?'g9-national-exams.score-collection-page':'g9-national-exams.scoring-report-page')</section>@endforeach
 <script>document.fonts.ready.then(()=>window.print());</script>
 </body></html>

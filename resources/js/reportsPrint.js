@@ -59,6 +59,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const updateNameColumns = () => {
         document.querySelectorAll('.a4-page .report-table').forEach((table) => {
+            // The dedicated student-list template already defines its name and ID columns.
+            if (table.matches('.student-list-print-table, .contact-print-table')) return;
             const header = table.querySelector('thead tr');
             if (!header) return;
             const nameHeader = header.children[2];
