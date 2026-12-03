@@ -13,7 +13,9 @@
     };
     $locationName = static fn ($model, $en, $kh) => trim((string) ($model?->{$kh} ?: $model?->{$en} ?: ''));
     $familyMember = static function ($student, string $relationship) {
-        return $student?->familyMembers?->first(fn ($member) => ($member->relationship_type ?? $member->pivot?->relationship_type) === $relationship);
+        $members = $student instanceof \App\Models\Student && $student->relationLoaded('examLanguageFamilyMembers')
+            ? $student->getRelation('examLanguageFamilyMembers') : $student?->familyMembers;
+        return $members?->first(fn ($member) => strtolower(trim((string) (($member->pivot->relationship_type ?? null) ?: ($member->relationship_type ?? null)))) === $relationship);
     };
     $addressRows = static function ($student) use ($locationName) {
         return [
@@ -84,7 +86,7 @@
                 </tr>
                 <tr class="id-book-record-middle">
                     <td class="id-book-birth-cell">{{ $birthRows[0] }}</td>
-                    <td class="id-book-parent-cell">មុខរបរ {{ $father?->occupation_kh ?: $father?->occupation_en ?: $father?->occupation }}</td>
+                    <td class="id-book-parent-cell">មុខរបរ {{ \App\Support\FamilyMemberOccupation::khmer($father) ?: $father?->occupation_en ?: $father?->occupation }}</td>
                     <td>{{ $addr['commune'] }}</td>
                     <td class="id-book-study-cell">មកពីសាលា {{ $student?->previous_school }}</td>
                 </tr>
@@ -96,7 +98,7 @@
                 </tr>
                 <tr class="id-book-record-middle">
                     <td class="id-book-birth-cell">{{ $birthRows[2] }}</td>
-                    <td class="id-book-parent-cell">មុខរបរ {{ $mother?->occupation_kh ?: $mother?->occupation_en ?: $mother?->occupation }}</td>
+                    <td class="id-book-parent-cell">មុខរបរ {{ \App\Support\FamilyMemberOccupation::khmer($mother) ?: $mother?->occupation_en ?: $mother?->occupation }}</td>
                     <td>{{ $addr['province'] }}</td>
                     <td class="id-book-study-cell id-book-dot-line"></td>
                 </tr>

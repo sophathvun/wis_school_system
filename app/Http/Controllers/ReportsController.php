@@ -1679,7 +1679,9 @@ class ReportsController
 
     private function studentIdBookFamilyMember($student, string $relationship)
     {
-        return $student?->familyMembers?->first(fn ($member) => ($member->relationship_type ?? $member->pivot?->relationship_type) === $relationship);
+        $members = $student instanceof \App\Models\Student && $student->relationLoaded('examLanguageFamilyMembers')
+            ? $student->getRelation('examLanguageFamilyMembers') : $student?->familyMembers;
+        return $members?->first(fn ($member) => strtolower(trim((string) (($member->pivot->relationship_type ?? null) ?: ($member->relationship_type ?? null)))) === $relationship);
     }
 
     private function studentIdBookLevelGrades(?string $level): array
@@ -2879,6 +2881,9 @@ JS;
                 $enrollments = $enrollments->sortBy(fn ($row) => $positions[$row->id])->values();
             }
         }
+        if (in_array($type, ['moeys-sikkhakarik-book', 'student-id-books-moeys'], true)) {
+            \App\Services\ExamLanguageFamilyMembers::load($enrollments);
+        }
         $studentSummary = ($this->isStudentListReport($type) || $this->isStudentContactListReport($type)) && $hasDataFilter
             ? $this->studentListSummary($request, $filters)
             : $this->emptyStudentListSummary();
@@ -3029,7 +3034,8 @@ JS;
             $relations[] = 'campus.addressVillage:id,village_name_kh';
         }
         if ($type === 'student-id-books-moeys') {
-            $relations[] = 'student.familyMembers:id,full_name_en,full_name_kh,relationship_type,occupation,occupation_en,occupation_kh';
+            $relations[] = 'student.familyMembers:id,full_name_en,full_name_kh,relationship_type,occupation,occupation_en,occupation_kh,occupation_id';
+            $relations[] = 'student.familyMembers.occupationRecord:id,occupation_name_en,occupation_name_kh';
             $relations[] = 'student.birthCountry:id,country_name_en,country_name_kh';
             $relations[] = 'student.birthProvince:id,province_name_en,province_name_kh';
             $relations[] = 'student.birthDistrict:id,district_name_en,district_name_kh';

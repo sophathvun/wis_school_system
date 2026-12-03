@@ -23,7 +23,9 @@
         return preg_match('/^[A-Za-z]/', $grade) ? $grade . '-' . $class : $grade . $class;
     };
     $familyMember = static function ($student, string $relationship) {
-        return $student?->familyMembers?->first(fn ($member) => ($member->relationship_type ?? $member->pivot?->relationship_type) === $relationship);
+        $members = $student instanceof \App\Models\Student && $student->relationLoaded('examLanguageFamilyMembers')
+            ? $student->getRelation('examLanguageFamilyMembers') : $student?->familyMembers;
+        return $members?->first(fn ($member) => strtolower(trim((string) (($member->pivot->relationship_type ?? null) ?: ($member->relationship_type ?? null)))) === $relationship);
     };
     $genderKh = static function ($student): string {
         $gender = trim((string) ($student?->gender_kh ?? ''));
