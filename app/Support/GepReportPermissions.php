@@ -24,6 +24,7 @@ class GepReportPermissions
         foreach (self::SECTIONS as $key => $item) {
             $rows[] = ['code' => 'gep-reports.'.$key.'.view', 'module' => 'gep-reports.'.$key, 'action' => 'view', 'name' => 'View GEP '.$item['label']];
         }
+        foreach(['save-date'=>'Save GEP certificate issue date and course names (term-wide)','assign-numbers'=>'Assign GEP graduation certificate numbers','edit-prefix'=>'Edit GEP certificate prefix for future numbers','edit-template'=>'Edit GEP certificate template (all terms)'] as $action=>$name)$rows[]=['code'=>'gep-reports.graduated-certificates.'.$action,'module'=>'gep-reports.graduated-certificates','action'=>$action,'name'=>$name];
         return $rows;
     }
 

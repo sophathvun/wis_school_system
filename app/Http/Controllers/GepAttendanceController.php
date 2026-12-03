@@ -64,6 +64,7 @@ class GepAttendanceController
             };
             if($clear||(!empty($filters[$field])&&!$options[$field]->contains('id',(int)$filters[$field]))){unset($filters[$field]);$clear=true;}
             if(!empty($filters[$field]))$query->where($field,$filters[$field]);
+            if($field==='level_id'&&!empty($filters['level_ids']))$query->whereIn('level_id',$filters['level_ids']);
         }
         $options['students']=GepStudent::whereIn('id',(clone $query)->select('gep_student_id'))->get()->sortBy(fn($s)=>$s->profile['full_name_en']??$s->student_identifier)->values();
         if($clear||(!empty($filters['student_id'])&&!$options['students']->contains('id',(int)$filters['student_id'])))unset($filters['student_id']);

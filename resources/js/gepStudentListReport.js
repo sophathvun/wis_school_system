@@ -18,7 +18,7 @@ if(root){
     mobile.addEventListener('change',()=>setFiltersExpanded(!mobile.matches));
     const labels=()=>root.querySelectorAll('.scholarship-field').forEach(field=>field.classList.toggle('has-value',Boolean(field.querySelector('select')?.value)));
     root.querySelectorAll('.scholarship-field select').forEach(select=>{
-        select.dataset.placeholder=select.multiple?'All classes':'';createSeatPicker(select);
+        select.dataset.placeholder=select.multiple?(select.name==='level_ids[]'?'All levels':'All classes'):'';createSeatPicker(select);
         const search=select.closest('.scholarship-field').querySelector('.scholarship-select-menu>input');
         if(search){search.removeAttribute('placeholder');const wrap=document.createElement('div'),label=document.createElement('label');wrap.className='transfer-floating-field';search.id=select.id+'-search';label.htmlFor=search.id;label.textContent=select.name==='student_id'?'Search ID or name':'Search';search.before(wrap);wrap.append(label,search);}
     });
@@ -26,9 +26,12 @@ if(root){
     let filterSubmitTimer;
     form.addEventListener('change',event=>{
         clearTimeout(filterSubmitTimer);
+        if(event.target.multiple&&[...event.target.selectedOptions].some(option=>option.value==='')){
+            [...event.target.options].forEach(option=>option.selected=false);
+        }
         const values=new URLSearchParams(new FormData(form));
-        const chain=['term_assignment_id','campus_id','level_id','class_id','class_type_id','group_id','student_id'],index=chain.indexOf(event.target.name==='class_ids[]'?'class_id':event.target.name);
-        if(index>=0)chain.slice(index+1).forEach(key=>{values.delete(key);if(key==='class_id')values.delete('class_ids[]');});
+        const chain=['term_assignment_id','campus_id','level_id','class_id','class_type_id','group_id','student_id'],index=chain.indexOf(event.target.name.replace('_ids[]','_id'));
+        if(index>=0)chain.slice(index+1).forEach(key=>{values.delete(key);values.delete(key.replace('_id','_ids[]'));});
         const url=new URL(location.href);url.search=values.toString();filterSubmitTimer=setTimeout(()=>location.assign(url),event.target.multiple?1000:0);
     });
     const pagination=root.querySelector('[data-pagination-for="gep-student-list"]');

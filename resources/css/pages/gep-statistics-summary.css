@@ -1,0 +1,8 @@
+.gep-summary-table{width:100%;border-collapse:collapse;font:12px Arial,sans-serif;color:var(--tblr-body-color,#182b47)}
+.gep-summary-table th,.gep-summary-table td{border:1px solid #dbe5f1;padding:10px 5px;text-align:center;vertical-align:middle;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.gep-summary-table thead th,.gep-summary-table tfoot th{background:var(--tblr-primary,#3b73c9);color:white;font-weight:700}
+.gep-summary-table tbody th{text-align:left;white-space:nowrap}
+.gep-summary-table tbody td:last-child{background:var(--tblr-primary-lt,#e9f2ff);font-weight:700}
+.gep-summary-table .statistics-new-note{display:block;margin-top:3px;font-size:10px;line-height:1.1;font-weight:500;color:#25863b;white-space:nowrap}
+.gep-summary-table tfoot .statistics-new-note{color:#d7f7df}
+@media print{.gep-summary-table{font-size:8pt}.gep-summary-table .statistics-new-note{font-size:6pt}.gep-summary-table th,.gep-summary-table td{padding:2mm .8mm}.gep-summary-table thead{display:table-header-group}.gep-summary-table tfoot{display:table-row-group}.gep-summary-table tr{break-inside:avoid}}

@@ -1,0 +1,75 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Models\{GepEnrollment,GepTermAssignment,SchoolInfo};
+use App\Support\{GepReportPermissions,GepReportBranding,GepStudentStatisticsDetail};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Collection;
+use Carbon\CarbonImmutable;
+
+class GepStudentStatisticsDetailController
+{
+    public function payload(Request $request): array
+    {
+        abort_unless(GepReportPermissions::allows($request->user(),'student-statistics-detail'),403);
+        $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','month'=>'nullable|date_format:Y-m']);
+        $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get()
+            ->filter(fn($c)=>GepReportPermissions::allows($request->user(),'student-statistics-detail',(int)$c->id))->values();
+        abort_unless($campuses->isNotEmpty(),403);
+        if(!empty($filters['campus_id']))abort_unless($campuses->contains('id',(int)$filters['campus_id']),403);
+        $terms=GepTermAssignment::with(['academicYear','term'])->get()->sortByDesc(fn($t)=>[$t->academicYear->academic_year,$t->sort_order])->values();
+        $filters['term_assignment_id']??=$terms->firstWhere('lifecycle_status','started')?->id??$terms->first()?->id;
+        $term=$terms->firstWhere('id',(int)($filters['term_assignment_id']??0));
+        abort_unless($term,422,'Select an available GEP term.');
+        $termCampusIds=GepEnrollment::where('term_assignment_id',$term->id)->whereIn('campus_id',$campuses->pluck('id'))
+            ->distinct()->pluck('campus_id');
+        $historyCampusIds=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')
+            ->where('after_values->term_assignment_id',$term->id)->whereIn('after_values->campus_id',$campuses->pluck('id'))
+            ->distinct()->pluck('after_values->campus_id as report_campus_id');
+        $campuses=$campuses->whereIn('id',$termCampusIds->merge($historyCampusIds)->map(fn($id)=>(int)$id)->unique())->values();
+        if(!empty($filters['campus_id'])&&!$campuses->contains('id',(int)$filters['campus_id']))unset($filters['campus_id']);
+        $filters['month']??=now('Asia/Bangkok')->format('Y-m');
+        $ids=!empty($filters['campus_id'])?[(int)$filters['campus_id']]:$campuses->pluck('id')->all();
+        $records=GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group'])
+            ->where('term_assignment_id',$term->id)->whereIn('campus_id',$ids)->get();
+        // Approved history remains available even after a student re-enrolls.
+        $events=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')
+            ->where('after_values->term_assignment_id',$term->id)->whereIn('after_values->campus_id',$ids)->get();
+        $withdrawals=new Collection;
+        foreach($events as $event){
+            $data=json_decode($event->after_values,true)??[];
+            $withdrawals->push((new GepEnrollment)->forceFill([...$data,'id'=>$event->enrollment_id]));
+        }
+        $withdrawals->load(['campus','level','schoolClass','classType']);
+        $eventIds=$events->pluck('enrollment_id');
+        foreach($records as $record)if($record->enrollment_status==='withdrawn'&&!$eventIds->contains($record->id))$withdrawals->push($record);
+        $summary=app(GepStudentStatisticsDetail::class)->summarize($records,$withdrawals,$filters['month']);
+        $title='Student Statistics for '.CarbonImmutable::parse($filters['month'].'-01')->format('F Y');
+        $termLabel=$term->academicYear->academic_year.' / '.$term->term->term_name;
+        $logo=app(GepReportBranding::class)->logo();
+        return compact('filters','campuses','terms','term','title','termLabel','logo')+$summary;
+    }
+
+    public function index(Request $request)
+    {
+        return response()->view('gep.student-statistics-detail',$this->payload($request))->header('Cache-Control','private, no-store');
+    }
+
+    public function download(Request $request,string $format)
+    {
+        abort_unless(in_array($format,['print','pdf','xlsx']),404);
+        $data=$this->payload($request);
+        if($format==='print')return response()->view('gep.student-statistics-detail-print',$data)->header('Cache-Control','private, no-store');
+        if($format==='xlsx')return response(app(\App\Support\GepStatisticsDetailExport::class)->xlsx($data))
+            ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->header('Content-Disposition','attachment; filename="gep-student-statistics-detail.xlsx"')->header('Cache-Control','private, no-store');
+        $temp=storage_path('app/private/gep-statistics-detail-pdf');if(!is_dir($temp))mkdir($temp,0755,true);
+        $pdf=new \Mpdf\Mpdf(['format'=>'A4-L','tempDir'=>$temp,'margin_left'=>6,'margin_right'=>6,'margin_top'=>6,'margin_bottom'=>8,'default_font'=>'dejavusans','default_font_size'=>8]);
+        $pdf->SetTitle($data['title']);
+        $pdf->SetHTMLFooter('<div style="text-align:right;font-size:7pt">Page {PAGENO} of {nbpg}</div>');
+        $pdf->WriteHTML(view('gep.student-statistics-detail-pdf',$data)->render());
+        return response($pdf->Output('',\Mpdf\Output\Destination::STRING_RETURN))->header('Content-Type','application/pdf')
+            ->header('Content-Disposition','attachment; filename="gep-student-statistics-detail.pdf"')->header('Cache-Control','private, no-store');
+    }
+}

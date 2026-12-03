@@ -24,6 +24,46 @@ it('requires authentication for help and individual articles',function(){
     $this->get('/help/profile-passkeys')->assertRedirect();
 });
 
+it('explains GEP list level selection and separate class printing',function($section){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-'.$section)->assertOk()
+        ->assertSee('All levels')->assertSee('All classes')->assertSee('26 students')
+        ->assertSee('Each class starts on a separate page')
+        ->assertSee(route('gep.reports.section',['reportSection'=>$section]),false);
+})->with(['student-list','student-contact-list']);
+
+it('documents GEP detail statistics and its campus and dropout scope',function(){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-student-statistics-detail')->assertOk()
+        ->assertSee('All campuses')->assertSee('Cumulative Drop-Out')->assertSee('Paid / Unpaid')
+        ->assertSee(route('gep.reports.section',['reportSection'=>'student-statistics-detail']),false);
+});
+
+it('documents GEP summary levels and new-student counts',function(){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-student-statistics')->assertOk()
+        ->assertSee('Level Order')->assertSee('Grand Total')->assertSee('New:')
+        ->assertSee(route('gep.reports.section',['reportSection'=>'student-statistics']),false);
+});
+
+it('documents GEP photo sheet sizes and actual-size printing',function(){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-student-photos')->assertOk()->assertSee('4×6')->assertSee('3×4')
+        ->assertSee('Actual Size')->assertSee(route('gep.reports.section',['reportSection'=>'student-photos']),false);
+});
+
+it('documents GEP certificate settings and portrait printing',function(){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-graduated-certificates')->assertOk()->assertSee('A4 portrait')->assertSee('Assign Certificate Numbers')->assertSee(route('gep.reports.section',['reportSection'=>'graduated-certificates']),false);
+});
+
+it('documents GEP custom column ordering and Excel export',function(){
+    $this->actingAs(User::find(1));
+    $this->get('/help/gep-reports-customize-student-list')->assertOk()->assertSee('Family')
+        ->assertSee('Excel')->assertSee('All campuses')
+        ->assertSee(route('gep.reports.section',['reportSection'=>'customize-student-list']),false);
+});
+
 it('documents every Academic Reports tab with a matching direct link',function(){
     $user=User::find(1);$this->actingAs($user);
     $before=DB::table('access_permissions')->count();

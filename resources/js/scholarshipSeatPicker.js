@@ -2,7 +2,7 @@ import { createPopper } from '@popperjs/core';
 import {bindDropdownSearch, dropdownOptionMatches} from './helpers/dropdownSearch.js';
 
 /** Searchable single/multiple select; touch selections never depend on input blur. */
-export function createSeatPicker(select) {
+export function createSeatPicker(select, {selectionCountLabel=null}={}) {
     const field=select.closest('.scholarship-field'),label=field.querySelector('label');
     field.classList.add('scholarship-seat-picker');
     const button=document.createElement('button');button.type='button';button.id=select.id+'Toggle';button.className='form-select scholarship-select-toggle';
@@ -17,7 +17,7 @@ export function createSeatPicker(select) {
     const render=()=>{
         const focused=document.activeElement?.dataset.seatOption;
         const selected=[...select.selectedOptions].filter(option=>option.value!=='');
-        button.textContent=selected.length?selected.map(option=>option.textContent).join(', '):select.dataset.placeholder;
+        button.textContent=selected.length?(selectionCountLabel?`${selected.length} ${selectionCountLabel}`:selected.map(option=>option.textContent).join(', ')):select.dataset.placeholder;
         button.disabled=select.disabled;button.classList.toggle('is-invalid',select.classList.contains('is-invalid'));
         results.replaceChildren();
         const options=[...select.options].filter(option=>!option.disabled&&!option.hidden&&dropdownOptionMatches(option,search.value));

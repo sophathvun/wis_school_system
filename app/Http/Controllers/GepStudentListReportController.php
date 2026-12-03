@@ -18,6 +18,8 @@ class GepStudentListReportController extends GepAttendanceController
             'perPage' => ['nullable', Rule::in(['all',15,25,50,75,100])],
             'class_ids' => ['nullable','array'],
             'class_ids.*' => ['required','integer','min:1','distinct'],
+            'level_ids' => ['nullable','array'],
+            'level_ids.*' => ['required','integer','min:1','distinct'],
         ]);
         $campuses = SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id','campus_name_en'])
             ->filter(fn($campus) => GepReportPermissions::allows($request->user(), $this->reportSection, (int)$campus->id))->values();
@@ -31,6 +33,11 @@ class GepStudentListReportController extends GepAttendanceController
         $query->where('enrollment_status', '!=', 'withdrawn');
         $requested = $filters;
         $options = $this->options(clone $query, $filters, $campuses);
+        if (!empty($filters['level_ids'])) {
+            $selectedLevels=collect($filters['level_ids'])->map(fn($id)=>(int)$id);
+            abort_unless($selectedLevels->diff($options['level_id']->pluck('id'))->isEmpty(),422,'Choose levels available in the selected campus.');
+            $query->whereIn('level_id',$selectedLevels);
+        }
         if (!empty($filters['class_ids'])) {
             $selectedClasses = collect($filters['class_ids'])->map(fn($id)=>(int)$id);
             abort_unless($selectedClasses->diff($options['class_id']->pluck('id'))->isEmpty(),422,'Choose classes available in the selected campus and level.');

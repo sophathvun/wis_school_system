@@ -71,6 +71,191 @@ beforeEach(function(){
     };
 });
 
+it('issues separate GEP completion certificates only for confirmed graduates and permitted campuses',function(){
+    $this->withoutVite();
+    (require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
+    Schema::table('tb_gep_level',fn(Blueprint $t)=>$t->string('short_name')->nullable());
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12','short_name'=>'L12']);
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    foreach(GepEnrollment::get() as $e){
+        App\Models\GepGraduation::create(['enrollment_id'=>$e->id,'gep_student_id'=>$e->gep_student_id,'term_assignment_id'=>1,'campus_id'=>$e->campus_id,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'graduation_date'=>'2026-11-30','status'=>'completed','snapshot'=>['name_en'=>$e->gepStudent->profile['full_name_en'],'identifier'=>$e->gepStudent->student_identifier,'display'=>['campus'=>$e->campus_id===1?'BKK':'STD','class'=>'A','level'=>'Level 12','term'=>'2026 / Term 1']]]);
+    }
+    $first=App\Models\GepGraduation::first();$pending=$first->replicate();$pending->active_slot=null;$pending->status='pending_result';$pending->save();
+    $cancelled=$first->replicate();$cancelled->active_slot=null;$cancelled->status='cancelled';$cancelled->save();
+    $report=app(App\Http\Controllers\GepCertificateReportController::class);$scope=['term_assignment_id'=>1];
+    $data=$report->payload(($this->request)($scope,'GET'));expect($data['certificates'])->toHaveCount(2)->and($data['ready'])->toBeFalse();
+    expect($data['certificates']->first()->values['course'])->toBe('Advanced Course (L12)');
+    expect($report->index(($this->request)($scope,'GET'))->getContent())->toContain('Edit Template','Certificate of Completion','gepc-certificate-page','REPORT PREVIEW');
+    expect(fn()=>$report->download(($this->request)($scope,'GET'),'pdf'))->toThrow(HttpException::class);
+    $report->save(($this->request)([...$scope,'action'=>'save-date','given_date'=>'2026-04-28','level_class'=>'1:1','course_name'=>'Advanced Course (L12)']));
+    $report->save(($this->request)([...$scope,'action'=>'edit-prefix','number_prefix'=>'1225']));
+    ($this->campusUser)();
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));
+    expect($first->fresh()->certificate_number)->toBe('1225001')->and(App\Models\GepGraduation::where('campus_id',2)->first()->certificate_number)->toBeNull();
+    expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));expect($first->fresh()->certificate_number)->toBe('1225001');
+    $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));
+    $pdf=$report->download(($this->request)($scope,'GET'),'pdf')->getContent();expect($pdf)->toStartWith('%PDF-');expect(preg_match_all('/\/Type\s*\/Page\b/',$pdf))->toBe(2);
+    $print=$report->download(($this->request)([...$scope,'frame'=>'1'],'GET'),'print')->getContent();expect($print)->toContain('A4 portrait','gep-certificate/frame.jpg','Close','April 28, 2026');
+    $layout=App\Support\GepCertificateLayout::defaults();$layout['fields']['title']['text']='GEP Completion Award';
+    $report->saveTemplate(($this->request)([...$scope,'template_version'=>0,'template_data'=>json_encode($layout)]));
+    expect(App\Models\GepCertificateTemplate::find(1)->version)->toBe(1);
+    expect(fn()=>$report->saveTemplate(($this->request)(['template_version'=>0,'template_data'=>json_encode($layout)])))->toThrow(ValidationException::class);
+    $bad=$layout;$bad['fields']['title']['text']='{{unknown}}';expect(fn()=>App\Support\GepCertificateLayout::validate($bad))->toThrow(ValidationException::class);
+    ($this->campusUser)(['gep-reports.graduated-certificates.edit-template']);
+    expect(fn()=>$report->saveTemplate(($this->request)(['template_version'=>1,'template_data'=>json_encode($layout)])))->toThrow(HttpException::class);
+    if(getenv('GEP_CERTIFICATE_QA')){file_put_contents(storage_path('app/private/gep-certificate-qa.pdf'),$pdf);file_put_contents(storage_path('app/private/gep-certificate-qa.html'),$print);}
+});
+
+it('customizes GEP columns in order with family values, sorting, Excel and campus restrictions',function(){
+    $this->withoutVite();
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $student=GepEnrollment::first()->gepStudent;
+    $student->update(['profile'=>[...$student->profile,'family_number'=>'GEP-F1','home_phone'=>'0012345']]);
+    App\Models\GepFamily::updateOrCreate(['family_number'=>'GEP-F1'],['parent_information'=>['father'=>['name_en'=>'CURRENT FATHER','phone'=>'=1+1']]]);
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $report=app(App\Http\Controllers\GepCustomStudentListController::class);
+    $scope=['term_assignment_id'=>1,'selected_columns'=>['father_phone','home_phone','student_id','father_name_en','full_name_en'],'sort_by'=>'full_name_en','sort_dir'=>'desc'];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['selected']->pluck('key')->all())->toBe($scope['selected_columns'])->and($data['total'])->toBe(2);
+    expect($data['records']->items()[0]['full_name_en'])->toBe('OTHER CAMPUS STUDENT');
+    expect($data['records']->items()[1]['father_name_en'])->toBe('CURRENT FATHER')->and($data['records']->items()[1]['home_phone'])->toBe('0012345');
+    expect($report->index(($this->request)($scope,'GET'))->getContent())->toContain('Selected Column Order','CURRENT FATHER','data-custom-sort','Excel');
+    expect($report->payload(($this->request)(['term_assignment_id'=>1,'columns_submitted'=>1],'GET'))['selected'])->toHaveCount(0);
+    expect($report->payload(($this->request)([],'GET'))['ready'])->toBeFalse();
+    $stale=$report->payload(($this->request)([...$scope,'term_assignment_id'=>2,'campus_id'=>1,'level_class'=>'1:1','group_id'=>1],'GET'));
+    expect($stale['campuses'])->toHaveCount(0)->and($stale['filters'])->not->toHaveKey('campus_id');
+    $path=tempnam(sys_get_temp_dir(),'gep-custom-');file_put_contents($path,$report->download(($this->request)($scope,'GET'))->getContent());
+    try{$zip=new ZipArchive;expect($zip->open($path))->toBeTrue();$xml=$zip->getFromName('xl/worksheets/sheet1.xml');$zip->close();
+        expect($xml)->toContain('Father Phone','CURRENT FATHER','0012345','=1+1')->not->toContain('<f>');
+        expect(strpos($xml,'Father Phone'))->toBeLessThan(strpos($xml,'Home Phone'));
+    }finally{unlink($path);}
+    expect(fn()=>$report->download(($this->request)([],'GET')))->toThrow(HttpException::class);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'selected_columns'=>['unknown']],'GET')))->toThrow(ValidationException::class);
+    ($this->campusUser)();
+    expect($report->payload(($this->request)($scope,'GET'))['total'])->toBe(1);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.customize-student-list.view']);
+    expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+it('reports GEP detail statistics for one or all permitted campuses with approved withdrawal history',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $enrollment=GepEnrollment::first();
+    $snapshot=[...$enrollment->getAttributes(),'withdrawn_on'=>'2026-11-26'];
+    DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$enrollment->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot)]);
+    // The current enrollment remains active: re-entry must not erase the earlier dropout.
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $report=app(App\Http\Controllers\GepStudentStatisticsDetailController::class);
+    $scope=['term_assignment_id'=>1,'month'=>'2026-11'];
+    $all=$report->payload(($this->request)($scope,'GET'));
+    expect($all['grand']['total'])->toBe(2)->and($all['grand']['female'])->toBe(1)
+        ->and($all['grand']['monthly'])->toBe(1)->and($all['campusRows'])->toHaveCount(2);
+    expect($report->payload(($this->request)([...$scope,'campus_id'=>2],'GET'))['grand']['total'])->toBe(1);
+    $nextTerm=$enrollment->replicate();$nextTerm->term_assignment_id=2;$nextTerm->enrollment_status='pending';$nextTerm->save();
+    $next=$report->payload(($this->request)([...$scope,'term_assignment_id'=>2,'campus_id'=>2],'GET'));
+    expect($next['campuses']->pluck('id')->all())->toBe([1])->and($next['filters'])->not->toHaveKey('campus_id');
+    expect($all['campuses']->pluck('id')->all())->toBe([1,2]);
+    $html=$report->download(($this->request)($scope,'GET'),'print')->getContent();
+    expect($html)->toContain('Student Statistics for November 2026','S. Total','BKK','STD','Close');
+    $pdf=$report->download(($this->request)($scope,'GET'),'pdf')->getContent();
+    expect($pdf)->toStartWith('%PDF-');
+    expect(preg_match_all('/\/Type\s*\/Page\b/',$pdf))->toBe(1);
+    if(getenv('GEP_STATISTICS_QA')){file_put_contents(storage_path('app/private/gep-statistics-detail-qa.pdf'),$pdf);file_put_contents(storage_path('app/private/gep-statistics-detail-qa.html'),$html);}
+    ($this->campusUser)();
+    $restricted=$report->payload(($this->request)($scope,'GET'));
+    expect($restricted['campusRows'])->toHaveCount(1)->and($restricted['grand']['total'])->toBe(1);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-statistics-detail.view']);
+    expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+it('summarizes GEP campuses by configured level order with distinct and new counts and exports',function(){
+    $this->withoutVite();
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $first=GepEnrollment::first();$second=GepEnrollment::orderByDesc('id')->first();
+    DB::table('tb_gep_level')->where('id',1)->update(['sort_order'=>20]);
+    Schema::table('tb_gep_level',fn(Blueprint $table)=>$table->string('short_name')->nullable());
+    DB::table('tb_gep_level')->where('id',1)->update(['short_name'=>'L1']);
+    DB::table('tb_gep_level')->insert([['id'=>2,'level_name'=>'YL2','sort_order'=>1,'status'=>1],['id'=>3,'level_name'=>'Hidden Level','sort_order'=>0,'status'=>0]]);
+    $second->update(['level_id'=>2,'student_type'=>'old']);
+    $duplicate=$first->replicate();$duplicate->active_slot=null;$duplicate->save();
+    $withdrawn=$first->replicate();$withdrawn->active_slot=null;$withdrawn->enrollment_status='withdrawn';$withdrawn->save();
+    $pending=$first->replicate();$pending->active_slot=null;$pending->enrollment_status='pending';$pending->save();
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $report=app(App\Http\Controllers\GepStudentStatisticsSummaryController::class);$scope=['term_assignment_id'=>1];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['statistics']['columns'])->toBe(['YL2','L1'])
+        ->and($data['statistics']['columnTotals'])->toBe([1,1])->and($data['statistics']['columnNewTotals'])->toBe([0,1])
+        ->and($data['statistics']['grandTotal'])->toBe(2)->and($data['statistics']['grandNewTotal'])->toBe(1);
+    expect($report->payload(($this->request)([...$scope,'campus_id'=>2],'GET'))['statistics']['grandTotal'])->toBe(1);
+    expect($report->index(($this->request)($scope,'GET'))->getContent())->toContain('data-gep-statistics-filters','REPORT PREVIEW','New:');
+    expect($report->download(($this->request)($scope,'GET'),'print')->getContent())->toContain('size:A4 landscape','Close','Grand Total');
+    $pdf=$report->download(($this->request)($scope,'GET'),'pdf')->getContent();
+    expect($pdf)->toStartWith('%PDF-');expect(preg_match_all('/\/Type\s*\/Page\b/',$pdf))->toBe(1);
+    $path=tempnam(sys_get_temp_dir(),'gep-summary-test-');file_put_contents($path,$report->download(($this->request)($scope,'GET'),'xlsx')->getContent());
+    try{$zip=new ZipArchive;expect($zip->open($path))->toBeTrue();$xml=$zip->getFromName('xl/worksheets/sheet1.xml');$zip->close();expect($xml)->toContain('YL2','L1','Grand Total','New: 1')->not->toContain('Level 1');}finally{unlink($path);}
+    if(getenv('GEP_STATISTICS_QA'))file_put_contents(storage_path('app/private/gep-statistics-summary-qa.pdf'),$pdf);
+    ($this->campusUser)();$restricted=$report->payload(($this->request)($scope,'GET'));
+    expect($restricted['statistics']['rows'])->toHaveCount(1)->and($restricted['statistics']['grandTotal'])->toBe(1);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-statistics.view']);
+    expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+it('prints GEP photo sizes with missing photos omitted and campus access enforced',function(){
+    $this->withoutVite();Storage::fake('public');
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>1]));
+    $student=GepEnrollment::first()->gepStudent;
+    $image=Illuminate\Http\UploadedFile::fake()->image('photo.jpg',600,800);
+    Storage::disk('public')->put('gep_student_photos/report.jpg',file_get_contents($image->getRealPath()));
+    $student->update(['photo_path'=>'gep_student_photos/report.jpg']);
+    $report=app(App\Http\Controllers\GepStudentPhotoReportController::class);
+    $scope=['term_assignment_id'=>1,'campus_id'=>1];
+    $empty=$report->payload(($this->request)([],'GET'));expect($empty['hasDataFilter'])->toBeFalse();
+    $data=$report->payload(($this->request)($scope,'GET'));expect($data['photoMissingCount'])->toBe(1)->and($data['photoPages'])->toHaveCount(1);
+    expect($data['photoPages'][0])->toHaveCount(1);
+    $html=$report->index(($this->request)($scope,'GET'))->getContent();expect($html)->toContain('Photo 4×6 cm','Photo 3×4 cm','No photo','data-gep-photo-filters');
+    foreach(['4x6','3x4'] as $size){
+        $input=[...$scope,'photo_size'=>$size];
+        expect($report->download(($this->request)($input,'GET'),'print')->getContent())->toContain('student-photo-size-'.$size);
+        $pdf=$report->download(($this->request)($input,'GET'),'pdf')->getContent();expect($pdf)->toStartWith('%PDF-');
+        expect(preg_match_all('/\/Type\s*\/Page\b/',$pdf))->toBe(1);
+        if(getenv('GEP_PHOTO_QA'))file_put_contents(storage_path('app/private/gep-photo-'.$size.'-qa.pdf'),$pdf);
+    }
+    // Outside-storage paths must never be exposed or exported.
+    $student->update(['photo_path'=>'../private/secret.jpg']);
+    expect($report->payload(($this->request)($scope,'GET'))['photoMissingCount'])->toBe(2);
+    ($this->campusUser)();expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-photos.view']);expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+it('cascades GEP photo campuses classes and student options',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>1]));
+    $first=GepEnrollment::first();$second=GepEnrollment::orderByDesc('id')->first();
+    $class=$first->schoolClass->replicate();$class->timestamps=false;$class->class_name='B';$class->save();
+    $second->update(['class_id'=>$class->id]);
+    $next=$first->replicate();$next->term_assignment_id=2;$next->campus_id=2;$next->save();
+    $report=app(App\Http\Controllers\GepStudentPhotoReportController::class);
+    expect($report->payload(($this->request)([],'GET'))['campuses'])->toHaveCount(0);
+    $term=$report->payload(($this->request)(['term_assignment_id'=>1],'GET'));
+    expect($term['campuses']->pluck('id')->all())->toBe([1])->and($term['classes'])->toHaveCount(0);
+    $scope=['term_assignment_id'=>1,'campus_id'=>1];
+    $campus=$report->payload(($this->request)($scope,'GET'));expect($campus['classes'])->toHaveCount(2)->and($campus['students'])->toHaveCount(2);
+    $selected=$report->payload(($this->request)([...$scope,'level_class'=>$first->level_id.':'.$class->id,'student_id'=>$first->gep_student_id],'GET'));
+    expect($selected['students']->pluck('id')->all())->toBe([$second->gep_student_id])->and($selected['filters'])->not->toHaveKey('student_id');
+    $changed=$report->payload(($this->request)([...$scope,'term_assignment_id'=>2],'GET'));
+    expect($changed['campuses']->pluck('id')->all())->toBe([2])->and($changed['filters'])->not->toHaveKey('campus_id');
+    expect($changed['classes'])->toHaveCount(0)->and($changed['students'])->toHaveCount(0);
+});
+
 function gepAttendanceFixture($test): array
 {
     $test->travelTo(\Carbon\Carbon::parse('2026-11-30 10:00:00','Asia/Phnom_Penh'));
@@ -115,6 +300,15 @@ it('exports all filtered GEP student list rows with the GEP report logo and prev
     expect($singleClass['total'])->toBe(1);
     $multipleClasses=$report->payload(($this->request)([...$classScope,'class_ids'=>[$base['class_id'],$secondClass->id]],'GET'));
     expect($multipleClasses['total'])->toBe(16);
+    $secondLevel=$first->level->replicate();$secondLevel->timestamps=false;$secondLevel->level_name='Multi-level report test';$secondLevel->save();
+    $first->update(['level_id'=>$secondLevel->id]);
+    $singleLevel=$report->payload(($this->request)([...$classScope,'level_ids'=>[$secondLevel->id]],'GET'));
+    expect($singleLevel['total'])->toBe(1)->and($singleLevel['options']['class_id']->pluck('id')->all())->toBe([$secondClass->id]);
+    $multipleLevels=$report->payload(($this->request)([...$classScope,'level_ids'=>[$base['level_id'],$secondLevel->id]],'GET'));
+    expect($multipleLevels['total'])->toBe(16);
+    expect($report->payload(($this->request)($classScope,'GET'))['total'])->toBe(16);
+    expect(fn()=>$report->payload(($this->request)([...$classScope,'level_ids'=>[999999]],'GET')))->toThrow(HttpException::class);
+    $first->update(['level_id'=>$base['level_id']]);
     expect(fn()=>$report->payload(($this->request)([...$classScope,'class_ids'=>[999999]],'GET')))->toThrow(HttpException::class);
     $first->update(['class_id'=>$base['class_id']]);
     expect(fn()=>$report->payload(($this->request)(['enrollment_status'=>'withdrawn','campus_id'=>$first->campus_id],'GET')))->toThrow(\Illuminate\Validation\ValidationException::class);

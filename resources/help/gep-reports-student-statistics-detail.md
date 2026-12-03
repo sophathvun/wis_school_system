@@ -1,0 +1,40 @@
+## Prepare the statistics
+
+1. Open **GEP Reports > Stu. Statistics (Detail)**.
+2. Select an **Academic Year / Term** and **Report Month**.
+3. Select a **Campus**, or leave **All campuses** selected to include every campus your account can access.
+4. Review the table. Statistics refresh automatically when the term, campus, or report month changes.
+
+The **Academic Year / Term** and **Campus** dropdowns are searchable. Open a dropdown and type in its search box to find an item, then select it. **All campuses** remains available in the Campus dropdown.
+
+Campus choices follow the selected Academic Year / Term and show only permitted campuses with enrollment or approved withdrawal records in that term. Changing the term resets Campus to **All campuses**.
+
+For **Report Month**, open the calendar, use the arrows or year field to choose a year, then select a month. The current selection is highlighted. Choosing a different month refreshes the statistics automatically.
+
+Each campus has a section with one row per level, class, and class type. The report combines Morning (M), Afternoon (A), and Evening (E) sessions into that row, with Total and Female columns for each session. FT means Full-Time; PT means Part-Time.
+
+Rows follow the level order configured in GEP Settings, then class names ascending A to Z within each level (for example, YL1-A, YL1-B, YL2-A).
+
+## Understand the counts
+
+- **Grand Total** counts eligible enrollments, with a separate female count.
+- **Old / New** follows the enrollment's student type.
+- Students enrolled after the selected month and pending enrollments are excluded. Withdrawn students are excluded from student totals when their withdrawal date is on or before the month end.
+- **Monthly Drop-Out** counts approved withdrawals dated in the selected month.
+- **Cumulative Drop-Out** counts approved withdrawals in the selected term through the selected month. Withdrawal history remains included after re-enrollment. Repeated copies of the same enrollment's withdrawal on the same date count once.
+- **S. Total** sums the campus rows; the final **Grand Total** sums all displayed campuses.
+- **Paid / Unpaid** is intentionally blank because payment data is not connected.
+
+The report uses recorded enrollments and withdrawal history. It is not a saved monthly snapshot of past class placements. Check enrollment dates, sessions, student types, and withdrawal dates if a figure needs review.
+
+## Print or download
+
+Click **Print** for an **A4 landscape** preview, or **PDF** to download the same table. Both use the configured GEP report logo and the selected month in the title. Campus sections, subtotals, and the grand total remain together in the report; long reports continue onto additional pages with column headers.
+
+Use **Excel** to download the selected term, month, and campus statistics as a workbook with the same grouped columns, campus sections, subtotals, and grand total. Payment cells remain blank. The column headers repeat on printed Excel pages.
+
+Excel totals use formulas: each class total adds Groups M, A, and E; campus subtotals add class rows; the final total adds campus subtotals. Editing exported figures recalculates these totals in Excel.
+
+If a class has no students in a session group, that group's Total and Female cells are blank in the preview and all exports. Subtotals and the grand total still show zero values.
+
+Use **Close** in the print preview to close the tab. If no rows appear, check the term, month, campus permissions, and enrollment dates.

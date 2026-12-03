@@ -4,16 +4,21 @@
 @unless($pdfExport??false)<style>{!! file_get_contents(resource_path('css/pages/gep-student-list-print.css')) !!}</style>@endunless
 </head><body data-print-mode="1" class="{{ ($contactList??false)?'gep-contact-print':'' }}">
 @php
-    $levelClassLabels=$records->map(fn($record)=>collect([$record->level?->level_name,$record->schoolClass?->class_name])->filter()->implode(' - '))->filter()->unique()->implode(', ');
-    $sessionLabels=$records->map(function($record){
+    $classRosters=$records->groupBy(fn($record)=>implode(':',[$record->campus_id,$record->level_id,$record->class_id,$record->class_type_id,$record->group_id]))->values();
+    if($classRosters->isEmpty())$classRosters=collect([collect()]);
+@endphp
+@foreach($classRosters as $classRecords)
+@php
+    $levelClassLabels=$classRecords->map(fn($record)=>collect([$record->level?->level_name,$record->schoolClass?->class_name])->filter()->implode(' - '))->filter()->unique()->implode(', ');
+    $sessionLabels=$classRecords->map(function($record){
         $name=trim((string)$record->group?->session_name);
         $code=['Morning'=>'M','Afternoon'=>'A','Evening'=>'E'][$name]??$record->group?->group_code;
         return $name!==''?$name.($code?' ('.$code.')':''):null;
     })->filter()->unique()->implode(', ');
     $printTerm=$term?$term->academicYear->academic_year.' - '.$term->term->term_name:$termLabel;
-    $classTypeLabels=$records->map(fn($record)=>$record->classType?->type_name)->filter()->unique()->implode(', ');
+    $classTypeLabels=$classRecords->map(fn($record)=>$record->classType?->type_name)->filter()->unique()->implode(', ');
 @endphp
-@foreach($records->values()->chunk(26)->whenEmpty(fn($chunks)=>collect([collect()])) as $recordPage)
+@foreach($classRecords->values()->chunk(26)->whenEmpty(fn($chunks)=>collect([collect()])) as $recordPage)
 <section class="gep-student-print-page">
 @if($loop->first)<header class="gep-print-header">@if($logo)<img class="gep-print-logo" src="{{ $logo }}" alt="GEP Report Logo">@endif<h1>{{ $reportLabel??'Student List' }} of {{ $levelClassLabels?:'All Levels - All Classes' }}</h1><p>{{ $printTerm }}</p><p>Session: {{ $sessionLabels?:'All sessions' }} | Class Type: {{ $classTypeLabels?:'All class types' }}</p></header>@endif
 <table class="gep-report-table gep-student-print-table">
@@ -27,5 +32,6 @@
 </table>
 @if($loop->last)<p class="gep-student-print-date" style="text-align:right;margin-top:5mm">{{ now('Asia/Bangkok')->locale('en')->translatedFormat('F d, Y') }}</p>@endif
 </section>
+@endforeach
 @endforeach
 </body></html>

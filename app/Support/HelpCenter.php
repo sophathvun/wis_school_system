@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 class HelpCenter
 {
     public const CATEGORIES = [
+        'gep-reports' => ['label'=>'GEP Reports','icon'=>'ti-report-analytics','description'=>'GEP student lists, contact lists, statistics, and printing.'],
         'getting-started' => ['label'=>'Getting started','icon'=>'ti-compass','description'=>'Find your way around and understand access.'],
         'profile' => ['label'=>'My Profile','icon'=>'ti-user-circle','description'=>'Personal details, passwords, passkeys, QR name cards, and appearance preferences.'],
         'academic-reports' => ['label'=>'Academic Reports','icon'=>'ti-report-analytics','description'=>'Student lists, statistics, attendance sheets, MoEYS books, WIS certificates, labels, and photos.'],
@@ -22,6 +23,13 @@ class HelpCenter
     public function catalog(): array
     {
         return [
+            'gep-reports-graduated-certificates'=>['title'=>'Print GEP Graduation Certificates','summary'=>'Customize portrait certificates of completion and print confirmed GEP graduates.','category'=>'gep-reports','action'=>'graduated-certificates','route'=>'gep.reports.section','route_params'=>['reportSection'=>'graduated-certificates'],'keywords'=>'GEP graduation certificate completion frame portrait template course issue date number print PDF'],
+            'gep-reports-customize-student-list'=>['title'=>'Customize a GEP student list','summary'=>'Select and reorder student, enrollment, and family columns, then export the list to Excel.','category'=>'gep-reports','action'=>'customize-student-list','route'=>'gep.reports.section','route_params'=>['reportSection'=>'customize-student-list'],'keywords'=>'GEP customize student list select columns reorder sort Excel family'],
+            'gep-reports-student-photos'=>['title'=>'Print GEP student photos','summary'=>'Filter GEP students and print or download PDF photo sheets at 4×6 or 3×4 cm.','category'=>'gep-reports','action'=>'student-photos','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-photos'],'keywords'=>'GEP photos 4x6 3x4 print PDF student class campus'],
+            'gep-reports-student-statistics'=>['title'=>'Use GEP Student Statistics (Summary)','summary'=>'Compare campus totals across GEP levels in their configured order, including new-student counts.','category'=>'gep-reports','action'=>'student-statistics','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-statistics'],'keywords'=>'GEP statistics summary campus level order new students total print Excel PDF'],
+            'gep-reports-student-statistics-detail'=>['title'=>'Print GEP Student Statistics (Detail)','summary'=>'Review monthly class and session totals for one campus or all permitted campuses.','category'=>'gep-reports','action'=>'student-statistics-detail','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-statistics-detail'],'keywords'=>'GEP statistics detail monthly dropout cumulative old new female payment campus A4 print PDF'],
+            'gep-reports-student-list'=>['title'=>'Print GEP Student Lists','summary'=>'Choose multiple levels and classes, or all levels, and print a separate list for each class.','category'=>'gep-reports','action'=>'student-list','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-list'],'keywords'=>'GEP student list multi level all levels classes A4 print PDF Excel new students'],
+            'gep-reports-student-contact-list'=>['title'=>'Print GEP Student Contact Lists','summary'=>'Select one or multiple levels and classes, or all levels, and print each class on separate pages.','category'=>'gep-reports','action'=>'student-contact-list','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-contact-list'],'keywords'=>'GEP contact phone mother father multi level all levels classes A4 print PDF Excel'],
             'attendance-transfer'=>['title'=>'Import and export historical attendance','summary'=>'Preview daily attendance CSV files, import valid rows, and download records needing review.','category'=>'attendance','action'=>'transfer','route'=>'transfer.index','keywords'=>'historical attendance CSV import export E U T Student ID duplicates review progress history'],
             'reports-workflow'=>['title'=>'Find the right Academic Report','summary'=>'Choose among all 15 report tabs and prepare filters, previews, and exports.','category'=>'academic-reports','action'=>null,'route'=>'reports.index','keywords'=>'Reports Academic Reports overview print Excel PDF tabs'],
             ...$this->academicReportCatalog(),
@@ -113,7 +121,9 @@ class HelpCenter
         $articles=[];
         foreach($this->catalog() as $slug=>$article){
             $permissions=match($article['category']){'g12'=>G12NationalExamPermissions::class,'attendance'=>AttendancePermissions::class,default=>G9NationalExamPermissions::class};
-            if($article['category']==='academic-reports'){
+            if($article['category']==='gep-reports'){
+                if(!GepReportPermissions::allows($user,$article['action']))continue;
+            }elseif($article['category']==='academic-reports'){
                 if($article['action'] ? !AcademicReportPermissions::canView($user,$article['action']) : !AcademicReportPermissions::visibleTypes($user))continue;
             }elseif($article['category']==='administrator'){
                 if(!$this->administratorAllows($user,$article['action']))continue;
@@ -123,7 +133,7 @@ class HelpCenter
                 if(!$this->settingsAllows($user,$article['action']))continue;
             }elseif($article['action']&&!$permissions::allows($user,$article['action']))continue;
             $body=file_get_contents(resource_path('help/'.$slug.'.md'));
-            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
+            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports','gep-reports'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
         }
         return $articles;
     }
