@@ -12,7 +12,8 @@
     $sequential=$record->usesSequentialFlow();
     $historical=!empty($s['historical_import']);
     $approvalName=$sequential?($record->approvalSteps->last()?->actor_snapshot['name']??$record->approver?->name):$record->approver?->name;
-    $canFinalize=!$historical && ($sequential?($canReview && $currentStep?->is_final):$permissions['approve']);
+    $centralHistorical=\App\Support\StudentSkippingGradePermissions::canApproveHistorical(auth()->user(),$record);
+    $canFinalize=!$historical && ($centralHistorical || ($sequential?($canReview && $currentStep?->is_final):$permissions['approve']));
     $canReject=!$historical && ($sequential?$canReview:$permissions['reject']);
     $canManageDocuments=$record->status==='draft' && \App\Support\StudentSkippingGradePermissions::canEdit(auth()->user(),$record);
     $canSubmit=!$historical && $record->status==='draft' && $permissions['submit'];
@@ -103,15 +104,15 @@
             @else Central Office approval will update the existing enrollment. Until approval, the {{ $existingPromotion['grade'] }} placement stays unchanged.@endif
         </div>
     @endif
-    @if($canReview && !$currentStep?->is_final)
+    @if($canReview && !$currentStep?->is_final && !$centralHistorical)
         <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">{{ $currentStep->title }} Review</h3></div><div class="card-body"><p>Review the request and attached documents. Approval at this step forwards the request to the next reviewer.</p><form method="post" action="{{ route('student-skipping-grade.review',$record) }}" data-skipping-form data-confirm="Approve your review and forward this request to the next reviewer?" novalidate>@csrf
             <input type="hidden" name="approval_step_id" value="{{ $currentStep->id }}"><input type="hidden" name="approval_step_revision" value="{{ $currentStep->revision }}">
             <div class="premium-form-field"><label class="form-label" for="reviewComments">Review Comments (Optional)</label><textarea id="reviewComments" name="comments" class="form-control" maxlength="1500" rows="2"></textarea></div><button type="submit" class="btn btn-success mt-3">Approve and Forward</button>
         </form></div></div>
     @endif
     @if($record->status==='pending' && $canFinalize)
-    <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">{{ $sequential?'Vice President — Final Approval':'Central Office Approval' }}</h3></div><div class="card-body"><form method="post" action="{{ route('student-skipping-grade.approve',$record) }}" data-skipping-form data-confirm="Approve this request for {{ $s['name_en'] }} in {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}?" novalidate>@csrf
-        @if($sequential)<input type="hidden" name="approval_step_id" value="{{ $currentStep->id }}"><input type="hidden" name="approval_step_revision" value="{{ $currentStep->revision }}">@endif
+    <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title">{{ $sequential && !$centralHistorical?'Vice President — Final Approval':'Central Office Approval' }}</h3></div><div class="card-body"><form method="post" action="{{ route('student-skipping-grade.approve',$record) }}" data-skipping-form data-confirm="Approve this request for {{ $s['name_en'] }} in {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}?" novalidate>@csrf
+        @if($sequential && !$centralHistorical)<input type="hidden" name="approval_step_id" value="{{ $currentStep->id }}"><input type="hidden" name="approval_step_revision" value="{{ $currentStep->revision }}">@endif
         <div class="skipping-form-grid skipping-approval-date-grid">@foreach(['received_date'=>'Request Received Date','review_date'=>'Committee Review Date','approval_date'=>'VP Approval Date','effective_date'=>'Grade Change Effective Date'] as $key=>$label)
             @include('student-skipping-grade._date-field',['dateName'=>$key,'dateLabel'=>$label,'defaultDate'=>$record->isHistorical()&&$key==='effective_date'?$record->application_date?->toDateString():now()->toDateString()])
         @endforeach</div>

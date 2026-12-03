@@ -72,6 +72,12 @@ class StudentSkippingGradePermissions
             && ($user->is_global || $user->roles()->where('access_roles.is_global',true)->where('access_roles.status',1)->exists()));
     }
 
+    public static function canApproveHistorical(User $user, StudentSkippingGrade $record): bool
+    {
+        return $record->isHistorical() && empty($record->student_snapshot['historical_import'])
+            && self::allows($user,'approve') && ($user->isSuperAdmin() || self::assignedToCentral($user));
+    }
+
     public static function canCreateAtCampus(User $user, int $campus, bool $historical = false): bool
     {
         return ($historical && self::canCreateHistoricalAcrossCampuses($user)) || self::allows($user,'create',$campus);

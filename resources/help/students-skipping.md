@@ -51,3 +51,5 @@ The Supporting Document Archive has separate backup, deletion, and restore contr
 ## Troubleshooting
 
 If submission is blocked, check campus assignment, the current grade's reviewer coverage, required documents, and signer settings. If a reviewer cannot see a request, check the saved reviewer assignment and current approval step.
+
+Central Office staff with the **Approve** permission can finalize submitted **Historical Requests** from any campus, even when the live reviewer sequence is configured. The parent-signed submission, approval dates, VP confirmation, and configured signature/stamp are still required. Approval records the historical decision without changing enrollments. The approving user, original flow, and original review steps are retained in the approval audit snapshot. Imported historical approvals remain protected from a second decision. Regular requests continue to follow their assigned reviewer sequence.

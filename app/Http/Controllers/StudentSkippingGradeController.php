@@ -383,7 +383,7 @@ class StudentSkippingGradeController
 
     public function approve(Request $request, StudentSkippingGrade $skipping)
     {
-        if ($skipping->usesSequentialFlow()) abort_unless(app(SkippingGradeWorkflow::class)->canAct($request->user(),$skipping),403);
+        if ($skipping->usesSequentialFlow()) abort_unless(StudentSkippingGradePermissions::canApproveHistorical($request->user(),$skipping)||app(SkippingGradeWorkflow::class)->canAct($request->user(),$skipping),403);
         else $this->service->authorize($request->user(),'approve',$skipping->campus_id);
         $effectiveDateRules=['required','date_format:Y-m-d'];
         if (($skipping->target_academic_year_id??$skipping->academic_year_id)==$skipping->academic_year_id) $effectiveDateRules[]='before_or_equal:today';

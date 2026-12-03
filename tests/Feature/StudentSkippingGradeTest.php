@@ -3899,3 +3899,27 @@ it('lets global CEN staff create historical requests across campuses with create
     DB::table('access_user_campuses')->where('user_id',1)->update(['campus_id'=>1]);
     expect(StudentSkippingGradePermissions::canCreateAtCampus($user,2,true))->toBeFalse();
 });
+
+
+it('allows permitted Central staff to approve submitted historical requests without moving enrollments',function(){
+    ($this->workflowSetup)();
+    ($this->grant)(9,['requests','approve']);
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    $before=DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson();
+    $data=array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']);
+    $record=$this->service->submit($this->campus,$this->service->saveDraft($this->campus,$data),'2023-10-02');
+    $central=User::find(9);
+    expect(StudentSkippingGradePermissions::canApproveHistorical($central,$record))->toBeTrue();
+    expect(fn()=>$this->service->approve(User::find(7),$record,$this->approval))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->actingAs($central)->get('/students/skipping-grade/'.$record->id)->assertOk()->assertSee('Approve Historical Request');
+    $approval=array_replace($this->approval,['effective_date'=>'2023-10-03']);
+    $this->postJson('/students/skipping-grade/'.$record->id.'/approve',$approval)->assertOk();
+    $record->refresh();
+    expect($record->status)->toBe('approved')->and($record->approved_by)->toBe(9)
+        ->and($record->approval_snapshot['central_historical_approval']['original_flow'])->toBe('sequential')
+        ->and($record->approval_snapshot['central_historical_approval']['original_steps'])->not->toBeEmpty();
+    expect(DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson())->toBe($before)
+        ->and(StudentEnrollmentHistory::count())->toBe(0)->and($record->target_enrollment_id)->toBeNull();
+    expect(fn()=>$this->service->approve($central,$record,$approval))->toThrow(\Illuminate\Validation\ValidationException::class);
+});

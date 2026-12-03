@@ -225,7 +225,8 @@ class StudentSkippingGradeService
                 $record=StudentSkippingGrade::whereKey($record->id)->lockForUpdate()->firstOrFail();
                 $this->requireStatus($record,'pending');
                 $workflow=app(SkippingGradeWorkflow::class);
-                $step=$record->usesSequentialFlow()?$workflow->decisionStep($user,$record,$data,true):null;
+                $centralHistorical=StudentSkippingGradePermissions::canApproveHistorical($user,$record);
+                $step=$record->usesSequentialFlow()&&!$centralHistorical?$workflow->decisionStep($user,$record,$data,true):null;
                 if (!$record->parent_signed_at) $this->invalid('status','The parent-signed request has not been submitted.');
                 if (empty($data['vp_signed'])) $this->invalid('vp_signed','Confirm that the VP has signed the final request.');
                 $enrollment=StudentEnrollment::with(['student','academicYear','grade'])->whereKey($record->enrollment_id)->lockForUpdate()->firstOrFail();
@@ -237,7 +238,7 @@ class StudentSkippingGradeService
                 if ($yearCode==='') $this->invalid('settings','Set the AY Code for the current academic year in Academic Year settings before approving.');
                 $settings=SkippingGradeSetting::whereKey(1)->lockForUpdate()->firstOrFail();
                 $customOptions=app(SkippingGradeTemplateService::class)->captureCheckboxOptions($settings->approval_template??[],$data['custom_options']??[]);
-                $signer=$record->usesSequentialFlow()?($record->workflow_signer_snapshot??[]):$settings->toArray();
+                $signer=$record->usesSequentialFlow()&&!$centralHistorical?($record->workflow_signer_snapshot??[]):$settings->toArray();
                 if (empty($signer['signer_name_kh'])) $this->invalid('settings','Save the VP name, digital signature, and stamp in Approval Settings first.');
                 $snapshot=\Illuminate\Support\Arr::only($signer,['signer_name_kh','signer_name_en','signer_title_kh','signer_title_en']);
                 foreach (['signature_path','stamp_path'] as $key) {
@@ -249,6 +250,12 @@ class StudentSkippingGradeService
                     $snapshot[$key]=$copy;
                 }
                 $snapshot['notes']=$data['approval_notes'] ?? '';
+                if($centralHistorical){
+                    $snapshot['central_historical_approval']=['user_id'=>$user->id,'user_name'=>$user->name,'approved_at'=>now()->toIso8601String(),
+                        'original_flow'=>$record->approval_flow_mode,'original_steps'=>$record->approvalSteps()->with('reviewers')->get()->toArray()];
+                    // Retain the saved review steps for audit without presenting them as completed reviews.
+                    $record->approval_flow_mode='legacy';
+                }
                 $snapshot['age_decision']=$data['age_decision'] ?? 'standard';
                 $snapshot['school_decision']=$data['school_decision'] ?? 'internal';
                 $snapshot['obligations']=array_map(fn($value)=>(bool)$value,$data['obligations'] ?? []);

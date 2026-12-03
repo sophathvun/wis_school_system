@@ -226,6 +226,7 @@ class SkippingGradeWorkflow
     {
         if (!StudentSkippingGradePermissions::allows($user, 'view')) return false;
         if ($user->isSuperAdmin()) return true;
+        if (StudentSkippingGradePermissions::canApproveHistorical($user,$record)) return true;
         if ($this->isReviewer($user, $record)) return true;
         if (in_array($user->id, [(int)$record->created_by, (int)$record->submitted_by, (int)$record->approved_by, (int)$record->rejected_by], true)) return true;
         if (StudentSkippingGradePermissions::assignedToCampus($user, $record->campus_id)
@@ -291,7 +292,10 @@ class SkippingGradeWorkflow
     {
         if (!$user || $user->isSuperAdmin() || !$this->isConfiguredReviewer($user)) return $query;
         $assignments = $this->configuredAssignments($user);
-        return $query->where(fn($q) => $q->where('approval_flow_mode', '!=', 'sequential')->orWhere(function ($sequential) use ($user, $assignments) {
+        $centralHistory=StudentSkippingGradePermissions::allows($user,'approve') && StudentSkippingGradePermissions::assignedToCentral($user);
+        return $query->where(fn($q) => $q->where('approval_flow_mode', '!=', 'sequential')
+            ->when($centralHistory,fn($q)=>$q->orWhere('student_snapshot->historical',true))
+            ->orWhere(function ($sequential) use ($user, $assignments) {
             $sequential->where('approval_flow_mode', 'sequential')->where(function ($visible) use ($user, $assignments) {
                 $visible->where('created_by', $user->id)->orWhere('submitted_by', $user->id)->orWhereHas('approvalSteps', fn($steps) => $steps->where(fn($q) => $q->assignedTo($user->id)->orWhere('acted_by', $user->id)));
                 if ($assignments) $visible->orWhere(function ($drafts) use ($user, $assignments) {
