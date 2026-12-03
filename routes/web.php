@@ -389,6 +389,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::prefix('students/skipping-grade')->name('student-skipping-grade.')->controller(\App\Http\Controllers\StudentSkippingGradeController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
+        Route::get('/history.csv', 'historyCsv')->name('history.csv');
+        Route::get('/import-export', 'importExport')->name('import-export');
+        Route::post('/history.csv', 'importHistoryCsv')->name('history.import');
         Route::get('/my-approvals', 'myApprovals')->name('my-approvals');
         Route::get('/approval-flow', 'approvalFlow')->name('approval-flow');
         Route::post('/approval-flow', 'saveApprovalFlow')->name('approval-flow.save');

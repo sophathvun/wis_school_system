@@ -4,6 +4,18 @@ Open **Students → Grade Skipping**. Campus request creation, editing, submissi
 
 Campus staff create requests only for students in their explicitly assigned campuses. Global access alone is not a substitute for that assignment. Super administrators retain broader access.
 
+For **Historical Requests**, staff assigned to **CEN / Central Office** with **Global** access and the Create permission can select students from all campuses. This applies to campus selection, student search, and saving a historical draft. Regular requests and users outside Central Office retain the assigned-campus restriction.
+
+## Import and export skipping-grade history (CSV)
+
+Open the **Import/Export Data** tab below **Approval Flow**, then use **Sample CSV (2 records)** to download a UTF-8 CSV with two fictional examples. Replace both sample rows with the students' actual details before uploading. Student IDs are text: preserve leading zeros when editing in Excel and save as **CSV UTF-8**.
+
+**Import History CSV** records previously approved history only. It requires the existing Central Office approval permission and Requests access. It does not move students, create enrollments, submit requests, or send approval notifications. Source placements must already exist in a finished or archived regular academic year. Enter the exact campus code, academic year, grade short name (or full grade name), class name, and session short name. If a source placement is ambiguous, supply its session. Target years, grades, classes, and sessions must already exist. The target grade must be higher than the source grade.
+
+Keep the sample column names and order. Dates use **YYYY-MM-DD**; the approval date cannot precede the application date. Approval number and parent name are required. Each file supports up to 500 records and 2 MB. Any invalid row or duplicate rejects the entire file, with a CSV row number explaining the problem. Existing records are never overwritten. Imported records retain the importer and import time and cannot be resubmitted for another approval.
+
+**Export History CSV** downloads approved historical records matching the Academic Year and Campus selected on the Import/Export Data tab, using the same import columns. It requires the existing report permission. Student identity and placement labels come from the saved historical snapshot. Reimporting an existing record is rejected as a duplicate. Sample download is available to users with approval or report permission.
+
 ## Create the draft
 
 1. Select the intended student and current enrollment.

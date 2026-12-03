@@ -66,6 +66,17 @@ class StudentSkippingGradePermissions
         return $user->campuses()->whereKey($campus)->where('tb_school_info.status',1)->exists();
     }
 
+    public static function canCreateHistoricalAcrossCampuses(User $user): bool
+    {
+        return $user->isSuperAdmin() || (self::allows($user,'create') && self::assignedToCentral($user)
+            && ($user->is_global || $user->roles()->where('access_roles.is_global',true)->where('access_roles.status',1)->exists()));
+    }
+
+    public static function canCreateAtCampus(User $user, int $campus, bool $historical = false): bool
+    {
+        return ($historical && self::canCreateHistoricalAcrossCampuses($user)) || self::allows($user,'create',$campus);
+    }
+
     public static function assignedToCentral(User $user): bool
     {
         return self::centralCampuses($user)->isNotEmpty();

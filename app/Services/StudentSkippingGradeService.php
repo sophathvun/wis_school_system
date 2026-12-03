@@ -73,8 +73,8 @@ class StudentSkippingGradeService
                 if ((int)$data['enrollment_id'] !== $record->enrollment_id) $this->invalid('enrollment_id','The student cannot be changed on an existing request.');
             }
             $enrollment=StudentEnrollment::with(['student','campus','academicYear','grade','schoolClass','session'])->whereKey($data['enrollment_id'])->lockForUpdate()->firstOrFail();
-            if (!$record) $this->authorize($user,'create',$enrollment->campus_id);
             $historical=$record ? $record->isHistorical() : (bool)($data['historical']??false);
+            if (!$record) abort_unless(StudentSkippingGradePermissions::canCreateAtCampus($user,$enrollment->campus_id,$historical),403);
             $data['historical']=$historical;
             $this->activeSource($enrollment,(int)($data['target_academic_year_id']??$enrollment->academic_year_id),$historical);
             if ($record) $this->unchangedSource($record,$enrollment);

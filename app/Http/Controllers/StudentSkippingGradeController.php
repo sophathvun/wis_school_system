@@ -83,6 +83,35 @@ class StudentSkippingGradeController
         return view('student-skipping-grade.index',$shared+compact('records','filters','photoUrls','statusOptions','reportRows')+$report->options($filters));
     }
 
+    public function importExport(Request $request)
+    {
+        $this->service->authorize($request->user(),'requests');
+        abort_unless(StudentSkippingGradePermissions::allows($request->user(),'approve')||StudentSkippingGradePermissions::allows($request->user(),'print-reports'),403);
+        return view('student-skipping-grade.import-export',$this->shared($request));
+    }
+
+    public function historyCsv(Request $request, \App\Services\SkippingGradeHistoryCsv $csv, StudentSkippingGradeReport $report)
+    {
+        $this->service->authorize($request->user(),'requests');
+        if($request->boolean('sample')){
+            abort_unless(StudentSkippingGradePermissions::allows($request->user(),'approve')||StudentSkippingGradePermissions::allows($request->user(),'print-reports'),403);
+            $rows=$csv->sample();$filename='skipping-grade-history-sample.csv';
+        }else{
+            $this->service->authorize($request->user(),'print-reports');
+            $rows=$csv->exportRows($report->query($this->listFilters($request))->get());$filename='skipping-grade-history.csv';
+        }
+        return response($csv->encode($rows))->header('Content-Type','text/csv; charset=UTF-8')->header('Content-Disposition','attachment; filename="'.$filename.'"')->header('Cache-Control','private, no-store');
+    }
+
+    public function importHistoryCsv(Request $request, \App\Services\SkippingGradeHistoryCsv $csv)
+    {
+        $this->service->authorize($request->user(),'requests');
+        $this->service->authorize($request->user(),'approve');
+        $request->validate(['csv_file'=>'required|file|max:2048|extensions:csv']);
+        $count=$csv->import($request->user(),$request->file('csv_file')->getRealPath());
+        return redirect()->route('student-skipping-grade.import-export')->with('success',"Imported $count approved history record(s). Student enrollments remain unchanged.");
+    }
+
     public function create(Request $request)
     {
         $this->service->authorize($request->user(),'create');
@@ -170,7 +199,7 @@ class StudentSkippingGradeController
         $historical=$record->exists?$record->isHistorical():(bool)old('historical',$request->boolean('historical'));
         $shared=$this->shared($request,$record->campus_id);
         if ($historical) $shared['academicYears']=$shared['academicYears']->where('lifecycle_status','finished')->values();
-        if (!$record->exists && !$request->user()->isSuperAdmin()) {
+        if (!$record->exists && !$request->user()->isSuperAdmin() && !($historical && StudentSkippingGradePermissions::canCreateHistoricalAcrossCampuses($request->user()))) {
             $shared['campuses']=$shared['campuses']->filter(fn($campus)=>StudentSkippingGradePermissions::assignedToCampus($request->user(),$campus->id))->values();
         }
         return view('student-skipping-grade.form',$shared+[
@@ -188,7 +217,7 @@ class StudentSkippingGradeController
     private function eligibleStudentEnrollments(Request $request)
     {
         $query=$this->service->eligibleSourceEnrollments($request->boolean('historical'));
-        if ($request->query('request_action')==='create' && !$request->user()->isSuperAdmin()) {
+        if ($request->query('request_action')==='create' && !$request->user()->isSuperAdmin() && !($request->boolean('historical') && StudentSkippingGradePermissions::canCreateHistoricalAcrossCampuses($request->user()))) {
             $query->whereIn('tb_student_enrollment.campus_id',$request->user()->campuses()->where('status',1)->pluck('tb_school_info.id'));
         }
         return $query;
@@ -236,13 +265,13 @@ class StudentSkippingGradeController
     public function enrollment(Request $request, StudentEnrollment $enrollment)
     {
         $this->service->authorize($request->user(),'requests');
-        if ($request->query('request_action')==='create') $this->service->authorize($request->user(),'create',$enrollment->campus_id);
+        if ($request->query('request_action')==='create') abort_unless(StudentSkippingGradePermissions::canCreateAtCampus($request->user(),$enrollment->campus_id,$request->boolean('historical')),403);
         $enrollment->load(['student.familyMembers','academicYear','grade','schoolClass','campus']);
         $historical=$request->boolean('historical');
         $promotions=$historical?collect():$this->service->existingPromotions($enrollment);
         return response()->json([
             'id'=>$enrollment->id,'academic_year_id'=>$enrollment->academic_year_id,'campus_id'=>$enrollment->campus_id,
-            'can_request'=>StudentSkippingGradePermissions::allows($request->user(),'create',$enrollment->campus_id),
+            'can_request'=>StudentSkippingGradePermissions::canCreateAtCampus($request->user(),$enrollment->campus_id,$historical),
             'can_update'=>StudentSkippingGradePermissions::allows($request->user(),'update',$enrollment->campus_id) || StudentSkippingGradePermissions::allows($request->user(),'central-update'),
             'name_en'=>$enrollment->student->full_name_en,'name_kh'=>$enrollment->student->full_name_kh,
             'student_id'=>$enrollment->student->student_id,'dob'=>$enrollment->student->date_of_birth?->format('d-M-Y'),

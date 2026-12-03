@@ -6,6 +6,7 @@
 @section('content')
 @include('student-skipping-grade._workspace-start')
 <div class="skipping-page" data-skipping-page data-success="{{ session('success') }}">
+    @if($errors->any())<div class="alert alert-danger" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="card mb-3 skipping-filter-card" data-skipping-filter-card>
         <div class="card-header skipping-header"><h3 class="card-title">Data Filters</h3><button type="button" class="btn btn-icon btn-outline-light" data-skipping-filters-toggle aria-label="Collapse data filters" aria-expanded="true" aria-controls="skippingListFilterBody"><i class="ti ti-chevron-up" aria-hidden="true"></i></button></div>
         <div class="card-body skipping-filter-body" id="skippingListFilterBody"><form method="get" class="skipping-filter-grid skipping-request-report-filters" data-skipping-list-filters>
@@ -73,6 +74,7 @@
     </div>
 </div>
 @include('student-skipping-grade._workspace-end')
+
 @endsection
 @push('styles') @vite(['resources/css/pages/student-skipping-grade.css','resources/css/pages/student-skipping-grade-report.css']) @endpush
 @push('scripts') @vite('resources/js/studentSkippingGrade.js') @endpush

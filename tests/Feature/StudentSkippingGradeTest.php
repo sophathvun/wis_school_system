@@ -3817,3 +3817,85 @@ describe('grade skipping after normal promotion', function () {
             ->and(Storage::disk('local')->allFiles('grade-skipping/approvals'))->toBe([]);
     });
 });
+
+
+it('imports two approved history CSV rows atomically without changing enrollment and exports round trip fields',function(){
+    DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'finished']);
+    DB::table('tb_student')->insert(['id'=>2,'student_id'=>'001234','full_name_en'=>'SECOND STUDENT','full_name_kh'=>'SECOND STUDENT','date_of_birth'=>'2017-03-02','gender'=>'female']);
+    DB::table('tb_student_enrollment')->insert(['id'=>2,'student_id'=>2,'campus_id'=>1,'academic_year_id'=>1,'grade_id'=>1,'class_id'=>1]);
+    $csv=new \App\Services\SkippingGradeHistoryCsv;
+    $row=['2612345','BCH','2025-2026','G2','A','','2025-2026','G4','B','','2025-09-01','OLD-001','2025-09-10','SOK RITH','+85512345678','Historical approval'];
+    $second=$row;$second[0]='001234';$second[11]='OLD-002';
+    $file=tempnam(sys_get_temp_dir(),'skip-csv');file_put_contents($file,$csv->encode([$row,$second]));
+    $before=DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson();
+    try{
+        expect(fn()=>$csv->import($this->campus,$file))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        expect($csv->import($this->central,$file))->toBe(2);
+        expect(StudentSkippingGrade::count())->toBe(2);
+        $history=StudentSkippingGrade::orderBy('id')->get();
+        expect($history[0]->isHistorical())->toBeTrue()->and($history[0]->status)->toBe('approved')
+            ->and($history[0]->student_snapshot['historical_import'])->toBeTrue()->and($history[0]->target_enrollment_id)->toBeNull();
+        expect($csv->exportRows($history))->toBe([$row,$second]);
+        expect(DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson())->toBe($before);
+        expect(fn()=>$csv->import($this->central,$file))->toThrow(\Illuminate\Validation\ValidationException::class);
+        expect(StudentSkippingGrade::count())->toBe(2);
+        expect(\App\Support\StudentSkippingGradePermissions::canEdit($this->central,$history[0]))->toBeFalse();
+        $this->actingAs($this->central)->get('/students/skipping-grade/history.csv?sample=1')->assertOk()->assertSee('SAMPLE001');
+        $this->get('/students/skipping-grade/import-export')->assertOk()->assertSee('Import/Export Data')->assertSee('Import Approved History')->assertDontSee('historyExportYear');
+        $this->get('/students/skipping-grade/history.csv')->assertForbidden();
+        ($this->grant)(2,['print-reports']);
+        $this->get('/students/skipping-grade/import-export')->assertOk()->assertSee('historyExportYear')->assertSee('historyExportCampus');
+        $this->get('/students/skipping-grade')->assertOk()->assertDontSee('Sample CSV (2 records)')->assertDontSee('skippingHistoryCsv');
+        $this->get('/students/skipping-grade/history.csv')->assertOk()->assertSee('001234');
+        $this->post('/students/skipping-grade/history.csv', ['csv_file'=>UploadedFile::fake()->createWithContent('history.csv',$csv->encode([$row]))])
+            ->assertSessionHasErrors('csv');
+    }finally{unlink($file);}
+});
+
+it('rejects invalid history CSV rows with row numbers and rolls back earlier valid rows',function(){
+    DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'finished']);
+    $csv=new \App\Services\SkippingGradeHistoryCsv;
+    $row=['2612345','BCH','2025-2026','G2','A','','2025-2026','G4','B','','2025-09-01','OLD-001','2025-09-10','SOK RITH','','History'];
+    $bad=$row;$bad[0]='MISSING';$bad[11]='OLD-002';
+    $file=tempnam(sys_get_temp_dir(),'skip-csv');
+    try{
+        file_put_contents($file,$csv->encode([$row,$bad]));
+        try{$csv->import($this->central,$file);throw new \RuntimeException('Expected invalid row');}
+        catch(\Illuminate\Validation\ValidationException $e){expect($e->errors()['csv'][0])->toContain('CSV row 3:');}
+        expect(StudentSkippingGrade::count())->toBe(0);
+        file_put_contents($file,$csv->encode([$row,$row]));
+        expect(fn()=>$csv->import($this->central,$file))->toThrow(\Illuminate\Validation\ValidationException::class);
+        expect(StudentSkippingGrade::count())->toBe(0);
+        DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'started']);
+        file_put_contents($file,$csv->encode([$row]));
+        expect(fn()=>$csv->import($this->central,$file))->toThrow(\Illuminate\Validation\ValidationException::class);
+        expect(StudentSkippingGrade::count())->toBe(0);
+    }finally{unlink($file);}
+    expect($csv->sample())->toHaveCount(2);
+    expect($csv->encode($csv->sample()))->toStartWith("\xEF\xBB\xBFstudent_id,");
+    expect($csv->encode([array_replace($row,[15=>'=HYPERLINK("bad")'])]))->toContain("'=HYPERLINK");
+});
+
+
+it('lets global CEN staff create historical requests across campuses with create permission',function(){
+    DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'CEN','status'=>1]);
+    DB::table('access_user_campuses')->where('user_id',1)->delete();
+    DB::table('access_user_campuses')->insert(['user_id'=>1,'campus_id'=>3]);
+    DB::table('users')->where('id',1)->update(['active_campus_id'=>3,'is_global'=>true]);
+    ($this->grant)(1,['students.view','view','requests','create']);
+    $user=User::find(1);
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['campus_id'=>2,'enrollment_status'=>'completed']);
+    expect(StudentSkippingGradePermissions::canCreateAtCampus($user,2,true))->toBeTrue()
+        ->and(StudentSkippingGradePermissions::canCreateAtCampus($user,2,false))->toBeFalse();
+    $this->actingAs($user)->get('/students/skipping-grade/create?historical=1')->assertOk()->assertSee('DNG');
+    $this->getJson('/students/skipping-grade/students?historical=1&request_action=create&academic_year_id=1&campus_id=2')->assertOk()->assertJsonPath('students.0.id',1);
+    $this->getJson('/students/skipping-grade/enrollment/1?historical=1&request_action=create')->assertOk()->assertJsonPath('can_request',true);
+    $data=array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']);
+    expect($this->service->saveDraft($user,$data)->campus_id)->toBe(2);
+    $user->is_global=false;
+    expect(StudentSkippingGradePermissions::canCreateAtCampus($user,2,true))->toBeFalse();
+    $user->is_global=true;
+    DB::table('access_user_campuses')->where('user_id',1)->update(['campus_id'=>1]);
+    expect(StudentSkippingGradePermissions::canCreateAtCampus($user,2,true))->toBeFalse();
+});

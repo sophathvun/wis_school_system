@@ -10,6 +10,7 @@
         'approval'=>['permission'=>'approval-template','label'=>'Customize Approval Form','icon'=>'ti-certificate','url'=>route('student-skipping-grade.template','approval')],
     ])->filter(fn($tab)=>\App\Support\StudentSkippingGradePermissions::allows(auth()->user(),$tab['permission']));
     if(auth()->user()->isSuperAdmin()) $skippingTabs->put('approval-flow',['label'=>'Approval Flow','icon'=>'ti-route','url'=>route('student-skipping-grade.approval-flow')]);
+    if(\App\Support\StudentSkippingGradePermissions::allows(auth()->user(),'requests') && (\App\Support\StudentSkippingGradePermissions::allows(auth()->user(),'approve') || \App\Support\StudentSkippingGradePermissions::allows(auth()->user(),'print-reports'))) $skippingTabs->put('import-export',['label'=>'Import/Export Data','icon'=>'ti-database-import','url'=>route('student-skipping-grade.import-export')]);
 @endphp
 <div class="skipping-workspace skipping-tabs-collapsed" data-skipping-workspace>
     <aside class="card skipping-tabs-card">
