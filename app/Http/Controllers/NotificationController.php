@@ -117,13 +117,15 @@ class NotificationController
     public function unread(Request $request)
     {
         $unread = $request->user()->userNotifications()->whereNull('read_at')->count();
-        $latest = $request->user()->userNotifications()->latest('id')->first();
-        $items = $request->user()->userNotifications()
+        $notifications = $request->user()->userNotifications()
             ->when($unread > 0, fn ($query) => $query->whereNull('read_at'))
             ->latest('id')
             ->limit(5)
-            ->get()
-            ->map(fn ($item) => [
+            ->get();
+        // With no unread notifications, the first list item is already the latest.
+        // With unread items, the newest overall notification may be a read item.
+        $latest = $unread > 0 ? $request->user()->userNotifications()->latest('id')->first() : $notifications->first();
+        $items = $notifications->map(fn ($item) => [
                 'id' => $item->id,
                 'title' => $item->title,
                 'message' => Str::limit(strip_tags($item->message), 120),

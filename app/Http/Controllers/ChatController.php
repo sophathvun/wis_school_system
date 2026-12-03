@@ -106,9 +106,13 @@ class ChatController
                     ->orWhereColumn('messages.created_at', '>', 'readers.last_read_at');
             });
 
+        $summary = $unread->selectRaw('COUNT(messages.id) AS unread_count, MAX(messages.id) AS latest_message_id')->first();
+        // Idle polling needs no second query. When there is unread mail, resolve the
+        // latest conversation by primary key instead of repeating the unread join.
         return response()->json([
-            'unread' => (clone $unread)->count('messages.id'),
-            'latest_conversation_id' => (clone $unread)->orderByDesc('messages.id')->value('messages.conversation_id'),
+            'unread' => (int) $summary->unread_count,
+            'latest_conversation_id' => $summary->latest_message_id
+                ? DB::table('chat_messages')->where('id', $summary->latest_message_id)->value('conversation_id') : null,
         ]);
     }
 
