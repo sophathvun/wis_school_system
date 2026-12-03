@@ -103,7 +103,8 @@ class G12ExamLanguageController
         \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
-        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','surveyTypes','surveyCount','surveyUnsupported'));
+        $examRepeaters=app(\App\Services\G12ExamRepeaters::class)->forEnrollments($records->getCollection());
+        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','examRepeaters','surveyTypes','surveyCount','surveyUnsupported'));
     }
 
     public function printSurvey(Request $request,G12ExamLanguageChoices $forms,\App\Services\G12ExamSurveyForms $surveys)

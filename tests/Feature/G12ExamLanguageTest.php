@@ -485,7 +485,7 @@ it('prints and downloads MoEYS statistics directly from the Excel statistics she
     expect(fn()=>$report($filters,'print',$pdfOnly))->toThrow(HttpException::class);
 });
 
-it('prints the MoEYS repeater sheet without filling counts from enrolled students',function(){
+it('prints zero MoEYS repeater counts when no earlier exam failure is recorded',function(){
     g12SurveyEnrollments($this);
     G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>1,'exam_language'=>'khmer','exam_stream'=>'science','updated_by'=>1]);
     DB::table('exam_language_signoffs')->insert(['module'=>'g12','academic_year_id'=>1,'campus_id'=>1,'approved_date'=>'2026-12-02','updated_by'=>1]);
@@ -547,4 +547,64 @@ it('reconciles campus statistics totals to the displayed choices while keeping u
     foreach(range('D','L') as $column){$sum=0;foreach(range(14,17) as $row)$sum+=(int)$xp->evaluate('string(//s:c[@r="'.$column.$row.'"]/s:v)');expect((int)$xp->evaluate('string(//s:c[@r="'.$column.'18"]/s:v)'))->toBe($sum);}
     expect((int)$xp->evaluate('string(//s:c[@r="J18"]/s:v)'))->toBe(2);
     $zip->close();unlink($file);
+});
+
+
+it('tracks repeaters from the latest earlier recorded national exam without inferring from enrollment',function(){
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1]));
+    $record=fn($student,$year,$result,$grade,$extra=[])=>\App\Models\G12ExamRecord::create(array_replace([
+        'student_id'=>$student,'student_code'=>\App\Models\Student::find($student)->student_id,
+        'academic_year'=>$year,'result_status'=>$result,'overall_grade'=>$grade,'campus_id'=>2,
+        'name_en'=>'Different imported spelling','document_folder'=>'test','data'=>[],
+    ],$extra));
+    $service=new \App\Services\G12ExamRepeaters;
+    $enrollment=$rows->firstWhere('student_id',1);
+    $record(1,'2025-2026','failed','F',['student_code'=>'OLD-CODE']);
+    expect($service->forEnrollments($rows)[$enrollment->id]['academic_year'])->toBe('2025-2026');
+    // A current or future failure does not replace the prior-year decision.
+    $record(1,'2026-2027','failed','F');$record(1,'2027-2028','failed','F');
+    expect($service->forEnrollments($rows))->toHaveCount(1);
+    \App\Models\G12ExamRecord::where('academic_year','2025-2026')->update(['result_status'=>'passed','overall_grade'=>'E']);
+    $record(1,'2024-2025','failed','F');
+    expect($service->forEnrollments($rows))->toBe([]);
+    \App\Models\G12ExamRecord::where('academic_year','2025-2026')->update(['result_status'=>'pending','overall_grade'=>null]);
+    expect($service->forEnrollments($rows))->toBe([]);
+    \App\Models\G12ExamRecord::where('academic_year','2025-2026')->update(['result_status'=>'absent','overall_grade'=>'F']);
+    expect($service->forEnrollments($rows))->toBe([]);
+    // Exact-code matching is allowed only when the historical record has no linked identity.
+    $record(2,'2025-2026','failed','F',['student_id'=>null]);
+    expect($service->forEnrollments($rows))->toHaveCount(1);
+    \App\Models\G12ExamRecord::where('student_code','S2')->update(['student_id'=>999]);
+    expect($service->forEnrollments($rows))->toBe([]);
+});
+
+it('populates repeater Excel and print statistics from recorded failures by stream and gender',function(){
+    g12SurveyEnrollments($this);
+    DB::table('tb_student_enrollment')->whereIn('student_id',[1,2,5])->update(['campus_id'=>1]);
+    DB::table('tb_student')->whereIn('id',[1,2])->update(['gender'=>'female']);
+    foreach([1=>'science',2=>'social_science',5=>'science'] as $student=>$stream){
+        G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'khmer','exam_stream'=>$stream,'updated_by'=>1]);
+        \App\Models\G12ExamRecord::create(['student_id'=>$student,'student_code'=>\App\Models\Student::find($student)->student_id,
+            'academic_year'=>'2025-2026','result_status'=>$student===5?'passed':'failed','overall_grade'=>$student===5?'A':'F',
+            'campus_id'=>2,'name_en'=>'Recorded student','document_folder'=>'test','data'=>[]]);
+    }
+    foreach(['khmer','english'] as $language){
+        G12ExamLanguageSelection::query()->update(['exam_language'=>$language]);
+        $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1,'exam_language'=>$language]));
+        $bytes=app(\App\Services\G12ExamLanguageMoeysCombinedWorkbook::class)->combined($rows,'2026-2027',$language);
+        $file=tempnam(sys_get_temp_dir(),'repeat-stats');file_put_contents($file,$bytes);$zip=new \ZipArchive;$zip->open($file);
+        $doc=new \DOMDocument;$doc->loadXML($zip->getFromName('xl/worksheets/sheet'.($language==='khmer'?4:3).'.xml'));
+        $xp=new \DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $number=fn($ref)=>(int)$xp->evaluate('string(//s:c[@r="'.$ref.'"]/s:v)');
+        expect($number('A13'))->toBe(1)->and($number('B13'))->toBe(1)->and($number('I13'))->toBe(1)
+            ->and($number('K13'))->toBe($language==='khmer'?1:0)->and($number('U13'))->toBe($language==='khmer'?2:1)
+            ->and($number('V13'))->toBe($language==='khmer'?2:1);
+        foreach(['C','D','E','F','G','H','M','N','O','P','Q','R'] as $column)expect($number($column.'13'))->toBe(0);
+        $pages=app(\App\Services\G12ExamLanguageMoeysReport::class)->statistics($rows,'2026-2027',$language,true);
+        expect($pages[0]['counts'][20])->toBe((string)($language==='khmer'?2:1));
+        $zip->close();unlink($file);
+    }
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['examRepeaters'])->toHaveCount(2);
+    expect($view->render())->toContain('ត្រួតថ្នាក់ជាតិទី ១២','Failed G12 National Exam: 2025-2026');
 });

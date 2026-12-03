@@ -50,9 +50,17 @@ class G12ExamLanguageMoeysCombinedWorkbook extends G12ExamLanguageMoeysWorkbook
                 :['ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
             $this->put($doc,$xp,'O14',$dates[0]);$this->put($doc,$xp,'O15',$dates[1]);
             $zip->addFromString('xl/worksheets/sheet'.$statsSheet.'.xml',$doc->saveXML());
-            // Repeater counts remain as supplied; its dates match student statistics.
+            // Count current students whose latest earlier national-exam record is failed.
             $repeaterSheet=$statsSheet+1;
             [$repeaterDoc,$repeaterXp]=$this->xml($zip->getFromName('xl/worksheets/sheet'.$repeaterSheet.'.xml'));
+            $repeaters=app(G12ExamRepeaters::class)->forEnrollments($rows);
+            $repeatScience=$science->filter(fn($row)=>isset($repeaters[$row->id]));
+            $repeatSocial=$social->filter(fn($row)=>isset($repeaters[$row->id]));
+            foreach(range('A','V') as $column)$this->put($repeaterDoc,$repeaterXp,$column.'13',0);
+            foreach(['A'=>$repeatScience->count(),'B'=>$female($repeatScience),'I'=>$repeatScience->count(),'J'=>$female($repeatScience),
+                'K'=>$repeatSocial->count(),'L'=>$female($repeatSocial),'S'=>$repeatSocial->count(),'T'=>$female($repeatSocial),
+                'U'=>$repeatScience->count()+$repeatSocial->count(),'V'=>$female($repeatScience)+$female($repeatSocial)] as $column=>$count)
+                $this->put($repeaterDoc,$repeaterXp,$column.'13',$count);
             $this->put($repeaterDoc,$repeaterXp,'A5',$listXp->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
             $this->put($repeaterDoc,$repeaterXp,'O15',$dates[0]);
             $this->put($repeaterDoc,$repeaterXp,'O16',$dates[1]);
