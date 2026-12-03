@@ -63,7 +63,10 @@ try{
     await set('status','received');await set('received_date','2026-11-02');await set('recipient','Browser Student');
     await click('[data-certificate-save]');await until('!document.querySelector("[data-certificate-modal-error]").hidden');
     assert.ok(await evaluate('document.querySelector("[data-certificate-modal-error]").textContent.includes("student-signed")'));
+    // Staff can complete the receipt without manually changing the old printing status.
+    await set('status','printed_signed');
     await evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify('%PDF-1.4\n% browser receipt\n%%EOF\n')}],'student-signed.pdf',{type:'application/pdf'}));const input=document.querySelector('[name=receipt_file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    assert.equal(await evaluate('document.querySelector("#g9CertificateStatus").value'),'received');
     await click('[data-certificate-save]');await until('!document.querySelector("#g9CertificateModal.show")');await idle();
     await open(1);assert.equal(await evaluate('document.querySelector("#g9CertificateStatus").value'),'received');
     assert.equal(await evaluate('document.querySelector("[data-certificate-reason-field]").hidden'),false);

@@ -15,7 +15,7 @@ if(root){
     const save=get('[data-certificate-save]'),viewPhoto=setupG9PhotoViewer(),combos=new Map(),order=['academic_year','exam_center','campus','room','seat','grade','student'];
     const fields=['status','number','printed_signed_date','received_date','recipient','reason'];
     const mobile=matchMedia('(max-width:767.98px)');
-    let sequence=0,controller=null,timer=null,currentPage=1,opening=0,saving=false,editable=false;
+    let sequence=0,controller=null,timer=null,currentPage=1,opening=0,saving=false,editable=false,hasStoredReceipt=false;
     const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const date=value=>value&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('-'):value||'—';
     const englishMonths=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -119,13 +119,23 @@ if(root){
         receivedDateInput.required=editable&&status==='received';
         receivedDateElement.dataset.premiumDateMin=form.elements.printed_signed_date.value;
     };
+    const syncReceiptStatus=()=>{
+        // Completing receipt evidence is an explicit receipt action, even if the status
+        // dropdown still contains the previous Printed & Signed value.
+        if(editable && (hasStoredReceipt||form.elements.receipt_file.files.length>0)
+            && form.elements.printed_signed_date.value && form.elements.received_date.value
+            && receivedDateInput.checkValidity() && form.elements.recipient.value.trim()){
+            form.elements.status.value='received';
+        }
+        syncStatus();
+    };
     async function open(id){
         const token=++opening;error.hidden=true;
         try{
             const record=await api('/'+id);if(token!==opening)return;
             const print=get('[data-certificate-print]');print.hidden=!record.print_url;
             if(record.print_url)print.href=record.print_url;else print.removeAttribute('href');
-            form.reset();modalError.hidden=true;editable=canEdit(record);const correction=record.tracking.status==='received';
+            form.reset();modalError.hidden=true;editable=canEdit(record);hasStoredReceipt=Boolean(record.documents.receipt);const correction=record.tracking.status==='received';
             form.elements.candidate_id.value=record.id;form.elements.version.value=record.tracking.version;
             for(const name of fields){form.elements[name].value=record.tracking[name]??'';form.elements[name].disabled=!editable;}
             receivedDateInput.disabled=receivedDateElement.querySelector('[data-premium-date-toggle]').disabled=!editable;
@@ -157,12 +167,14 @@ if(root){
             const label=event.target.closest('[data-certificate-file-label]'),file=event.target.files[0];label.classList.toggle('has-file',Boolean(file));
             label.querySelector('strong').textContent=file?.name||(event.target.name==='receipt_file'?'Choose student-signed copy image or PDF':'Choose certificate image or PDF');
         }
+        if(['receipt_file','received_date','recipient'].includes(event.target.name))syncReceiptStatus();
         syncStatus();
         if(event.target.name==='printed_signed_date')receivedDateElement.dispatchEvent(new Event('premium-date-range-change'));
     });
     modalElement.addEventListener('hide.bs.modal',event=>{if(saving)event.preventDefault();});
     form.addEventListener('submit',async event=>{
-        event.preventDefault();if(saving||!editable||!form.reportValidity())return;
+        event.preventDefault();if(saving||!editable)return;
+        syncReceiptStatus();if(!form.reportValidity())return;
         saving=true;save.disabled=true;modalError.hidden=true;
         try{
             const data=new FormData(form);for(const name of ['provisional_file','receipt_file'])if(!form.elements[name].files.length)data.delete(name);
