@@ -606,5 +606,9 @@ it('populates repeater Excel and print statistics from recorded failures by stre
     }
     $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
     expect($view->getData()['examRepeaters'])->toHaveCount(2);
+    expect($view->getData()['languageSummary']['repeaters'])->toMatchArray(['total'=>2,'male'=>0,'female'=>2]);
+    $filtered=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'exam_stream'=>'science']),$this->forms);
+    expect($filtered->getData()['languageSummary']['repeaters'])->toMatchArray(['total'=>1,'male'=>0,'female'=>1]);
+
     expect($view->render())->toContain('ត្រួតថ្នាក់ជាតិទី ១២','Failed G12 National Exam: 2025-2026');
 });

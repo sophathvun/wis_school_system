@@ -6,6 +6,8 @@
 .exam-language-filter-actions{grid-column:1/-1;display:flex;gap:.5rem;justify-content:flex-end}
 .exam-language-count{padding:.35rem .7rem;border:1px solid #ffffff40;border-radius:20px;font-size:.75rem}
 .exam-language-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+@media(min-width:1200px){[data-g12-exam-language] .exam-language-summary{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:992px) and (max-width:1199.98px){[data-g12-exam-language] .exam-language-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .exam-language-summary-card{border-radius:16px;border-top:3px solid var(--summary-color);box-shadow:0 4px 16px rgba(24,42,70,.05);overflow:hidden}
 .exam-language-summary-card .card-body{padding:.75rem 1rem}
 .exam-language-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem}

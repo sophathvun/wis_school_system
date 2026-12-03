@@ -87,7 +87,8 @@ class G12ExamLanguageController
         $surveyTypes=$records->mapWithKeys(fn($e)=>[$e->id=>$surveyForms->type($e)]);
         $surveyCount=$surveyTypes->filter()->count();$surveyUnsupported=$total-$surveyCount;
         $selections=G12ExamLanguageSelection::where('academic_year_id',$request->integer('academic_year_id'))->whereIn('student_id',$records->pluck('student_id'))->get()->keyBy('student_id');
-        $languageSummary=array_fill_keys(['khmer','english','not_exam','unselected'],['total'=>0,'male'=>0,'female'=>0,'science'=>0,'social_science'=>0]);
+        $examRepeaters=app(\App\Services\G12ExamRepeaters::class)->forEnrollments($records);
+        $languageSummary=array_fill_keys(['khmer','english','not_exam','unselected','repeaters'],['total'=>0,'male'=>0,'female'=>0,'science'=>0,'social_science'=>0]);
         foreach($records as $record){
             $language=$selections->get($record->student_id)?->exam_language??'unselected';
             $languageSummary[$language]['total']++;
@@ -95,6 +96,10 @@ class G12ExamLanguageController
             if(in_array($language,['khmer','english'],true)&&in_array($stream,['science','social_science'],true))$languageSummary[$language][$stream]++;
             $gender=match(mb_strtolower(trim((string)$record->student->gender))){'male','m','ប្រុស'=>'male','female','f','ស្រី'=>'female',default=>null};
             if($gender)$languageSummary[$language][$gender]++;
+            if(isset($examRepeaters[$record->id])){
+                $languageSummary['repeaters']['total']++;
+                if($gender)$languageSummary['repeaters'][$gender]++;
+            }
         }
         $size=$request->input('per_page','25');$perPage=$size==='all'?max(1,$total):(int)$size;
         $page=max(1,min($request->integer('page',1),(int)ceil(max(1,$total)/$perPage)));
@@ -103,7 +108,6 @@ class G12ExamLanguageController
         \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
-        $examRepeaters=app(\App\Services\G12ExamRepeaters::class)->forEnrollments($records->getCollection());
         return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','examRepeaters','surveyTypes','surveyCount','surveyUnsupported'));
     }
 

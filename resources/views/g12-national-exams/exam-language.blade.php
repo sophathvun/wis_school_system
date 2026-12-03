@@ -20,7 +20,7 @@
         </form>
     </section>
     <section class="exam-language-summary mb-3" aria-label="Exam language summary">
-        @foreach(['khmer'=>['Exam in Khmer','ti-language','blue'],'english'=>['Exam in English','ti-world','green'],'not_exam'=>['Not Exam','ti-user-off','orange'],'unselected'=>['Not Selected Yet','ti-hourglass','purple']] as $key=>[$title,$icon,$color])
+        @foreach(['khmer'=>['Exam in Khmer','ti-language','blue'],'english'=>['Exam in English','ti-world','green'],'not_exam'=>['Not Exam','ti-user-off','orange'],'unselected'=>['Not Selected Yet','ti-hourglass','purple'],'repeaters'=>['សិស្សត្រួតថ្នាក់ជាតិទី១២','ti-school','red']] as $key=>[$title,$icon,$color])
         <article class="card exam-language-summary-card" style="--summary-color:var(--tblr-{{ $color }});--summary-tint:var(--tblr-{{ $color }}-lt)">
             <div class="card-body"><div class="exam-language-summary-heading"><h3>{{ $title }}</h3><span class="exam-language-summary-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span></div>
                 @if(in_array($key,['khmer','english'],true))
