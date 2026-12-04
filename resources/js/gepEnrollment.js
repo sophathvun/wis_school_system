@@ -3,6 +3,8 @@ import { renderPagination } from './helpers/pagination.js';
 import { setupWmiYearPicker } from './helpers/wmiYearPicker.js';
 import { setupBackToTop } from './helpers/backToTop.js';
 import { createStudentPhotoEditor } from './helpers/studentPhotoEditor.js';
+import {setupGepPhotoViewer} from './helpers/gepPhotoViewer.js';
+import {setupGepEnrollmentExpansion} from './helpers/gepEnrollmentExpansion.js';
 import { initPremiumDatePicker } from './premiumDatePicker.js';
 import { dateKhmer } from './helpers/staffProfileFields.js';
 import intlTelInput from 'intl-tel-input';
@@ -13,6 +15,8 @@ import '../css/pages/gep-enrollment.css';
 
 document.addEventListener('DOMContentLoaded', () => {
     const root = document.getElementById('gep-enrollments'); if (!root) return;
+    setupGepPhotoViewer(root);
+    setupGepEnrollmentExpansion(root);
     const get = id => document.getElementById(id), options = JSON.parse(root.dataset.options), permissions = JSON.parse(root.dataset.permissions), base = root.dataset.url;
     const form = get('gep-enrollment-form'), modal = bootstrap.Modal.getOrCreateInstance(get('gep-enrollment-modal'));
     const historyModal = bootstrap.Modal.getOrCreateInstance(get('gep-history-modal'));
@@ -191,8 +195,8 @@ document.addEventListener('DOMContentLoaded', () => {
             get('gep-enrollment-rows').innerHTML=rows.length ? rows.map((row,index) => {
                 const student=row.gep_student.profile||{}, status=row.enrollment_status, style=({active:'green',pending:'orange',completed:'azure',withdrawn:'red',graduated:'purple'})[status];
                 return `<tr><td><span class="badge bg-primary-lt px-3 py-2 text-nowrap">${result.records.from+index}</span></td>
-                    <td class="text-center">${row.gep_student.photo_url?`<img class="gep-list-photo" src="${esc(row.gep_student.photo_url)}" alt="Student photo" loading="lazy">`:'<span class="gep-list-photo-placeholder"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No photo</span></span>'}</td>
-                    <td><div class="text-primary fw-semibold">${esc(row.gep_student.student_identifier||row.gep_student.gep_code)}</div><div class="gep-student-name">${esc(student.full_name_en)}</div>${student.full_name_kh?`<div class="school-profile-khmer">${esc(student.full_name_kh)}</div>`:''}<div class="small text-secondary">DOB: ${date(student.date_of_birth)} · ${esc(student.gender||'—')}</div></td>
+                    <td class="text-center">${row.gep_student.photo_url?`<button type="button" class="gep-photo-view-trigger" data-gep-photo="${esc(row.gep_student.photo_url)}" data-photo-name="${esc(row.gep_student.profile?.full_name_en||row.gep_student.student_identifier||'Student')}" data-photo-download="${esc(base)}/${row.id}/photo/download" aria-label="View photo of ${esc(row.gep_student.profile?.full_name_en||'student')}"><img class="gep-list-photo" src="${esc(row.gep_student.photo_url)}" alt="Student photo" loading="lazy"></button>`:'<span class="gep-list-photo-placeholder"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No photo</span></span>'}</td>
+                    <td><div class="text-primary fw-semibold">${esc(row.gep_student.student_identifier||row.gep_student.gep_code)}</div><button type="button" class="gep-student-name gep-enrollment-expand" data-gep-enrollments-toggle="${row.id}" aria-expanded="false" aria-controls="gep-student-enrollments-${row.id}" title="Show all term enrollments">${esc(student.full_name_en)}<i class="ti ti-chevron-down" aria-hidden="true"></i></button>${student.full_name_kh?`<div class="school-profile-khmer">${esc(student.full_name_kh)}</div>`:''}<div class="small text-secondary">DOB: ${date(student.date_of_birth)} · ${esc(student.gender||'—')}</div></td>
                     <td><div><i class="ti ti-phone me-1"></i>${esc(student.home_phone||'—')}</div><div class="small text-secondary text-break"><i class="ti ti-mail me-1"></i>${esc(student.email||'—')}</div>${row.guardian_name?`<div class="small mt-1">Guardian: ${esc(row.guardian_name)}<br>${esc(row.guardian_phone||'')}</div>`:''}</td>
                     <td><strong>${esc(row.term_assignment.academic_year.academic_year)}</strong><div>${esc(row.term_assignment.term.term_name)}</div></td>
                     <td><strong>${esc(row.campus.campus_name_en)}</strong><div>${esc(row.level.level_name)} · ${esc(row.school_class.class_name)}</div><div class="small text-secondary">${esc(row.class_type.type_name)} · ${esc(row.group.session_name)} (${esc(row.group.group_code)})</div></td>

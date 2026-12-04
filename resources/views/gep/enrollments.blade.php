@@ -103,4 +103,5 @@
 </div>
 @include('photos._editor', ['backgroundUrl'=>route('gep.enrollments.photo.background', [], false), 'sizeUrl'=>route('gep.enrollments.photo.size', [], false)])
 @vite('resources/js/gepEnrollment.js')
+@include('gep._enrollment-photo-viewer')
 @endsection

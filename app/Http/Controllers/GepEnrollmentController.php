@@ -30,6 +30,43 @@ class GepEnrollmentController
             'permissions'=>collect(['create','edit','delete','history'])->mapWithKeys(fn($a)=>[$a=>Access::allows($request->user(),$a)])->all()]);
     }
 
+    public function downloadPhoto(Request $request,GepEnrollment $enrollment)
+    {
+        $this->authorize($request,'view',(int)$enrollment->campus_id);
+        $student=$enrollment->gepStudent;$path=$student?->photo_path;
+        abort_unless($path&&Storage::disk('public')->exists($path),404,'Student photo not found.');
+        $bytes=Storage::disk('public')->get($path);$size=@getimagesizefromstring($bytes);
+        abort_unless($size&&$size[0]*$size[1]<=24000000,422,'This photo could not be downloaded.');
+        // Keep original JPEG bytes. Convert other stored formats at full resolution and maximum JPEG quality.
+        if($size[2]!==IMAGETYPE_JPEG){
+            $image=@imagecreatefromstring($bytes);abort_unless($image,422,'This photo format is not supported.');
+            $jpg=imagecreatetruecolor($size[0],$size[1]);
+            try{
+                imagefill($jpg,0,0,imagecolorallocate($jpg,255,255,255));imagecopy($jpg,$image,0,0,0,0,$size[0],$size[1]);
+                ob_start();try{imagejpeg($jpg,null,100);$bytes=ob_get_contents();}finally{ob_end_clean();}
+            }finally{imagedestroy($image);imagedestroy($jpg);}
+        }
+        $filename=preg_replace('/[^A-Za-z0-9_-]+/','-',($student->student_identifier?:$student->gep_code).'-'.($student->profile['full_name_en']??'student'));
+        return response($bytes)->header('Content-Type','image/jpeg')->header('Content-Disposition','attachment; filename="'.trim($filename,'-').'.jpg"')->header('Cache-Control','private, no-store');
+    }
+
+    public function studentEnrollments(Request $request,GepEnrollment $enrollment)
+    {
+        $this->authorize($request,'view',(int)$enrollment->campus_id);
+        $records=GepEnrollment::with(['termAssignment.academicYear','termAssignment.term','campus','level','schoolClass','classType','group'])
+            ->where('gep_student_id',$enrollment->gep_student_id)->whereIn('campus_id',Access::campuses($request->user())->pluck('id'))->get()
+            ->sort(fn($a,$b)=>strnatcasecmp($b->termAssignment?->academicYear?->academic_year??'',$a->termAssignment?->academicYear?->academic_year??'')
+                ?: ($b->termAssignment?->sort_order??0)<=>($a->termAssignment?->sort_order??0)
+                ?: strnatcasecmp($b->termAssignment?->term?->term_name??'',$a->termAssignment?->term?->term_name??'')
+                ?: strcmp($b->enrolled_on?->toDateString()??'',$a->enrolled_on?->toDateString()??'') ?: $b->id<=>$a->id)->values();
+        return response()->json(['data'=>$records->map(fn($r)=>[
+            'id'=>$r->id,'academic_year'=>$r->termAssignment?->academicYear?->academic_year,'term'=>$r->termAssignment?->term?->term_name,
+            'campus'=>$r->campus?->campus_name_en,'level'=>$r->level?->level_name,'class'=>$r->schoolClass?->class_name,
+            'class_type'=>$r->classType?->type_name,'group'=>$r->group?->session_name,'group_code'=>$r->group?->group_code,
+            'student_type'=>$r->student_type,'status'=>$r->enrollment_status,'enrolled_on'=>$r->enrolled_on?->toDateString(),'withdrawn_on'=>$r->withdrawn_on?->toDateString(),
+        ])])->header('Cache-Control','private, no-store');
+    }
+
     private function options(Request $request): array
     {
         return [

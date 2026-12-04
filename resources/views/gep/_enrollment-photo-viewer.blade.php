@@ -1,0 +1,8 @@
+<div class="modal modal-blur fade" id="gep-photo-viewer" tabindex="-1" aria-labelledby="gep-photo-viewer-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header gep-settings-header"><div><h2 class="modal-title text-white" id="gep-photo-viewer-title">Student Photo</h2><div class="small text-white-50" data-photo-student></div></div><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="gep-photo-view-toolbar"><div class="d-flex align-items-center gap-2"><button type="button" class="btn btn-outline-secondary btn-sm" data-photo-zoom-out aria-label="Zoom out"><i class="ti ti-minus" aria-hidden="true"></i></button><output data-photo-zoom-value aria-live="polite">100%</output><button type="button" class="btn btn-outline-secondary btn-sm" data-photo-zoom-in aria-label="Zoom in"><i class="ti ti-plus" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-secondary btn-sm" data-photo-fit>Fit</button></div><a class="btn btn-primary btn-sm" data-photo-download-link><i class="ti ti-download me-1" aria-hidden="true"></i>Download JPG</a></div>
+        <div class="gep-photo-view-stage" data-photo-stage tabindex="0" aria-label="Student photo. Use zoom buttons and drag or scroll to move around the enlarged photo."><div class="gep-photo-view-surface" data-photo-surface><img data-photo-image alt="Student photo" draggable="false"></div></div>
+        <div class="px-3 py-2 small text-secondary" data-photo-info>Loading photo...</div>
+    </div></div>
+</div>

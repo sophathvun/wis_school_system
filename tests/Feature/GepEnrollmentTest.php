@@ -134,6 +134,46 @@ it('saves GEP customized columns per user separately from WIS and restores their
     expect($preference::columns(1,'gep-custom-student-list'))->toBe([]);
 });
 
+it('expands all GEP student terms in descending year and configured term order within campus access',function(){
+    $this->controller->save(($this->request)($this->payload));$first=GepEnrollment::first();
+    DB::table('tb_gep_term')->insert([['id'=>2,'term_name'=>'Term 3'],['id'=>3,'term_name'=>'Term 1']]);
+    DB::table('tb_gep_term_assignment')->where('id',2)->update(['term_id'=>2,'sort_order'=>3]);
+    DB::table('tb_gep_academic_year')->insert(['id'=>2,'academic_year'=>'2027']);
+    DB::table('tb_gep_term_assignment')->insert(['id'=>3,'academic_year_id'=>2,'term_id'=>3,'sort_order'=>1,'lifecycle_status'=>'pending']);
+    $clone=function(array $data)use($first){$record=$first->replicate();$record->forceFill(['active_slot'=>null,...$data]);$record->save();return $record;};
+    $term3=$clone(['term_assignment_id'=>2,'enrolled_on'=>'2026-01-01']);
+    $nextYear=$clone(['term_assignment_id'=>3,'enrolled_on'=>'2025-01-01']);
+    $otherCampus=$clone(['campus_id'=>2,'term_assignment_id'=>3]);
+    $deleted=$clone(['term_assignment_id'=>3]);$deleted->delete();
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2]));
+    $data=$this->controller->studentEnrollments(($this->request)([],'GET'),$first)->getData(true)['data'];
+    expect(array_column($data,'id'))->toBe([$otherCampus->id,$nextYear->id,$term3->id,$first->id])
+        ->and($data[1])->toMatchArray(['academic_year'=>'2027','term'=>'Term 1','campus'=>'BKK','level'=>'Level 1','class'=>'A']);
+    ($this->campusUser)();
+    $scoped=$this->controller->studentEnrollments(($this->request)([],'GET'),$first)->getData(true)['data'];
+    expect(array_column($scoped,'id'))->toBe([$nextYear->id,$term3->id,$first->id]);
+    expect(fn()=>$this->controller->studentEnrollments(($this->request)([],'GET'),$otherCampus))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-students.enrollment.view']);
+    expect(fn()=>$this->controller->studentEnrollments(($this->request)([],'GET'),$first))->toThrow(HttpException::class);
+});
+
+it('downloads full resolution GEP student photos as JPG with campus permissions',function($format){
+    Storage::fake('public');$this->controller->save(($this->request)($this->payload));
+    $record=GepEnrollment::first();$image=imagecreatetruecolor(900,1200);imagefill($image,0,0,imagecolorallocate($image,30,100,200));
+    ob_start();if($format==='jpg')imagejpeg($image,null,98);else imagepng($image);$bytes=ob_get_clean();imagedestroy($image);
+    $path='gep_student_photos/original.'.$format;Storage::disk('public')->put($path,$bytes);$record->gepStudent->update(['photo_path'=>$path]);
+    $response=$this->controller->downloadPhoto(($this->request)([],'GET'),$record->fresh());$download=$response->getContent();
+    expect($response->headers->get('Content-Type'))->toBe('image/jpeg')
+        ->and($response->headers->get('Content-Disposition'))->toContain('attachment; filename=','.jpg"')
+        ->and(array_slice(getimagesizefromstring($download),0,3))->toBe([900,1200,IMAGETYPE_JPEG]);
+    if($format==='jpg')expect($download)->toBe($bytes);
+    expect(Storage::disk('public')->get($path))->toBe($bytes);
+    ($this->campusUser)();$record->campus_id=2;
+    expect(fn()=>$this->controller->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
+    $record->campus_id=1;Storage::disk('public')->delete($path);
+    expect(fn()=>$this->controller->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
+})->with(['jpg','png']);
+
 it('customizes GEP columns in order with family values, sorting, Excel and campus restrictions',function(){
     $this->withoutVite();
     $this->controller->save(($this->request)($this->payload));
