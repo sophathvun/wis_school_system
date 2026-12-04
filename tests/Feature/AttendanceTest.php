@@ -50,6 +50,10 @@ beforeEach(function(){
     Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
     Schema::create('tb_family_member',function(Blueprint $t){$t->id();$t->string('full_name_en')->nullable();$t->string('full_name_kh')->nullable();$t->string('phone')->nullable();$t->string('relationship_type');$t->softDeletes();});
     Schema::create('tb_student_family_member',function(Blueprint $t){$t->integer('student_id');$t->integer('family_member_id');$t->string('relationship_type');$t->boolean('is_primary_contact')->default(false);$t->timestamps();});
+    Schema::table('tb_student',fn(Blueprint $t)=>$t->string('family_number')->nullable());
+    Schema::table('tb_family_member',function(Blueprint $t){$t->integer('family_id')->nullable();$t->integer('occupation_id')->nullable();});
+    Schema::create('tb_family',function(Blueprint $t){$t->id();$t->string('family_number');$t->softDeletes();});
+    Schema::create('tb_family_student',function(Blueprint $t){$t->integer('student_id');$t->integer('family_id');$t->string('relationship_type')->nullable();foreach(['is_primary_contact','has_pickup_authorization','has_portal_access'] as $column)$t->boolean($column)->default(false);$t->timestamps();});
     Schema::create('tb_session',function(Blueprint $t){$t->id();$t->string('session_short_name');$t->softDeletes();});
     Schema::create('tb_group',function(Blueprint $t){$t->id();$t->string('group_name');$t->softDeletes();});
     DB::table('tb_session')->insert(['id'=>1,'session_short_name'=>'III']);
@@ -391,6 +395,28 @@ it('displays family contacts and preserves the original attendance author and da
         ->and($student['added_by']['position'])->toBe('Campus Administrator')
         ->and($student['added_by']['date'])->toBe('02-Nov-2026 08:00');
 });
+
+it('reads current enrollment family contacts instead of stale direct parent links',function($linkType){
+    DB::table('tb_family')->insert(['id'=>1,'family_number'=>'F001']);
+    DB::table('tb_student')->where('id',1)->update(['family_number'=>'F001']);
+    if($linkType==='family link')DB::table('tb_family_student')->insert(['student_id'=>1,'family_id'=>1]);
+    DB::table('tb_family_member')->insert([
+        ['id'=>1,'family_id'=>null,'relationship_type'=>'father','full_name_en'=>'Old Father','full_name_kh'=>null,'phone'=>'011111111'],
+        ['id'=>2,'family_id'=>1,'relationship_type'=>'father','full_name_en'=>'Current Father','full_name_kh'=>'Father Khmer','phone'=>'022222222'],
+        ['id'=>3,'family_id'=>1,'relationship_type'=>'mother','full_name_en'=>'Current Mother','full_name_kh'=>null,'phone'=>'033333333'],
+    ]);
+    DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>1,'relationship_type'=>'father']);
+    $controller=app(\App\Http\Controllers\DailyAttendanceController::class);
+    $scope=['academic_year_id'=>1,'campus_id'=>1,'class_id'=>1,'date'=>'2026-11-02'];
+    $read=fn()=>$controller->show(g12Request(User::find(1),$scope))->getData(true)['students'][0];
+    $student=$read();
+    expect($student['father'])->toBe(['name'=>'Father Khmer','phone'=>'022222222'])
+        ->and($student['mother'])->toBe(['name'=>'Current Mother','phone'=>'033333333']);
+    DB::table('tb_family_member')->where('id',2)->update(['full_name_kh'=>'Updated Father','phone'=>'044444444']);
+    expect($read()['father'])->toBe(['name'=>'Updated Father','phone'=>'044444444'])
+        ->and(DB::table('tb_student_family_member')->count())->toBe(1)
+        ->and(DB::table('attendance_daily_marks')->count())->toBe(0);
+})->with(['family link','family number only']);
 
 it('autosaves absent periods, counts them once per day and preserves their historical times',function(){
     DB::table('tb_grade')->insert(['id'=>1,'grade'=>'Grade 4','grade_short_name'=>'4']);

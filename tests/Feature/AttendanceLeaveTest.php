@@ -18,6 +18,10 @@ beforeEach(function(){
     Schema::table('tb_student',fn(Blueprint $t)=>$t->string('full_name_kh')->nullable());
     Schema::create('tb_family_member',function(Blueprint $t){$t->id();$t->string('full_name_en')->nullable();$t->string('full_name_kh')->nullable();$t->string('phone')->nullable();$t->string('relationship_type');$t->softDeletes();});
     Schema::create('tb_student_family_member',function(Blueprint $t){$t->integer('student_id');$t->integer('family_member_id');$t->string('relationship_type');$t->boolean('is_primary_contact')->default(false);$t->timestamps();});
+    Schema::table('tb_student',fn(Blueprint $t)=>$t->string('family_number')->nullable());
+    Schema::table('tb_family_member',function(Blueprint $t){$t->integer('family_id')->nullable();$t->integer('occupation_id')->nullable();});
+    Schema::create('tb_family',function(Blueprint $t){$t->id();$t->string('family_number');$t->softDeletes();});
+    Schema::create('tb_family_student',function(Blueprint $t){$t->integer('student_id');$t->integer('family_id');$t->string('relationship_type')->nullable();foreach(['is_primary_contact','has_pickup_authorization','has_portal_access'] as $column)$t->boolean($column)->default(false);$t->timestamps();});
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->softDeletes();});
     Schema::create('tb_grade',function(Blueprint $t){$t->id();$t->string('grade');$t->string('grade_short_name');$t->softDeletes();});
     Schema::create('tb_class',function(Blueprint $t){$t->id();$t->string('class_name');$t->integer('academic_year_id');$t->softDeletes();});

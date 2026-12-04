@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StudentEnrollment;
 use App\Models\User;
+use App\Services\ExamLanguageFamilyMembers;
 use App\Support\AttendanceStudyGroup;
 use App\Support\AttendancePermissions;
 use Carbon\CarbonImmutable;
@@ -57,6 +58,7 @@ class DailyAttendanceController
         if($availability['allowed'])app(\App\Services\AttendanceLeave::class)->applyDue($scope['academic_year_id'],$scope['campus_id'],$scope['date']);
         $register=DB::table('attendance_daily_registers')->where($this->registerScope($scope))->first();
         $roster=$this->roster($scope);
+        ExamLanguageFamilyMembers::load($roster);
         $marks=DB::table('attendance_daily_marks')->where('academic_year_id',$scope['academic_year_id'])->where('attendance_date',$scope['date'])->whereIn('student_id',$roster->pluck('student_id'))->get()->keyBy('student_id');
         $marks->each(function($mark){$mark->absent_periods=json_decode($mark->absent_periods??'[]',true)?:[];});
         $students=$roster->map(fn($e)=>['id'=>$e->student_id,'code'=>$e->student?->student_id,'name'=>$e->student?->full_name_en,'name_kh'=>$e->student?->full_name_kh,'mark'=>isset($marks[$e->student_id])&&$marks[$e->student_id]->register_id===$register?->id?$marks[$e->student_id]:null,
@@ -70,7 +72,7 @@ class DailyAttendanceController
             $student['allowed_period_ids']=$periods->filter(fn($period)=>AttendanceStudyGroup::allowsForEnrollment($period,$enrollment))->pluck('id')->values();
             $student['photo_url']=$record?->photo_path?asset('storage/'.ltrim($record->photo_path,'/')):null;
             foreach(['mother','father'] as $relationship){
-                $parent=$record?->familyMembers->first(fn($member)=>($member->pivot->relationship_type?:$member->relationship_type)===$relationship);
+                $parent=$record?ExamLanguageFamilyMembers::parent($record,$relationship):null;
                 $student[$relationship]=['name'=>$parent?->full_name_kh?:$parent?->full_name_en,'phone'=>$parent?->phone];
             }
             $author=$authors->get($student['mark']?->created_by);
