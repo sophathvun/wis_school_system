@@ -1,0 +1,21 @@
+.gep-dash-statistics .gep-dash-summary-scroll{container-type:inline-size;width:100%;min-width:0;overflow:visible}
+.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table{width:100%;min-width:0;table-layout:fixed;font-size:clamp(.5rem,.85cqw,.74rem)}
+.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table th,.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table td{min-width:0;padding:clamp(.4rem,.8cqw,.85rem) clamp(1px,.2cqw,4px);overflow-wrap:anywhere;white-space:normal}
+.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table thead th{font-size:inherit}
+.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table .statistics-new-note{font-size:.85em;white-space:normal;line-height:1.35}
+.gep-dash-statistics .gep-dash-summary-scroll .gep-summary-table tbody th{position:static}
+.gep-dash-statistics .gep-dash-summary-cards{display:none}
+@media(max-width:991px){
+    .gep-dash-statistics .gep-dash-summary-scroll{display:none}
+    .gep-dash-statistics .gep-dash-summary-cards{display:grid;gap:1rem;min-width:0}
+    .gep-dash-summary-campus{border:1px solid var(--tblr-border-color,#dbe5f1);border-radius:.75rem;overflow:hidden;min-width:0}
+    .gep-dash-summary-campus header{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.85rem 1rem;background:#edf3fc;color:#23395d;font-size:.8rem}
+    .gep-dash-summary-campus header>span{text-align:right;flex-shrink:0}
+    .gep-dash-summary-campus small{display:block;font-size:.65rem;font-weight:400;color:var(--dash-green);margin-top:.2rem}
+    .gep-dash-summary-campus dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));margin:0;padding:.6rem;gap:.4rem}
+    .gep-dash-summary-campus dl>div{text-align:center;border:1px solid var(--tblr-border-color,#e4e9f1);border-radius:.45rem;min-width:0;padding:.6rem .25rem}
+    .gep-dash-summary-campus dt{font-size:.67rem;color:var(--tblr-secondary-color,#6c7a91);overflow-wrap:anywhere}
+    .gep-dash-summary-campus dd{margin:.3rem 0 0;font-size:.85rem;font-weight:600;overflow-wrap:anywhere}
+    .gep-dash-summary-campus.is-grand-total header{background:#23395d;color:#fff}
+    .gep-dash-summary-campus.is-grand-total header small{color:#b6eada}
+}

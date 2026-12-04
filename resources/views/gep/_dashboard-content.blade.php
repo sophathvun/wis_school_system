@@ -39,8 +39,16 @@
             <div id="gepGraphLevelPanel" role="tabpanel" aria-labelledby="gepGraphLevelTab" data-gep-statistics-panel="level">@include('gep._dashboard-statistics-chart',['points'=>$levelPoints])</div>
             <div id="gepGraphCampusPanel" role="tabpanel" aria-labelledby="gepGraphCampusTab" data-gep-statistics-panel="campus" hidden>@include('gep._dashboard-statistics-chart',['points'=>$campusPoints])</div>
         </div>
-        <div class="gep-dash-breakdown-heading"><h3>Campus and level breakdown</h3><span><i class="ti ti-arrows-horizontal" aria-hidden="true"></i>Scroll to see all levels</span></div>
-        <div class="table-responsive gep-dash-summary-scroll" tabindex="0" role="region" aria-label="Student statistics by campus and level">@include('gep._student-statistics-summary-table')</div>
+        <div class="gep-dash-breakdown-heading"><h3>Campus and level breakdown</h3></div>
+        <div class="gep-dash-summary-scroll" role="region" aria-label="Student statistics by campus and level">@include('gep._student-statistics-summary-table',['fitToPage'=>true])</div>
+        <div class="gep-dash-summary-cards">
+            @foreach([...$statistics['rows'],['campus'=>'Grand Total','cells'=>$statistics['columnTotals'],'newCells'=>$statistics['columnNewTotals'],'total'=>$statistics['grandTotal'],'new_total'=>$statistics['grandNewTotal']]] as $summaryRow)
+            <section @class(['gep-dash-summary-campus','is-grand-total'=>$loop->last]) aria-label="{{ $summaryRow['campus'] }} statistics">
+                <header><strong>{{ $summaryRow['campus'] }}</strong><span>Total: <b>{{ number_format($summaryRow['total']) }}</b><small>New: {{ number_format($summaryRow['new_total']) }}</small></span></header>
+                <dl>@foreach($statistics['columns'] as $i=>$level)<div><dt>{{ $level }}</dt><dd>{{ number_format($summaryRow['cells'][$i]) }}<small>New: {{ number_format($summaryRow['newCells'][$i]) }}</small></dd></div>@endforeach</dl>
+            </section>
+            @endforeach
+        </div>
         <p class="gep-dash-subtitle mt-3 mb-0">Counts include active, completed, and graduated students. Pending and withdrawn students are excluded. Levels follow GEP Level Settings order.@if(!$termId) All terms adds the counts from each selected term.@endif</p>
     </div>
 </section>

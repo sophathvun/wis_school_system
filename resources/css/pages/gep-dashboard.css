@@ -1,5 +1,6 @@
 @import './gep-statistics-summary.css';
 @import './gep-dashboard-distribution-responsive.css';
+@import './gep-dashboard-summary-responsive.css';
 .gep-dashboard{--dash-blue:#3e76dc;--dash-green:#239d86;--dash-violet:#8260d9;--dash-rose:#dd6b83;--dash-gray:#abb6c7;display:grid;gap:1.25rem;padding-bottom:1rem}
 .gep-dash-statistics .gep-summary-table{min-width:max-content}.gep-dash-statistics .gep-summary-table th,.gep-dash-statistics .gep-summary-table td{min-width:56px}.gep-dash-statistics .gep-summary-table th:nth-child(2){min-width:90px}.gep-dash-statistics .gep-dash-heading{flex-wrap:wrap}
 .gep-dash-statistics.gep-dash-panel{padding:0;overflow:hidden;box-shadow:0 10px 36px #1934540a}
