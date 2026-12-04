@@ -12,7 +12,7 @@ class GepStudentProfile
     }
     public static function snapshot(\App\Models\Student $student): array
     {
-        return self::normalize(array_intersect_key($student->attributesToArray(),array_flip(self::FIELDS)));
+        return self::normalize(array_intersect_key($student->attributesToArray(),array_flip(array_diff(self::FIELDS,['remarks']))));
     }
 
     public static function normalize(array $profile): array

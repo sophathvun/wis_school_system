@@ -4,9 +4,11 @@ import Swal from 'sweetalert2';
 import {createSeatPicker} from './scholarshipSeatPicker.js';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
 import {renderPagination} from './helpers/pagination.js';
+import {setupGepPhotoViewer} from './helpers/gepPhotoViewer.js';
 
 const root=document.querySelector('[data-gep-attendance]');
 if(root){
+    setupGepPhotoViewer(root);
     const reportNavigation=root.querySelector('.gep-report-navigation');
     const reportToggle=reportNavigation?.querySelector('.gep-report-navigation-toggle');
     if(reportToggle){

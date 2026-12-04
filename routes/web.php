@@ -354,6 +354,7 @@ Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
 });
 Route::get('/gep/{academicMenu}',[\App\Http\Controllers\GepAcademicController::class,'index'])->where('academicMenu','attendance|grading|student-schedule')->middleware('auth')->name('gep.academic.index');
 Route::middleware('auth')->prefix('gep/attendance')->name('gep.attendance.')->controller(\App\Http\Controllers\GepAttendanceController::class)->group(function(){
+    Route::get('/enrollments/{enrollment}/photo/download','downloadPhoto')->whereNumber('enrollment')->name('photo.download');
     Route::post('/marks','save')->name('save');
     Route::post('/present','present')->name('present');
     Route::post('/leaves','leave')->name('leave');

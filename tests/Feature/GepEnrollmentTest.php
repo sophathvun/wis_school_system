@@ -20,6 +20,11 @@ beforeEach(function(){
     Schema::create('tb_school_info',function(Blueprint $t){$t->id();$t->string('campus_name_en');$t->boolean('status')->default(true);$t->softDeletes();});
     Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('student_no')->unique();$t->string('student_id')->nullable()->unique();foreach(['full_name_en','full_name_kh','gender','home_phone','email','photo_path','current_address_en','previous_school'] as $field)$t->string($field)->nullable();$t->date('date_of_birth')->nullable();$t->boolean('status')->default(true);$t->timestamps();});
     Schema::create('tb_student_number_sequence',function(Blueprint $t){$t->id();$t->integer('last_number');});
+    Schema::table('tb_student',function(Blueprint $t){$t->string('family_number')->nullable();$t->text('remarks')->nullable();});
+    Schema::create('tb_family',function(Blueprint $t){$t->id();$t->string('family_number');$t->softDeletes();});
+    Schema::create('tb_family_member',function(Blueprint $t){$t->id();$t->integer('family_id')->nullable();$t->integer('occupation_id')->nullable();$t->integer('nationality_country_id')->nullable();foreach(['full_name_en','full_name_kh','phone','relationship_type','workplace','occupation','occupation_en','occupation_kh','nationality_en','nationality_kh'] as $column)$t->string($column)->nullable();$t->softDeletes();});
+    Schema::create('tb_family_student',function(Blueprint $t){$t->integer('student_id');$t->integer('family_id');$t->string('relationship_type')->nullable();foreach(['is_primary_contact','has_pickup_authorization','has_portal_access'] as $column)$t->boolean($column)->default(false);$t->timestamps();});
+    Schema::create('tb_student_family_member',function(Blueprint $t){$t->integer('student_id');$t->integer('family_member_id');$t->string('relationship_type')->nullable();$t->boolean('is_primary_contact')->default(false);$t->timestamps();});
     Schema::create('tb_student_enrollment',function(Blueprint $t){$t->id();$t->integer('student_id');$t->integer('campus_id');$t->integer('academic_year_id')->default(1);$t->integer('class_id')->default(1);$t->integer('grade_id')->default(1);});
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->string('period_type')->default('regular');});
     Schema::create('tb_grade',function(Blueprint $t){$t->id();$t->string('grade');$t->string('grade_short_name')->nullable();$t->integer('grade_order');});
@@ -168,7 +173,15 @@ it('downloads full resolution GEP student photos as JPG with campus permissions'
         ->and(array_slice(getimagesizefromstring($download),0,3))->toBe([900,1200,IMAGETYPE_JPEG]);
     if($format==='jpg')expect($download)->toBe($bytes);
     expect(Storage::disk('public')->get($path))->toBe($bytes);
+    $attendance=app(App\Http\Controllers\GepAttendanceController::class);
+    ($this->campusUser)(['gep-students.enrollment.view']);
+    $attendancePhoto=$attendance->downloadPhoto(($this->request)([],'GET'),$record->fresh());
+    expect($attendancePhoto->headers->get('Content-Type'))->toBe('image/jpeg')
+        ->and(array_slice(getimagesizefromstring($attendancePhoto->getContent()),0,3))->toBe([900,1200,IMAGETYPE_JPEG]);
+    ($this->campusUser)(['gep-attendance.view']);
+    expect(fn()=>$attendance->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
     ($this->campusUser)();$record->campus_id=2;
+    expect(fn()=>$attendance->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
     expect(fn()=>$this->controller->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
     $record->campus_id=1;Storage::disk('public')->delete($path);
     expect(fn()=>$this->controller->downloadPhoto(($this->request)([],'GET'),$record))->toThrow(HttpException::class);
@@ -487,6 +500,7 @@ it('cascades GEP attendance options and retains historical placement after a tra
 
 it('renders GEP daily records and calendar with floating labels and premium calendars',function(){
     $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));$this->actingAs($this->user);
+    GepEnrollment::first()->gepStudent->update(['photo_path'=>'gep_student_photos/test.webp']);
     foreach(['daily','records','settings'] as $tab){
         $request=($this->request)([...array_diff_key($data,['marks'=>1]),'tab'=>$tab],'GET');
         $view=app(App\Http\Controllers\GepAcademicController::class)->index($request,'attendance');expect($view->name())->toBe($tab==='records'?'gep.attendance-reports':'gep.attendance');
@@ -494,6 +508,7 @@ it('renders GEP daily records and calendar with floating labels and premium cale
         expect($html)->toContain('Academic Year / Term')->not->toContain('placeholder=');
         if($tab==='daily')expect($html)->toContain('data-premium-date-today','P — Apply to Blank','Apply Leave','data-attendance-row');
         if($tab==='records')expect($html)->toContain('Stu. Attendance Detail','Attendance Statistics','REPORT PREVIEW');
+        if($tab==='daily')expect($html)->toContain('data-gep-photo','gep-photo-view-trigger',route('gep.attendance.photo.download',GepEnrollment::first()));
         if($tab==='settings')expect($html)->toContain('School Week / Day','Saturday','Save Calendar');
     }
     expect(App\Support\PermissionHierarchy::groups()['gep-attendance']['actions'])->toContain('gep-attendance.create','gep-attendance.settings');
@@ -1066,6 +1081,34 @@ it('measures the exact saved portrait and protects photo processing from view on
     ($this->campusUser)(['gep-students.enrollment.create','gep-students.enrollment.edit']);
     expect(fn()=>$this->controller->photoSize(($this->request)([]),app(\App\Services\StudentPhotoProcessor::class)))->toThrow(HttpException::class);
 });
+
+it('prefills Western family information without copying remarks and preserves independent GEP family edits',function($link){
+    DB::table('tb_student')->where('id',1)->update(['family_number'=>'WIS-F1','remarks'=>'Registrar review: internal import note']);
+    DB::table('tb_family')->insert(['id'=>1,'family_number'=>'WIS-F1']);
+    DB::table('tb_family_member')->insert([
+        ['id'=>1,'family_id'=>1,'relationship_type'=>'mother','full_name_en'=>'CURRENT MOTHER','phone'=>'012345678','occupation_id'=>1,'nationality_country_id'=>1,'workplace'=>'School'],
+        ['id'=>2,'family_id'=>1,'relationship_type'=>'father','full_name_en'=>'CURRENT FATHER','phone'=>'098765432','occupation_id'=>null,'nationality_country_id'=>1,'workplace'=>'Office'],
+        ['id'=>3,'family_id'=>null,'relationship_type'=>'mother','full_name_en'=>'OLD MOTHER','phone'=>'011111111','occupation_id'=>null,'nationality_country_id'=>null,'workplace'=>null],
+    ]);
+    if($link==='family link')DB::table('tb_family_student')->insert(['student_id'=>1,'family_id'=>1]);
+    DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>3,'relationship_type'=>'mother']);
+    $before=DB::table('tb_family_member')->get()->toJson();
+    $data=$this->controller->profile(($this->request)(['student_id'=>1],'GET'))->getData(true);
+    expect($data['parent_information']['mother'])->toMatchArray(['name_en'=>'CURRENT MOTHER','phone'=>'012345678','occupation_id'=>1,'occupation'=>'Teacher','nationality_country_id'=>1,'workplace'=>'School'])
+        ->and($data['parent_information']['father']['name_en'])->toBe('CURRENT FATHER')
+        ->and($data['profile'])->not->toHaveKey('remarks');
+    $this->controller->save(($this->request)($this->payload));$member=GepStudent::first();
+    expect($member->profile)->not->toHaveKey('remarks');
+    $existing=$this->controller->profile(($this->request)(['gep_student_id'=>$member->id],'GET'))->getData(true);
+    expect($existing['parent_information']['father']['name_en'])->toBe('CURRENT FATHER');
+    DB::transaction(fn()=>$member->saveFamilyInformation(['mother'=>['name_en'=>'GEP MOTHER']],$this->user));
+    $independent=$this->controller->profile(($this->request)(['student_id'=>1],'GET'))->getData(true);
+    expect($independent['parent_information'])->toBe(['mother'=>['name_en'=>'GEP MOTHER']])
+        ->and(DB::table('tb_family_member')->get()->toJson())->toBe($before)
+        ->and(DB::table('tb_student')->where('id',1)->value('remarks'))->toBe('Registrar review: internal import note')
+        ->and(file_get_contents(resource_path('views/gep/_student-profile-fields.blade.php')))->toContain('gep-form-remarks');
+    ($this->campusUser)();expect(fn()=>$this->controller->profile(($this->request)(['student_id'=>2],'GET')))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+})->with(['family number','family link']);
 
 it('stores all WIS style fields in a separate editable GEP profile',function(){
     $wis=DB::table('tb_student')->get()->toJson();

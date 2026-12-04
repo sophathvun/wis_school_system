@@ -13,6 +13,12 @@ class GepAttendanceController
     public const STATUSES=['P'=>'Present','T'=>'Tardy','E'=>'Excused Absence','U'=>'Unexcused Absence'];
     protected const FIELDS=['campus_id','level_id','class_id','class_type_id','group_id'];
 
+    public function downloadPhoto(Request $request,GepEnrollment $enrollment)
+    {
+        abort_unless(Access::allows($request->user(),'view',(int)$enrollment->campus_id),403);
+        return app(\App\Support\GepStudentPhotoDownload::class)->response($enrollment->gepStudent);
+    }
+
     protected function filters(Request $request): array
     {
         return $request->validate(array_fill_keys(['term_assignment_id',...self::FIELDS,'student_id'],['nullable','integer'])+[
