@@ -193,7 +193,7 @@ it('preserves an original historical approval number and allows audited correcti
     expect($record->reference_number)->toBe('OLD-2324-015')->and($record->approval_snapshot['generated_reference_number'])->toContain('2324');
     $decision=$record->only(['approved_by','approved_at','approval_date','effective_date','status','target_enrollment_id']);
     $enrollments=DB::table('tb_student_enrollment')->get()->toJson();
-    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details');
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details')->assertSee('Edit Approval Number')->assertSee('Save Approval Number');
     $url=route('student-skipping-grade.approval-number.update',$record);
     $data=['reference_number'=>'OLD-2324-016','previous_reference_number'=>'OLD-2324-015','correction_reason'=>'Match the original signed document.'];
     $this->postJson($url,$data)->assertOk();
@@ -204,6 +204,25 @@ it('preserves an original historical approval number and allows audited correcti
     $this->postJson($url,$data)->assertUnprocessable()->assertJsonValidationErrors('reference_number');
     $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Approval Number Correction History')->assertSee('OLD-2324-016');
     expect(app(\App\Services\SkippingGradeTemplateService::class)->values($record,[])['reference_number'])->toBe('OLD-2324-016');
+});
+
+it('corrects a generated historical approval number after the original number was omitted',function(){
+    ($this->configure)();
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished']);
+    $record=$this->service->submit($this->campus,$this->service->saveDraft($this->campus,array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01'])),'2023-10-02');
+    $record=$this->service->approve($this->central,$record,array_replace($this->approval,['effective_date'=>'2023-10-03']));
+    $generated=$record->reference_number;
+    $decision=$record->only(['status','approved_by','approved_at','approval_date','received_date','review_date','effective_date','target_enrollment_id']);
+    $before=DB::table('tb_student_enrollment')->get()->toJson();
+    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Edit Approval Number');
+    $this->postJson(route('student-skipping-grade.approval-number.update',$record),[
+        'previous_reference_number'=>$generated,'reference_number'=>'ORIGINAL-2324-017','correction_reason'=>'Original number omitted during historical approval.',
+    ])->assertOk();
+    $record->refresh();
+    expect($record->reference_number)->toBe('ORIGINAL-2324-017')->and($record->only(array_keys($decision)))->toEqual($decision)
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before)
+        ->and($record->approval_snapshot['reference_number_changes'][0]['previous'])->toBe($generated);
+    $this->actingAs($this->campus)->get(route('student-skipping-grade.show',$record))->assertOk()->assertDontSee('Edit Approval Number');
 });
 
 it('protects historical approval number corrections against unauthorized duplicate empty and nonhistorical updates',function(){
