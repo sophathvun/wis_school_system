@@ -2031,6 +2031,37 @@ it('protects campus settings with separate tab and save permissions and assigned
     $this->get('/students/skipping-grade/campus-settings')->assertOk()->assertSee('No assigned campuses');
 });
 
+it('lets permitted global CEN users open and save campus settings across active campuses',function($globalRole){
+    DB::table('tb_school_info')->insert([['id'=>3,'campus_name_en'=>'CEN','status'=>1],['id'=>4,'campus_name_en'=>'CLOSED','status'=>0]]);
+    DB::table('access_user_campuses')->where('user_id',1)->delete();
+    DB::table('access_user_campuses')->insert(['user_id'=>1,'campus_id'=>3]);
+    DB::table('users')->where('id',1)->update(['active_campus_id'=>3,'is_global'=>!$globalRole]);
+    if($globalRole){
+        DB::table('access_roles')->insert(['id'=>3,'code'=>'global-central-staff','name'=>'Global Central Staff','is_global'=>true,'status'=>1]);
+        DB::table('access_user_roles')->insert(['user_id'=>1,'role_id'=>3,'campus_id'=>null]);
+    }
+    $this->actingAs(User::find(1))->getJson('/students/skipping-grade/campus-settings')->assertForbidden();
+    ($this->grant)(1,['students.view','view','campus-settings']);$this->actingAs(User::find(1));
+    $page=$this->get('/students/skipping-grade/campus-settings')->assertOk();
+    expect($page->viewData('settingsCampuses')->pluck('id')->all())->toBe([1,3,2]);
+    $this->get('/students/skipping-grade/campus-settings?campus_id=2')->assertOk()->assertDontSee('Save Campus Settings');
+    $names=['CENTRAL TEACHER','CENTRAL COORDINATOR','CENTRAL VSP','CENTRAL PRINCIPAL'];
+    $this->postJson('/students/skipping-grade/campus-settings',['campus_id'=>2,'committee_names'=>$names])->assertForbidden();
+    ($this->grant)(1,['save-campus-settings']);$this->actingAs(User::find(1));
+    $this->get('/students/skipping-grade/campus-settings?campus_id=2')->assertOk()->assertSee('Save Campus Settings');
+    $this->postJson('/students/skipping-grade/campus-settings',['campus_id'=>2,'committee_names'=>$names])->assertOk();
+    expect(\App\Models\SkippingGradeCampusSetting::namesFor(2))->toBe($names);
+    $this->getJson('/students/skipping-grade/campus-settings?campus_id=4')->assertForbidden();
+    $this->postJson('/students/skipping-grade/campus-settings',['campus_id'=>4,'committee_names'=>$names])->assertForbidden();
+    // Global access alone must not extend a non-CEN user's assigned-campus scope.
+    DB::table('access_user_campuses')->where('user_id',1)->update(['campus_id'=>1]);
+    DB::table('users')->where('id',1)->update(['active_campus_id'=>1]);$this->actingAs(User::find(1));
+    $page=$this->get('/students/skipping-grade/campus-settings')->assertOk();
+    expect($page->viewData('settingsCampuses')->pluck('id')->all())->toBe([1]);
+    $this->getJson('/students/skipping-grade/campus-settings?campus_id=2')->assertForbidden();
+    $this->postJson('/students/skipping-grade/campus-settings',['campus_id'=>2,'committee_names'=>$names])->assertForbidden();
+})->with(['Global user'=>false,'Global role'=>true]);
+
 it('uses the selected campus committee for new requests and preserves existing request names', function () {
     $names=['TEACHER ONE','COORDINATOR ONE','VSP ONE','PRINCIPAL ONE'];
     \App\Models\SkippingGradeCampusSetting::create(['campus_id'=>1,'committee_names'=>$names]);

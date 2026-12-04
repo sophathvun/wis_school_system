@@ -28,8 +28,8 @@ class StudentSkippingGradePermissions
             'central-update'=>'Central Office: Edit Draft and Submitted Requests (All Campuses)',
             'approve'=>'Central Office: Approve and Move Student Grade', 'reject'=>'Central Office: Reject Requests',
             'print'=>'Print Grade Skipping Request and Approval Forms (All Campuses)',
-            'campus-settings'=>'Tab: Campus Settings (Assigned Campuses Only)',
-            'save-campus-settings'=>'Save Campus Committee Names (Assigned Campuses Only)',
+            'campus-settings'=>'Tab: Campus Settings (Assigned Campuses; Global Central Office: All Campuses)',
+            'save-campus-settings'=>'Save Campus Committee Names (Assigned Campuses; Global Central Office: All Campuses)',
             'settings'=>'Tab: Approval Settings', 'save-settings'=>'Save Approval Settings, Committee, Signature and Stamp',
             'request-template'=>'Tab: Customize Request Form', 'edit-request-template'=>'Edit / Save / Discard / Restore Request Template',
             'approval-template'=>'Tab: Customize Approval Form', 'edit-approval-template'=>'Edit / Save / Discard / Restore Approval Template',
@@ -44,7 +44,8 @@ class StudentSkippingGradePermissions
     {
         if (!$user || !array_key_exists($action,self::catalog())) return false;
         if ($user->isSuperAdmin()) return true;
-        if ($campus !== null && in_array($action,self::CAMPUS_ACTIONS,true) && !self::assignedToCampus($user,$campus)) return false;
+        if ($campus !== null && in_array($action,self::CAMPUS_ACTIONS,true) && !self::assignedToCampus($user,$campus)
+            && !(in_array($action,['campus-settings','save-campus-settings'],true) && self::hasCentralGlobalAccess($user))) return false;
         $permissionCampus=self::permissionCampus($user);
         foreach (array_unique(['students.view', self::MODULE.'.view', self::MODULE.'.'.$action,
             self::MODULE.'.'.(self::PARENTS[$action]??$action)]) as $code) {
@@ -68,8 +69,13 @@ class StudentSkippingGradePermissions
 
     public static function canCreateHistoricalAcrossCampuses(User $user): bool
     {
-        return $user->isSuperAdmin() || (self::allows($user,'create') && self::assignedToCentral($user)
-            && ($user->is_global || $user->roles()->where('access_roles.is_global',true)->where('access_roles.status',1)->exists()));
+        return $user->isSuperAdmin() || (self::allows($user,'create') && self::hasCentralGlobalAccess($user));
+    }
+
+    private static function hasCentralGlobalAccess(User $user): bool
+    {
+        return self::assignedToCentral($user)
+            && ($user->is_global || $user->roles()->where('access_roles.is_global',true)->where('access_roles.status',1)->exists());
     }
 
     public static function canApproveHistorical(User $user, StudentSkippingGrade $record): bool

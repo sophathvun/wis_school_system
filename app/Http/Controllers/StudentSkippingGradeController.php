@@ -787,7 +787,8 @@ class StudentSkippingGradeController
     {
         $this->service->authorize($request->user(),'campus-settings');
         $data=$request->validate(['campus_id'=>['nullable','integer']]);
-        $settingsCampuses=$request->user()->accessibleCampuses()->orderBy('campus_name_en')->get();
+        $settingsCampuses=$request->user()->accessibleCampuses()->where('tb_school_info.status',1)->orderBy('campus_name_en')->get()
+            ->filter(fn($campus)=>StudentSkippingGradePermissions::allows($request->user(),'campus-settings',(int)$campus->id))->values();
         $campusId=(int)($data['campus_id']??$settingsCampuses->firstWhere('id',$request->user()->active_campus_id)?->id??$settingsCampuses->first()?->id??0);
         if ($campusId) $this->service->authorize($request->user(),'campus-settings',$campusId);
         $selectedCampus=$settingsCampuses->firstWhere('id',$campusId);
