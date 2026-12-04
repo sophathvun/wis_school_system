@@ -678,9 +678,10 @@ it('exports the two-sheet repeater template and prints only recorded failures wi
     }
     $source->close();$zip->close();unlink($file);
     \App\Models\G12ExamRecord::query()->update(['result_status'=>'passed','overall_grade'=>'A']);
-    $empty=$report('print');expect($empty->status())->toBe(200);
-    expect($empty->getContent())->toContain('No G12 national-exam repeaters found','qualifying past G12 National Exam failure','Back to Select Exam Language','Close');
+    $empty=$report('print');expect($empty->status())->toBe(302);
+    expect($empty->headers->get('Location'))->toContain('/g12-national-exams/exam-language?','campus_id=1');
     expect($empty->headers->get('Cache-Control'))->toContain('no-store');
-    expect($report('print',[...$filters,'student_id'=>999999])->getContent())->toContain('No Grade 12 students match');
+    expect($report('print',[...$filters,'student_id'=>999999])->status())->toBe(302);
+    expect($this->controller->index(g12Request($this->admin,$filters),$this->forms)->getData()['hasRepeaterReportRows'])->toBeFalse();
     expect(fn()=>$report('excel'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });

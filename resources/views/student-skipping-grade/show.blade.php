@@ -16,7 +16,7 @@
     $canFinalize=!$historical && ($centralHistorical || ($sequential?($canReview && $currentStep?->is_final):$permissions['approve']));
     $canReject=!$historical && ($sequential?$canReview:$permissions['reject']);
     $canManageDocuments=$record->status==='draft' && \App\Support\StudentSkippingGradePermissions::canEdit(auth()->user(),$record);
-    $canSubmit=!$historical && $record->status==='draft' && $permissions['submit'];
+    $canSubmit=!$historical && $record->status==='draft' && \App\Support\StudentSkippingGradePermissions::canSubmit(auth()->user(),$record);
 @endphp
 <div class="skipping-page {{ $sequential?'skipping-workflow-fields':'' }}" data-skipping-page data-success="{{ session('success') }}">
     @if($record->isHistorical())<div class="alert alert-info"><strong>Historical Grade Skipping</strong><div>Approval records the past decision only. All student enrollments remain unchanged.</div></div>@endif
@@ -88,7 +88,7 @@
                 @endif
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     @if($canManageDocuments)<button type="submit" class="btn btn-outline-primary">Save Documents</button>@endif
-                    @if($canSubmit)<button type="submit" class="btn btn-primary" formaction="{{ route('student-skipping-grade.submit',$record) }}" data-confirm="{{ $sequential?'Save attached documents and submit this parent-signed request to the first assigned reviewer?':'Save attached documents and submit this parent-signed request to Central Office?' }}">{{ $sequential?'Submit for Approval':'Submit to Central Office' }}</button>@endif
+                    @if($canSubmit)<button type="submit" class="btn btn-primary" formaction="{{ route('student-skipping-grade.submit',$record) }}" data-confirm="{{ $sequential&&!$record->isHistorical()?'Save attached documents and submit this parent-signed request to the first assigned reviewer?':'Save attached documents and submit this parent-signed request to Central Office?' }}">{{ $sequential&&!$record->isHistorical()?'Submit for Approval':'Submit to Central Office' }}</button>@endif
                 </div>
             </form>
         @else

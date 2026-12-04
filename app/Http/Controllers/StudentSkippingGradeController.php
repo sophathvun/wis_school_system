@@ -361,7 +361,7 @@ class StudentSkippingGradeController
 
     public function submit(Request $request, StudentSkippingGrade $skipping)
     {
-        $this->service->authorize($request->user(),'submit',$skipping->campus_id);
+        abort_unless(StudentSkippingGradePermissions::canSubmit($request->user(),$skipping),403);
         $data=$request->validate(['parent_signed'=>['required','accepted'],'parent_signed_date'=>['required','date_format:Y-m-d','before_or_equal:today'],
             'signed_request'=>['nullable','file','mimes:pdf,jpg,jpeg,png,webp','max:25600'],
             'documents'=>['nullable','array','max:10'],'documents.*'=>['file','mimes:pdf,jpg,jpeg,png,webp','max:25600'],
@@ -370,7 +370,7 @@ class StudentSkippingGradeController
             'parent_signed_documents.*'=>['integer','min:0','max:19','distinct']]);
         $markers=$request->has('document_markers') || $request->has('parent_signed_documents')?($data['parent_signed_documents']??[]):null;
         $this->service->submit($request->user(),$skipping,$data['parent_signed_date'],$request->file('signed_request'),$request->file('documents',[]),$markers,$data['document_count']??null);
-        return $this->success($request,$skipping->usesSequentialFlow()?'Request submitted to the first assigned reviewer.':'Request submitted to Central Office for committee and VP approval.',route('student-skipping-grade.show',$skipping));
+        return $this->success($request,$skipping->isHistorical()?'Historical request submitted to Central Office for approval.':($skipping->usesSequentialFlow()?'Request submitted to the first assigned reviewer.':'Request submitted to Central Office for committee and VP approval.'),route('student-skipping-grade.show',$skipping));
     }
 
     public function updateDraftFlow(Request $request, StudentSkippingGrade $skipping)

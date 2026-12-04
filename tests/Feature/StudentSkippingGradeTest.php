@@ -3901,6 +3901,41 @@ it('lets global CEN staff create historical requests across campuses with create
 });
 
 
+it('lets permitted CEN staff submit another campus historical request then approve it separately',function(){
+    ($this->workflowSetup)();
+    ($this->grant)(9,['requests','central-update']);
+    $central=User::find(9);
+    DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','lifecycle_status'=>'finished']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    $record=$this->service->saveDraft($this->campus,array_replace($this->data,['historical'=>true,'application_date'=>'2023-10-01']));
+    $url='/students/skipping-grade/'.$record->id;
+    $this->actingAs($central)->get($url)->assertOk()->assertDontSee('>Submit to Central Office</button>',false);
+    $this->postJson($url.'/submit',['parent_signed'=>1,'parent_signed_date'=>'2023-10-02'])->assertForbidden();
+    ($this->grant)(9,['submit']);$central=User::find(9);$this->actingAs($central);
+    expect(StudentSkippingGradePermissions::assignedToCampus($central,1))->toBeFalse()
+        ->and(StudentSkippingGradePermissions::canSubmit($central,$record))->toBeTrue();
+    $this->get($url)->assertOk()->assertSee('Submit to Central Office')->assertDontSee('Approve Historical Request');
+    $regular=$record->replicate();$regular->student_snapshot=array_replace($record->student_snapshot,['historical'=>false]);
+    expect(StudentSkippingGradePermissions::canSubmit($central,$regular))->toBeFalse();
+    $imported=$record->replicate();$imported->student_snapshot=array_replace($record->student_snapshot,['historical_import'=>['source'=>'CSV']]);
+    expect(StudentSkippingGradePermissions::canSubmit($central,$imported))->toBeFalse();
+    ($this->grant)(8,['requests','submit']);
+    expect(StudentSkippingGradePermissions::canSubmit(User::find(8),$record))->toBeFalse();
+    $before=DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson();
+    $this->postJson($url.'/submit',['parent_signed'=>1,'parent_signed_date'=>'2023-10-02','document_markers'=>1,'document_count'=>0,'parent_signed_documents'=>[0],
+        'documents'=>[UploadedFile::fake()->image('parent-signed.jpg',200,200)]])->assertOk();
+    $record->refresh();expect($record->status)->toBe('pending')->and($record->submitted_by)->toBe(9)->and($record->approved_by)->toBeNull()
+        ->and($record->student_snapshot['submitter']['scope'])->toBe('central')
+        ->and($record->supporting_documents[0]['is_parent_signed'])->toBeTrue();
+    $this->get($url)->assertOk()->assertDontSee('Approve Historical Request');
+    $this->postJson($url.'/approve',array_replace($this->approval,['effective_date'=>'2023-10-03']))->assertForbidden();
+    ($this->grant)(9,['approve']);$this->actingAs(User::find(9));
+    $this->get($url)->assertOk()->assertSee('Approve Historical Request');
+    $this->postJson($url.'/approve',array_replace($this->approval,['effective_date'=>'2023-10-03']))->assertOk();
+    expect($record->fresh()->status)->toBe('approved')->and($record->fresh()->approved_by)->toBe(9);
+    expect(DB::table('tb_student_enrollment')->orderBy('id')->get()->toJson())->toBe($before)->and(StudentEnrollmentHistory::count())->toBe(0);
+});
+
 it('allows permitted Central staff to approve submitted historical requests without moving enrollments',function(){
     ($this->workflowSetup)();
     ($this->grant)(9,['requests','approve']);

@@ -95,7 +95,7 @@ Campus statistics totals equal the sum of the four displayed exam-choice rows. S
 
 ## Combined MoEYS student lists and statistics
 
-If the repeater student-list Print page shows **No G12 national-exam repeaters found**, no qualifying students match the current filters. Check the campus and exam language, then check any expected student's most recent recorded past G12 National Exam result. A recorded failure qualifies; school-grade repetition alone does not. The page provides **Back to Select Exam Language** and **Close** buttons.
+The repeater student-list option is disabled when no qualifying students match the selected filters. Opening an old empty Print link returns to Select Exam Language without a separate notice page. Check the campus and exam language, then check any expected student's most recent recorded past G12 National Exam result. A recorded failure qualifies; school-grade repetition alone does not.
 
 **Print / PDF > ស្ថិតិសិស្សត្រួតថ្នាក់ទី១២ (MoEYS)** produces A4 landscape output matching Excel's **ស្ថិតិសិស្សត្រួតថ្នាក់** sheet, including the template's repeater headings, exam-session line, merged columns, and calculated repeater counts. It uses the same school heading and Approved Date lines as the Excel repeater sheet. It does not fill repeater counts from the main student list. Select Campus and Exam Language first; existing Print/PDF report permissions apply.
 

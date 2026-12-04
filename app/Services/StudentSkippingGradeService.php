@@ -175,7 +175,7 @@ class StudentSkippingGradeService
     public function submit(User $user, StudentSkippingGrade $record, string $signedDate, ?UploadedFile $file = null, array $documents = [], ?array $parentSignedIndexes = null, ?int $expectedDocumentCount = null): StudentSkippingGrade
     {
         if ($record->usesSequentialFlow()) abort_unless(app(SkippingGradeWorkflow::class)->canView($user,$record),403);
-        $this->authorize($user,'submit',$record->campus_id);
+        abort_unless(StudentSkippingGradePermissions::canSubmit($user,$record),403);
         if ($documents || $parentSignedIndexes!==null) $this->authorizeEdit($user,$record);
         $path=null;
         $workflowFiles=[];
@@ -196,7 +196,8 @@ class StudentSkippingGradeService
                 $workflow->capture($record,$workflowFiles);
                 $snapshot=$record->student_snapshot;
                 if ($record->creator) $snapshot['requester']=$workflow->snapshot($record->creator,'Requested By','campus',$record->campus_id);
-                $snapshot['submitter']=$workflow->snapshot($user,'Submitted By','campus',$record->campus_id);
+                $centralSubmission=StudentSkippingGradePermissions::canSubmitHistorical($user,$record);
+                $snapshot['submitter']=$workflow->snapshot($user,'Submitted By',$centralSubmission?'central':'campus',$centralSubmission?null:$record->campus_id);
                 if ($file) {
                     $path=$file->store(app(SkippingGradeDocumentStorage::class)->directory($record),'local');
                     if (!$path) $this->invalid('signed_request','Unable to store the signed request. Please try again.');

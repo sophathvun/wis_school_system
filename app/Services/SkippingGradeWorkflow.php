@@ -227,6 +227,7 @@ class SkippingGradeWorkflow
         if (!StudentSkippingGradePermissions::allows($user, 'view')) return false;
         if ($user->isSuperAdmin()) return true;
         if (StudentSkippingGradePermissions::canApproveHistorical($user,$record)) return true;
+        if (StudentSkippingGradePermissions::canSubmitHistorical($user,$record)) return true;
         if ($this->isReviewer($user, $record)) return true;
         if (in_array($user->id, [(int)$record->created_by, (int)$record->submitted_by, (int)$record->approved_by, (int)$record->rejected_by], true)) return true;
         if (StudentSkippingGradePermissions::assignedToCampus($user, $record->campus_id)

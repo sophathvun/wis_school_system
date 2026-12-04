@@ -78,6 +78,18 @@ class StudentSkippingGradePermissions
             && self::allows($user,'approve') && ($user->isSuperAdmin() || self::assignedToCentral($user));
     }
 
+    public static function canSubmitHistorical(User $user, StudentSkippingGrade $record): bool
+    {
+        return $record->isHistorical() && empty($record->student_snapshot['historical_import'])
+            && self::allows($user,'submit') && ($user->isSuperAdmin() || self::assignedToCentral($user));
+    }
+
+    public static function canSubmit(User $user, StudentSkippingGrade $record): bool
+    {
+        if(!empty($record->student_snapshot['historical_import']))return false;
+        return self::canSubmitHistorical($user,$record) || self::allows($user,'submit',$record->campus_id);
+    }
+
     public static function canCreateAtCampus(User $user, int $campus, bool $historical = false): bool
     {
         return ($historical && self::canCreateHistoricalAcrossCampuses($user)) || self::allows($user,'create',$campus);
