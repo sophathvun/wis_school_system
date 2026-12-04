@@ -28,6 +28,22 @@ if(form){
         });
     };
     const move=(key,offset)=>{const from=order.indexOf(key),to=from+offset;if(to<0||to>=order.length)return;[order[from],order[to]]=[order[to],order[from]];render();};
+    let saving=false;
+    form.addEventListener('submit',async event=>{
+        if(saving){event.preventDefault();return;}
+        if(!event.submitter?.matches('[data-custom-apply]'))return;
+        event.preventDefault();saving=true;
+        const button=event.submitter,error=form.querySelector('[data-custom-save-error]');
+        button.disabled=true;error.hidden=true;form.setAttribute('aria-busy','true');
+        try{
+            const response=await fetch(form.dataset.preferenceUrl,{
+                method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},
+                body:JSON.stringify({selected_columns:order}),
+            });
+            if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(Object.values(data.errors||{}).flat().join(' ')||data.message||'Could not save your GEP columns. Please try again.');}
+            HTMLFormElement.prototype.submit.call(form);
+        }catch(problem){saving=false;button.disabled=false;form.removeAttribute('aria-busy');error.textContent=problem.message;error.hidden=false;}
+    });
     form.querySelectorAll('[data-custom-column-picker]').forEach(select=>select.addEventListener('change',()=>{
         const selected=new Set(columns.filter(option=>option.selected).map(option=>option.value));
         order=order.filter(key=>selected.has(key));

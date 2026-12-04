@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
+    Schema::create('users',fn(Blueprint $t)=>$t->id());
+    DB::table('users')->insert([['id'=>1],['id'=>2]]);
+    (require database_path('migrations/2026_12_04_000021_create_user_report_preferences.php'))->up();
     Schema::create('tb_academic_year', function (Blueprint $t) {
         $t->id(); $t->string('academic_year'); $t->string('period_type'); $t->softDeletes();
     });
@@ -63,6 +66,42 @@ beforeEach(function () {
         $request->setUserResolver(fn()=>$this->user);
         return (new ReflectionMethod(ReportsController::class,'reportPayload'))->invoke(new ReportsController,$request,'moeys-id-number-book',$preview);
     };
+});
+
+it('saves each users customized columns in order and restores them on a fresh visit',function(){
+    $controller=new ReportsController;
+    $save=function(array $columns,int $userId=1)use($controller){
+        $this->user->id=$userId;
+        $request=Request::create('/reports/custom-student-list/preference','POST',['selected_columns'=>$columns]);
+        app()->instance('request',$request);$request->setUserResolver(fn()=>$this->user);
+        return $controller->saveCustomStudentListPreference($request);
+    };
+    $save(['father_phone','student_id','mother_name_en']);
+    $saved=($this->payload)();
+    expect($saved['filters']['selected_columns'])->toBe(['father_phone','student_id','mother_name_en'])
+        ->and(array_column($saved['selectedColumns'],'key'))->toBe(['father_phone','student_id','mother_name_en']);
+    $this->user->id=2;
+    expect(($this->payload)()['filters']['selected_columns'])->toContain('full_name_en');
+    $save(['gender','full_name_en'],2);
+    expect(($this->payload)()['filters']['selected_columns'])->toBe(['gender','full_name_en']);
+    $this->user->id=1;
+    expect(($this->payload)()['filters']['selected_columns'])->toBe(['father_phone','student_id','mother_name_en']);
+    expect(($this->payload)(['selected_columns'=>['full_name_kh']])['filters']['selected_columns'])->toBe(['full_name_kh']);
+    expect(($this->payload)()['filters']['selected_columns'])->toBe(['father_phone','student_id','mother_name_en']);
+    $save([]);
+    expect(($this->payload)()['filters']['selected_columns'])->toBe([])
+        ->and(DB::table('user_report_preferences')->count())->toBe(2);
+    expect(fn()=>$save(['invalid_column']))->toThrow(ValidationException::class);
+    expect(fn()=>$save(['student_id','student_id']))->toThrow(ValidationException::class);
+});
+
+it('does not allow unauthorized users to save report preferences',function(){
+    $user=Mockery::mock(User::class)->makePartial();$user->id=2;$user->active_campus_id=1;
+    $user->shouldReceive('isSuperAdmin')->andReturn(false);$user->shouldReceive('hasPermission')->andReturn(false);
+    $request=Request::create('/reports/custom-student-list/preference','POST',['selected_columns'=>['student_id']]);
+    $request->setUserResolver(fn()=>$user);
+    expect(fn()=>(new ReportsController)->saveCustomStudentListPreference($request))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(DB::table('user_report_preferences')->count())->toBe(0);
 });
 
 it('sorts the full filtered list naturally before pagination across loading batches', function () {

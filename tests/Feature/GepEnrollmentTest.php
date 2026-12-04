@@ -11,6 +11,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function(){
     Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');});
+    (require database_path('migrations/2026_12_04_000021_create_user_report_preferences.php'))->up();
     Schema::create('access_permissions',function(Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
     Schema::create('access_roles',function(Blueprint $t){$t->id();$t->string('code');});
     Schema::create('access_role_permissions',function(Blueprint $t){$t->integer('role_id');$t->integer('permission_id');$t->timestamps();$t->unique(['role_id','permission_id']);});
@@ -107,6 +108,30 @@ it('issues separate GEP completion certificates only for confirmed graduates and
     ($this->campusUser)(['gep-reports.graduated-certificates.edit-template']);
     expect(fn()=>$report->saveTemplate(($this->request)(['template_version'=>1,'template_data'=>json_encode($layout)])))->toThrow(HttpException::class);
     if(getenv('GEP_CERTIFICATE_QA')){file_put_contents(storage_path('app/private/gep-certificate-qa.pdf'),$pdf);file_put_contents(storage_path('app/private/gep-certificate-qa.html'),$print);}
+});
+
+it('saves GEP customized columns per user separately from WIS and restores their order',function(){
+    $report=app(App\Http\Controllers\GepCustomStudentListController::class);
+    $preference=App\Support\CustomStudentListPreference::class;
+    $preference::save(1,['student_id','gender']);
+    $keys=['father_phone','student_id','full_name_en'];
+    $report->savePreference(($this->request)(['selected_columns'=>$keys]));
+    expect($report->payload(($this->request)([],'GET'))['filters']['selected_columns'])->toBe($keys)
+        ->and($preference::columns(1))->toBe(['student_id','gender']);
+    $report->payload(($this->request)(['selected_columns'=>['full_name_kh']],'GET'));
+    expect($report->payload(($this->request)([],'GET'))['selected']->pluck('key')->all())->toBe($keys);
+    DB::table('users')->insert(['id'=>2,'name'=>'Other GEP User']);$this->user->id=2;
+    expect($report->payload(($this->request)([],'GET'))['filters']['selected_columns'])->toBe(App\Support\GepCustomStudentList::DEFAULTS);
+    $report->savePreference(($this->request)(['selected_columns'=>['student_id']]));
+    expect($report->payload(($this->request)([],'GET'))['filters']['selected_columns'])->toBe(['student_id']);
+    $this->user->id=1;
+    expect($report->payload(($this->request)([],'GET'))['filters']['selected_columns'])->toBe($keys);
+    $report->savePreference(($this->request)(['selected_columns'=>[]]));
+    expect($report->payload(($this->request)([],'GET'))['filters']['selected_columns'])->toBe([]);
+    foreach([['unknown'],['student_id','student_id']] as $invalid)expect(fn()=>$report->savePreference(($this->request)(['selected_columns'=>$invalid])))->toThrow(ValidationException::class);
+    ($this->campusUser)(['gep-reports.customize-student-list.view']);
+    expect(fn()=>$report->savePreference(($this->request)(['selected_columns'=>['student_id']])))->toThrow(HttpException::class);
+    expect($preference::columns(1,'gep-custom-student-list'))->toBe([]);
 });
 
 it('customizes GEP columns in order with family values, sorting, Excel and campus restrictions',function(){

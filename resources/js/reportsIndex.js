@@ -664,7 +664,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const orderList = form.querySelector('[data-selected-column-order-list]');
         const columnCheckboxes = [...form.querySelectorAll('input[name="selected_columns[]"]')];
         const columnLabels = new Map(columnCheckboxes.map((checkbox) => [checkbox.value, checkbox.closest('label')?.textContent.trim() || checkbox.value]));
-        let columnOrder = columnCheckboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+        const preference=form.querySelector('[data-custom-list-preference-url]');
+        let columnOrder = preference ? JSON.parse(preference.dataset.customListOrder || '[]') : columnCheckboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
         let draggedColumn = null;
 
         const normalizeColumnOrder = () => {
@@ -810,13 +811,29 @@ document.addEventListener('DOMContentLoaded', () => {
             syncSummary();
         });
 
-        form.addEventListener('submit', (event) => {
+        let savingColumns=false;
+        form.addEventListener('submit', async (event) => {
             event.preventDefault();
+            if(savingColumns)return;
+            normalizeColumnOrder();
+            if(preference){
+                savingColumns=true;form.setAttribute('aria-busy','true');
+                try{
+                    const response=await fetch(preference.dataset.customListPreferenceUrl,{
+                        method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},
+                        body:JSON.stringify({selected_columns:columnOrder}),
+                    });
+                    if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(Object.values(data.errors||{}).flat().join(' ')||data.message||'Could not save your customized columns. Please try again.');}
+                }catch(error){
+                    savingColumns=false;form.removeAttribute('aria-busy');
+                    showReportToast('error','Could not save',error.message);return;
+                }
+            }
             const url = new URL(form.action, window.location.origin);
             getStudentListFormData().forEach((value, key) => {
                 if (value !== '') url.searchParams.append(key, value);
             });
-            showReportToast('success', 'Applied', 'Customize student list filters updated.').finally(() => {
+            showReportToast('success', 'Applied', 'Your selected columns and order have been saved for your next visit.').finally(() => {
                 window.location.href = url.toString();
             });
         });

@@ -9,6 +9,19 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class GepCustomStudentListController
 {
+    private const PREFERENCE='gep-custom-student-list';
+
+    public function savePreference(Request $request)
+    {
+        abort_unless(GepReportPermissions::allows($request->user(),'customize-student-list'),403);
+        $data=$request->validate([
+            'selected_columns'=>['present','array','max:150'],
+            'selected_columns.*'=>['string','distinct',Rule::in(array_keys(app(GepCustomStudentList::class)->columns()))],
+        ]);
+        \App\Support\CustomStudentListPreference::save($request->user()->id,$data['selected_columns'],self::PREFERENCE);
+        return response()->json(['message'=>'Your GEP selected columns and order have been saved.']);
+    }
+
     public function payload(Request $request,bool $export=false): array
     {
         abort_unless(GepReportPermissions::allows($request->user(),'customize-student-list'),403);
@@ -16,7 +29,9 @@ class GepCustomStudentListController
         $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','level_class'=>'nullable|regex:/^\d+:\d+$/','group_id'=>'nullable|integer|min:1',
             'selected_columns'=>'nullable|array','selected_columns.*'=>['string','distinct',Rule::in(array_keys($columns))],'columns_submitted'=>'nullable|in:1',
             'sort_by'=>['nullable',Rule::in(['row_no',...array_keys($columns)])],'sort_dir'=>'nullable|in:asc,desc','perPage'=>'nullable|in:25,50,100,all']);
-        $filters['selected_columns']=$request->has('columns_submitted')||$request->has('selected_columns')?($filters['selected_columns']??[]):GepCustomStudentList::DEFAULTS;
+        $submitted=$request->has('columns_submitted')||$request->has('selected_columns');
+        $saved=$submitted?null:\App\Support\CustomStudentListPreference::columns($request->user()->id,self::PREFERENCE);
+        $filters['selected_columns']=$submitted?($filters['selected_columns']??[]):array_values(array_intersect($saved??GepCustomStudentList::DEFAULTS,array_keys($columns)));
         $keys=$filters['selected_columns'];$filters['sort_dir']??='asc';
         if(!in_array($filters['sort_by']??'',array_merge(['row_no'],$keys),true))unset($filters['sort_by']);
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get()->filter(fn($c)=>GepReportPermissions::allows($request->user(),'customize-student-list',(int)$c->id))->values();

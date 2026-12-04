@@ -32,6 +32,17 @@ class ReportsController
     private const GET_STUDENT_LIST_PREVIEW_DEFAULT_SIZE = 25;
     private const GET_STUDENT_LIST_PREVIEW_SIZES = ['all', '25', '50', '75', '100'];
 
+    public function saveCustomStudentListPreference(Request $request)
+    {
+        abort_unless(AcademicReportPermissions::canView($request->user(),'moeys-id-number-book'),403);
+        $data=$request->validate([
+            'selected_columns'=>['present','array','max:150'],
+            'selected_columns.*'=>['string','distinct',\Illuminate\Validation\Rule::in(array_keys($this->getStudentListColumnDefinitions()))],
+        ]);
+        \App\Support\CustomStudentListPreference::save($request->user()->id,$data['selected_columns']);
+        return response()->json(['message'=>'Your selected columns and order have been saved.']);
+    }
+
     public function index(Request $request)
     {
         $reportTypes = AcademicReportPermissions::visibleTypes($request->user());
@@ -2747,7 +2758,8 @@ JS;
             $availableColumns = array_keys($this->getStudentListColumnDefinitions());
             $defaultColumns = ['student_id', 'full_name_en', 'gender', 'date_of_birth', 'academic_year', 'campus', 'grade_class', 'group', 'student_type', 'mother_name_en', 'mother_phone', 'father_name_en', 'father_phone'];
             $submittedColumns = $request->has('selected_columns_submitted') || $request->has('selected_columns');
-            $filters['selected_columns'] = collect($submittedColumns ? ($filters['selected_columns'] ?? []) : $defaultColumns)->intersect($availableColumns)->values()->all();
+            $savedColumns=$submittedColumns?null:\App\Support\CustomStudentListPreference::columns($request->user()?->id);
+            $filters['selected_columns'] = collect($submittedColumns ? ($filters['selected_columns'] ?? []) : ($savedColumns??$defaultColumns))->intersect($availableColumns)->unique()->values()->all();
             $filters['preview_page_size'] = $filters['preview_page_size'] ?? (string) self::GET_STUDENT_LIST_PREVIEW_DEFAULT_SIZE;
             $filters['preview_page'] = max(1, (int) ($filters['preview_page'] ?? 1));
             $sort = $request->validate([

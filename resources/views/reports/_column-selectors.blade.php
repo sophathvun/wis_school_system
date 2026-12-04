@@ -1,4 +1,4 @@
-<div class="row g-3">
+<div class="row g-3" data-custom-list-preference-url="{{ route('reports.custom-student-list.preference') }}" data-custom-list-order="{{ json_encode($filters['selected_columns']??[]) }}">
     @foreach(($studentListColumns ?? []) as $groupName => $columns)
         @php($selectedCount = collect($columns)->whereIn('key', $filters['selected_columns'] ?? [])->count())
         <div class="col-lg-4">
@@ -28,3 +28,4 @@
         </div>
     @endforeach
 </div>
+<p class="form-hint mt-3 mb-0">Apply saves your selected columns and their order to your account for your next visit.</p>

@@ -364,6 +364,7 @@ Route::middleware('auth')->prefix('gep/attendance')->name('gep.attendance.')->co
 });
 Route::get('/gep/reports',[\App\Http\Controllers\GepReportController::class,'index'])->middleware('auth')->name('gep.reports.index');
 Route::get('/gep/reports/customize-student-list/export/xlsx',[\App\Http\Controllers\GepCustomStudentListController::class,'download'])->middleware('auth')->name('gep.reports.customize-student-list.download');
+Route::post('/gep/reports/customize-student-list/preference',[\App\Http\Controllers\GepCustomStudentListController::class,'savePreference'])->middleware('auth')->name('gep.reports.customize-student-list.preference');
 Route::post('/gep/reports/graduated-certificates/settings',[\App\Http\Controllers\GepCertificateReportController::class,'save'])->middleware('auth')->name('gep.reports.certificates.save');
 Route::post('/gep/reports/graduated-certificates/template',[\App\Http\Controllers\GepCertificateReportController::class,'saveTemplate'])->middleware('auth')->name('gep.reports.certificates.template');
 Route::get('/gep/reports/graduated-certificates/export/{format}',[\App\Http\Controllers\GepCertificateReportController::class,'download'])->where('format','print|pdf')->middleware('auth')->name('gep.reports.certificates.download');
@@ -788,6 +789,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     ])->middleware('permission:financial-management.expenses.view')->name('financial-management.expenses');
 
     Route::get('/reports', [ReportsController::class, 'index'])->middleware(\App\Http\Middleware\EnsureAcademicReportPermission::class)->name('reports.index');
+    Route::post('/reports/custom-student-list/preference', [ReportsController::class,'saveCustomStudentListPreference'])->middleware(\App\Http\Middleware\EnsureAcademicReportPermission::class)->name('reports.custom-student-list.preference');
     Route::get('/reports/transcript-templates/{level}/{page}', [ReportsController::class, 'transcriptTemplate'])
         ->where('level', 'primary|secondary')->where('page', 'page-[1-4]\.jpg')->middleware(\App\Http\Middleware\EnsureAcademicReportPermission::class)->name('reports.transcript-template');
     Route::post('/reports/k3-certificate-wis/settings', [ReportsController::class, 'saveK3Certificates'])->middleware(\App\Http\Middleware\EnsureAcademicReportPermission::class)->name('reports.k3-certificates.save');
