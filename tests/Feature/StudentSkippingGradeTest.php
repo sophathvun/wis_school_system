@@ -193,7 +193,7 @@ it('preserves an original historical approval number and allows audited correcti
     expect($record->reference_number)->toBe('OLD-2324-015')->and($record->approval_snapshot['generated_reference_number'])->toContain('2324');
     $decision=$record->only(['approved_by','approved_at','approval_date','effective_date','status','target_enrollment_id']);
     $enrollments=DB::table('tb_student_enrollment')->get()->toJson();
-    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details')->assertSee('Edit Approval Number')->assertSee('Save Approval Number');
+    $this->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details')->assertDontSee('Edit Approval Number');
     $url=route('student-skipping-grade.approval-number.update',$record);
     $data=['reference_number'=>'OLD-2324-016','previous_reference_number'=>'OLD-2324-015','correction_reason'=>'Match the original signed document.'];
     $this->postJson($url,$data)->assertOk();
@@ -214,7 +214,7 @@ it('corrects a generated historical approval number after the original number wa
     $generated=$record->reference_number;
     $decision=$record->only(['status','approved_by','approved_at','approval_date','received_date','review_date','effective_date','target_enrollment_id']);
     $before=DB::table('tb_student_enrollment')->get()->toJson();
-    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Edit Approval Number');
+    $this->actingAs($this->central)->get(route('student-skipping-grade.show',$record))->assertOk()->assertSee('Save Historical Approval Details')->assertDontSee('Edit Approval Number');
     $this->postJson(route('student-skipping-grade.approval-number.update',$record),[
         'previous_reference_number'=>$generated,'reference_number'=>'ORIGINAL-2324-017','correction_reason'=>'Original number omitted during historical approval.',
     ])->assertOk();

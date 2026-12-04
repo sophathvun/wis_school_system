@@ -143,22 +143,8 @@
             @if($historical || $record->isHistorical())Historical approval for @else Enrollment prepared in @endif
             {{ $s['target_grade'] }}{{ $s['target_class'] }} for {{ $requestedYear }}
             @if($record->effective_date) (effective {{ $record->effective_date->format('d-M-Y') }}) @endif.
-            @if(($historical || $record->isHistorical()) && $permissions['approve'])
-            <div class="mt-3"><button type="button" class="btn btn-outline-primary skipping-mobile-full-width" data-bs-toggle="collapse" data-bs-target="#historicalNumberCorrection" aria-expanded="false" aria-controls="historicalNumberCorrection"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit Approval Number</button></div>
-            @endif
         </div>
         @if(($historical || $record->isHistorical()) && $permissions['approve'])
-        <div class="collapse mb-3" id="historicalNumberCorrection"><div class="card"><div class="card-header skipping-header"><h3 class="card-title">Edit Historical Approval Number (Temporary)</h3></div><div class="card-body">
-            <p class="text-secondary">Enter the number on the original signed approval form. This correction changes only the approval number and records who changed it and why.</p>
-            <form method="post" action="{{ route('student-skipping-grade.approval-number.update',$record) }}" data-skipping-form data-confirm="Replace this historical approval number with the number on the original signed form?" novalidate>@csrf
-                <input type="hidden" name="previous_reference_number" value="{{ $record->reference_number }}">
-                <div class="skipping-form-grid">
-                    <div class="premium-form-field"><label class="form-label" for="historicalNumberCorrectionValue">Original Approval Number <span class="text-danger">*</span></label><input id="historicalNumberCorrectionValue" name="reference_number" type="text" class="form-control" value="{{ old('reference_number',$record->reference_number) }}" maxlength="60" autocomplete="off" required></div>
-                    <div class="premium-form-field"><label class="form-label" for="historicalNumberCorrectionReason">Correction Reason <span class="text-danger">*</span></label><input id="historicalNumberCorrectionReason" name="correction_reason" type="text" class="form-control" value="{{ old('correction_reason') }}" maxlength="1000" required></div>
-                </div>
-                <div class="d-flex gap-2 mt-3"><button type="submit" class="btn btn-primary">Save Approval Number</button><button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#historicalNumberCorrection">Cancel</button></div>
-            </form>
-        </div></div></div>
         <div class="card mb-3"><div class="card-header skipping-header"><h3 class="card-title"><i class="ti ti-file-pencil me-2" aria-hidden="true"></i>Historical Approval Details</h3></div><div class="card-body">
             <p class="text-secondary">Match the approval number and dates to the original document. Corrections are recorded in history and appear on reports and newly printed forms. Other historical dates may stay blank when unknown.</p>
             <form method="post" action="{{ route('student-skipping-grade.approval-number.update',$record) }}" data-skipping-form data-confirm="Update these historical approval details?" novalidate>@csrf
