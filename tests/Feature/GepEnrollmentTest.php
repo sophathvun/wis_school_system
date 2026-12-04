@@ -56,6 +56,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_24_000003_separate_gep_student_profiles.php'))->up();
     (require database_path('migrations/2026_11_26_000001_create_gep_student_id_sequence.php'))->up();
     (require database_path('migrations/2026_11_26_000002_add_gep_enrollment_student_type.php'))->up();
+    (require database_path('migrations/2026_12_04_000022_add_gep_enrollment_payment_status.php'))->up();
     (require database_path('migrations/2026_11_26_000004_create_gep_families.php'))->up();
     (require database_path('migrations/2026_11_29_000002_add_gep_withdrawal_details.php'))->up();
     (require database_path('migrations/2026_11_29_000003_register_gep_reentry_permission.php'))->up();
@@ -220,10 +221,46 @@ it('customizes GEP columns in order with family values, sorting, Excel and campu
     expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
 });
 
+it('tracks payment separately by term with campus permissions, audit history and payment filters',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $first=GepEnrollment::first();
+    expect($first->payment_status)->toBe('unpaid');
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'paid'],'PATCH'),$first);
+    expect($first->fresh()->payment_status)->toBe('paid')->and($first->fresh()->payment_updated_by)->toBe(1)
+        ->and($first->fresh()->payment_updated_at)->not->toBeNull();
+    $event=DB::table('tb_gep_enrollment_history')->where('action','payment updated')->first();
+    expect(json_decode($event->before_values,true))->toBe(['payment_status'=>'unpaid'])
+        ->and(json_decode($event->after_values,true))->toBe(['payment_status'=>'paid']);
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'paid'],'PATCH'),$first);
+    expect(DB::table('tb_gep_enrollment_history')->where('action','payment updated')->count())->toBe(1);
+    $this->controller->save(($this->request)([...$this->payload,'term_assignment_id'=>2,'enrollment_status'=>'pending']));
+    expect(GepEnrollment::where('term_assignment_id',2)->first()->payment_status)->toBe('unpaid')
+        ->and($first->fresh()->payment_status)->toBe('paid');
+    expect($this->controller->fetch(($this->request)(['payment_status'=>'paid'],'GET'))->getData(true)['records']['total'])->toBe(1);
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'not_recorded'],'PATCH'),$first);
+    expect($this->controller->fetch(($this->request)(['payment_status'=>'not_recorded'],'GET'))->getData(true)['records']['total'])->toBe(1);
+    expect(fn()=>$this->controller->updatePayment(($this->request)(['payment_status'=>'invalid'],'PATCH'),$first))->toThrow(ValidationException::class);
+    ($this->campusUser)(['gep-students.enrollment.payment']);
+    expect(fn()=>$this->controller->updatePayment(($this->request)(['payment_status'=>'paid'],'PATCH'),$first))->toThrow(HttpException::class);
+    expect(fn()=>$this->controller->save(($this->request)([...$this->payload,'payment_status'=>'paid']),$first))->toThrow(HttpException::class);
+    // Editing other fields must preserve an unconfirmed legacy payment status.
+    $this->controller->save(($this->request)([...$this->payload,'notes'=>'Confirmed class']),$first);
+    expect($first->fresh()->payment_status)->toBeNull();
+    ($this->campusUser)();
+    $first->update(['enrollment_status'=>'completed']);
+    DB::table('tb_gep_term_assignment')->where('id',1)->update(['lifecycle_status'=>'finished']);
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'paid'],'PATCH'),$first);
+    expect($first->fresh()->payment_status)->toBe('paid')->and($first->fresh()->enrollment_status)->toBe('completed');
+    $first->update(['campus_id'=>2]);
+    expect(fn()=>$this->controller->updatePayment(($this->request)(['payment_status'=>'unpaid'],'PATCH'),$first))->toThrow(HttpException::class);
+    expect(DB::table('access_permissions')->where('code','gep-students.enrollment.payment')->exists())->toBeTrue();
+});
+
 it('reports GEP detail statistics for one or all permitted campuses with approved withdrawal history',function(){
     $this->controller->save(($this->request)($this->payload));
     $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
     $enrollment=GepEnrollment::first();
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'paid'],'PATCH'),$enrollment);
     $snapshot=[...$enrollment->getAttributes(),'withdrawn_on'=>'2026-11-26'];
     DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$enrollment->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot)]);
     // The current enrollment remains active: re-entry must not erase the earlier dropout.
@@ -232,7 +269,8 @@ it('reports GEP detail statistics for one or all permitted campuses with approve
     $scope=['term_assignment_id'=>1,'month'=>'2026-11'];
     $all=$report->payload(($this->request)($scope,'GET'));
     expect($all['grand']['total'])->toBe(2)->and($all['grand']['female'])->toBe(1)
-        ->and($all['grand']['monthly'])->toBe(1)->and($all['campusRows'])->toHaveCount(2);
+        ->and($all['grand']['monthly'])->toBe(1)->and($all['campusRows'])->toHaveCount(2)
+        ->and($all['grand']['paid'])->toBe(1)->and($all['grand']['unpaid'])->toBe(1);
     expect($report->payload(($this->request)([...$scope,'campus_id'=>2],'GET'))['grand']['total'])->toBe(1);
     $nextTerm=$enrollment->replicate();$nextTerm->term_assignment_id=2;$nextTerm->enrollment_status='pending';$nextTerm->save();
     $next=$report->payload(($this->request)([...$scope,'term_assignment_id'=>2,'campus_id'=>2],'GET'));
@@ -944,7 +982,7 @@ it('enforces campus grants on creation, student lookup, lists, edit and history'
 it('protects individual actions when a user has only view permission',function(){
     $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
     ($this->campusUser)(array_map(fn($a)=>'gep-students.enrollment.'.$a,array_keys(GepEnrollmentPermissions::ACTIONS)));
-    expect($this->controller->fetch(($this->request)([],'GET'))->getData(true)['records']['data'][0]['permissions'])->toBe(['edit'=>false,'delete'=>false,'history'=>false]);
+    expect($this->controller->fetch(($this->request)([],'GET'))->getData(true)['records']['data'][0]['permissions'])->toBe(['edit'=>false,'delete'=>false,'history'=>false,'payment'=>false]);
     expect(fn()=>$this->controller->save(($this->request)($this->payload)))->toThrow(HttpException::class);
     expect(fn()=>$this->controller->save(($this->request)($this->payload,'PUT'),$row))->toThrow(HttpException::class);
     expect(fn()=>$this->controller->delete(($this->request)([],'DELETE'),$row))->toThrow(HttpException::class);

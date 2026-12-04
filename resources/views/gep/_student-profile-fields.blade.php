@@ -11,9 +11,9 @@
     <div class="col-12 col-sm-6 col-xl-3">@include('gep._birth-date')</div>
     <div class="col-12 col-sm-6 col-xl-3"><div class="gep-field"><input id="gep-dob-kh" class="form-control school-profile-khmer" readonly placeholder=" "><label for="gep-dob-kh">ថ្ងៃខែឆ្នាំកំណើត (Date of Birth)</label></div></div>
     <div class="col-12 col-sm-6 col-xl-3"><div class="gep-field gep-home-phone-field">
-        <input id="gep-home-phone-display" class="form-control" type="tel" autocomplete="tel" maxlength="50" aria-label="Home Phone">
+        <input id="gep-home-phone-display" class="form-control" type="tel" autocomplete="tel" maxlength="50" aria-label="Student Phone Number">
         <input id="gep-form-home_phone" name="home_phone" type="hidden" data-profile-field>
-        <label for="gep-home-phone-display">Home Phone</label>
+        <label for="gep-home-phone-display">Student Phone Number</label>
     </div></div>
     <div class="col-12 col-sm-6 col-xl-3"><div class="gep-field gep-email-field" data-gep-always-float>
         <div class="input-icon gep-email-control"><i class="ti ti-mail" aria-hidden="true"></i><input type="email" id="gep-form-email" name="email" class="form-control" placeholder=" " maxlength="150" data-profile-field></div>

@@ -108,7 +108,7 @@ class GepDataTransfer
                         $enrollment=GepEnrollment::where('gep_student_id',$member->id)->where('term_assignment_id',$assignment)->first();$new=!$enrollment;
                         abort_unless(Access::allows($user,$new?'create':'edit',$campus),403);
                         if($enrollment)abort_unless(Access::allows($user,'edit',$enrollment->campus_id),403);
-                        if(!$enrollment)$enrollment=new GepEnrollment(['gep_student_id'=>$member->id,'term_assignment_id'=>$assignment,'created_by'=>$user->id]);
+                        if(!$enrollment){$enrollment=new GepEnrollment(['gep_student_id'=>$member->id,'term_assignment_id'=>$assignment,'created_by'=>$user->id]);$enrollment->payment_status=null;}
                         $before=$new?null:$enrollment->toArray();
                         Validator::make($row,['student_type'=>'nullable|in:new,old','enrollment_status'=>'required|in:active,pending,completed,withdrawn,graduated','enrolled_on'=>'required|date_format:Y-m-d','notes'=>'nullable|string|max:2000','withdrawn_on'=>'nullable|date_format:Y-m-d|after_or_equal:enrolled_on|before_or_equal:today','withdrawal_reason'=>'nullable|string|max:500','withdrawal_notes'=>'nullable|string|max:2000'])->validate();
                         $withdrawalFields=['withdrawn_on','withdrawal_reason','withdrawal_notes'];

@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const historyModal = bootstrap.Modal.getOrCreateInstance(get('gep-history-modal'));
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const date = value => { if (!value) return '—'; const [y,m,d] = value.slice(0,10).split('-'); return `${d}-${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m)-1]}-${y}`; };
-    const fields = [...gepEnrollmentFilterChain,'enrollment_status'];
+    const fields = [...gepEnrollmentFilterChain,'enrollment_status','payment_status'];
     const pickers = new Map(); let rows = [], editing = null, source = 'existing', page = 1, timer, searchTimer, loading, searching;
     const sync = element => {
         if (!element) return;
@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setOptions(get(`${prefix}campus_id`),campuses.map(c => ({value:c.id,label:c.campus_name_en})),'Campuses');
         for (const [field,[list,label]] of Object.entries(courseOptions)) setOptions(get(`${prefix}${field}`), options[list].filter(v => !forForm || v.status || v.id === editing?.[field]).map(v => ({value:v.id,label:field==='group_id'?`${v.session_name} · ${v.group_code}`:v[label]})), field==='group_id'?'Groups':field==='class_type_id'?'Class Types':field==='level_id'?'Levels':'Classes');
         setOptions(get(`${prefix}enrollment_status`),statusOptions(forForm?['active','pending']:['active','pending','completed','withdrawn','graduated']),'Statuses');
+        setOptions(get(`${prefix}payment_status`),[{value:'paid',label:'Paid'},{value:'unpaid',label:'Unpaid'},{value:'not_recorded',label:'Not Recorded'}],'Payment Statuses',forForm?'unpaid':'');
     };
     const syncFilters=()=>{
         const selections=Object.fromEntries(gepEnrollmentFilterChain.map(field=>[field,get(`gep-filter-${field}`).value]));
@@ -200,8 +201,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td><div><i class="ti ti-phone me-1"></i>${esc(student.home_phone||'—')}</div><div class="small text-secondary text-break"><i class="ti ti-mail me-1"></i>${esc(student.email||'—')}</div>${row.guardian_name?`<div class="small mt-1">Guardian: ${esc(row.guardian_name)}<br>${esc(row.guardian_phone||'')}</div>`:''}</td>
                     <td><strong>${esc(row.term_assignment.academic_year.academic_year)}</strong><div>${esc(row.term_assignment.term.term_name)}</div></td>
                     <td><strong>${esc(row.campus.campus_name_en)}</strong><div>${esc(row.level.level_name)} · ${esc(row.school_class.class_name)}</div><div class="small text-secondary">${esc(row.class_type.type_name)} · ${esc(row.group.session_name)} (${esc(row.group.group_code)})</div></td>
-                    <td><span class="badge bg-primary-lt me-1">${row.student_type==='old'?'Old':'New'}</span><span class="badge bg-${style}-lt">${esc(status[0].toUpperCase()+status.slice(1))}</span><div class="small text-secondary mt-1">${date(row.enrolled_on)}</div></td>
-                    <td><div class="btn-list justify-content-end flex-nowrap">${row.permissions.history?`<button class="btn btn-sm btn-outline-secondary" data-action="history" data-id="${row.id}" title="Activity history" aria-label="Activity history"><i class="ti ti-history"></i></button>`:''}${row.permissions.edit?`<button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${row.id}" title="Edit enrollment" aria-label="Edit enrollment"><i class="ti ti-edit"></i></button>`:''}${row.permissions.delete?`<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${row.id}" title="Delete enrollment" aria-label="Delete enrollment"><i class="ti ti-trash"></i></button>`:''}</div></td></tr>`;
+                    <td><div class="mb-1"><span class="badge bg-${row.payment_status==='paid'?'green':row.payment_status==='unpaid'?'orange':'secondary'}-lt">${row.payment_status==='paid'?'Paid':row.payment_status==='unpaid'?'Unpaid':'Not Recorded'}</span></div><span class="badge bg-primary-lt me-1">${row.student_type==='old'?'Old':'New'}</span><span class="badge bg-${style}-lt">${esc(status[0].toUpperCase()+status.slice(1))}</span><div class="small text-secondary mt-1">${date(row.enrolled_on)}</div></td>
+                    <td><div class="btn-list justify-content-end flex-nowrap">${row.permissions.payment?`<button class="btn btn-sm btn-outline-success" data-action="payment" data-id="${row.id}" title="Update term payment status" aria-label="Update term payment status"><i class="ti ti-cash"></i></button>`:''}${row.permissions.history?`<button class="btn btn-sm btn-outline-secondary" data-action="history" data-id="${row.id}" title="Activity history" aria-label="Activity history"><i class="ti ti-history"></i></button>`:''}${row.permissions.edit?`<button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${row.id}" title="Edit enrollment" aria-label="Edit enrollment"><i class="ti ti-edit"></i></button>`:''}${row.permissions.delete?`<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${row.id}" title="Delete enrollment" aria-label="Delete enrollment"><i class="ti ti-trash"></i></button>`:''}</div></td></tr>`;
             }).join('') : '<tr><td colspan="8" class="text-center text-secondary py-5">No GEP enrollments match these filters.</td></tr>';
             renderPagination(result.records,'gep-enrollment-pagination','gep-enrollment-per-page',load);
         } catch(error) { if(error.name!=='AbortError')showError('gep-list-error',error); }
@@ -242,6 +243,8 @@ document.addEventListener('DOMContentLoaded', () => {
         get('gep-source-modes').classList.toggle('d-none',Boolean(row));get('gep-edit-student').classList.toggle('d-none',!row);
         setSource('existing');
         get('gep-form-academic_year_id').disabled=Boolean(row);get('gep-form-term_assignment_id').disabled=Boolean(row);
+        get('gep-form-payment_status').disabled=!(row?row.permissions.payment:permissions.payment);
+        get('gep-form-payment_status').value=row?(row.payment_status||'not_recorded'):'unpaid';
         if(row){
             get('gep-edit-student').textContent=`${row.gep_student.gep_code} · ${row.gep_student.profile?.full_name_en||''}`;
             try{await fillProfile(row.gep_student.profile,row.gep_student.student_identifier,row.gep_student.gep_code);}catch(error){if(error.name!=='AbortError')showError('gep-form-error',error);}
@@ -339,6 +342,11 @@ document.addEventListener('DOMContentLoaded', () => {
     get('gep-enrollment-rows').addEventListener('click',async event=>{
         const button=event.target.closest('[data-action]');if(!button)return;const row=rows.find(r=>r.id===Number(button.dataset.id));if(!row)return;
         if(button.dataset.action==='edit'){open(row);return;}
+        if(button.dataset.action==='payment'){
+            const result=await Swal.fire({title:'Term Payment Status',text:`${row.gep_student.profile?.full_name_en||''} - ${row.term_assignment.term.term_name}`,input:'select',inputOptions:{unpaid:'Unpaid',paid:'Paid',not_recorded:'Not Recorded'},inputValue:row.payment_status||'not_recorded',showCancelButton:true,confirmButtonText:'Save Status'});
+            if(result.isConfirmed)try{const saved=await request(`/${row.id}/payment`,'PATCH',{payment_status:result.value});toast(saved.message);await load(page);}catch(error){showError('gep-list-error',error);}
+            return;
+        }
         if(button.dataset.action==='history'){
             get('gep-history-body').textContent='Loading activity history…';historyModal.show();
             try{const result=await request(`/${row.id}/history`);get('gep-history-body').innerHTML=result.data.map(item=>{

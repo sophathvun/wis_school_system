@@ -10,7 +10,7 @@ function gepStatisticsRecord(int $id, int $campus, string $group, string $gender
         'campus'=>(object)['campus_name_en'=>$campus===1?'BCH':'STD'],
         'level'=>(object)['level_name'=>'Level 1'],'schoolClass'=>(object)['class_name'=>'A'],
         'classType'=>(object)['type_name'=>'Part-Time'],'group'=>(object)['group_code'=>$group,'session_name'=>''],
-        'gepStudent'=>(object)['profile'=>['gender'=>$gender]],'student_type'=>$type,'enrollment_status'=>$status,
+        'gepStudent'=>(object)['profile'=>['gender'=>$gender]],'student_type'=>$type,'enrollment_status'=>$status,'payment_status'=>null,
         'enrolled_on'=>CarbonImmutable::parse('2026-09-01'),'withdrawn_on'=>$withdrawn?CarbonImmutable::parse($withdrawn):null,
     ];
 }
@@ -26,10 +26,11 @@ it('calculates campus and grand totals from records rather than sample figures',
     $october=gepStatisticsRecord(8,1,'A','F','old','withdrawn','2026-10-01');
     $december=gepStatisticsRecord(9,2,'E','F','old','withdrawn','2026-12-01');
     $withdrawals=collect([$records[4],$records[4],$october,$december]);
+    $records[0]->payment_status='paid';$records[1]->payment_status='unpaid';
     $data=app(GepStudentStatisticsDetail::class)->summarize($records,$withdrawals,'2026-11');
     expect($data['grand'])->toBe([
         'm_total'=>1,'m_female'=>1,'a_total'=>1,'a_female'=>0,'e_total'=>2,'e_female'=>1,
-        'total'=>4,'female'=>2,'old'=>2,'new'=>2,'monthly'=>1,'cumulative'=>2,
+        'total'=>4,'female'=>2,'old'=>2,'new'=>2,'monthly'=>1,'cumulative'=>2,'paid'=>1,'unpaid'=>1,
     ]);
     expect($data['campusRows'])->toHaveCount(2);
     foreach(array_keys($data['grand']) as $key)
@@ -72,13 +73,13 @@ it('follows configured level order before sorting classes A to Z',function(){
     ]);
 });
 
-it('renders the sample columns and blank payment cells in print and PDF markup',function(){
+it('renders the sample columns and payment counts in print and PDF markup',function(){
     $data=app(GepStudentStatisticsDetail::class)->summarize(collect([gepStatisticsRecord(1,1,'M','F')]),collect(),'2026-11');
     $html=view('gep.student-statistics-detail-print',$data+['title'=>'Student Statistics for November 2026','termLabel'=>'2026 / Term 1','logo'=>null,'pdfExport'=>true])->render();
     expect($html)->toContain('Group M','Group A','Group E','Grand Total','Monthly','Cumulative','Paid','Unpaid','S. Total','size:A4 landscape');
     $doc=new DOMDocument;@$doc->loadHTML($html);$xp=new DOMXPath($doc);
-    expect($xp->evaluate('string(//tbody/tr[2]/td[16])'))->toBe('');
-    expect($xp->evaluate('string(//tbody/tr[2]/td[17])'))->toBe('');
+    expect($xp->evaluate('string(//tbody/tr[2]/td[16])'))->toBe('0');
+    expect($xp->evaluate('string(//tbody/tr[2]/td[17])'))->toBe('0');
     expect($xp->query('//thead/tr[1]/*')->length)->toBe(13);
     $temp=storage_path('app/private/gep-statistics-detail-pdf');if(!is_dir($temp))mkdir($temp,0755,true);
     $pdf=new Mpdf\Mpdf(['format'=>'A4-L','tempDir'=>$temp]);
@@ -86,10 +87,12 @@ it('renders the sample columns and blank payment cells in print and PDF markup',
     expect($pdf->page)->toBe(1);
 });
 
-it('exports grouped statistics headers numeric totals and blank payment cells to Excel',function(){
+it('exports grouped statistics headers numeric totals and payment formulas to Excel',function(){
     $data=app(GepStudentStatisticsDetail::class)->summarize(collect([
         gepStatisticsRecord(1,1,'M','F','new'),gepStatisticsRecord(2,2,'E','M'),
     ]),collect(),'2026-11');
+    $data['campusRows'][0]['rows'][0]['counts']['paid']=1;
+    $data['campusRows'][0]['counts']['paid']=1;$data['grand']['paid']=1;
     $data+=['title'=>'Student Statistics for November 2026','termLabel'=>'2026 / Term 1','logo'=>null];
     $bytes=app(App\Support\GepStatisticsDetailExport::class)->xlsx($data);
     $path=tempnam(sys_get_temp_dir(),'gep-statistics-test-');file_put_contents($path,$bytes);$zip=new ZipArchive;
@@ -107,8 +110,10 @@ it('exports grouped statistics headers numeric totals and blank payment cells to
         expect($xp->evaluate('string(//s:c[@r="G7"]/s:is/s:t)'))->toBe('');
         expect($xp->query('//s:c[@r="F7" or @r="G7"]/s:v')->length)->toBe(0);
         expect($xp->evaluate('string(//s:c[@r="I10"]/s:v)'))->toBe('0');
-        expect($xp->evaluate('string(//s:c[@r="P7"]/s:is/s:t)'))->toBe('');
-        expect($xp->evaluate('string(//s:c[@r="Q7"]/s:is/s:t)'))->toBe('');
+        expect($xp->evaluate('string(//s:c[@r="P7"]/s:v)'))->toBe('1');
+        expect($xp->evaluate('string(//s:c[@r="Q7"]/s:v)'))->toBe('0');
+        expect($xp->evaluate('string(//s:c[@r="P8"]/s:f)'))->toBe('SUM(P7:P7)');
+        expect($xp->evaluate('string(//s:c[@r="Q12"]/s:f)'))->toBe('SUM(Q8,Q11)');
         expect($xp->evaluate('string(//s:c[@r="J12"]/s:v)'))->toBe('2');
         expect($xp->evaluate('string(//s:c[@r="J7"]/s:f)'))->toBe('SUM(D7,F7,H7)');
         expect($xp->evaluate('string(//s:c[@r="K7"]/s:f)'))->toBe('SUM(E7,G7,I7)');

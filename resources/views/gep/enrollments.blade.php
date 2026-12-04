@@ -6,7 +6,7 @@
         <div class="card-header gep-settings-header py-2"><h2 class="card-title text-white mb-0">Data Filters</h2><button class="btn btn-sm btn-outline-light ms-auto" type="button" id="gep-filter-toggle" aria-expanded="true" aria-controls="gep-filter-body"><i class="ti ti-adjustments-horizontal me-1"></i><span>Collapse</span></button></div>
         <div class="card-body" id="gep-filter-body">
             <div class="gep-enrollment-filter-grid">
-                @foreach(['academic_year_id'=>'Academic Year','term_assignment_id'=>'Term','campus_id'=>'Campus','level_id'=>'Level','class_id'=>'Class','class_type_id'=>'Class Type','group_id'=>'Group','enrollment_status'=>'Status'] as $name=>$label)
+                @foreach(['academic_year_id'=>'Academic Year','term_assignment_id'=>'Term','campus_id'=>'Campus','level_id'=>'Level','class_id'=>'Class','class_type_id'=>'Class Type','group_id'=>'Group','enrollment_status'=>'Status','payment_status'=>'Payment Status'] as $name=>$label)
                     <div @class(['gep-filter-menu-end' => $name === 'enrollment_status'])><div class="gep-field"><select id="gep-filter-{{ $name }}" data-filter="{{ $name }}" aria-label="{{ $label }}"></select><label for="gep-filter-{{ $name }}">{{ $label }}</label></div></div>
                 @endforeach
                 <div class="gep-filter-search"><div class="gep-field"><input type="search" id="gep-enrollment-search" class="form-control" placeholder=" " maxlength="150" data-search-normalized="true"><label for="gep-enrollment-search">Search name, Student ID or GEP number</label></div></div>
@@ -72,7 +72,8 @@
                     @endforeach
                     <div class="col-12 col-sm-6 col-lg-3"><div class="gep-field"><select id="gep-form-student_type" name="student_type" required aria-label="Student Type"><option value="new">New</option><option value="old">Old</option></select><label for="gep-form-student_type">Student Type <span class="text-danger">*</span></label></div></div>
                     <div class="col-12 col-lg-3 gep-assignment-date">@include('gep._birth-date', ['dateField'=>'enrolled_on'])</div>
-                    <div class="col-12 col-lg-6 gep-assignment-notes"><div class="gep-field"><textarea class="form-control" id="gep-form-notes" name="notes" placeholder=" " maxlength="2000"></textarea><label for="gep-form-notes">Notes</label></div></div>
+                    <div class="col-12 col-sm-6 col-lg-3"><div class="gep-field"><select id="gep-form-payment_status" name="payment_status" aria-label="Payment Status"><option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="not_recorded">Not Recorded</option></select><label for="gep-form-payment_status">Payment Status</label></div></div>
+                    <div class="col-12 col-lg-3 gep-assignment-notes"><div class="gep-field"><textarea class="form-control" id="gep-form-notes" name="notes" placeholder=" " maxlength="2000"></textarea><label for="gep-form-notes">Notes</label></div></div>
                 </div></div></section>
                 <section class="gep-enrollment-section"><h3>Parent Information <span class="fw-normal small">(Optional)</span></h3><div class="p-3">
                     @foreach(['mother'=>'Mother','father'=>'Father','guardian'=>'Guardian'] as $parent=>$parentLabel)

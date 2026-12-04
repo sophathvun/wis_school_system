@@ -7,7 +7,7 @@ class GepStudentStatisticsDetail
 {
     public static function emptyCounts(): array
     {
-        return array_fill_keys(['m_total','m_female','a_total','a_female','e_total','e_female','total','female','old','new','monthly','cumulative'],0);
+        return array_fill_keys(['m_total','m_female','a_total','a_female','e_total','e_female','total','female','old','new','monthly','cumulative','paid','unpaid'],0);
     }
 
     public function summarize($enrollments, $withdrawals, string $month): array
@@ -37,6 +37,7 @@ class GepStudentStatisticsDetail
             if(!in_array($group,['M','A','E']))$group=['Morning'=>'M','Afternoon'=>'A','Evening'=>'E'][$r->group?->session_name??'']??'';
             if($group!==''){$counts[strtolower($group).'_total']++;$counts[strtolower($group).'_female']+=$female;}
             $counts['total']++;$counts['female']+=$female;$counts[$r->student_type==='new'?'new':'old']++;
+            if(in_array($r->payment_status,['paid','unpaid'],true))$counts[$r->payment_status]++;
             unset($counts);
         }
         $seen=[];

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class GepEnrollmentPermissions
 {
-    public const ACTIONS = ['create' => 'Add GEP student enrollments', 'edit' => 'Edit GEP enrollments', 'delete' => 'Delete GEP enrollments', 'history' => 'View GEP activity history'];
+    public const ACTIONS = ['create' => 'Add GEP student enrollments', 'edit' => 'Edit GEP enrollments', 'delete' => 'Delete GEP enrollments', 'history' => 'View GEP activity history', 'payment' => 'Update GEP term payment status'];
 
     public static function registerMissing(): void
     {

@@ -67,17 +67,17 @@ class GepStatisticsDetailExport
                     $cellStyles=[1=>$ids['level'],2=>$ids['level'],15=>$ids['payment'],16=>$ids['payment'],17=>$ids['campus']];
                     $counts=$row['counts'];
                     foreach(['m','a','e'] as $group)if($counts[$group.'_total']===0){$counts[$group.'_total']='';$counts[$group.'_female']='';}
-                    $addRow([$i+1,$row['level'],$row['class_type'],...array_values($counts),'','',$row['campus']],$cellStyles);
+                    $addRow([$i+1,$row['level'],$row['class_type'],...array_values($counts),$row['campus']],$cellStyles);
                     $formula('J'.$rn,'SUM(D'.$rn.',F'.$rn.',H'.$rn.')');
                     $formula('K'.$rn,'SUM(E'.$rn.',G'.$rn.',I'.$rn.')');
                 }
                 $lastDataRow=$rn;
-                $addRow(['S. Total','','',...array_values($campus['counts']),'','',''],array_fill(0,18,$ids['header']));$merge('A'.$rn.':C'.$rn);
-                foreach(range('D','O') as $column)$formula($column.$rn,$lastDataRow>=$firstDataRow?'SUM('.$column.$firstDataRow.':'.$column.$lastDataRow.')':'0');
+                $addRow(['S. Total','','',...array_values($campus['counts']),''],array_fill(0,18,$ids['header']));$merge('A'.$rn.':C'.$rn);
+                foreach(range('D','Q') as $column)$formula($column.$rn,$lastDataRow>=$firstDataRow?'SUM('.$column.$firstDataRow.':'.$column.$lastDataRow.')':'0');
                 $subtotalRows[]=$rn;
             }
-            $addRow(['Grand Total','','',...array_values($data['grand']),'','',''],array_fill(0,18,$ids['grand']));$merge('A'.$rn.':C'.$rn);
-            foreach(range('D','O') as $column)$formula($column.$rn,$subtotalRows?'SUM('.implode(',',array_map(fn($r)=>$column.$r,$subtotalRows)).')':'0');
+            $addRow(['Grand Total','','',...array_values($data['grand']),''],array_fill(0,18,$ids['grand']));$merge('A'.$rn.':C'.$rn);
+            foreach(range('D','Q') as $column)$formula($column.$rn,$subtotalRows?'SUM('.implode(',',array_map(fn($r)=>$column.$r,$subtotalRows)).')':'0');
             $merges->setAttribute('count',(string)$merges->childNodes->length);$xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:R'.$rn);
             $pane=$xp->query('//s:pane')->item(0);$pane->setAttribute('ySplit','5');$pane->setAttribute('topLeftCell','A6');
             $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());

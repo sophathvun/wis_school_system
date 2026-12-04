@@ -14,7 +14,7 @@ use Illuminate\Validation\{Rule,ValidationException};
 
 class GepEnrollmentController
 {
-    private const FIELDS = ['term_assignment_id','campus_id','level_id','class_type_id','class_id','group_id','student_type','enrollment_status','enrolled_on','notes','guardian_name','guardian_phone','parent_information'];
+    private const FIELDS = ['term_assignment_id','campus_id','level_id','class_type_id','class_id','group_id','student_type','enrollment_status','enrolled_on','notes','guardian_name','guardian_phone','parent_information','payment_status'];
     private const PARENT_FIELDS = ['name_en','name_kh','occupation','nationality','phone','workplace','occupation_id','nationality_country_id'];
     private const RELATIONS = ['gepStudent', 'termAssignment.academicYear','termAssignment.term','campus:id,campus_name_en','level','classType','schoolClass','group'];
 
@@ -27,7 +27,7 @@ class GepEnrollmentController
     {
         $this->authorize($request);
         return view('gep.enrollments', ['options'=>$this->options($request),
-            'permissions'=>collect(['create','edit','delete','history'])->mapWithKeys(fn($a)=>[$a=>Access::allows($request->user(),$a)])->all()]);
+            'permissions'=>collect(['create','edit','delete','history','payment'])->mapWithKeys(fn($a)=>[$a=>Access::allows($request->user(),$a)])->all()]);
     }
 
     public function downloadPhoto(Request $request,GepEnrollment $enrollment)
@@ -49,7 +49,7 @@ class GepEnrollmentController
             'id'=>$r->id,'academic_year'=>$r->termAssignment?->academicYear?->academic_year,'term'=>$r->termAssignment?->term?->term_name,
             'campus'=>$r->campus?->campus_name_en,'level'=>$r->level?->level_name,'class'=>$r->schoolClass?->class_name,
             'class_type'=>$r->classType?->type_name,'group'=>$r->group?->session_name,'group_code'=>$r->group?->group_code,
-            'student_type'=>$r->student_type,'status'=>$r->enrollment_status,'enrolled_on'=>$r->enrolled_on?->toDateString(),'withdrawn_on'=>$r->withdrawn_on?->toDateString(),
+            'student_type'=>$r->student_type,'status'=>$r->enrollment_status,'payment_status'=>$r->payment_status,'enrolled_on'=>$r->enrolled_on?->toDateString(),'withdrawn_on'=>$r->withdrawn_on?->toDateString(),
         ])])->header('Cache-Control','private, no-store');
     }
 
@@ -90,9 +90,14 @@ class GepEnrollmentController
             'academic_year_id'=>['nullable','integer'],'term_assignment_id'=>['nullable','integer'],'campus_id'=>['nullable','integer'],
             'level_id'=>['nullable','integer'],'class_type_id'=>['nullable','integer'],'class_id'=>['nullable','integer'],'group_id'=>['nullable','integer'],
             'enrollment_status'=>['nullable',Rule::in(['active','pending','completed','withdrawn','graduated'])],
+            'payment_status'=>['nullable',Rule::in(['paid','unpaid','not_recorded'])],
             'search'=>['nullable','string','max:150'],'perPage'=>['nullable',Rule::in(['10','25','50','100','all'])], 'page'=>['nullable','integer','min:1'],
         ]);
         $query=GepEnrollment::whereIn('campus_id',Access::campuses($request->user())->pluck('id'));
+        if(filled($filters['payment_status']??null)){
+            if($filters['payment_status']==='not_recorded')$query->whereNull('payment_status');
+            else $query->where('payment_status',$filters['payment_status']);
+        }
         foreach(['term_assignment_id','campus_id','level_id','class_type_id','class_id','group_id','enrollment_status'] as $field)if(filled($filters[$field]??null))$query->where($field,$filters[$field]);
         if(filled($filters['academic_year_id']??null))$query->whereHas('termAssignment',fn($q)=>$q->where('academic_year_id',$filters['academic_year_id']));
         if($search=trim($filters['search']??''))$query->where(function($q)use($search){
@@ -115,6 +120,7 @@ class GepEnrollmentController
             if($row->parent_information){$row->guardian_name=$row->parent_information['guardian']['name_en']??null;$row->guardian_phone=$row->parent_information['guardian']['phone']??null;}
             $editable=in_array($row->enrollment_status,['active','pending'],true) && $row->termAssignment->lifecycle_status!=='finished';
             $row->setAttribute('permissions',collect(['edit','delete','history'])->mapWithKeys(fn($a)=>[$a=>($a==='history'||$editable)&&Access::allows($request->user(),$a,(int)$row->campus_id)])->all());
+            $row->setAttribute('permissions',[...$row->permissions,'payment'=>Access::allows($request->user(),'payment',(int)$row->campus_id)]);
         });
         return response()->json(['records'=>$result,'summary'=>$summary,'filterScopes'=>$this->filterScopes($request)]);
     }
@@ -187,6 +193,7 @@ class GepEnrollmentController
             'term_assignment_id'=>['required','integer'],'campus_id'=>['required','integer',Rule::exists('tb_school_info','id')->where('status',1)->whereNull('deleted_at')],
             'level_id'=>['required','integer'],'class_type_id'=>['required','integer'],'class_id'=>['required','integer'],'group_id'=>['required','integer'],
             'student_type'=>['nullable',Rule::in(['new','old'])],
+            'payment_status'=>['sometimes','nullable',Rule::in(['paid','unpaid','not_recorded'])],
             'enrollment_status'=>['required',Rule::in(['active','pending'])],'enrolled_on'=>['required','date_format:Y-m-d'],
             'notes'=>['nullable','string','max:2000'],'guardian_name'=>['nullable','string','max:150'],'guardian_phone'=>['nullable','string','max:50'],
         ];
@@ -288,6 +295,10 @@ class GepEnrollmentController
                 }
             }
             $values=collect($data)->only(self::FIELDS)->all();$values['guardian_phone']=PhoneNumber::normalize($values['guardian_phone']??null);
+            $payment=array_key_exists('payment_status',$data)?($data['payment_status']==='not_recorded'?null:$data['payment_status']):($enrollment->exists?$enrollment->payment_status:'unpaid');
+            if($payment!==($enrollment->exists?$enrollment->payment_status:'unpaid'))$this->authorize($request,'payment',(int)$data['campus_id']);
+            if($payment!==$enrollment->payment_status){$enrollment->payment_updated_by=$request->user()->id;$enrollment->payment_updated_at=now();}
+            $enrollment->payment_status=$payment;unset($values['payment_status']);
             // Family details belong to the GEP student; enrollments retain their saved snapshots.
             $savedParents=$gepStudent->familyInformation(true);
             if(collect(array_keys($data))->contains(fn($key)=>$key!=='guardian_phone' && preg_match('/^(mother|father|guardian)_(name_en|name_kh|occupation|nationality|phone|workplace)$/',$key))){
@@ -321,6 +332,22 @@ class GepEnrollmentController
             throw $error;
         }
         return response()->json(['message'=>$created?'GEP student enrolled successfully.':'GEP enrollment updated.','data'=>$saved->load(self::RELATIONS)],$created?201:200);
+    }
+
+    public function updatePayment(Request $request,GepEnrollment $enrollment)
+    {
+        $this->authorize($request,'payment',(int)$enrollment->campus_id);
+        $data=$request->validate(['payment_status'=>['required',Rule::in(['paid','unpaid','not_recorded'])]]);
+        DB::transaction(function()use($request,$enrollment,$data){
+            $row=GepEnrollment::whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
+            $this->authorize($request,'payment',(int)$row->campus_id);
+            $status=$data['payment_status']==='not_recorded'?null:$data['payment_status'];
+            if($row->payment_status===$status)return;
+            $before=['payment_status'=>$row->payment_status];
+            $row->payment_status=$status;$row->payment_updated_by=$request->user()->id;$row->payment_updated_at=now();$row->updated_by=$request->user()->id;$row->save();
+            $this->event($row,'payment updated',$before,['payment_status'=>$status],$request->user()->id);
+        });
+        return response()->json(['message'=>'Term payment status updated.']);
     }
 
     private function authorizePhoto(Request $request): void

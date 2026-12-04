@@ -23,7 +23,7 @@ Rows follow the level order configured in GEP Settings, then class names ascendi
 - **Monthly Drop-Out** counts approved withdrawals dated in the selected month.
 - **Cumulative Drop-Out** counts approved withdrawals in the selected term through the selected month. Withdrawal history remains included after re-enrollment. Repeated copies of the same enrollment's withdrawal on the same date count once.
 - **S. Total** sums the campus rows; the final **Grand Total** sums all displayed campuses.
-- **Paid / Unpaid** is intentionally blank because payment data is not connected.
+- **Paid / Unpaid** counts the current payment status recorded on each term enrollment. **Not Recorded** students are included in student totals but excluded from both payment counts. These are manual payment markers, not payment transactions or month-end payment snapshots.
 
 The report uses recorded enrollments and withdrawal history. It is not a saved monthly snapshot of past class placements. Check enrollment dates, sessions, student types, and withdrawal dates if a figure needs review.
 
@@ -31,7 +31,7 @@ The report uses recorded enrollments and withdrawal history. It is not a saved m
 
 Click **Print** for an **A4 landscape** preview, or **PDF** to download the same table. Both use the configured GEP report logo and the selected month in the title. Campus sections, subtotals, and the grand total remain together in the report; long reports continue onto additional pages with column headers.
 
-Use **Excel** to download the selected term, month, and campus statistics as a workbook with the same grouped columns, campus sections, subtotals, and grand total. Payment cells remain blank. The column headers repeat on printed Excel pages.
+Use **Excel** to download the selected term, month, and campus statistics as a workbook with the same grouped columns, payment counts, campus sections, subtotals, and grand total. The column headers repeat on printed Excel pages. Payment subtotals and the grand total also use formulas.
 
 Excel totals use formulas: each class total adds Groups M, A, and E; campus subtotals add class rows; the final total adds campus subtotals. Editing exported figures recalculates these totals in Excel.
 

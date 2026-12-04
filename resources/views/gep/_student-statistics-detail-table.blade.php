@@ -9,12 +9,12 @@
         <tr class="campus-heading"><th colspan="18">{{ $campusRow['name'] }}</th></tr>
         @foreach($campusRow['rows'] as $row)
         <tr><td>{{ $loop->iteration }}</td><td class="level">{{ $row['level'] }}</td><td class="level">{{ $row['class_type'] }}</td>
-            @foreach($row['counts'] as $key=>$value)<td>{{ preg_match('/^[mae]_(total|female)$/',$key)&&$row['counts'][substr($key,0,1).'_total']===0?'':$value }}</td>@endforeach
-            <td class="payment"></td><td class="payment"></td><td class="campus">{{ $row['campus'] }}</td>
+            @foreach($row['counts'] as $key=>$value)<td @class(['payment'=>in_array($key,['paid','unpaid'])])>{{ preg_match('/^[mae]_(total|female)$/',$key)&&$row['counts'][substr($key,0,1).'_total']===0?'':$value }}</td>@endforeach
+            <td class="campus">{{ $row['campus'] }}</td>
         </tr>
         @endforeach
-        <tr class="subtotal"><th colspan="2">S. Total</th><td></td>@foreach($campusRow['counts'] as $value)<td>{{ $value }}</td>@endforeach<td></td><td></td><td></td></tr>
+        <tr class="subtotal"><th colspan="2">S. Total</th><td></td>@foreach($campusRow['counts'] as $value)<td>{{ $value }}</td>@endforeach<td></td></tr>
     @empty<tr><td colspan="18">No students match this term, month, and campus.</td></tr>@endforelse
-    <tr class="grand-total"><th colspan="3">Grand Total</th>@foreach($grand as $value)<td>{{ $value }}</td>@endforeach<td></td><td></td><td></td></tr>
+    <tr class="grand-total"><th colspan="3">Grand Total</th>@foreach($grand as $value)<td>{{ $value }}</td>@endforeach<td></td></tr>
     </tbody>
 </table>

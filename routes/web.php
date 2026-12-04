@@ -349,6 +349,7 @@ Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
     Route::get('/students',[\App\Http\Controllers\GepEnrollmentController::class,'students'])->name('gep.enrollments.students');
     Route::post('/',[\App\Http\Controllers\GepEnrollmentController::class,'save'])->name('gep.enrollments.store');
     Route::put('/{enrollment}',[\App\Http\Controllers\GepEnrollmentController::class,'save'])->name('gep.enrollments.update');
+    Route::patch('/{enrollment}/payment',[\App\Http\Controllers\GepEnrollmentController::class,'updatePayment'])->whereNumber('enrollment')->name('gep.enrollments.payment');
     Route::delete('/{enrollment}',[\App\Http\Controllers\GepEnrollmentController::class,'delete'])->name('gep.enrollments.delete');
     Route::get('/{enrollment}/history',[\App\Http\Controllers\GepEnrollmentController::class,'history'])->name('gep.enrollments.history');
 });
