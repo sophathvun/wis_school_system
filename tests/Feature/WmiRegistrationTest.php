@@ -13,7 +13,7 @@ beforeEach(function () {
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
-    $this->actingAs(new User(['id'=>1,'name'=>'Registrar']));
+    $this->actingAs((new User(['name'=>'Registrar']))->forceFill(['id'=>1]));
     $this->year=WmiYear::create(['year'=>2026]);
     $this->center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Stadium','name_key'=>'stadium','location'=>'Phnom Penh']);
     $this->school=WmiSchool::create(['name_en'=>'Other School','name_kh'=>null,'name_key'=>'other school','school_type'=>'Private']);
@@ -35,6 +35,88 @@ it('registers external students without changing enrollment and allows any regis
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
         ->assertSee('OTHER STUDENT')->assertSee('Register Candidate')->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
 });
+
+function wmiHistoryCsv(array $rows): UploadedFile
+{
+    $handle=fopen('php://temp','w+');fwrite($handle,"\xEF\xBB\xBF");
+    fputcsv($handle,\App\Support\WmiStudentCsv::HEADERS,',','"','');
+    foreach($rows as $row)fputcsv($handle,array_map(fn($key)=>$row[$key]??'',\App\Support\WmiStudentCsv::HEADERS),',','"','');
+    rewind($handle);$bytes=stream_get_contents($handle);fclose($handle);
+    return UploadedFile::fake()->createWithContent('history.csv',$bytes);
+}
+
+function wmiHistoryRow(array $changes=[]): array
+{
+    return array_replace(['registration_reference'=>'OLD-0001','wmi_year'=>'2026','student_source'=>'western','student_id'=>'001234','student_name'=>'HISTORICAL NAME','gender'=>'F','date_of_birth'=>'2015-01-02','current_grade'=>'3A','grade_contest'=>'3','campus_study'=>'OLD CAMPUS','campus_registered'=>'Online','exam_center'=>'Stadium','wmi_id_number'=>'000001','phone_number'=>'012345678','registered_at'=>'2025-10-03 08:30:00'],$changes);
+}
+
+it('downloads two importable sample records and imports history without changing current enrollment',function(){
+    $template=$this->get(route('wmi-management.students.template',['wmi_year_id'=>$this->year->id]))->assertOk()->streamedContent();
+    $lines=array_map(fn($line)=>str_getcsv($line,',','"',''),explode("\n",trim($template)));
+    expect($lines)->toHaveCount(3)->and($lines[1][1])->toBe('2026');
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('sample.csv',$template)])->assertOk()->assertJsonPath('imported',2);
+    expect(WmiRegistration::count())->toBe(2)->and(StudentEnrollment::count())->toBe(1);
+    WmiRegistration::query()->delete();
+    $before=$this->enrollment->getAttributes();
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([wmiHistoryRow()])])->assertOk()->assertJsonPath('imported',1);
+    $record=WmiRegistration::sole();
+    expect($record->student_name)->toBe('HISTORICAL NAME')->and($record->current_grade)->toBe('3A')
+        ->and($record->enrollment_id)->toBeNull()->and($record->student_code)->toBe('001234')
+        ->and($record->wmi_id_number)->toBe('000001')->and($record->phone_number)->toBe('012345678')
+        ->and($record->created_at->format('Y-m-d H:i:s'))->toBe('2025-10-03 08:30:00')
+        ->and($this->enrollment->fresh()->getAttributes())->toEqual($before)->and($this->student->fresh()->full_name_en)->toBe('WESTERN STUDENT');
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([wmiHistoryRow()])])->assertOk()->assertJsonPath('skipped',1)->assertJsonPath('imported',0);
+    $export=$this->get(route('wmi-management.students.export',['wmi_year_id'=>$this->year->id]))->assertOk()->streamedContent();
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('export.csv',$export)])->assertOk()->assertJsonPath('skipped',1);
+    expect(WmiRegistration::count())->toBe(1);
+});
+
+it('validates all historical CSV rows before saving',function($changes){
+    $row=wmiHistoryRow(['registration_reference'=>'OLD-0002','student_id'=>'002222','wmi_id_number'=>'000002']);
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([wmiHistoryRow(),array_replace($row,$changes)])])->assertUnprocessable()->assertJsonValidationErrors('file');
+    expect(WmiRegistration::count())->toBe(0);
+})->with([
+    'wrong year'=>[['wmi_year'=>'2025']],
+    'unknown center'=>[['exam_center'=>'Missing Center']],
+    'unknown school'=>[['student_source'=>'other','school_name'=>'Missing School']],
+    'unknown campus'=>[['campus_registered'=>'Missing Campus']],
+    'invalid grade'=>[['grade_contest'=>'13']],
+    'invalid date'=>[['date_of_birth'=>'2015-02-30']],
+    'duplicate reference'=>[['registration_reference'=>'OLD-0001']],
+    'duplicate student'=>[['student_id'=>'001234']],
+    'duplicate committee ID'=>[['wmi_id_number'=>'000001']],
+    'partial seat'=>[['room_no'=>'1']],
+]);
+
+it('protects existing registrations and occupied seats during history import',function(){
+    $row=wmiHistoryRow(['room_no'=>'1','seat_no'=>'1']);
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([$row])])->assertOk();
+    foreach([
+        array_replace($row,['student_name'=>'Changed Name']),
+        array_replace($row,['registration_reference'=>'OLD-2','student_id'=>'002222','wmi_id_number'=>'000002']),
+    ] as $conflict)$this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([$conflict])])->assertUnprocessable();
+    expect(WmiRegistration::count())->toBe(1)->and(WmiRegistration::sole()->student_name)->toBe('HISTORICAL NAME');
+});
+
+it('exports safe CSV text and applies student export filters',function(){
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([wmiHistoryRow(['student_name'=>'=unsafe','phone_number'=>'+85512345678'])])])->assertOk();
+    $csv=$this->get(route('wmi-management.students.export',['wmi_year_id'=>$this->year->id]))->assertOk()->streamedContent();
+    expect($csv)->toContain("'=unsafe","'+85512345678");
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('roundtrip.csv',$csv)])->assertOk()->assertJsonPath('skipped',1);
+    $empty=$this->get(route('wmi-management.students.export',['q'=>'No Such Student']))->assertOk()->streamedContent();
+    expect(count(explode("\n",trim($empty))))->toBe(1);
+    $this->get(route('wmi-management.section','import-export'))->assertOk()->assertSee('CSV Template (2 Samples)')->assertSee('wmiStudentImportModal');
+});
+
+it('rejects malformed history CSV files without importing partial records',function($content){
+    $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('bad.csv',$content)])->assertUnprocessable()->assertJsonValidationErrors('file');
+    expect(WmiRegistration::count())->toBe(0);
+})->with([
+    'empty'=>[''],
+    'missing headings'=>["student_name\nDARA\n"],
+    'headers only'=>[implode(',',\App\Support\WmiStudentCsv::HEADERS)."\n"],
+    'extra cells'=>[implode(',',\App\Support\WmiStudentCsv::HEADERS)."\n".str_repeat('value,',count(\App\Support\WmiStudentCsv::HEADERS))."extra\n"],
+]);
 
 it('uses authoritative enrollment details for Western students and prevents repeat registration',function () {
     $western=array_replace($this->data,['student_source'=>'western','enrollment_id'=>$this->enrollment->id,'student_name'=>'Spoofed','campus_study'=>'Wrong','gender'=>'M']);

@@ -24,7 +24,7 @@ class WmiPermissions
             'settings.room-seats'=>['assign'=>'Assign Rooms and Seats'],
             'settings.date-time'=>['update'=>'Manage Exam and Issue Dates / Times'],
             'settings.awarding-ceremony'=>['update'=>'Manage Awarding Ceremony'],
-            'import-export'=>['export-candidates'=>'Export Candidate Data','import-ids'=>'Import Committee WMI IDs'],
+            'import-export'=>['export-candidates'=>'Export Candidate Data','import-ids'=>'Import Committee WMI IDs','import-students'=>'Import Student History','export-students'=>'Export Students CSV'],
         ];
     }
 

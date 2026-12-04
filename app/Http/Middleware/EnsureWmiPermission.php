@@ -16,6 +16,8 @@ class EnsureWmiPermission
             'registrations.update'=>'preliminary-round.pre-registration.update',
             'registrations.destroy'=>'preliminary-round.pre-registration.delete',
             'registrations.export'=>'import-export.export-candidates','registrations.import-ids'=>'import-export.import-ids',
+            'students.import','students.template'=>'import-export.import-students',
+            'students.export'=>'import-export.export-students',
             'registrations.allocate'=>'settings.room-seats.assign',
             default=>'view',
         };

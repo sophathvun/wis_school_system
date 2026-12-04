@@ -680,6 +680,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     });
     Route::middleware(\App\Http\Middleware\EnsureWmiPermission::class)->group(function () {
     Route::get('/wmi-management', [\App\Http\Controllers\WmiManagementController::class,'index'])->name('wmi-management.index');
+    Route::get('/wmi-management/students/template', [\App\Http\Controllers\WmiStudentCsvController::class,'template'])->name('wmi-management.students.template');
+    Route::get('/wmi-management/students/export', [\App\Http\Controllers\WmiStudentCsvController::class,'export'])->name('wmi-management.students.export');
+    Route::post('/wmi-management/students/import', [\App\Http\Controllers\WmiStudentCsvController::class,'import'])->name('wmi-management.students.import');
     Route::get('/wmi-management/registrations/enrollments', [\App\Http\Controllers\WmiRegistrationController::class,'enrollments'])->name('wmi-management.registrations.enrollments');
     Route::get('/wmi-management/registrations/export', [\App\Http\Controllers\WmiRegistrationController::class,'export'])->name('wmi-management.registrations.export');
     Route::post('/wmi-management/registrations/import-ids', [\App\Http\Controllers\WmiRegistrationController::class,'importIds'])->name('wmi-management.registrations.import-ids');

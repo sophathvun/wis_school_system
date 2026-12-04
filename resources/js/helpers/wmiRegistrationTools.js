@@ -5,11 +5,10 @@ export function setupWmiRegistrationTools() {
     const root=document.querySelector('[data-wmi-registration-tools]');if(!root)return;
     const token=document.querySelector('meta[name="csrf-token"]')?.content;
     document.querySelectorAll('[data-tool-picker],.wmi-registration-modal [data-registration-picker]').forEach(select=>setupWmiYearPicker(select,select.dataset.toolPicker||select.dataset.registrationPicker));
-    const exportForm=root.querySelector('[data-tools-export]');
-    if(exportForm){
+    root.querySelectorAll('[data-tools-export]').forEach(exportForm=>{
         const year=exportForm.elements.wmi_year_id,center=exportForm.elements.wmi_exam_center_id;
         year.addEventListener('change',()=>{center.value='';for(const option of center.options)option.disabled=!!option.value&&!!year.value&&option.dataset.year!==year.value;center.dispatchEvent(new Event('change',{bubbles:true}));});
-    }
+    });
     const request=async(url,method,payload)=>{
         const multipart=payload instanceof FormData;
         const response=await fetch(url,{method,headers:{Accept:'application/json','X-CSRF-TOKEN':token,...(multipart?{}:{'Content-Type':'application/json'})},body:multipart?payload:JSON.stringify(payload)});
@@ -29,6 +28,7 @@ export function setupWmiRegistrationTools() {
         });
     };
     task('[data-id-import-form]',root.dataset.importUrl,true);
+    task('[data-student-import-form]',root.dataset.studentImportUrl,true);
     task('[data-seat-form]',root.dataset.allocateUrl,false,'Assign all unseated candidates at this center? Existing seats will be preserved.');
     const dropzone=document.querySelector('.wmi-import-dropzone');if(!dropzone)return;const fileInput=dropzone.querySelector('input');
     ['dragenter','dragover'].forEach(name=>dropzone.addEventListener(name,event=>{event.preventDefault();dropzone.classList.add('is-dragging');}));

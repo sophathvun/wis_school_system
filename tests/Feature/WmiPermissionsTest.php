@@ -18,6 +18,7 @@ function grantWmiPermissions(array $codes): User
 
 beforeEach(function () {
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);$this->withoutVite();
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
     createUserPermissionInheritanceFixture();WmiPermissions::registerMissing();
     DB::table('users')->where('id',1)->update(['is_global'=>false,'active_campus_id'=>1,'department_id'=>null]);
@@ -61,7 +62,23 @@ it('denies WMI navigation and endpoints without WMI grants',function () {
     $this->get(route('wmi-management.index'))->assertForbidden();
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertForbidden();
     $this->get(route('wmi-management.registrations.export'))->assertForbidden();
+    $this->get(route('wmi-management.students.template'))->assertForbidden();
+    $this->get(route('wmi-management.students.export'))->assertForbidden();
+    $this->postJson(route('wmi-management.students.import'),[])->assertForbidden();
     expect(view('layouts.partials.wmi-menu',['wmiMenuIcon'=>'/images/wmi_logo.png'])->render())->not->toContain('WMI Management');
+});
+
+it('requires separate student history import and student export permissions',function(){
+    $this->actingAs(grantWmiPermissions(['wmi-management.import-export']));
+    $this->get(route('wmi-management.students.template'))->assertForbidden();
+    $this->get(route('wmi-management.students.export'))->assertForbidden();
+    $this->postJson(route('wmi-management.students.import'),[])->assertForbidden();
+    $this->actingAs(grantWmiPermissions(['wmi-management.import-export.import-students']));
+    $this->get(route('wmi-management.students.template'))->assertOk();
+    $this->postJson(route('wmi-management.students.import'),[])->assertUnprocessable();
+    $this->get(route('wmi-management.students.export'))->assertForbidden();
+    $this->actingAs(grantWmiPermissions(['wmi-management.import-export.export-students']));
+    $this->get(route('wmi-management.students.export'))->assertOk();
 });
 
 it('allows a campus role to register Western students from other campuses and view all candidates',function () {

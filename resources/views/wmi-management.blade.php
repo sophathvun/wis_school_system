@@ -51,5 +51,6 @@
 @endif
 @if($section==='import-export')
     @include('wmi._id-import-modal')
+    @include('wmi._student-import-modal')
 @endif
 @endsection
