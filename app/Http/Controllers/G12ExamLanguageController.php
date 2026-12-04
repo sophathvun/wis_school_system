@@ -42,7 +42,15 @@ class G12ExamLanguageController
             $request=clone $request;$request->merge(['exam_stream'=>null]);
         }
         $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
-        $rows=$forms->rows($request);abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
+        $rows=$forms->rows($request);
+        if($type==='moeys-repeater-list'&&$format==='print'){
+            $history=app(\App\Services\G12ExamRepeaters::class)->forEnrollments($rows);
+            if($rows->isEmpty()||!$rows->contains(fn($row)=>isset($history[$row->id])))return response()->view('g12-national-exams.moeys-repeater-empty',[
+                'hasStudents'=>$rows->isNotEmpty(),
+                'returnUrl'=>route('g12-national-exams.exam-language',$request->only(['academic_year_id','campus_id','class_id','group_id','student_id','exam_language','search'])),
+            ])->header('Cache-Control','private, no-store');
+        }
+        abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
         if($type==='moeys-repeater-list'){
             if($format==='excel')return response(app(\App\Services\G12ExamRepeaterMoeysWorkbook::class)->export($rows,$year->academic_year,$request->input('exam_language')))
                 ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
