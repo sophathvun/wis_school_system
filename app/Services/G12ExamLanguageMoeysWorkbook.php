@@ -39,6 +39,10 @@ class G12ExamLanguageMoeysWorkbook
     {
         $cell=$sheetXp->query('//s:c[@r="'.$ref.'"]')->item(0);
         if(!$cell)return;
+        // Some libzip versions cannot read an entry replaced by addFromString
+        // until the archive is committed. Body styling has just replaced styles.xml.
+        $path=$zip->filename;
+        if(!$zip->close()||$zip->open($path)!==true)throw new \RuntimeException('Unable to reopen the MoEYS workbook before formatting its title.');
         [$doc,$xp]=$this->xml($zip->getFromName('xl/styles.xml'));
         $formats=$xp->query('//s:cellXfs')->item(0);
         $fonts=$xp->query('//s:fonts')->item(0);

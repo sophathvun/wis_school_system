@@ -383,9 +383,16 @@ it('exports language-specific combined MoEYS lists and reconciled statistics',fu
         foreach(['cols','mergeCells','pageMargins'] as $element)expect($stats->saveXML($xp->query('//s:'.$element)->item(0)))->toBe($templateStats->saveXML($templateXp->query('//s:'.$element)->item(0)));
         foreach($templateXp->query('//s:sheetData/s:row') as $row)expect($xp->evaluate('string(//s:row[@r="'.$row->getAttribute('r').'"]/@ht)'))->toBe($row->getAttribute('ht'));
         expect($xp->evaluate('string(//s:c[@r="A7"]/s:is/s:t)'))->toBe('សម្រាប់ឆ្នាំសិក្សា៖ ២០២៦-២០២៧');
-        foreach([$source,$zip] as $archive){$doc=new \DOMDocument;$doc->loadXML($archive->getFromName('xl/worksheets/sheet'.$sheetCount.'.xml'));$cells=[];foreach($doc->getElementsByTagName('c') as $cell)if(!in_array($cell->getAttribute('r'),['A5','O15','O16'],true))$cells[$cell->getAttribute('r')]=$doc->saveXML($cell);$snapshots[]=$cells;}
+        foreach([$source,$zip] as $archive){$doc=new \DOMDocument;$doc->loadXML($archive->getFromName('xl/worksheets/sheet'.$sheetCount.'.xml'));$cells=[];foreach($doc->getElementsByTagName('c') as $cell)if(!in_array($cell->getAttribute('r'),['A5','A6','O15','O16'],true))$cells[$cell->getAttribute('r')]=$doc->saveXML($cell);$snapshots[]=$cells;}
         expect(array_pop($snapshots))->toBe(array_pop($snapshots));
         $repeaterXp=new \DOMXPath($doc);$repeaterXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        // The copied template title intentionally receives the configured 11pt font.
+        $styleDoc=new \DOMDocument;$styleDoc->loadXML($zip->getFromName('xl/styles.xml'));
+        $styleXp=new \DOMXPath($styleDoc);$styleXp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $titleStyle=(int)$repeaterXp->evaluate('string(//s:c[@r="A6"]/@s)')+1;
+        $titleFont=(int)$styleXp->evaluate('string(//s:cellXfs/s:xf['.$titleStyle.']/@fontId)')+1;
+        expect($styleXp->evaluate('string(//s:fonts/s:font['.$titleFont.']/s:name/@val)'))->toBe('Khmer OS Muol Light');
+        expect((float)$styleXp->evaluate('string(//s:fonts/s:font['.$titleFont.']/s:sz/@val)'))->toBe(11.0);
         foreach(['O14'=>'O15','O15'=>'O16'] as $statsCell=>$repeaterCell)expect($repeaterXp->evaluate('string(//s:c[@r="'.$repeaterCell.'"]/s:is/s:t)'))->toBe($xp->evaluate('string(//s:c[@r="'.$statsCell.'"]/s:is/s:t)'));
         for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml'))expect(simplexml_load_string($zip->getFromIndex($i)))->not->toBeFalse();
         $source->close();$zip->close();unlink($path);
