@@ -24,22 +24,7 @@ class GepStudentStatisticsSummaryController
         if(!empty($filters['campus_id'])&&!$campuses->contains('id',(int)$filters['campus_id']))unset($filters['campus_id']);
         if(!empty($filters['campus_id']))$query->where('campus_id',$filters['campus_id']);
         $levels=GepLevel::where('status',1)->orderBy('sort_order')->orderBy('level_name')->orderBy('id')->get();
-        $aggregates=$query->whereIn('enrollment_status',['active','completed','graduated'])->whereIn('level_id',$levels->pluck('id'))
-            ->select('campus_id','level_id')->selectRaw('COUNT(DISTINCT gep_student_id) as total')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN student_type = 'new' THEN gep_student_id END) as new_total")
-            ->groupBy('campus_id','level_id')->get()->groupBy('campus_id');
-        $rows=[];
-        foreach($campuses as $campus){
-            $byLevel=$aggregates->get($campus->id,collect())->keyBy('level_id');
-            if($byLevel->isEmpty())continue;
-            $cells=$levels->map(fn($level)=>(int)($byLevel->get($level->id)?->total??0))->all();
-            $newCells=$levels->map(fn($level)=>(int)($byLevel->get($level->id)?->new_total??0))->all();
-            $rows[]=['campus'=>$campus->campus_name_en,'cells'=>$cells,'newCells'=>$newCells,'total'=>array_sum($cells),'new_total'=>array_sum($newCells)];
-        }
-        $columnTotals=$levels->values()->map(fn($level,$i)=>array_sum(array_column(array_column($rows,'cells'),$i)))->all();
-        $columnNewTotals=$levels->values()->map(fn($level,$i)=>array_sum(array_column(array_column($rows,'newCells'),$i)))->all();
-        $statistics=['rows'=>$rows,'columns'=>$levels->map(fn($level)=>trim((string)$level->short_name)?:$level->level_name)->all(),'columnTotals'=>$columnTotals,'columnNewTotals'=>$columnNewTotals,
-            'grandTotal'=>array_sum($columnTotals),'grandNewTotal'=>array_sum($columnNewTotals)];
+        $statistics=app(\App\Support\GepStudentStatisticsSummary::class)->build($query,$campuses);
         $termLabel=$term->academicYear->academic_year.' / '.$term->term->term_name;
         $scopeLabel=$campuses->firstWhere('id',(int)($filters['campus_id']??0))?->campus_name_en??'All campuses';
         $title='Student Statistics Summary';$logo=app(GepReportBranding::class)->logo();

@@ -17,6 +17,33 @@
     @endforeach
 </div>
 <div class="gep-dash-caption"><i class="ti ti-info-circle"></i> Total students = Active + Completed + Withdrawn. All terms adds enrollments from every selected term; returning students count in each term. New students are included in these statuses.</div>
+<section class="gep-dash-panel gep-dash-statistics" aria-labelledby="gepDashboardStatisticsTitle">
+    <div class="gep-dash-statistics-header"><div class="gep-dash-statistics-title"><span class="gep-dash-statistics-icon"><i class="ti ti-chart-histogram" aria-hidden="true"></i></span><div><span class="gep-dash-kicker">CAMPUS &amp; LEVEL OVERVIEW</span><h2 id="gepDashboardStatisticsTitle">Student Statistics Summary</h2><p>{{ $yearLabel }} / {{ $term?->term?->term_name??'All terms' }}</p></div></div><span class="gep-dash-statistics-scope"><i class="ti ti-building" aria-hidden="true"></i>{{ $campusLabel }}</span></div>
+    <div class="gep-dash-statistics-body">
+        <div class="gep-dash-statistics-highlights">
+            <div><span>Students in summary</span><strong>{{ number_format($statistics['grandTotal']) }}</strong></div>
+            <div><span>New students</span><strong>{{ number_format($statistics['grandNewTotal']) }}</strong></div>
+            <div><span>Campuses</span><strong>{{ count($statistics['rows']) }}</strong></div>
+            <div><span>Levels with students</span><strong>{{ count(array_filter($statistics['columnTotals'])) }}</strong></div>
+        </div>
+        <div class="gep-dash-statistics-graph" data-gep-statistics-graph>
+            <div class="gep-dash-graph-toolbar"><div><h3>Student distribution</h3><p>Total and new students in the current selection</p></div><div class="gep-dash-graph-tabs" role="tablist" aria-label="Student distribution grouping">
+                <button type="button" id="gepGraphLevelTab" role="tab" aria-selected="true" aria-controls="gepGraphLevelPanel" data-gep-statistics-tab="level">By level</button>
+                <button type="button" id="gepGraphCampusTab" role="tab" aria-selected="false" aria-controls="gepGraphCampusPanel" tabindex="-1" data-gep-statistics-tab="campus">By campus</button>
+            </div></div>
+            <div class="gep-dash-graph-legend"><span><i></i>Total students</span><span><i></i>New students <small>(included in total)</small></span></div>
+            @php
+                $levelPoints=collect($statistics['columns'])->map(fn($label,$i)=>['label'=>$label,'total'=>$statistics['columnTotals'][$i],'new'=>$statistics['columnNewTotals'][$i]])->all();
+                $campusPoints=array_map(fn($row)=>['label'=>$row['campus'],'total'=>$row['total'],'new'=>$row['new_total']],$statistics['rows']);
+            @endphp
+            <div id="gepGraphLevelPanel" role="tabpanel" aria-labelledby="gepGraphLevelTab" data-gep-statistics-panel="level">@include('gep._dashboard-statistics-chart',['points'=>$levelPoints])</div>
+            <div id="gepGraphCampusPanel" role="tabpanel" aria-labelledby="gepGraphCampusTab" data-gep-statistics-panel="campus" hidden>@include('gep._dashboard-statistics-chart',['points'=>$campusPoints])</div>
+        </div>
+        <div class="gep-dash-breakdown-heading"><h3>Campus and level breakdown</h3><span><i class="ti ti-arrows-horizontal" aria-hidden="true"></i>Scroll to see all levels</span></div>
+        <div class="table-responsive gep-dash-summary-scroll" tabindex="0" role="region" aria-label="Student statistics by campus and level">@include('gep._student-statistics-summary-table')</div>
+        <p class="gep-dash-subtitle mt-3 mb-0">Counts include active, completed, and graduated students. Pending and withdrawn students are excluded. Levels follow GEP Level Settings order.@if(!$termId) All terms adds the counts from each selected term.@endif</p>
+    </div>
+</section>
 <div class="gep-dash-main-grid">
     <section class="gep-dash-panel"><div class="gep-dash-heading"><div><span class="gep-dash-kicker">LEARNING JOURNEY</span><h2>Students by term</h2></div><span class="gep-dash-tag">{{ $yearLabel }}</span></div><p class="gep-dash-subtitle">Enrollment counts for each term, excluding withdrawn enrollments. Campus filter applies.</p>
         @php($peak=max(1,$trend->max('total')??0))

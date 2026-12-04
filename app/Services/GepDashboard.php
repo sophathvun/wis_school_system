@@ -31,6 +31,7 @@ class GepDashboard
         if($campusId)$base->where('campus_id',$campusId);
         $trendQuery=clone $base;
         if($termId)$base->where('term_assignment_id',$termId);
+        $statistics=app(\App\Support\GepStudentStatisticsSummary::class)->build($base,$campuses);
         $rows=$base->with(['gepStudent:id,student_identifier,profile','campus:id,campus_name_en','level','group','termAssignment.term'])->orderByDesc('enrolled_on')->orderByDesc('id')->get();
         $people=$rows;$gender=fn($row)=>strtoupper($row->gepStudent->profile['gender']??'');
         $metrics=['enrollments'=>$rows->count(),'students'=>$people->count(),'male'=>$people->filter(fn($r)=>in_array($gender($r),['M','MALE'],true))->count(),'female'=>$people->filter(fn($r)=>in_array($gender($r),['F','FEMALE'],true))->count()];
@@ -55,7 +56,7 @@ class GepDashboard
         $breakdown=fn($relation,$label)=>$rows->groupBy($relation.'_id')->map(fn($items)=>['label'=>$items->first()->$relation?->$label??'Unassigned','total'=>$items->count(),'active'=>$items->where('enrollment_status','active')->count(),'completed'=>$items->where('enrollment_status','completed')->count(),'new'=>$items->where('student_type','new')->count(),'withdrawn'=>$items->where('enrollment_status','withdrawn')->count()])->sortByDesc('total')->values();
         $trend=$trendQuery->where('enrollment_status','!=','withdrawn')->select('term_assignment_id')->selectRaw('COUNT(*) as total')->selectRaw('COUNT(DISTINCT gep_student_id) as students')->groupBy('term_assignment_id')->get()->keyBy('term_assignment_id');
         $trend=$terms->sortBy(fn($a)=>sprintf('%s-%05d',$a->academicYear->academic_year,$a->sort_order))->map(fn($a)=>['label'=>($yearId?'':$a->academicYear->academic_year.' · ').$a->term->term_name,'total'=>(int)($trend[$a->id]->students??0),'selected'=>(int)$a->id===(int)$termId])->values();
-        return compact('canView','campuses','years','terms','yearId','termId','term','campusId','metrics','genderMetrics','trend')+[
+        return compact('canView','campuses','years','terms','yearId','termId','term','campusId','metrics','genderMetrics','trend','statistics')+[
             'campusRows'=>$breakdown('campus','campus_name_en'),
             'levelRows'=>$chartRows->groupBy('level_id')->sort(function($a,$b){
                 $left=$a->first()->level;$right=$b->first()->level;

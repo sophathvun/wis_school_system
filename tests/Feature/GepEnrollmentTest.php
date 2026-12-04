@@ -190,6 +190,8 @@ it('summarizes GEP campuses by configured level order with distinct and new coun
     $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
     $report=app(App\Http\Controllers\GepStudentStatisticsSummaryController::class);$scope=['term_assignment_id'=>1];
     $data=$report->payload(($this->request)($scope,'GET'));
+    $dashboard=app(App\Services\GepDashboard::class)->data(($this->request)($scope,'GET'));
+    expect($dashboard['statistics'])->toBe($data['statistics']);
     expect($data['statistics']['columns'])->toBe(['YL2','L1'])
         ->and($data['statistics']['columnTotals'])->toBe([1,1])->and($data['statistics']['columnNewTotals'])->toBe([0,1])
         ->and($data['statistics']['grandTotal'])->toBe(2)->and($data['statistics']['grandNewTotal'])->toBe(1);
@@ -1411,6 +1413,7 @@ it('adds every selected term to GEP dashboard cards and charts',function(){
     $service=app(\App\Services\GepDashboard::class);
     $data=$service->data(($this->request)(['academic_year_id'=>1,'term_assignment_id'=>''],'GET'));
     expect($data['metrics'])->toMatchArray(['enrollments'=>2,'students'=>2,'male'=>2,'female'=>0,'active'=>1,'completed'=>1,'new'=>1])
+        ->and($data['statistics']['grandTotal'])->toBe(2)->and($data['statistics']['grandNewTotal'])->toBe(1)
         ->and($data['metrics']['students'])->toBe($data['metrics']['active']+$data['metrics']['completed']+$data['metrics']['withdrawn'])
         ->and($data['genderMetrics']['students'])->toBe(2)->and($data['genderMetrics']['male'])->toBe(2)
         ->and($data['levelRows']->sum('total'))->toBe(2)->and($data['campusRows']->sum('total'))->toBe(2)
@@ -1420,7 +1423,13 @@ it('adds every selected term to GEP dashboard cards and charts',function(){
     $completed=$service->data(($this->request)(['academic_year_id'=>1,'term_assignment_id'=>1],'GET'));
     expect($completed['metrics']['completed'])->toBe(1)->and($completed['campusRows'][0]['completed'])->toBe(1);
     $html=view('gep._dashboard-content',$completed)->render();
-    expect($html)->toContain('Completed students','Students by term','Gender overview','EXISTING STUDENT');
+    expect($html)->toContain('Completed students','Students by term','Gender overview','EXISTING STUDENT','Student Statistics Summary','Grand Total','New: 1','By level','By campus','data-gep-statistics-graph','1 total students, 1 new students');
+    if(getenv('GEP_DASHBOARD_QA')){
+        preg_match('/<section class="gep-dash-panel gep-dash-statistics".*?<\/section>/s',$html,$section);
+        $manifest=json_decode(file_get_contents(public_path('build/manifest.json')),true);
+        $css=$manifest['resources/css/pages/gep-dashboard.css']['file'];$js=$manifest['resources/js/gepDashboard.js']['file'];
+        file_put_contents(storage_path('app/private/gep-dashboard-graph-qa.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/public/build/'.$css.'"><style>body{margin:0;padding:24px;background:#f2f5fa;font-family:Arial,sans-serif;color:#182b47}.table-responsive{overflow:auto}*{box-sizing:border-box}h1,h2,h3{line-height:1.3}button{cursor:pointer}.mt-3{margin-top:1rem}.mb-0{margin-bottom:0}</style></head><body><main class="gep-dashboard">'.$section[0].'</main><script type="module" src="/public/build/'.$js.'"></script></body></html>');
+    }
 });
 
 it('excludes withdrawn enrollments from dashboard charts while preserving summary cards',function(){
@@ -1429,6 +1438,7 @@ it('excludes withdrawn enrollments from dashboard charts while preserving summar
     GepEnrollment::where('gep_student_id',2)->update(['enrollment_status'=>'withdrawn']);
     $data=app(\App\Services\GepDashboard::class)->data(($this->request)([],'GET'));
     expect($data['metrics'])->toMatchArray(['students'=>2,'withdrawn'=>1,'male'=>1,'female'=>1])
+        ->and($data['statistics']['grandTotal'])->toBe(1)
         ->and($data['genderMetrics'])->toBe(['students'=>1,'male'=>1,'female'=>0,'unknown_gender'=>0])
         ->and($data['levelRows']->sum('total'))->toBe(1)->and($data['trend']->sum('total'))->toBe(1);
     $html=view('gep._dashboard-content',$data)->render();
@@ -1439,8 +1449,9 @@ it('renders an empty GEP dashboard without inventing enrollment data and rejects
     $service=app(\App\Services\GepDashboard::class);
     $data=$service->data(($this->request)([],'GET'));
     expect($data['metrics'])->toMatchArray(['students'=>0,'enrollments'=>0,'new'=>0,'active'=>0,'male'=>0,'female'=>0])
+        ->and($data['statistics']['grandTotal'])->toBe(0)->and($data['statistics']['rows'])->toBe([])
         ->and($data['recent'])->toHaveCount(0);
-    expect(view('gep._dashboard-content',$data)->render())->toContain('No enrollment data for this selection.','No campus enrollments to display.');
+    expect(view('gep._dashboard-content',$data)->render())->toContain('No enrollment data for this selection.','No campus enrollments to display.','No students to chart');
     DB::table('tb_gep_academic_year')->insert(['id'=>2,'academic_year'=>'2025']);
     expect(fn()=>$service->data(($this->request)(['academic_year_id'=>2,'term_assignment_id'=>1],'GET')))->toThrow(HttpException::class);
 });
@@ -1451,6 +1462,7 @@ it('scopes GEP dashboard charts and recent students to permitted campuses',funct
     ($this->campusUser)();$service=app(\App\Services\GepDashboard::class);
     $data=$service->data(($this->request)([],'GET'));
     expect($data['metrics']['students'])->toBe(1)->and($data['campusRows']->pluck('label')->all())->toBe(['BKK'])
+        ->and(array_column($data['statistics']['rows'],'campus'))->toBe(['BKK'])->and($data['statistics']['grandTotal'])->toBe(1)
         ->and($data['recent']->pluck('campus_id')->all())->toBe([1]);
     expect(fn()=>$service->data(($this->request)(['campus_id'=>2],'GET')))->toThrow(HttpException::class);
     ($this->campusUser)(['gep-students.enrollment.view']);
