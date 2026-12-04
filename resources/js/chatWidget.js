@@ -1,5 +1,6 @@
 import {startBackgroundPolling} from './helpers/backgroundPolling.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
+import { bindChatFullscreen } from './helpers/chatFullscreen.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
 import { bindChatComposerKeyboard } from './helpers/chatComposerKeyboard.js';
 import { bindChatScrollToLatest } from './helpers/chatScrollToLatest.js';
@@ -27,6 +28,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
 
                 const launcher = document.getElementById('school-chat-launcher');
                 const drawer = document.getElementById('school-chat-drawer');
+                bindChatFullscreen(drawer,{buttons:widget.querySelectorAll('[data-chat-fullscreen]'),bodyClass:'school-chat-fullscreen-open',mobile:true,initialExpanded:true});
                 const minimize = document.getElementById('school-chat-minimize');
                 const unreadBadge = document.getElementById('school-chat-unread-badge');
                 const search = document.getElementById('school-chat-search');

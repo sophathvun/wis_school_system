@@ -36,6 +36,7 @@
                     </div>
                     <div class="d-flex gap-2">
                         <a href="{{ route('chat.index') }}" class="btn btn-outline-primary btn-sm chat-widget-open-full">Open full page</a>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-chat-fullscreen aria-label="Full screen chat" aria-pressed="false" title="Full screen chat"><i class="ti ti-maximize" aria-hidden="true"></i></button>
                         <button type="button" id="school-chat-minimize" class="btn btn-outline-secondary btn-sm"
                             aria-label="Minimize chat">
                             <i class="ti ti-minus"></i>
@@ -105,6 +106,7 @@
                             title="Start voice call">
                             <i class="ti ti-phone"></i>
                         </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-chat-fullscreen aria-label="Full screen chat" aria-pressed="false" title="Full screen chat"><i class="ti ti-maximize" aria-hidden="true"></i></button>
                         <button type="button" id="school-chat-conversation-minimize" class="btn btn-outline-secondary btn-sm" aria-label="Minimize chat">
                             <i class="ti ti-minus"></i>
                         </button>

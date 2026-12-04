@@ -1,0 +1,16 @@
+.gep-dash-statistics .gep-dash-distribution-scroll{min-width:0;overflow:visible;padding-inline:.25rem}
+.gep-dash-statistics .gep-dash-distribution-plot{grid-template-columns:repeat(var(--point-count),minmax(0,1fr));min-width:0;width:100%}
+.gep-dash-statistics .gep-dash-distribution-bars{padding-inline:2px;gap:3px}
+.gep-dash-statistics .gep-dash-distribution-bar{height:var(--bar-size);min-width:0}
+.gep-dash-statistics .gep-dash-distribution-label{font-size:clamp(.55rem,.7vw,.7rem);white-space:normal;overflow-wrap:anywhere}
+@media(max-width:991px){
+    .gep-dash-statistics .gep-dash-distribution-axis{display:none}
+    .gep-dash-statistics .gep-dash-distribution-scroll{margin:0;padding:0;width:100%}
+    .gep-dash-statistics .gep-dash-distribution-plot{display:flex;flex-direction:column;gap:.45rem;background:none}
+    .gep-dash-statistics .gep-dash-distribution-point{display:grid;grid-template-columns:3.5rem minmax(0,1fr);gap:.5rem;align-items:center;padding:.3rem 0}
+    .gep-dash-statistics .gep-dash-distribution-label{grid-column:1;grid-row:1;text-align:left;font-size:.7rem;padding:0}
+    .gep-dash-statistics .gep-dash-distribution-bars{grid-column:2;grid-row:1;height:30px;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;border:0;padding:0 2rem 0 0}
+    .gep-dash-statistics .gep-dash-distribution-bar{height:11px;width:var(--bar-size);max-width:none;border-radius:0 4px 4px 0;flex-shrink:0}
+    .gep-dash-statistics .gep-dash-distribution-bar b{left:calc(100% + 6px);bottom:auto;top:50%;transform:translateY(-50%);font-size:.65rem}
+    .gep-dash-statistics .gep-dash-distribution-tooltip{top:0}
+}

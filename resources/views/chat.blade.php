@@ -32,6 +32,7 @@
             data-chat-current-user-id="{{ $currentChatUserId }}"
             data-chat-current-user-name="{{ auth()->user()->name }}"
             data-chat-current-user-photo="{{ $currentChatUserPhoto }}">
+            <button type="button" class="btn btn-outline-secondary btn-sm chat-page-fullscreen-toggle" data-chat-page-fullscreen aria-label="Full screen chat" aria-pressed="false" title="Full screen chat"><i class="ti ti-maximize" aria-hidden="true"></i></button>
             <div class="chat-conversation-list" id="conversation-list">
                 <div class="p-3 border-bottom">
                     <div class="d-flex align-items-center justify-content-between mb-3">

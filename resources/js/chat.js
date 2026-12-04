@@ -1,4 +1,5 @@
 import {startBackgroundPolling} from './helpers/backgroundPolling.js';
+import {bindChatFullscreen} from './helpers/chatFullscreen.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
 import { bindChatComposerKeyboard } from './helpers/chatComposerKeyboard.js';
@@ -10,6 +11,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
 
 document.addEventListener("DOMContentLoaded", () => {
     const shell = document.getElementById("chat-shell");
+    bindChatFullscreen(shell,{buttons:document.querySelectorAll('[data-chat-page-fullscreen]'),bodyClass:'chat-page-fullscreen-open'});
     const conversationsBox = document.getElementById("conversations");
     const userList = document.getElementById("chat-user-list");
     const newChatModalEl = document.getElementById("newChatModal");

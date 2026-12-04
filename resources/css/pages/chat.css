@@ -7,11 +7,20 @@
 /* Extracted from resources/views/chat.blade.php. Keep page-specific styles in this file. */
 
 .chat-shell {
+    width:100%;
+    max-width:none;
+    position:relative;
+    padding-top:2.75rem;
     height: calc(100dvh - 8.5rem) !important;
     min-height: 0 !important;
     max-height: calc(100dvh - 8.5rem) !important;
     overflow: hidden !important;
 }
+
+.chat-page-fullscreen-toggle{position:absolute;right:.65rem;top:.35rem;z-index:2}
+body.chat-page-fullscreen-open{overflow:hidden}
+#chat-shell.is-chat-fullscreen{position:fixed!important;inset:var(--chat-viewport-top,0px) 0 auto 0!important;width:100vw!important;height:var(--chat-viewport-height,100dvh)!important;max-height:none!important;margin:0!important;border:0;border-radius:0;z-index:1040;padding-bottom:env(safe-area-inset-bottom)}
+#chat-shell .chat-conversation-list{flex-shrink:0;max-width:100%;min-height:0}
 
 body:has(#chat-shell) {
     overflow: hidden;
@@ -64,7 +73,7 @@ body:has(#chat-shell) .page-header {
 }
 
 .chat-conversation-list {
-    width: 360px;
+    width: clamp(240px,28vw,400px);
     border-right: 1px solid var(--tblr-border-color);
     overflow-y: auto;
 }

@@ -69,6 +69,16 @@
     display: none !important;
 }
 
+body.school-chat-fullscreen-open{overflow:hidden}
+body.school-chat-fullscreen-open .school-chat-launcher{display:none!important}
+.school-chat-drawer.is-chat-fullscreen{inset:var(--chat-viewport-top,0px) 0 auto 0;width:100%;max-width:none;height:var(--chat-viewport-height,100dvh);max-height:none;border:0;border-radius:0;padding-bottom:env(safe-area-inset-bottom)}
+.school-chat-drawer.is-chat-fullscreen .chat-mini-messages{padding-inline:clamp(.75rem,1.5vw,2rem)!important}
+.school-chat-drawer.is-chat-fullscreen #school-chat-form{padding-inline:clamp(.75rem,1.5vw,2rem)!important}
+.school-chat-drawer.is-chat-fullscreen .chat-mini-item{width:100%;min-width:0}
+.school-chat-drawer.is-chat-fullscreen .chat-mini-message{overflow-wrap:anywhere}
+.school-chat-drawer .chat-mini-conversation-header>.btn{flex-shrink:0}
+@media(max-width:767px){.school-chat-drawer{top:var(--chat-viewport-top,0px)!important;height:var(--chat-viewport-height,100dvh)!important}.school-chat-drawer>.card-header{padding-left:1rem!important;padding-right:1rem!important}.school-chat-drawer>.card-header .avatar{display:none}.school-chat-drawer .chat-mini-conversation-header{gap:.35rem!important;padding-left:.65rem!important;padding-right:.65rem!important}}
+
 .school-chat-drawer.conversation-open > .chat-widget-list-chrome { display: none !important; }
 .chat-widget-workspace { min-height: 0; }
 .chat-mini-conversation-header,
