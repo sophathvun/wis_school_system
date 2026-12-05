@@ -18,6 +18,7 @@ class GepReportController
         abort_unless(isset($sections[$reportSection]), 403);
         if ($reportSection === 'student-list') return app(GepStudentListReportController::class)->index($request);
         if ($reportSection === 'student-contact-list') return app(GepStudentContactListReportController::class)->index($request);
+        if ($reportSection === 'attendance-list') return app(GepAttendanceListReportController::class)->index($request);
         if ($reportSection === 'withdrawn-students') return app(GepWithdrawalReportController::class)->index($request);
         if ($reportSection === 'student-statistics-detail') return app(GepStudentStatisticsDetailController::class)->index($request);
         if ($reportSection === 'student-statistics') return app(GepStudentStatisticsSummaryController::class)->index($request);

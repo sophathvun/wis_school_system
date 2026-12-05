@@ -1,0 +1,12 @@
+[data-gep-student-list] .report-month-picker{position:relative}
+[data-gep-student-list] .report-month-trigger{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%;height:56px;padding:1.25rem 1rem .35rem;border:1px solid #6b5bd6;border-radius:14px;text-align:left}
+[data-gep-student-list] .report-month-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-gep-student-list] .report-month-popup{position:absolute;top:calc(100% + .4rem);left:0;z-index:1100;width:290px;max-width:calc(100vw - 32px);padding:.75rem;border:1px solid var(--tblr-border-color);border-radius:14px;background:var(--tblr-bg-surface,#fff);box-shadow:0 .75rem 1.5rem #0003}
+[data-gep-student-list] .report-month-popup[hidden]{display:none!important}
+[data-gep-student-list] .report-month-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
+[data-gep-student-list] .report-month-heading input{width:100px;padding:.4rem;border:1px solid var(--tblr-border-color);border-radius:8px;background:var(--tblr-bg-surface,#fff);color:var(--tblr-body-color);text-align:center}
+[data-gep-student-list] .report-month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+[data-gep-student-list] .report-month-option{padding:.6rem;border:0;border-radius:8px;background:transparent;color:var(--tblr-body-color)}
+[data-gep-student-list] .report-month-option:hover,[data-gep-student-list] .report-month-option:focus-visible,[data-gep-student-list] .report-month-option[aria-pressed=true]{background:var(--tblr-primary-lt,#eef2ff);color:var(--tblr-primary,#3973cf)}
+[data-gep-student-list] .scholarship-field>input[type=date]{height:56px;padding:1.25rem 1rem .35rem;border:1px solid #6b5bd6;border-radius:14px}
+[data-gep-student-list] .attendance-term-label{margin-top:.35rem;text-align:center}

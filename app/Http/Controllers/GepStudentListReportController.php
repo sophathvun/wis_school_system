@@ -10,6 +10,8 @@ use Illuminate\Validation\Rule;
 class GepStudentListReportController extends GepAttendanceController
 {
     protected string $reportSection = 'student-list';
+    protected bool $allPreviewRows = false;
+    protected function additionalRules(): array { return []; }
     public function payload(Request $request, bool $export = false): array
     {
         abort_unless(GepReportPermissions::allows($request->user(), $this->reportSection), 403);
@@ -20,7 +22,7 @@ class GepStudentListReportController extends GepAttendanceController
             'class_ids.*' => ['required','integer','min:1','distinct'],
             'level_ids' => ['nullable','array'],
             'level_ids.*' => ['required','integer','min:1','distinct'],
-        ]);
+        ] + $this->additionalRules());
         $campuses = SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id','campus_name_en'])
             ->filter(fn($campus) => GepReportPermissions::allows($request->user(), $this->reportSection, (int)$campus->id))->values();
         abort_unless($campuses->isNotEmpty(), 403);
@@ -67,7 +69,7 @@ class GepStudentListReportController extends GepAttendanceController
         $newFemale = ($newGenders['f'] ?? 0) + ($newGenders['female'] ?? 0);
         $newTotal = $newGenders->sum();
         $perPage = $filters['perPage'] ?? 15;
-        $records = $export ? $query->get() : $query->paginate($perPage === 'all' ? max(1, $total) : (int)$perPage)->withQueryString();
+        $records = ($export || $this->allPreviewRows) ? $query->get() : $query->paginate($perPage === 'all' ? max(1, $total) : (int)$perPage)->withQueryString();
         $contactList = $this->reportSection === 'student-contact-list';
         $reportLabel = $contactList ? 'Student Contact List' : 'Student List';
         $downloadRoute = 'gep.reports.'.$this->reportSection.'.download';

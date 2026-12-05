@@ -329,6 +329,19 @@ class ReportsController
                 'pdfKhmerSolarDate' => $pdfKhmerSolarDate,
             ]))->render();
 
+        return $this->renderReportPdfHtml($html, $type);
+    }
+
+    /** Shared by GEP's blank attendance register after GEP-specific authorization. */
+    public function attendancePdf(array $presentation): string
+    {
+        $html=view('reports.print',[...$presentation,'type'=>'attendance-list','pdfMode'=>true])->render();
+        $path=$this->renderReportPdfHtml($html,'attendance-list');
+        try { return file_get_contents($path); } finally { @unlink($path); }
+    }
+
+    private function renderReportPdfHtml(string $html, string $type): string
+    {
         $htmlPath = $this->reportTempPath('html-', '.html');
         $pdfPath = $this->reportTempPath('pdf-', '.pdf');
         file_put_contents($htmlPath, $html);
@@ -701,13 +714,34 @@ class ReportsController
             });
     }
 
+    /** Reuse WIS attendance styles, merged cells and per-class worksheets for an authorized GEP roster. */
+    public function attendanceWorkbook(Collection $enrollments, array $filters, ?string $logo): string
+    {
+        $logoPath=null;$path=null;
+        try {
+            if($logo && preg_match('~^data:image/(png|jpeg|webp|svg\+xml);base64,(.+)$~s',$logo,$match)){
+                $bytes=base64_decode($match[2],true);
+                if($bytes!==false){
+                    $logoPath=$this->reportTempPath('gep-attendance-logo-');
+                    if($match[1]==='webp'){
+                        $image=imagecreatefromstring($bytes);
+                        if(!$image)throw new RuntimeException('Cannot read the GEP report logo.');
+                        try { imagepng($image,$logoPath); } finally { imagedestroy($image); }
+                    }else file_put_contents($logoPath,$bytes);
+                }
+            }
+            $path=$this->reportExcelPath(['enrollments'=>$enrollments,'filters'=>$filters,'report_logo_path'=>$logoPath],'attendance-list');
+            return file_get_contents($path);
+        } finally { if($path)@unlink($path);if($logoPath)@unlink($logoPath); }
+    }
+
     private function reportExcelPath(array $payload, string $type): string
     {
         $path = tempnam(sys_get_temp_dir(), 'report-excel-');
         $xlsxPath = $path . '.xlsx';
         rename($path, $xlsxPath);
 
-        $logoPath = $this->reportExcelLogoPath($type);
+        $logoPath = array_key_exists('report_logo_path',$payload) ? $payload['report_logo_path'] : $this->reportExcelLogoPath($type);
         if ($type === 'student-id-books-moeys') {
             $logoPath = null;
         }
@@ -2126,6 +2160,15 @@ class ReportsController
         $totalStart = $this->xlsxColumnName($days + 6);
         $totalEnd = $this->xlsxColumnName($days + 7);
 
+        $infoKhmerCells = [['B', 'ឈ្មោះគ្រូ', 12], ['H', 'មុវិជ្ជា', 12], ['R', 'បន្ទប់', 12], ['Z', 'ពលសិក្សា', 12]];
+        $infoEnglishCells = [['B', 'Teacher : ______________________', 15], ['H', 'Subject : ______________________', 15], ['R', 'Room : ______________________', 15], ['Z', 'Session : ' . ($sessionLabel ?: '-'), 15]];
+        $infoMergeRefs = ['B8:G8','H8:Q8','R8:Y8','Z8:'.$lastColumn.'8','B9:G9','H9:Q9','R9:Y9','Z9:'.$lastColumn.'9'];
+        if(!empty($filters['attendance_gep'])){
+            $infoKhmerCells = [$infoKhmerCells[0], ['P',$infoKhmerCells[2][1],12], $infoKhmerCells[3]];
+            $infoEnglishCells = [$infoEnglishCells[0], ['P',$infoEnglishCells[2][1],15], $infoEnglishCells[3]];
+            $infoMergeRefs = ['B8:O8','P8:Y8','Z8:'.$lastColumn.'8','B9:O9','P9:Y9','Z9:'.$lastColumn.'9'];
+        }
+
         $rows = [
             $this->xlsxRow(1, [], 12),
             $this->xlsxRow(2, [['AB', 'ព្រះរាជាណាចក្រកម្ពុជា', 13]], 22.8),
@@ -2133,9 +2176,9 @@ class ReportsController
             $this->xlsxRow(4, [['AB', 'KINGDOM OF CAMBODIA', 15]], 15),
             $this->xlsxRow(5, [['AB', 'NATION RELIGION KING', 15]], 15),
             $this->xlsxRow(6, [['A', 'បញ្ជីសម្រង់វ្មានសិស្ស', 8]], 36.6),
-            $this->xlsxRow(7, [['A', 'Class Attendance List Grade ' . $classLabel . ' for ' . $reportDate->format('F'), 14]], 23.4),
-            $this->xlsxRow(8, [['B', 'ឈ្មោះគ្រូ', 12], ['H', 'មុវិជ្ជា', 12], ['R', 'បន្ទប់', 12], ['Z', 'ពលសិក្សា', 12]], 23.4),
-            $this->xlsxRow(9, [['B', 'Teacher : ______________________', 15], ['H', 'Subject : ______________________', 15], ['R', 'Room : ______________________', 15], ['Z', 'Session : ' . ($sessionLabel ?: '-'), 15]], 21.6),
+            $this->xlsxRow(7, [['A', 'Class Attendance List '.(!empty($filters['attendance_gep'])?'':'Grade ') . $classLabel . ' for ' . $reportDate->format('F').(!empty($filters['attendance_gep'])?' | '.($filters['attendance_term_label']??''):''), 14]], 23.4),
+            $this->xlsxRow(8, $infoKhmerCells, 23.4),
+            $this->xlsxRow(9, $infoEnglishCells, 21.6),
             $this->xlsxRow(10, [['A', '*ចំណាំ/Note : ✓ = វ្មាន/Present , T = មកយឺ/Tardy , E = អវ្មានមានច្បាប់/Excused Absence , U = អវ្មានគ្មានច្បាប់/Unexcused Absence', 12]], 19.95),
         ];
 
@@ -2151,7 +2194,7 @@ class ReportsController
         $headerRow2[] = [$totalEnd, 'E+U', 26];
         $rows[] = $this->xlsxRow(12, $headerRow2, 19.95);
 
-        $mergeRefs = ['AB2:' . $lastColumn . '2', 'AB3:' . $lastColumn . '3', 'AB4:' . $lastColumn . '4', 'AB5:' . $lastColumn . '5', 'A6:' . $lastColumn . '6', 'A7:' . $lastColumn . '7', 'B8:G8', 'H8:Q8', 'R8:Y8', 'Z8:' . $lastColumn . '8', 'B9:G9', 'H9:Q9', 'R9:Y9', 'Z9:' . $lastColumn . '9', 'A10:' . $lastColumn . '10', 'F11:' . $dateEnd . '11', $totalStart . '11:' . $totalEnd . '11', 'A11:A12', 'B11:B12', 'C11:C12', 'D11:D12', 'E11:E12'];
+        $mergeRefs = ['AB2:' . $lastColumn . '2', 'AB3:' . $lastColumn . '3', 'AB4:' . $lastColumn . '4', 'AB5:' . $lastColumn . '5', 'A6:' . $lastColumn . '6', 'A7:' . $lastColumn . '7', ...$infoMergeRefs, 'A10:' . $lastColumn . '10', 'F11:' . $dateEnd . '11', $totalStart . '11:' . $totalEnd . '11', 'A11:A12', 'B11:B12', 'C11:C12', 'D11:D12', 'E11:E12'];
 
         foreach ($enrollments as $index => $row) {
             $khmerRow = 13 + ($index * 2);
@@ -2328,6 +2371,7 @@ class ReportsController
                         '<Default Extension="jpg" ContentType="image/jpeg"/>',
                     ],
                     'gif' => ['<Default Extension="gif" ContentType="image/gif"/>'],
+                    'svg' => ['<Default Extension="svg" ContentType="image/svg+xml"/>'],
                     default => ['<Default Extension="png" ContentType="image/png"/>'],
                 };
             })
@@ -2633,6 +2677,7 @@ JS;
         return match (mime_content_type($path)) {
             'image/jpeg' => 'jpeg',
             'image/gif' => 'gif',
+            'image/svg+xml' => 'svg',
             default => 'png',
         };
     }
@@ -3201,6 +3246,7 @@ JS;
 
     public function gradeClassLabel(StudentEnrollment $enrollment): string
     {
+        if($enrollment->getAttribute('report_class_label'))return $enrollment->getAttribute('report_class_label');
         $grade = trim((string) ($enrollment->grade?->grade_short_name ?: $enrollment->grade?->grade));
         $class = trim((string) ($enrollment->schoolClass?->class_name ?? ''));
 

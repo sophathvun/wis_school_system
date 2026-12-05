@@ -1,9 +1,12 @@
 import {createSeatPicker} from './scholarshipSeatPicker.js';
 import {renderPagination} from './helpers/pagination.js';
+import {initReportMonthPicker} from './helpers/reportMonthPicker.js';
+import '../css/components/gep-attendance-list-filters.css';
 
 const root=document.querySelector('[data-gep-student-list]');
 if(root){
     const form=root.querySelector('[data-student-list-filters]');
+    initReportMonthPicker(form.querySelector('input[name="month"]'));
     const filterCard=root.querySelector('.gep-student-filter-card');
     const filterToggle=root.querySelector('[data-student-filter-toggle]');
     const mobile=matchMedia('(max-width:600px)');
@@ -16,7 +19,7 @@ if(root){
     setFiltersExpanded(!mobile.matches);
     filterToggle.addEventListener('click',()=>setFiltersExpanded(filterCard.dataset.expanded!=='true'));
     mobile.addEventListener('change',()=>setFiltersExpanded(!mobile.matches));
-    const labels=()=>root.querySelectorAll('.scholarship-field').forEach(field=>field.classList.toggle('has-value',Boolean(field.querySelector('select')?.value)));
+    const labels=()=>root.querySelectorAll('.scholarship-field').forEach(field=>field.classList.toggle('has-value',Boolean(field.querySelector('select,input[name]')?.value)));
     root.querySelectorAll('.scholarship-field select').forEach(select=>{
         select.dataset.placeholder=select.multiple?(select.name==='level_ids[]'?'All levels':'All classes'):'';createSeatPicker(select);
         const search=select.closest('.scholarship-field').querySelector('.scholarship-select-menu>input');

@@ -10,6 +10,7 @@ class GepReportPermissions
     public const SECTIONS = [
         'student-list' => ['label' => 'Student List', 'icon' => 'ti-list-details'],
         'student-contact-list' => ['label' => 'Student Contact List', 'icon' => 'ti-address-book'],
+        'attendance-list' => ['label' => 'Stu. Attendance List', 'icon' => 'ti-calendar-check'],
         'withdrawn-students' => ['label' => 'Withdrawn Students', 'icon' => 'ti-user-minus'],
         'graduated-certificates' => ['label' => 'Graduated Certificates', 'icon' => 'ti-certificate'],
         'student-statistics-detail' => ['label' => 'Stu. Statistics (Detail)', 'icon' => 'ti-chart-bar'],

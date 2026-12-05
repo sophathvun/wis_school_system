@@ -398,6 +398,55 @@ it('scopes the GEP student list to report campuses and cascades placement filter
     expect(fn()=>$report->payload(($this->request)([],'GET')))->toThrow(HttpException::class);
 });
 
+it('prepares GEP blank monthly attendance lists with separate class registers and WIS exports',function(){
+    $this->withoutVite();
+    $this->controller->save(($this->request)($this->payload));
+    $first=GepEnrollment::first();
+    $profile=$first->gepStudent;$profile->update(['profile'=>[...$profile->profile,'full_name_en'=>'=Literal GEP Student','full_name_kh'=>'សិស្ស','gender'=>'F']]);
+    DB::table('tb_gep_group')->insert(['id'=>2,'session_name'=>'Evening','group_code'=>'E']);
+    DB::table('tb_gep_class')->insert(['id'=>2,'class_name'=>'B','sort_order'=>2]);
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'group_id'=>2]));
+    $this->controller->save(($this->request)([...$this->payload,'source'=>'new','full_name_en'=>'CLASS B STUDENT','student_id'=>null,'class_id'=>2]));
+    $this->controller->save(($this->request)([...$this->payload,'source'=>'new','full_name_en'=>'WITHDRAWN STUDENT','student_id'=>null]));
+    GepEnrollment::latest('id')->first()->update(['enrollment_status'=>'withdrawn']);
+    $logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    $branding=Mockery::mock(App\Support\GepReportBranding::class);$branding->shouldReceive('logo')->andReturn($logo);app()->instance(App\Support\GepReportBranding::class,$branding);
+    $report=app(App\Http\Controllers\GepAttendanceListReportController::class);
+    $scope=['term_assignment_id'=>1,'campus_id'=>1,'month'=>'2028-02','report_date'=>'2028-02-01'];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['attendanceEnrollments'])->toHaveCount(3)->and($data['total'])->toBe(3);
+    $preview=view('gep._student-list-report-content',$data+['errors'=>new \Illuminate\Support\ViewErrorBag])->render();
+    expect($preview)->toContain('REPORT PREVIEW','name="month"','Class Attendance List','Level 1 - A','E+U','2026 / Term 1')->not->toContain('WITHDRAWN STUDENT');
+    $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();
+    expect($print)->toContain($logo,'GEP Report Logo','data-report-action="close"','size:A4 landscape','February','29','Full-Time / E','CLASS B STUDENT','Teacher :','Room :','Session :')->not->toContain('Subject :');
+    expect(substr_count($print,'attendance-print-layout"'))->toBe(3);
+    $single=$report->payload(($this->request)([...$scope,'class_ids'=>[2]],'GET'));
+    expect($single['total'])->toBe(1);
+    $bytes=$report->download(($this->request)($scope,'GET'),'xlsx')->getContent();
+    $path=tempnam(sys_get_temp_dir(),'gep-attendance-test-');file_put_contents($path,$bytes);
+    try{
+        $zip=new ZipArchive;expect($zip->open($path))->toBeTrue();
+        $book=new DOMDocument;$book->loadXML($zip->getFromName('xl/workbook.xml'));
+        expect($book->getElementsByTagName('sheet')->length)->toBe(3);
+        $xml=implode('',array_map(fn($i)=>$zip->getFromName('xl/worksheets/sheet'.$i.'.xml'),range(1,3)));
+        expect($xml)->toContain('Class Attendance List Level','2026 / Term 1','=Literal GEP Student','E+U','orientation="landscape"','Teacher :','Room :','Session :','B8:O8')->not->toContain('<f>','WITHDRAWN STUDENT','Subject :');
+        expect($zip->getFromName('xl/media/report-logo.png'))->toBe(base64_decode(explode(',',$logo)[1]));
+    }finally{$zip->close();unlink($path);}
+    $pdf=$report->download(($this->request)($scope,'GET'),'pdf')->getContent();
+    expect($pdf)->toStartWith('%PDF-');
+    if(getenv('GEP_ATTENDANCE_LIST_QA')){
+        file_put_contents(storage_path('app/private/gep-attendance-list-qa.pdf'),$pdf);
+        file_put_contents(storage_path('app/private/gep-attendance-list-qa.html'),$print);
+        file_put_contents(storage_path('app/private/gep-attendance-list-preview-qa.html'),$preview);
+    }
+    expect(fn()=>$report->download(($this->request)(['term_assignment_id'=>1],'GET'),'xlsx'))->toThrow(HttpException::class);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'month'=>'2028-13'],'GET')))->toThrow(ValidationException::class);
+    ($this->campusUser)();
+    expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.attendance-list.view']);
+    expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
 it('exports all filtered GEP student list rows with the GEP report logo and preview pagination',function(){
     $this->controller->save(($this->request)($this->payload));
     $first=GepEnrollment::first();$base=$first->getAttributes();unset($base['id']);

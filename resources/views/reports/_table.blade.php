@@ -700,7 +700,7 @@
     $attendanceDays = $attendanceDate->daysInMonth;
     $attendanceFirst = $enrollments->first();
     $attendanceGradeClass = $attendanceFirst
-        ? trim(($attendanceFirst?->grade?->grade_short_name ?: $attendanceFirst?->grade?->grade ?: '') . ($attendanceFirst?->schoolClass?->class_name ?? ''))
+        ? ($attendanceFirst?->report_class_label ?: trim(($attendanceFirst?->grade?->grade_short_name ?: $attendanceFirst?->grade?->grade ?: '') . ($attendanceFirst?->schoolClass?->class_name ?? '')))
         : 'Selected Class';
     $attendanceCampus = $attendanceFirst?->campus?->campus_name_en
         ?: ($campuses->firstWhere('id', (int) ($filters['campus_id'] ?? 0))?->campus_name_en ?: '');
@@ -711,7 +711,7 @@
     $attendanceSessionShort = $attendanceFirst?->session?->session_short_name ?: '';
     $attendanceBranding = \App\Models\BrandingSetting::current();
     $attendanceLogoPath = $attendanceBranding?->report_logo_1_path ?: $attendanceBranding?->report_logo_2_path;
-    $attendanceLogoUrl = isset($pdfLogoSrc) && $pdfLogoSrc ? $pdfLogoSrc : ($attendanceLogoPath ? asset('storage/' . ltrim($attendanceLogoPath, '/')) : asset('storage/school_logo/wis_logo.png'));
+    $attendanceLogoUrl = ($attendanceGep??false) ? ($attendanceLogoOverride??null) : (isset($pdfLogoSrc) && $pdfLogoSrc ? $pdfLogoSrc : ($attendanceLogoPath ? asset('storage/' . ltrim($attendanceLogoPath, '/')) : asset('storage/school_logo/wis_logo.png')));
     $attendanceRows = $enrollments->values();
     $attendancePrintedAt = now('Asia/Phnom_Penh')->format('n/j/Y g:i:s A');
     $attendancePrintLayout = (bool) ($attendancePrintLayout ?? false);
@@ -728,7 +728,7 @@
 @php
     $attendanceFirst = $attendanceRows->first();
     $attendanceGradeClass = $attendanceFirst
-        ? trim(($attendanceFirst?->grade?->grade_short_name ?: $attendanceFirst?->grade?->grade ?: '') . ($attendanceFirst?->schoolClass?->class_name ?? ''))
+        ? ($attendanceFirst?->report_class_label ?: trim(($attendanceFirst?->grade?->grade_short_name ?: $attendanceFirst?->grade?->grade ?: '') . ($attendanceFirst?->schoolClass?->class_name ?? '')))
         : 'Selected Class';
     $attendanceCampus = $attendanceFirst?->campus?->campus_name_en
         ?: ($filters['campus_id'] ?? null ? \App\Models\SchoolInfo::whereKey($filters['campus_id'])->value('campus_name_en') : '');
@@ -738,19 +738,20 @@
         ?: ($attendanceFirst?->session?->session_short_name ?: '');
     $attendanceSessionShort = $attendanceFirst?->session?->session_short_name ?: '';
 @endphp
-<div class="attendance-teacher-report {{ $attendancePrintLayout ? 'attendance-print-layout' : 'attendance-preview-layout' }}">
+<div class="attendance-teacher-report {{ ($attendanceGep??false)?'attendance-gep-report':'' }} {{ $attendancePrintLayout ? 'attendance-print-layout' : 'attendance-preview-layout' }}">
     <div class="attendance-teacher-heading">
-        @if($attendancePrintLayout)
+        @if($attendancePrintLayout || ($attendanceGep??false))
             <div class="attendance-teacher-left">
-                <img class="attendance-teacher-logo-img" src="{{ $attendanceLogoUrl }}" alt="School Logo">
+                @if($attendanceLogoUrl)<img class="attendance-teacher-logo-img" src="{{ $attendanceLogoUrl }}" alt="{{ ($attendanceGep??false)?'GEP Report Logo':'School Logo' }}">@endif
 
             </div>
         @endif
         <div class="attendance-teacher-center">
             <div class="attendance-title-kh">បញ្ជីសម្រង់វត្តមានសិស្ស</div>
-            <div class="attendance-title-en">Class Attendance List Grade&nbsp;&nbsp; {{ $attendanceGradeClass }} &nbsp;&nbsp; for&nbsp; {{ $attendanceDate->format('F') }}</div>
+            <div class="attendance-title-en">Class Attendance List {{ ($attendanceGep??false)?'':'Grade' }}&nbsp;&nbsp; {{ $attendanceGradeClass }} &nbsp;&nbsp; for&nbsp; {{ $attendanceDate->format('F') }}</div>
+            @if($attendanceGep??false)<div class="attendance-term-label">{{ $attendanceTermLabel }} | {{ $attendanceCampus }}</div>@endif
         </div>
-        @if($attendancePrintLayout)
+        @if($attendancePrintLayout || ($attendanceGep??false))
             <div class="attendance-teacher-right">
                 <div class="attendance-motto-kh"><div>ព្រះរាជាណាចក្រកម្ពុជា</div><div class="attendance-motto-kh-line">ជាតិ សាសនា ព្រះមហាក្សត្រ</div></div>
                 <div class="attendance-motto-en">KINGDOM OF CAMBODIA<br>NATION&nbsp;&nbsp;&nbsp; RELIGION&nbsp;&nbsp;&nbsp; KING</div>
@@ -764,10 +765,12 @@
                 <div class="attendance-info-kh">ឈ្មោះគ្រូ</div>
                 <div class="attendance-info-en"><strong>Teacher :</strong> <span class="attendance-blank"></span></div>
             </div>
+            @unless($attendanceGep??false)
             <div class="attendance-info-item">
                 <div class="attendance-info-kh">មុខវិជ្ជា</div>
                 <div class="attendance-info-en"><strong>Subject :</strong> <span class="attendance-blank"></span></div>
             </div>
+            @endunless
             <div class="attendance-info-item">
                 <div class="attendance-info-kh">បន្ទប់</div>
                 <div class="attendance-info-en"><strong>Room :</strong> <span class="attendance-blank"></span></div>
@@ -837,6 +840,12 @@
     .attendance-teacher-left { text-align: center; }
     .attendance-teacher-right { text-align: center; align-self: start; }
     .attendance-teacher-logo-img { width: 258px; height: auto; object-fit: contain; }
+    .attendance-teacher-report.attendance-gep-report .attendance-teacher-heading { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:3mm; }
+    .attendance-gep-report .attendance-teacher-left { grid-column:1; grid-row:1; align-self:start; text-align:left; }
+    .attendance-gep-report .attendance-teacher-right { grid-column:2; grid-row:1; align-self:start; justify-self:end; }
+    .attendance-gep-report .attendance-teacher-center { grid-column:1/-1; grid-row:2; }
+    .attendance-gep-report .attendance-info-lines { grid-template-columns:1.2fr 1fr 1fr; }
+    .attendance-teacher-report.attendance-gep-report .attendance-teacher-logo-img { display:block; width:72mm; max-width:100%; max-height:35mm; height:auto; object-fit:contain; object-position:top left; transform:translateY(4mm); }
     .attendance-school-kh { font-family: var(--khmer-font-siemreap), 'Khmer OS Siemreap', 'Khmer OS Siem Reap', serif; font-size: .52rem; line-height: 1.1; }
     .attendance-school-en { font-size: .38rem; line-height: 1.1; }
     .attendance-office { font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; margin-top: .25rem; line-height: 1.05; }
