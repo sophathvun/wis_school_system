@@ -290,6 +290,65 @@ it('reports GEP detail statistics for one or all permitted campuses with approve
     expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
 });
 
+it('exports CEN statistics with template styled campus rosters and formula totals',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $first=GepEnrollment::first();
+    $first->gepStudent->update(['profile'=>[...$first->gepStudent->profile,'full_name_en'=>'=Literal Student','date_of_birth'=>'2010-01-01']]);
+    DB::table('tb_gep_student')->where('id',$first->gep_student_id)->update(['student_identifier'=>'000123']);
+    $snapshot=[...$first->getAttributes(),'withdrawn_on'=>'2026-11-26'];
+    DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$first->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot)]);
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $report=app(App\Http\Controllers\GepStudentStatisticsDetailController::class);$scope=['term_assignment_id'=>1,'month'=>'2026-11'];
+    $check=function($bytes,$names){
+        $path=tempnam(sys_get_temp_dir(),'gep-cen-test-');file_put_contents($path,$bytes);$zip=new ZipArchive;
+        try{
+            expect($zip->open($path))->toBeTrue();
+            for($i=0;$i<$zip->numFiles;$i++)if(str_ends_with($zip->getNameIndex($i),'.xml')){
+                $part=new DOMDocument;expect($part->loadXML($zip->getFromIndex($i)))->toBeTrue();
+                $compatibility=new DOMXPath($part);
+                $compatibility->registerNamespace('mc','http://schemas.openxmlformats.org/markup-compatibility/2006');
+                foreach($compatibility->query('//*[@mc:Ignorable]') as $node){
+                    foreach(preg_split('/\s+/',trim($node->getAttributeNS('http://schemas.openxmlformats.org/markup-compatibility/2006','Ignorable'))) as $prefix){
+                        expect($node->lookupNamespaceURI($prefix),$zip->getNameIndex($i).' declares ignorable prefix '.$prefix)->not->toBeNull();
+                    }
+                }
+            }
+            $doc=new DOMDocument;$doc->loadXML($zip->getFromName('xl/workbook.xml'));
+            expect(array_map(fn($s)=>$s->getAttribute('name'),iterator_to_array($doc->getElementsByTagName('sheet'))))->toBe($names);
+            $sheet=new DOMDocument;$sheet->loadXML($zip->getFromName('xl/worksheets/sheet1.xml'));$xp=new DOMXPath($sheet);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            expect($xp->evaluate('string(//s:c[@r="I11"]/s:f)'))->toBe('SUM(C11,E11,G11)')
+                ->and($xp->evaluate('string(//s:c[@r="C12"]/s:f)'))->toBe('SUM(C11:C11)');
+            return [$zip->getFromName('xl/worksheets/sheet1.xml'),$zip->getFromName('xl/worksheets/sheet2.xml')];
+        }finally{$zip->close();unlink($path);}
+    };
+    $download=$report->download(($this->request)($scope,'GET'),'xlsx-cen');
+    expect($download->headers->get('Content-Disposition'))->toBe('attachment; filename="NOVEMBER_2026_GEP Student_Statistics.xlsx"');
+    $bytes=$download->getContent();
+    [$statistics,$roster]=$check($bytes,['Statistics','BKK','STD']);
+    expect($statistics)->toContain('Student Statistics for November 2026','SUM(C12,C15)','Group M')->not->toContain('2013-2014');
+    expect($roster)->toContain('Student Name List (BKK)','=Literal Student','000123','COUNTA(F8:F8)','DATEDIF(D8,TODAY()')->not->toContain('<f>=Literal');
+    $data=$report->payload(($this->request)($scope,'GET'),true);
+    expect($data['listRecords'])->toHaveCount($data['grand']['total']);
+    $withLogo=$data;
+    $withLogo['logo']='data:image/png;base64,'.base64_encode(\Illuminate\Http\UploadedFile::fake()->image('gep.png',80,20)->getContent());
+    $logoBytes=app(App\Support\GepCenStatisticsExport::class)->xlsx($withLogo);
+    $logoPath=tempnam(sys_get_temp_dir(),'gep-cen-logo-');file_put_contents($logoPath,$logoBytes);$logoZip=new ZipArchive;
+    try{
+        expect($logoZip->open($logoPath))->toBeTrue();
+        foreach([1,2,3] as $sheet)expect($logoZip->getFromName('xl/worksheets/_rels/sheet'.$sheet.'.xml.rels'))->toContain('drawing'.$sheet.'.xml')
+            ->and($logoZip->getFromName('xl/drawings/drawing'.$sheet.'.xml'))->toContain('r:embed="rId1"')
+            ->and($logoZip->getFromName('xl/drawings/_rels/drawing'.$sheet.'.xml.rels'))->toContain('../media/image1.png');
+    }finally{$logoZip->close();unlink($logoPath);}
+    $check($report->download(($this->request)([...$scope,'campus_id'=>1],'GET'),'xlsx-cen')->getContent(),['Statistics','BKK']);
+    if(getenv('GEP_CEN_QA'))file_put_contents(storage_path('app/private/gep-cen-qa.xlsx'),$bytes);
+    ($this->campusUser)();
+    expect($report->payload(($this->request)($scope,'GET'),true)['listRecords']->pluck('campus_id')->unique()->all())->toBe([1]);
+    expect(fn()=>$report->download(($this->request)([...$scope,'campus_id'=>2],'GET'),'xlsx-cen'))->toThrow(HttpException::class);
+    ($this->campusUser)(['gep-reports.student-statistics-detail.view']);
+    expect(fn()=>$report->download(($this->request)($scope,'GET'),'xlsx-cen'))->toThrow(HttpException::class);
+});
+
 it('summarizes GEP campuses by configured level order with distinct and new counts and exports',function(){
     $this->withoutVite();
     $this->controller->save(($this->request)($this->payload));
@@ -417,6 +476,7 @@ it('prepares GEP blank monthly attendance lists with separate class registers an
     expect($data['attendanceEnrollments'])->toHaveCount(3)->and($data['total'])->toBe(3);
     $preview=view('gep._student-list-report-content',$data+['errors'=>new \Illuminate\Support\ViewErrorBag])->render();
     expect($preview)->toContain('REPORT PREVIEW','name="month"','Class Attendance List','Level 1 - A','E+U','2026 / Term 1')->not->toContain('WITHDRAWN STUDENT');
+    expect($preview)->toContain('data-premium-date-picker','data-premium-date-today','data-premium-date-input','name="report_date" value="2028-02-01"');
     $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();
     expect($print)->toContain($logo,'GEP Report Logo','data-report-action="close"','size:A4 landscape','February','29','Full-Time / E','CLASS B STUDENT','Teacher :','Room :','Session :')->not->toContain('Subject :');
     expect(substr_count($print,'attendance-print-layout"'))->toBe(3);

@@ -1,12 +1,15 @@
 import {createSeatPicker} from './scholarshipSeatPicker.js';
 import {renderPagination} from './helpers/pagination.js';
 import {initReportMonthPicker} from './helpers/reportMonthPicker.js';
+import {initPremiumDatePicker} from './premiumDatePicker.js';
 import '../css/components/gep-attendance-list-filters.css';
 
 const root=document.querySelector('[data-gep-student-list]');
 if(root){
     const form=root.querySelector('[data-student-list-filters]');
     initReportMonthPicker(form.querySelector('input[name="month"]'));
+    const reportDate=form.querySelector('[data-premium-date-picker]');
+    if(reportDate)initPremiumDatePicker(reportDate);
     const filterCard=root.querySelector('.gep-student-filter-card');
     const filterToggle=root.querySelector('[data-student-filter-toggle]');
     const mobile=matchMedia('(max-width:600px)');
@@ -28,6 +31,8 @@ if(root){
     labels();
     let filterSubmitTimer;
     form.addEventListener('change',event=>{
+        // Only committed, valid filter values should refresh the report; the editable date display has no submitted name.
+        if(!event.target.name || !form.checkValidity())return;
         clearTimeout(filterSubmitTimer);
         if(event.target.multiple&&[...event.target.selectedOptions].some(option=>option.value==='')){
             [...event.target.options].forEach(option=>option.selected=false);

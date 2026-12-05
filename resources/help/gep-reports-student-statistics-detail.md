@@ -33,6 +33,10 @@ Click **Print** for an **A4 landscape** preview, or **PDF** to download the same
 
 Use **Excel** to download the selected term, month, and campus statistics as a workbook with the same grouped columns, payment counts, campus sections, subtotals, and grand total. The column headers repeat on printed Excel pages. Payment subtotals and the grand total also use formulas.
 
+The **Excel** menu offers **Statistics** and **Statistics and List Report (CEN)**. The CEN option follows the monthly CEN template: a **Statistics** worksheet followed by a student-list worksheet for each campus in the selected report. Choosing one campus exports only that campus; **All campuses** includes every permitted campus represented in the report.
+
+CEN student lists use the same month-end enrollment eligibility as the statistics. They include Full Name, Gender, DOB, Age, Student ID, Level, Group, Class Type, and Remark. Student IDs remain text so leading zeros are preserved. Age recalculates from DOB using today's date, as in the sample. Class totals, campus subtotals, the grand total, and each campus list's student total use Excel formulas. The CEN statistics sheet follows the sample's columns, including Campus and Remarks; payment counts remain available in the regular Statistics export.
+
 Excel totals use formulas: each class total adds Groups M, A, and E; campus subtotals add class rows; the final total adds campus subtotals. Editing exported figures recalculates these totals in Excel.
 
 If a class has no students in a session group, that group's Total and Female cells are blank in the preview and all exports. Subtotals and the grand total still show zero values.

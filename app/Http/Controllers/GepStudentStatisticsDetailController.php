@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
 
 class GepStudentStatisticsDetailController
 {
-    public function payload(Request $request): array
+    public function payload(Request $request,bool $includeRoster=false): array
     {
         abort_unless(GepReportPermissions::allows($request->user(),'student-statistics-detail'),403);
         $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','month'=>'nullable|date_format:Y-m']);
@@ -48,7 +48,12 @@ class GepStudentStatisticsDetailController
         $title='Student Statistics for '.CarbonImmutable::parse($filters['month'].'-01')->format('F Y');
         $termLabel=$term->academicYear->academic_year.' / '.$term->term->term_name;
         $logo=app(GepReportBranding::class)->logo();
-        return compact('filters','campuses','terms','term','title','termLabel','logo')+$summary;
+        $data=compact('filters','campuses','terms','term','title','termLabel','logo')+$summary;
+        if($includeRoster){
+            $end=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString();
+            $data['listRecords']=$records->filter(fn($record)=>GepStudentStatisticsDetail::includedAt($record,$end))->values();
+        }
+        return $data;
     }
 
     public function index(Request $request)
@@ -58,8 +63,14 @@ class GepStudentStatisticsDetailController
 
     public function download(Request $request,string $format)
     {
-        abort_unless(in_array($format,['print','pdf','xlsx']),404);
-        $data=$this->payload($request);
+        abort_unless(in_array($format,['print','pdf','xlsx','xlsx-cen']),404);
+        $data=$this->payload($request,$format==='xlsx-cen');
+        if($format==='xlsx-cen'){
+            $filename=strtoupper(CarbonImmutable::parse($data['filters']['month'].'-01')->format('F_Y')).'_GEP Student_Statistics.xlsx';
+            return response(app(\App\Support\GepCenStatisticsExport::class)->xlsx($data))
+            ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->header('Content-Disposition','attachment; filename="'.$filename.'"')->header('Cache-Control','private, no-store');
+        }
         if($format==='print')return response()->view('gep.student-statistics-detail-print',$data)->header('Cache-Control','private, no-store');
         if($format==='xlsx')return response(app(\App\Support\GepStatisticsDetailExport::class)->xlsx($data))
             ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

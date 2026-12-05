@@ -143,6 +143,9 @@ class AttendanceRecordExport
                 // Normalize uploaded formats to PNG so Excel can display WebP/GIF/JPEG photos too.
                 $resource = imagecreatefromstring($bytes);
                 if (!$resource) throw new \RuntimeException('Unable to decode report image.');
+                // GD otherwise discards PNG alpha on save, turning transparent
+                // areas and antialiased logo edges into opaque black pixels.
+                imagesavealpha($resource, true);
                 ob_start(); imagepng($resource); $png = ob_get_clean(); imagedestroy($resource);
                 }
                 $id = $index + 1; $imageTypes[$extension] = $extension === 'svg' ? 'image/svg+xml' : 'image/png';

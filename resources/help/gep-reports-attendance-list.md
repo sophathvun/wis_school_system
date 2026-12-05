@@ -5,6 +5,8 @@
 3. Select one or more **Levels** and **Classes**, or leave them empty for all available levels and classes. Optionally narrow by Class Type, Group, Student, or Enrollment Status.
 4. Choose the **Month**. Filters refresh the preview automatically. Dropdowns are searchable, and campus choices follow the selected term.
 
+**Report Date** uses the premium calendar. Choose a day, click **Today**, or type a date such as `05-Dec-2026` or `05-12-2026`. Press Enter or leave the field to apply a valid typed date. Invalid dates stay in the field for correction without refreshing the report.
+
 The report follows the WIS Attendance List format: Khmer and English names, GEP Student ID, gender, group, one blank column per day of the selected month, and blank **T** and **E+U** totals. It is a blank register for recording attendance; it does not copy recorded Daily Attendance marks. Withdrawn enrollments are excluded.
 
 ## Print or export

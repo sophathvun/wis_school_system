@@ -8,5 +8,5 @@
 [data-gep-student-list] .report-month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
 [data-gep-student-list] .report-month-option{padding:.6rem;border:0;border-radius:8px;background:transparent;color:var(--tblr-body-color)}
 [data-gep-student-list] .report-month-option:hover,[data-gep-student-list] .report-month-option:focus-visible,[data-gep-student-list] .report-month-option[aria-pressed=true]{background:var(--tblr-primary-lt,#eef2ff);color:var(--tblr-primary,#3973cf)}
-[data-gep-student-list] .scholarship-field>input[type=date]{height:56px;padding:1.25rem 1rem .35rem;border:1px solid #6b5bd6;border-radius:14px}
+[data-gep-student-list] .scholarship-field>[data-premium-date-input]{height:56px;padding:1.25rem 2.75rem .35rem 1rem;border:1px solid #6b5bd6;border-radius:14px}
 [data-gep-student-list] .attendance-term-label{margin-top:.35rem;text-align:center}

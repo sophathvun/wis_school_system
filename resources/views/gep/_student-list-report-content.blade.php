@@ -14,7 +14,7 @@
                 @endunless
                 @if($attendanceList??false)
                     <div class="scholarship-field"><label for="student-list-month">Month</label><input id="student-list-month" name="month" type="month" class="form-control" value="{{ $filters['month'] }}"></div>
-                    <div class="scholarship-field"><label for="student-list-report-date">Report Date</label><input id="student-list-report-date" name="report_date" type="date" class="form-control" value="{{ $filters['report_date'] }}"></div>
+                    @include('gep._attendance-date',['dateId'=>'student-list-report-date','dateName'=>'report_date','dateLabel'=>'Report Date','dateValue'=>$filters['report_date']])
                 @endif
                 </div>
             </form>

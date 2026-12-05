@@ -5,6 +5,12 @@ use Carbon\CarbonImmutable;
 
 class GepStudentStatisticsDetail
 {
+    public static function includedAt($record,string $endDate): bool
+    {
+        return !($record->enrolled_on && $record->enrolled_on->toDateString()>$endDate)
+            && $record->enrollment_status!=='pending'
+            && !($record->enrollment_status==='withdrawn' && (!$record->withdrawn_on || $record->withdrawn_on->toDateString()<=$endDate));
+    }
     public static function emptyCounts(): array
     {
         return array_fill_keys(['m_total','m_female','a_total','a_female','e_total','e_female','total','female','old','new','monthly','cumulative','paid','unpaid'],0);
@@ -27,9 +33,7 @@ class GepStudentStatisticsDetail
             return $id;
         };
         foreach($enrollments as $r){
-            if($r->enrolled_on&&$r->enrolled_on->toDateString()>$end)continue;
-            if($r->enrollment_status==='pending')continue;
-            if($r->enrollment_status==='withdrawn'&&(!$r->withdrawn_on||$r->withdrawn_on->toDateString()<=$end))continue;
+            if(!self::includedAt($r,$end))continue;
             $id=$ensure($r);$counts=&$rows[$id]['counts'];
             $female=in_array(strtolower(trim($r->gepStudent->profile['gender']??'')),['f','female'],true)?1:0;
             $group=strtoupper(trim($r->group?->group_code??''));
