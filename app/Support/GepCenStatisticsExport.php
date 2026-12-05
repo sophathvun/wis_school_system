@@ -11,7 +11,7 @@ class GepCenStatisticsExport
 {
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     private const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-    private array $layout;
+    protected array $layout;
 
     public function xlsx(array $data): string
     {
@@ -32,6 +32,11 @@ class GepCenStatisticsExport
             $used[]=mb_strtolower($name);
             $sheets[]=['name'=>$name,...$this->roster($data,$campus['name'],$records)];
         }
+        return $this->package($data,$sheets);
+    }
+
+    protected function package(array $data,array $sheets): string
+    {
         $base=app(AttendanceRecordExport::class)->tableXlsx('','',[''],[],[10],$data['logo']);
         $path=tempnam(sys_get_temp_dir(),'gep-cen-');file_put_contents($path,$base);$zip=new ZipArchive;
         try{
@@ -115,7 +120,7 @@ class GepCenStatisticsExport
         return $this->sheet($layout,['A6'=>'Student Name List ('.$campus.')'],$rows,$merges,'J',$rn,7,'portrait',(bool)$data['logo']);
     }
 
-    private function sheet(array $layout,array $titles,string $rows,array $merges,string $lastColumn,int $lastRow,int $headerRows,string $orientation,bool $logo): array
+    protected function sheet(array $layout,array $titles,string $rows,array $merges,string $lastColumn,int $lastRow,int $headerRows,string $orientation,bool $logo): array
     {
         $header=new DOMDocument;$header->loadXML('<sheetData xmlns="'.self::NS.'">'.implode('',$layout['header']).'</sheetData>');$xp=new DOMXPath($header);$xp->registerNamespace('s',self::NS);
         foreach($titles as $ref=>$title){$cell=$xp->query('//s:c[@r="'.$ref.'"]')->item(0);if(!$cell)continue;while($cell->firstChild)$cell->removeChild($cell->firstChild);$cell->setAttribute('t','inlineStr');$is=$header->createElementNS(self::NS,'is');$text=$header->createElementNS(self::NS,'t');$text->appendChild($header->createTextNode($title));$is->appendChild($text);$cell->appendChild($is);}
@@ -125,7 +130,7 @@ class GepCenStatisticsExport
         return compact('xml','lastColumn','lastRow','headerRows');
     }
 
-    private function row(int $number,array $values,array $styles,float $height): string
+    protected function row(int $number,array $values,array $styles,float $height): string
     {
         $xml='<row r="'.$number.'" ht="'.$height.'" customHeight="1">';
         foreach($values as $index=>$value){
@@ -138,5 +143,5 @@ class GepCenStatisticsExport
         return $xml.'</row>';
     }
 
-    private function escape(string $value): string { return htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/','',$value),ENT_XML1|ENT_QUOTES,'UTF-8'); }
+    protected function escape(string $value): string { return htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/','',$value),ENT_XML1|ENT_QUOTES,'UTF-8'); }
 }

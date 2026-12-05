@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
 
 class GepStudentStatisticsDetailController
 {
-    public function payload(Request $request,bool $includeRoster=false): array
+    public function payload(Request $request,bool $includeRoster=false,bool $includeMovements=false): array
     {
         abort_unless(GepReportPermissions::allows($request->user(),'student-statistics-detail'),403);
         $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','month'=>'nullable|date_format:Y-m']);
@@ -27,6 +27,10 @@ class GepStudentStatisticsDetailController
         $historyCampusIds=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')
             ->where('after_values->term_assignment_id',$term->id)->whereIn('after_values->campus_id',$campuses->pluck('id'))
             ->distinct()->pluck('after_values->campus_id as report_campus_id');
+        $transferCampusIds=DB::table('tb_gep_enrollment_history')->where('action','transferred')
+            ->where('before_values->term_assignment_id',$term->id)->whereIn('before_values->campus_id',$campuses->pluck('id'))
+            ->distinct()->pluck('before_values->campus_id as report_campus_id');
+        $historyCampusIds=$historyCampusIds->merge($transferCampusIds);
         $campuses=$campuses->whereIn('id',$termCampusIds->merge($historyCampusIds)->map(fn($id)=>(int)$id)->unique())->values();
         if(!empty($filters['campus_id'])&&!$campuses->contains('id',(int)$filters['campus_id']))unset($filters['campus_id']);
         $filters['month']??=now('Asia/Bangkok')->format('Y-m');
@@ -53,6 +57,30 @@ class GepStudentStatisticsDetailController
             $end=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString();
             $data['listRecords']=$records->filter(fn($record)=>GepStudentStatisticsDetail::includedAt($record,$end))->values();
         }
+        if($includeMovements){
+            $start=$filters['month'].'-01';
+            $end=CarbonImmutable::parse($start)->endOfMonth()->toDateString();
+            $withdrawals->load(['gepStudent','group']);
+            // This list covers withdrawals in the selected term, independent
+            // of the report month used by the statistics and transfer list.
+            $data['dropRecords']=$withdrawals
+                ->unique(fn($r)=>implode(':',[$r->campus_id,$r->level_id,$r->class_id,$r->class_type_id,$r->id,$r->withdrawn_on?->toDateString()]))->values();
+            $history=DB::table('tb_gep_enrollment_history')->where('action','transferred')
+                ->where('before_values->term_assignment_id',$term->id)->whereIn('before_values->campus_id',$ids)->orderBy('id')->get();
+            $snapshots=new Collection;$transfers=collect();
+            foreach($history as $event){
+                $before=json_decode($event->before_values,true)??[];$after=json_decode($event->after_values,true)??[];
+                $date=$after['effective_on']??null;
+                if(!$date || $date<$start || $date>$end)continue;
+                $source=(new GepEnrollment)->forceFill([...$before,'id'=>$event->enrollment_id]);
+                $destination=(new GepEnrollment)->forceFill([...$after,'id'=>$event->enrollment_id]);
+                $snapshots->push($source,$destination);
+                $transfers->push(['before'=>$source,'after'=>$destination,'date'=>$date,'reason'=>$after['reason']??'','notes'=>$after['transfer_notes']??'']);
+            }
+            $snapshots->load(['gepStudent','campus','level','schoolClass','group']);
+            $data['transferRecords']=$transfers;
+            $data['exportCampuses']=$campuses->whereIn('id',$ids)->values();
+        }
         return $data;
     }
 
@@ -63,8 +91,15 @@ class GepStudentStatisticsDetailController
 
     public function download(Request $request,string $format)
     {
-        abort_unless(in_array($format,['print','pdf','xlsx','xlsx-cen']),404);
-        $data=$this->payload($request,$format==='xlsx-cen');
+        abort_unless(in_array($format,['print','pdf','xlsx','xlsx-cen','xlsx-campus']),404);
+        $data=$this->payload($request,in_array($format,['xlsx-cen','xlsx-campus']),$format==='xlsx-campus');
+        if($format==='xlsx-campus'){
+            $campus=$data['exportCampuses']->count()===1?$data['exportCampuses']->first()->campus_name_en:'ALL_CAMPUSES';
+            $filename=preg_replace('/[^A-Za-z0-9 _-]/','_',$campus.'_'.$data['term']->academicYear->academic_year.'-'.$data['term']->term->term_name).'_Statistics_List_Report.xlsx';
+            return response(app(\App\Support\GepCampusStatisticsExport::class)->xlsx($data))
+                ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                ->header('Content-Disposition','attachment; filename="'.$filename.'"')->header('Cache-Control','private, no-store');
+        }
         if($format==='xlsx-cen'){
             $filename=strtoupper(CarbonImmutable::parse($data['filters']['month'].'-01')->format('F_Y')).'_GEP Student_Statistics.xlsx';
             return response(app(\App\Support\GepCenStatisticsExport::class)->xlsx($data))

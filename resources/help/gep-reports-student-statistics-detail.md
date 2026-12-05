@@ -37,7 +37,9 @@ The **Excel** menu offers **Statistics** and **Statistics and List Report (CEN)*
 
 CEN student lists use the same month-end enrollment eligibility as the statistics. They include Full Name, Gender, DOB, Age, Student ID, Level, Group, Class Type, and Remark. Student IDs remain text so leading zeros are preserved. Age recalculates from DOB using today's date, as in the sample. Class totals, campus subtotals, the grand total, and each campus list's student total use Excel formulas. The CEN statistics sheet follows the sample's columns, including Campus and Remarks; payment counts remain available in the regular Statistics export.
 
-Excel totals use formulas: each class total adds Groups M, A, and E; campus subtotals add class rows; the final total adds campus subtotals. Editing exported figures recalculates these totals in Excel.
+Choose **Statistics and List Report (Campus)** for the campus template workbook. It includes **Statistics**, plus **Student List**, **Transfer Drop**, and **New Students** sheets for each selected campus. All campuses exports separate campus sheets. Student lists follow the statistics' month-end eligibility; New Students includes the eligible enrollments marked New. Transfer Drop shows outgoing transfers dated in the selected Report Month. Its Drop Out List includes all recorded withdrawals in the selected term, regardless of Report Month, including withdrawal history retained after re-enrollment. Drop means withdrawn. Empty transfer and withdrawal lists total zero. Transfer details use recorded source and destination placements. Student IDs and phone numbers are stored as text.
+
+Excel totals use formulas: each class total adds Groups M, A, and E; campus subtotals add class rows; the final total adds campus subtotals. Campus workbook lists also have formula counts for students, transfers, withdrawals, and new students. Editing exported figures recalculates these totals in Excel.
 
 If a class has no students in a session group, that group's Total and Female cells are blank in the preview and all exports. Subtotals and the grand total still show zero values.
 

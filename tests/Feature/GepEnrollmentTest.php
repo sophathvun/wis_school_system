@@ -349,6 +349,65 @@ it('exports CEN statistics with template styled campus rosters and formula total
     expect(fn()=>$report->download(($this->request)($scope,'GET'),'xlsx-cen'))->toThrow(HttpException::class);
 });
 
+it('exports campus statistics lists monthly transfers term withdrawals and new students using template formulas',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $first=GepEnrollment::first();
+    $first->gepStudent->update(['profile'=>[...$first->gepStudent->profile,'home_phone'=>'012345678']]);
+    DB::table('tb_gep_student')->where('id',$first->gep_student_id)->update(['student_identifier'=>'000123']);
+    $before=$first->getAttributes();
+    foreach([
+        ['withdrawn',[...$before,'withdrawn_on'=>'2026-11-25','withdrawal_reason'=>'Monthly withdrawal']],
+        ['withdrawn',[...$before,'withdrawn_on'=>'2026-10-25','withdrawal_reason'=>'Earlier withdrawal']],
+        ['withdrawn',[...$before,'withdrawn_on'=>'2026-12-25','withdrawal_reason'=>'Later term withdrawal']],
+        ['withdrawn',[...$before,'term_assignment_id'=>2,'withdrawn_on'=>'2026-10-25','withdrawal_reason'=>'Other term withdrawal']],
+        ['transferred',[...$before,'campus_id'=>2,'effective_on'=>'2026-11-26','reason'=>'Monthly transfer']],
+        ['transferred',[...$before,'campus_id'=>2,'effective_on'=>'2026-12-26','reason'=>'Future transfer']],
+    ] as [$action,$after])DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$first->id,'action'=>$action,'before_values'=>json_encode($before),'after_values'=>json_encode($after)]);
+    $logo=Mockery::mock(App\Support\GepReportBranding::class);$logo->shouldReceive('logo')->andReturn(null);app()->instance(App\Support\GepReportBranding::class,$logo);
+    $report=app(App\Http\Controllers\GepStudentStatisticsDetailController::class);$scope=['term_assignment_id'=>1,'month'=>'2026-11'];
+    $check=function($response,$names){
+        $path=tempnam(sys_get_temp_dir(),'gep-campus-test-');file_put_contents($path,$response->getContent());$zip=new ZipArchive;
+        try{
+            expect($zip->open($path))->toBeTrue();
+            $workbook=new DOMDocument;$workbook->loadXML($zip->getFromName('xl/workbook.xml'));
+            expect(array_map(fn($s)=>$s->getAttribute('name'),iterator_to_array($workbook->getElementsByTagName('sheet'))))->toBe($names);
+            $parts=[];
+            foreach($names as $index=>$name){
+                $xml=$zip->getFromName('xl/worksheets/sheet'.($index+1).'.xml');$doc=new DOMDocument;expect($doc->loadXML($xml))->toBeTrue();
+                $xp=new DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                $rows=array_map(fn($r)=>(int)$r->getAttribute('r'),iterator_to_array($xp->query('//s:sheetData/s:row')));
+                expect($rows)->toBe(array_values(array_unique($rows)));$sorted=$rows;sort($sorted);expect($rows)->toBe($sorted);
+                $parts[$name]=$xml;
+            }
+            expect($zip->getFromName('xl/styles.xml'))->not->toContain('Ignorable');
+            return $parts;
+        }finally{$zip->close();unlink($path);}
+    };
+    $response=$report->download(($this->request)($scope,'GET'),'xlsx-campus');
+    $parts=$check($response,['Statistics','Student List BKK','Transfer Drop BKK','New Students BKK','Student List STD','Transfer Drop STD','New Students STD']);
+    expect($parts['Statistics'])->toContain('SUM(D7,F7,H7)','SUM(D7:D7)','SUM(D8,D11)','Paid','Unpaid');
+    expect($parts['Student List BKK'])->toContain('000123','COUNTA(E7:E7)')->not->toContain('OTHER CAMPUS STUDENT');
+    expect($parts['Transfer Drop BKK'])->toContain('Monthly transfer','Monthly withdrawal','Earlier withdrawal','Later term withdrawal','012345678','COUNT(A11:A13)','COUNT(M11:M13)','Drop Out List (Selected Term)')->not->toContain('Future transfer','Other term withdrawal');
+    expect($parts['Transfer Drop STD'])->toContain('<f>COUNT(M11:M11)</f><v>0</v>');
+    expect($parts['New Students BKK'])->toContain('000123','COUNTA(D10:D10)','GEP New Enrolment');
+    if(getenv('GEP_CAMPUS_QA'))file_put_contents(storage_path('app/private/gep-campus-qa.xlsx'),$response->getContent());
+    $single=$report->download(($this->request)([...$scope,'campus_id'=>1],'GET'),'xlsx-campus');
+    expect($single->headers->get('Content-Disposition'))->toBe('attachment; filename="BKK_2026-Term 1_Statistics_List_Report.xlsx"');
+    $check($single,['Statistics','Student List BKK','Transfer Drop BKK','New Students BKK']);
+    ($this->campusUser)();
+    $check($report->download(($this->request)($scope,'GET'),'xlsx-campus'),['Statistics','Student List BKK','Transfer Drop BKK','New Students BKK']);
+    expect(fn()=>$report->download(($this->request)([...$scope,'campus_id'=>2],'GET'),'xlsx-campus'))->toThrow(HttpException::class);
+    // An outgoing transfer must remain available after the final student leaves a campus.
+    $first->update(['campus_id'=>2]);
+    DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->delete();
+    $empty=$check($report->download(($this->request)($scope,'GET'),'xlsx-campus'),['Statistics','Student List BKK','Transfer Drop BKK','New Students BKK']);
+    expect($empty['Statistics'])->toContain('SUM(0)')->and($empty['Transfer Drop BKK'])->toContain('Monthly transfer')
+        ->and($empty['Student List BKK'])->toContain('No students')->not->toContain('OTHER CAMPUS STUDENT');
+    ($this->campusUser)(['gep-reports.student-statistics-detail.view']);
+    expect(fn()=>$report->download(($this->request)($scope,'GET'),'xlsx-campus'))->toThrow(HttpException::class);
+});
+
 it('summarizes GEP campuses by configured level order with distinct and new counts and exports',function(){
     $this->withoutVite();
     $this->controller->save(($this->request)($this->payload));
