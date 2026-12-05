@@ -27,9 +27,9 @@ function transcriptPrintTestRows(): \Illuminate\Support\Collection
 
 dataset('transcript print modes', [
     'primary cover' => ['primary', 'cover', 2],
-    'primary content' => ['primary', 'content', 9],
+    'primary content' => ['primary', 'content', 8],
     'secondary cover' => ['secondary', 'cover', 2],
-    'secondary content' => ['secondary', 'content', 11],
+    'secondary content' => ['secondary', 'content', 10],
 ]);
 
 it('uses UTF-8 and bundled Khmer fonts in all standalone transcript print modes', function ($level, $mode) {

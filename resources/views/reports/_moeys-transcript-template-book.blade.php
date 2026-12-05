@@ -9,13 +9,13 @@
             'cover' => ['page-1.jpg', 'page-2.jpg'],
             'content_intro' => 'page-3.jpg',
             'content_repeat' => 'page-4.jpg',
-            'repeat_count' => 10,
+            'repeat_count' => 9,
         ]
         : [
             'cover' => ['page-1.jpg', 'page-2.jpg'],
             'content_intro' => 'page-3.jpg',
             'content_repeat' => 'page-4.jpg',
-            'repeat_count' => 8,
+            'repeat_count' => 7,
         ];
     $templateImage = static function (string $file) use ($templateBase, $templatePdfMode, $templateLevel): string {
         $path = $templateBase . DIRECTORY_SEPARATOR . $file;
