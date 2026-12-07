@@ -21,6 +21,10 @@ class EnsureWmiPermission
             'registrations.allocate'=>'settings.room-seats.assign',
             'candidate-reports'=>'preliminary-round.candidates.'.(string)$request->route('format'),
             'date-time.update'=>'settings.date-time.update',
+            'online.settings'=>'settings.online-registration.update',
+            'online.qr'=>'settings.online-registration',
+            'online.show','online.receipt'=>'preliminary-round.online-applications',
+            'online.review'=>'preliminary-round.online-applications.'.($request->input('action')==='confirm'?'confirm':($request->input('stage')==='ir'?'confirm':'payment')),
             default=>'view',
         };
         if($name==='registrations.enrollments'){

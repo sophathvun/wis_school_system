@@ -14,6 +14,8 @@ class WmiPermissions
     {
         return [
             'preliminary-round.pre-registration'=>['create'=>'Register Students (all campuses)','update'=>'Edit Student Registrations','delete'=>'Delete Student Registrations'],
+            'preliminary-round.online-applications'=>['payment'=>'Review / Verify Online Payments (Accountant)','confirm'=>'Review / Confirm Online Students (IR)'],
+            'settings.online-registration'=>['update'=>'Publish Online Registration and QR Code'],
             'preliminary-round.candidates'=>['print'=>'Print Candidate Reports','excel'=>'Export Candidate Reports to Excel','pdf'=>'Download Candidate Reports as PDF'],
             'preliminary-round.exam-card'=>['print'=>'Print Exam Cards','excel'=>'Export Exam Cards to Excel','pdf'=>'Download Exam Cards as PDF'],
             'preliminary-round.scoring'=>['update'=>'Enter / Update Scores'],

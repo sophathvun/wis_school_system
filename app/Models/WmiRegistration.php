@@ -13,4 +13,5 @@ class WmiRegistration extends Model
     public function school(){return $this->belongsTo(WmiSchool::class,'wmi_school_id');}
     public function enrollment(){return $this->belongsTo(StudentEnrollment::class,'enrollment_id');}
     public function registeredBy(){return $this->belongsTo(User::class,'registered_by');}
+    public function getRegisteredByLabelAttribute(): string{return $this->registration_channel==='online'?'Online Applicant':($this->registeredBy?->name?:'—');}
 }

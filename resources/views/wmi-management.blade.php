@@ -19,6 +19,10 @@
     <div class="wmi-content">
         @if($section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true))
             @include('wmi._registrations')
+        @elseif($section==='settings' && $tab==='online-registration')
+            @include('wmi._online-settings')
+        @elseif($section==='preliminary-round' && $tab==='online-applications')
+            @include('wmi._online-applications')
         @elseif($section==='settings' && $tab==='academic-year')
             @include('wmi._years')
         @elseif($section==='settings' && $tab==='exam-centers')

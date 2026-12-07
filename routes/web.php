@@ -1,5 +1,9 @@
 <?php
 use Illuminate\Support\Facades\Route;
+Route::get('/wmi/register/{token}',[\App\Http\Controllers\WmiOnlineController::class,'form'])->middleware('throttle:60,1')->name('wmi-public.form');
+Route::post('/wmi/register/{token}',[\App\Http\Controllers\WmiOnlineController::class,'submit'])->middleware('throttle:8,1')->name('wmi-public.submit');
+Route::get('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'status'])->middleware('throttle:60,1')->name('wmi-public.status');
+Route::post('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'resubmit'])->middleware('throttle:8,1')->name('wmi-public.resubmit');
 use App\Http\Controllers\AcademicYearController;
 use App\Http\Controllers\GradeController;
 use App\Http\Controllers\SchoolClassController;
@@ -687,6 +691,11 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     });
     Route::middleware(\App\Http\Middleware\EnsureWmiPermission::class)->group(function () {
     Route::get('/wmi-management', [\App\Http\Controllers\WmiManagementController::class,'index'])->name('wmi-management.index');
+    Route::put('/wmi-management/online-registration/{year}',[\App\Http\Controllers\WmiOnlineController::class,'settings'])->name('wmi-management.online.settings');
+    Route::get('/wmi-management/online-registration/{setting}/qr.svg',[\App\Http\Controllers\WmiOnlineController::class,'qr'])->name('wmi-management.online.qr');
+    Route::get('/wmi-management/online-applications/{application}',[\App\Http\Controllers\WmiOnlineController::class,'show'])->name('wmi-management.online.show');
+    Route::get('/wmi-management/online-applications/{application}/receipt',[\App\Http\Controllers\WmiOnlineController::class,'receipt'])->name('wmi-management.online.receipt');
+    Route::post('/wmi-management/online-applications/{application}/review',[\App\Http\Controllers\WmiOnlineController::class,'review'])->name('wmi-management.online.review');
     Route::get('/wmi-management/students/template', [\App\Http\Controllers\WmiStudentCsvController::class,'template'])->name('wmi-management.students.template');
     Route::get('/wmi-management/students/export', [\App\Http\Controllers\WmiStudentCsvController::class,'export'])->name('wmi-management.students.export');
     Route::post('/wmi-management/students/import', [\App\Http\Controllers\WmiStudentCsvController::class,'import'])->name('wmi-management.students.import');

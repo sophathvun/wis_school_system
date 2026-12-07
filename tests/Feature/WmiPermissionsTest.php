@@ -136,6 +136,16 @@ it('opens the first permitted settings tab and denies unassigned tabs',function 
     $this->postJson(route('wmi-management.registrations.allocate'),['wmi_exam_center_id'=>$this->center->id,'capacity'=>25])->assertOk();
 });
 
+it('keeps Accountant and IR online review grants separate in the permission catalog',function(){
+    $accountant=grantWmiPermissions(['wmi-management.preliminary-round.online-applications.payment']);
+    expect(WmiPermissions::allows($accountant,'wmi-management.preliminary-round.online-applications'))->toBeTrue()
+        ->and(WmiPermissions::allows($accountant,'wmi-management.preliminary-round.online-applications.payment'))->toBeTrue()
+        ->and(WmiPermissions::allows($accountant,'wmi-management.preliminary-round.online-applications.confirm'))->toBeFalse()
+        ->and(WmiPermissions::allows($accountant,'wmi-management.settings.online-registration.update'))->toBeFalse();
+    $ir=grantWmiPermissions(['wmi-management.preliminary-round.online-applications.confirm']);
+    expect(WmiPermissions::allows($ir,'wmi-management.preliminary-round.online-applications.confirm'))->toBeTrue();
+});
+
 it('honors department and user grants and ignores inactive role grants across campus changes',function () {
     $user=grantWmiPermissions(['wmi-management.preliminary-round.candidates']);
     DB::table('users')->where('id',1)->update(['active_campus_id'=>2]);

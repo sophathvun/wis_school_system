@@ -46,7 +46,7 @@
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
                         <div class="wmi-list-inline"><span><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span><span><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</span></div>
-                        <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registeredBy?->name?:'?' }}</div>
+                        <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registered_by_label }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered Date:</span> {{ $record->created_at?->format('d-M-Y')?:'?' }}</div>
                     </td>
                     <td data-label="Action"><div class="wmi-list-actions">

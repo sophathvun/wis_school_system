@@ -36,7 +36,7 @@ class WmiStudentCsvController
         return $this->download('wmi-students-'.now()->format('Ymd-His').'.csv',function()use($query){
             foreach($query->lazy(500) as $r)yield [
                 $r->reference,$r->year->year,$r->student_source,$r->student_code,$r->student_name,$r->student_name_kh,$r->date_of_birth?->format('Y-m-d'),$r->gender,$r->current_grade,$r->grade_contest,
-                $r->campus_study,$r->campus_registered,$r->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$r->school?->name_en,$r->center->name,$r->phone_number,$r->telegram_number,$r->email_address,$r->wmi_id_number,$r->room_no,$r->seat_no,$r->remark,$r->created_at?->format('Y-m-d H:i:s'),$r->registeredBy?->name,
+                $r->campus_study,$r->campus_registered,$r->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$r->school?->name_en,$r->center->name,$r->phone_number,$r->telegram_number,$r->email_address,$r->wmi_id_number,$r->room_no,$r->seat_no,$r->remark,$r->created_at?->format('Y-m-d H:i:s'),$r->registered_by_label,
             ];
         },[...WmiStudentCsv::HEADERS,'registered_by']);
     }

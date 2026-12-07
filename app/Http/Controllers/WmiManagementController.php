@@ -9,6 +9,7 @@ class WmiManagementController
     public const SECTIONS = [
         'preliminary-round'=>['label'=>'Preliminary Round','icon'=>'ti-flag','tabs'=>[
             'pre-registration'=>['Pre Registration','ti-user-plus','Prepare student registrations for the preliminary round.'],
+            'online-applications'=>['Online Applications','ti-world','Review online registrations, verify payment and confirm candidates.'],
             'candidates'=>['List of Candidates','ti-users','Review the candidates registered for the preliminary round.'],
             'exam-card'=>['Exam Card','ti-id-badge','Prepare candidate examination cards.'],
             'scoring'=>['Scoring','ti-pencil-check','Manage preliminary examination scores.'],
@@ -22,6 +23,7 @@ class WmiManagementController
             'schools'=>['Assign Schools','ti-school','Organize schools participating in the WMI examination.'],
             'room-seats'=>['Assign Rooms & Seats','ti-armchair','Allocate rooms and seats to registered candidates.'],
             'date-time'=>['Assign Date/Time','ti-clock','Plan examination dates and times.'],
+            'online-registration'=>['Online Registration','ti-qrcode','Publish the public registration link and QR code.'],
             'awarding-ceremony'=>['Awarding Ceremony','ti-award','Plan the WMI awarding ceremony.'],
         ]],
         'import-export'=>['label'=>'Import/Export Data','icon'=>'ti-file-import','tabs'=>[]],
@@ -74,6 +76,8 @@ class WmiManagementController
             $linkedSchoolIds=\App\Models\WmiSchool::linkedIds($schools->modelKeys());
         }
         $registrationData=$section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true)?app(WmiRegistrationController::class)->pageData($request):[];
+        if(($section==='settings'&&$tab==='online-registration')||($section==='preliminary-round'&&$tab==='online-applications'))
+            $registrationData=app(WmiOnlineController::class)->pageData($request,$tab);
         if($section==='settings' && $tab==='date-time'){
             $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id']]);
             $scheduleYears=\App\Models\WmiYear::orderByDesc('year')->get();

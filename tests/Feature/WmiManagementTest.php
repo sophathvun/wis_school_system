@@ -12,6 +12,8 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_18_000004_create_wmi_schools.php'))->up();
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
     (require database_path('migrations/2026_11_18_000006_create_wmi_registrations.php'))->up();
+    \Illuminate\Support\Facades\Schema::create('access_permissions',function(\Illuminate\Database\Schema\Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
+    (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
 });
 
