@@ -29,6 +29,35 @@ it('previews the exact historical correction without writing',function(){
         ->and(DB::table('tb_student_enrollment_history')->count())->toBe(0);
 });
 
+it('previews and corrects only student 12140192 historical campus with audit and safe reruns',function(){
+    DB::table('tb_student')->where('id',1)->update(['student_id'=>'12140192']);
+    DB::table('tb_school_info')->where('id',1)->update(['campus_name_en'=>'SUN']);
+    DB::table('tb_school_info')->insert(['id'=>2,'campus_name_en'=>'STD']);
+    $before=DB::table('tb_student_enrollment')->where('id',1)->first();
+    $other=DB::table('tb_student_enrollment')->where('id',2)->first();
+    $this->artisan('students:correct-12140192-campus')->assertSuccessful();
+    expect(DB::table('tb_student_enrollment')->where('id',1)->first())->toEqual($before);
+    $this->artisan('students:correct-12140192-campus',['--apply'=>true,'--by'=>'operator@example.test'])->assertSuccessful();
+    $after=DB::table('tb_student_enrollment')->where('id',1)->first();
+    expect($after->campus_id)->toBe(2)->and($after->grade_id)->toBe($before->grade_id)->and($after->class_id)->toBe($before->class_id)
+        ->and($after->session_id)->toBe($before->session_id)->and($after->enrollment_status)->toBe('completed')
+        ->and(DB::table('tb_student_enrollment')->where('id',2)->first())->toEqual($other)
+        ->and(DB::table('tb_student_enrollment_history')->orderBy('id')->pluck('campus_id')->all())->toBe([1,2]);
+    $this->artisan('students:correct-12140192-campus',['--apply'=>true,'--by'=>'operator@example.test'])->assertSuccessful();
+    expect(DB::table('tb_student_enrollment_history')->count())->toBe(2);
+});
+
+it('refuses a campus correction when the actor or historical enrollment is ambiguous',function(){
+    DB::table('tb_student')->where('id',1)->update(['student_id'=>'12140192']);
+    DB::table('tb_school_info')->where('id',1)->update(['campus_name_en'=>'SUN']);
+    DB::table('tb_school_info')->insert(['id'=>2,'campus_name_en'=>'STD']);
+    $this->artisan('students:correct-12140192-campus',['--apply'=>true])->assertFailed();
+    DB::table('tb_student_enrollment')->insert(['id'=>3,...$this->row]);
+    $this->artisan('students:correct-12140192-campus',['--apply'=>true,'--by'=>'operator@example.test'])->assertFailed();
+    expect(DB::table('tb_student_enrollment')->where('id',1)->value('campus_id'))->toBe(1)
+        ->and(DB::table('tb_student_enrollment_history')->count())->toBe(0);
+});
+
 it('corrects only the requested historical grade with original and corrected audit snapshots and safe reruns',function(){
     $other=DB::table('tb_student_enrollment')->where('id',2)->first();
     $this->artisan('students:correct-2215259-grade',['--apply'=>true,'--by'=>'operator@example.test'])->assertSuccessful();
