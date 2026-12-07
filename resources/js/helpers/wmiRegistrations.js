@@ -1,6 +1,7 @@
 import {showConfirm,showError,showSuccess} from './sweet-alert2.js';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
 import {setupWmiRegistrationFilters} from './wmiRegistrationFilters.js';
+import {setupWmiBirthDate} from './wmiBirthDate.js';
 
 export function setupWmiRegistrations() {
     const root=document.querySelector('[data-wmi-registrations]');if(!root)return;
@@ -8,6 +9,7 @@ export function setupWmiRegistrations() {
     const error=form.querySelector('[data-registration-error]'),save=form.querySelector('[data-registration-save]');
     const token=document.querySelector('meta[name="csrf-token"]')?.content;
     const fields=['wmi_year_id','wmi_exam_center_id','student_source','enrollment_id','wmi_school_id','student_name','student_name_kh','date_of_birth','gender','current_grade','grade_contest','campus_study','phone_number','telegram_number','email_address','remark'];
+    const birthDate=setupWmiBirthDate(form);
     const pickers=new Map();
     document.querySelectorAll('.wmi-registration-modal [data-registration-picker]').forEach(select=>pickers.set(select,setupWmiYearPicker(select,select.dataset.registrationPicker)));
     const studentSelect=document.getElementById('wmiRegStudent');
@@ -51,6 +53,7 @@ export function setupWmiRegistrations() {
         form.querySelectorAll('[data-snapshot]').forEach(input=>{input.readOnly=western||input.name==='campus_study';});
         form.elements.gender.disabled=western;form.elements.wmi_school_id.disabled=western;form.elements.wmi_school_id.required=!western;
         form.elements.student_name.required=!western;form.elements.current_grade.required=!western;form.elements.gender.required=!western;
+        birthDate.sync(western);
         if(!western)form.elements.campus_study.value='Other';syncSchoolType();syncTelegram();sync();
     };
     const examAt=document.getElementById('wmiRegExamAt'),centerSelect=form.elements.wmi_exam_center_id;
@@ -80,6 +83,7 @@ export function setupWmiRegistrations() {
     const registrar=document.getElementById('wmiRegRegistrar');
     const snapshot=(data)=>{
         ['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','email_address'].forEach(key=>{form.elements[key].value=data[key]??'';});
+        birthDate.sync(true);
         syncTelegram();sync();
     };
     const search=async()=>{

@@ -145,13 +145,13 @@ class WmiRegistrationController
             'student_source'=>['required','in:western,other'],'enrollment_id'=>['nullable','required_if:student_source,western','integer','exists:tb_student_enrollment,id'],
             'wmi_school_id'=>['nullable','required_if:student_source,other','integer','exists:wmi_schools,id'],
             'student_name'=>['nullable','required_if:student_source,other','string','max:255'],'student_name_kh'=>['nullable','string','max:255'],
-            'date_of_birth'=>['nullable','date_format:Y-m-d','before_or_equal:today'],'gender'=>['nullable','required_if:student_source,other','in:M,F'],
+            'date_of_birth'=>['nullable','date_format:Y-m-d',Rule::when($request->input('student_source')==='other', 'before_or_equal:'.now('Asia/Phnom_Penh')->subYearsNoOverflow(3)->format('Y-m-d'), 'before_or_equal:today')],'gender'=>['nullable','required_if:student_source,other','in:M,F'],
             'current_grade'=>['nullable','required_if:student_source,other','string','max:100'],'grade_contest'=>['required',Rule::in(self::GRADES)],
             'registration_channel'=>['required','in:campus,online'],'registrar_campus_id'=>['nullable','required_if:registration_channel,campus','integer','exists:tb_school_info,id'],
             'phone_number'=>['nullable','string','max:40'],'telegram_number'=>['nullable','string','max:40'],'email_address'=>['nullable','email','max:255'],
             'room_no'=>['nullable','required_with:seat_no','integer','min:1','max:9999'],'seat_no'=>['nullable','required_with:room_no','integer','min:1','max:9999'],
             'remark'=>['nullable','string','max:2000'],
-        ]);
+        ], ['date_of_birth.before_or_equal'=>$request->input('student_source')==='other'?'The student must be at least 3 years old.':'The date of birth cannot be in the future.']);
         if($record && (int)$data['wmi_year_id']!==(int)$record->wmi_year_id) throw ValidationException::withMessages(['wmi_year_id'=>'The registration year cannot be changed. Create a separate registration for another WMI year.']);
         if($request->filled('room_no')||$request->filled('seat_no')||($record&&($record->room_no||$record->seat_no)&&($request->has('room_no')||$request->has('seat_no'))))
             abort_unless(\App\Support\WmiPermissions::current('settings.room-seats.assign'),403,'Room and seat changes require Assign Rooms and Seats permission.');

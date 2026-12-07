@@ -1031,6 +1031,11 @@ it('returns live promotion search results and rows scoped to the term filters an
     $query=function(array $params)use($controller){$request=($this->request)($params,'GET');$request->headers->set('Accept','application/json');return $controller->index($request)->getData(true);};
     $data=$query(['source_term'=>1,'search'=>'EXISTING']);
     expect($data['total'])->toBe(1)->and($data['students'][0]['name'])->toBe('EXISTING STUDENT')->and($data['rows'])->toContain('EXISTING STUDENT')->and(count($data['students']))->toBe(1);
+    expect($data['filters']['source_term'])->toBe(1)->and($data['student_filter_ready'])->toBeFalse()
+        ->and(array_column($data['source_options']['campus_id'],'id'))->toBe([1,2])
+        ->and($data['source_options']['level_id'][0])->toHaveKeys(['id','label'])
+        ->and(array_column($data['target_terms'],'id'))->toContain(2)
+        ->and($data['target_terms'][0])->toHaveKeys(['id','label','state']);
     $id=$data['students'][0]['id'];
     expect($query(['source_term'=>1,'search'=>$id])['total'])->toBe(1);
     expect($query(['source_term'=>2,'search'=>'EXISTING'])['total'])->toBe(0);
@@ -2012,6 +2017,13 @@ it('scopes the transfer student name dropdown to source filters and filters the 
     expect($selectedHtml)->toContain('Selected students','data-remove-student=','type="hidden" name="enrollments[]"')->not->toContain('data-select-all aria-label');
     expect(substr_count($selectedHtml,'data-remove-student='))->toBe(2);
     expect($multiple['records']->total())->toBe(2)->and($multiple['filters']['student_ids'])->toHaveCount(2);
+    $request=($this->request)(['source_term'=>1,'campus_id'=>1,'student_ids'=>[$rows->first()->gep_student_id,$rows->last()->gep_student_id]],'GET');
+    $request->headers->set('Accept','application/json');$json=$controller->index($request)->getData(true);
+    expect($json['filters']['campus_id'])->toBe(1)->and($json['selected_ids'])->toBe([$rows->first()->gep_student_id])
+        ->and(array_column($json['source_options']['campus_id'],'id'))->toBe([1,2])
+        ->and($json['source_options']['level_id'][0])->toHaveKeys(['id','label'])
+        ->and(array_column($json['student_options'],'id'))->toBe([$rows->first()->gep_student_id])
+        ->and($json['total'])->toBe(1)->and($json['rows'])->toContain('EXISTING STUDENT')->not->toContain('OTHER CAMPUS STUDENT');
     expect(fn()=>$controller->index(($this->request)(['source_term'=>1,'student_ids'=>range(1,51)],'GET')))->toThrow(ValidationException::class);
     $data=$controller->index(($this->request)(['source_term'=>1,'student_ids'=>[$rows->last()->gep_student_id]],'GET'))->getData();
     expect($data['sourceOptions']['students'])->toHaveCount(2)->and($data['records']->total())->toBe(1)
@@ -2186,7 +2198,15 @@ it('lists only active withdrawal candidates after all source filters and exclude
     $params=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'group_id'=>1];
     $data=$controller->index(($this->request)($params,'GET'))->getData();
     expect($data['sourceOptions']['students']->pluck('id')->all())->toBe([$rows->first()->gep_student_id]);
+    $request=($this->request)([...$params,'student_ids'=>$rows->pluck('gep_student_id')->all()],'GET');$request->headers->set('Accept','application/json');
+    $json=$controller->index($request)->getData(true);
+    expect($json['student_filter_ready'])->toBeTrue()->and($json['selected_ids'])->toBe([$rows->first()->gep_student_id])
+        ->and($json['filters']['group_id'])->toBe(1)->and($json['total'])->toBe(1)
+        ->and($json['source_options']['level_id'][0])->toHaveKeys(['id','label'])
+        ->and(array_column($json['student_options'],'id'))->toBe([$rows->first()->gep_student_id]);
     unset($params['group_id']);expect($controller->index(($this->request)($params,'GET'))->getData()['sourceOptions']['students'])->toHaveCount(0);
+    $request=($this->request)($params,'GET');$request->headers->set('Accept','application/json');$json=$controller->index($request)->getData(true);
+    expect($json['student_filter_ready'])->toBeFalse()->and($json['student_options'])->toBe([])->and($json['selected_ids'])->toBe([]);
     $permission=DB::table('access_permissions')->where('code','gep-students.withdrawal.withdraw')->value('id');
     expect(DB::table('access_role_permissions')->where('permission_id',$permission)->where('role_id',2)->count())->toBe(0);
 });
@@ -2473,7 +2493,49 @@ it('generates all missing QR codes across permitted campuses independent of filt
     expect(DB::table('tb_gep_student')->pluck('id_card_qr_code')->all())->toBe($tokens);
 });
 
+it('limits graduation options applications and confirmation to L12 while retaining earlier history',function(){
+    DB::table('tb_gep_level')->insert(['id'=>12,'level_name'=>'Level 12']);
+    $this->controller->save(($this->request)($this->payload));
+    $lower=GepEnrollment::firstOrFail();
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'level_id'=>12]));
+    $graduate=GepEnrollment::latest('id')->first();
+    $controller=app(App\Http\Controllers\GepGraduationController::class);
+    $parents=['source_term'=>1,'campus_id'=>1,'level_id'=>12,'class_id'=>1,'class_type_id'=>1,'group_id'=>1];
+    $request=($this->request)($parents,'GET');$request->headers->set('Accept','application/json');
+    $data=$controller->index($request)->getData(true);
+    expect($data['source_options']['level_id'])->toBe([['id'=>12,'label'=>'L12']])
+        ->and(array_column($data['student_options'],'id'))->toBe([$graduate->gep_student_id]);
+    $payload=['source_term'=>1,'enrollments'=>[$lower->id],'versions'=>[$lower->id=>hash('sha256',json_encode($lower->getAttributes()))],'graduation_date'=>'2026-11-30'];
+    expect(fn()=>$controller->apply(($this->request)($payload)))->toThrow(ValidationException::class);
+    expect(App\Models\GepGraduation::count())->toBe(0);
+    $controller->apply(($this->request)([...$payload,'enrollments'=>[$graduate->id],'versions'=>[$graduate->id=>hash('sha256',json_encode($graduate->getAttributes()))]]));
+    $record=App\Models\GepGraduation::sole();
+    DB::table('tb_gep_level')->where('id',12)->update(['level_name'=>'Level 11']);
+    expect(fn()=>$controller->change(($this->request)(['version'=>1]),$record->id,'confirm'))->toThrow(ValidationException::class);
+    expect($record->fresh()->status)->toBe('pending_result')
+        ->and($controller->index(($this->request)(['history_term'=>1],'GET'))->getData()['history']->total())->toBe(1);
+});
+
+it('returns graduation filter options and validated student selection for updates without reloading',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'L12']);
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $controller=app(App\Http\Controllers\GepGraduationController::class);
+    $query=function(array $params)use($controller){$request=($this->request)($params,'GET');$request->headers->set('Accept','application/json');return $controller->index($request)->getData(true);};
+    $data=$query(['source_term'=>1]);
+    expect($data['student_filter_ready'])->toBeFalse()->and($data['student_options'])->toBe([])
+        ->and(array_column($data['source_options']['campus_id'],'id'))->toBe([1]);
+    $parents=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1];
+    $data=$query([...$parents,'student_ids'=>[$row->gep_student_id]]);
+    expect($data['student_filter_ready'])->toBeTrue()->and($data['selected_ids'])->toBe([$row->gep_student_id])
+        ->and($data['student_options'][0]['id'])->toBe($row->gep_student_id)
+        ->and($data['source_options']['class_type_id'][0])->toHaveKeys(['id','label'])
+        ->and($data['rows'])->toContain('name="enrollments[]"','EXISTING STUDENT');
+    $data=$query([...$parents,'level_id'=>999,'student_ids'=>[$row->gep_student_id]]);
+    expect($data['student_filter_ready'])->toBeFalse()->and($data['selected_ids'])->toBe([])->and($data['student_options'])->toBe([]);
+});
+
 it('applies GEP graduation as pending result without a certificate or enrollment changes and excludes duplicate applications',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
     $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$before=$row->getAttributes();$profile=$row->gepStudent->toArray();$wis=DB::table('tb_student_enrollment')->get()->toJson();
     $controller=app(App\Http\Controllers\GepGraduationController::class);
     $params=['source_term'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'student_ids'=>[$row->gep_student_id]];
@@ -2492,6 +2554,7 @@ it('applies GEP graduation as pending result without a certificate or enrollment
 });
 
 it('confirms term pass without a certificate and cancels failed GEP graduation while preserving both audit events',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
     $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();$controller=app(App\Http\Controllers\GepGraduationController::class);
     $payload=['source_term'=>1,'enrollments'=>[$row->id],'versions'=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))],'graduation_date'=>'2026-11-30'];
     $controller->apply(($this->request)($payload));$record=App\Models\GepGraduation::firstOrFail();
@@ -2509,6 +2572,7 @@ it('confirms term pass without a certificate and cancels failed GEP graduation w
 });
 
 it('cancels pending graduation without overwriting a withdrawn enrollment and rejects changes to confirmed enrollments',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
     foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));$rows=GepEnrollment::orderBy('id')->get();
     $controller=app(App\Http\Controllers\GepGraduationController::class);
     $controller->apply(($this->request)(['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30']));
@@ -2522,6 +2586,7 @@ it('cancels pending graduation without overwriting a withdrawn enrollment and re
 });
 
 it('restricts graduation actions and history to granted campuses and rejects stale incomplete or ineligible batches atomically',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
     foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));$rows=GepEnrollment::orderBy('id')->get();
     $controller=app(App\Http\Controllers\GepGraduationController::class);
     $data=['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30'];

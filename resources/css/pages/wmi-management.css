@@ -9,6 +9,10 @@
 .wmi-online-settings .wmi-online-schedule-heading { display: flex; gap: 7px; align-items: center; margin: 4px 0 12px; font-size: .85rem; font-weight: 600; }
 .wmi-online-settings .wmi-time-label { font-size: .72rem; }
 .wmi-online-settings .wmi-time-control > .form-control { font-size: .95rem; }
+.wmi-registration-birth-date .date-picker > .form-label { top: 6px; left: 9px; font-size: .64rem; color: var(--tblr-primary); }
+.wmi-registration-birth-date .date-picker > .form-control { height: 52px; min-height: 52px; padding: 21px 46px 5px 14px; font-size: .82rem; }
+.wmi-registration-birth-date .date-picker > .date-picker-trigger { position: absolute; right: 6px; top: 7px; display: grid; place-items: center; width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 10px; }
+.wmi-registration-birth-date [data-birth-date-hint][hidden] { display: none !important; }
 .wmi-workspace { display: grid; grid-template-columns: 270px minmax(0,1fr); gap: 20px; align-items: start; }
 .wmi-navigation { overflow: hidden; }
 .wmi-navigation-header { min-height: 76px; display: flex; flex-wrap: nowrap; gap: 10px; justify-content: space-between; background: var(--tblr-primary); color: #fff; padding: 16px; }

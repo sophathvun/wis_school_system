@@ -12,6 +12,7 @@ class GepGraduationController
     private function candidates()
     {
         return GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group','termAssignment.academicYear','termAssignment.term'])
+            ->whereIn('level_id',GepLevel::all()->filter(fn($level)=>$level->canGraduate())->pluck('id'))
             ->whereNotNull('active_slot')->whereIn('enrollment_status',['active','completed'])
             ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('tb_gep_graduation as g')->whereNotNull('g.active_slot')
                 ->whereColumn('g.gep_student_id','tb_gep_enrollment.gep_student_id')->whereColumn('g.term_assignment_id','tb_gep_enrollment.term_assignment_id'));
@@ -49,7 +50,12 @@ class GepGraduationController
         if($clear||!$ready)unset($filters['student_ids']);
         $ids=array_values(array_intersect(array_map('intval',$filters['student_ids']??[]),$students->pluck('gep_student_id')->all()));$filters['student_ids']=$ids;
         $selected=$students->whereIn('gep_student_id',$ids)->values();
-        if($request->expectsJson())return response()->json(['rows'=>view('gep._graduation-selected',['selected'=>$selected])->render()]);
+        if($request->expectsJson())return response()->json([
+            'rows'=>view('gep._graduation-selected',['selected'=>$selected])->render(),
+            'filters'=>$filters,'student_filter_ready'=>$ready,'selected_ids'=>$ids,
+            'source_options'=>collect(['campus_id'=>'campus_name_en','level_id'=>'level_name','class_id'=>'class_name','class_type_id'=>'type_name','group_id'=>'session_name'])->map(fn($label,$field)=>$sourceOptions[$field]->map(fn($item)=>['id'=>$item->id,'label'=>$field==='level_id'?'L12':$item->$label])->values()),
+            'student_options'=>$students->map(fn($row)=>['id'=>$row->gep_student_id,'label'=>$row->gepStudent->student_identifier.' / '.($row->gepStudent->profile['full_name_kh']??'').' / '.($row->gepStudent->profile['full_name_en']??'Student')])->values(),
+        ]);
         $historyQuery=GepGraduation::with(['student','appliedBy','cancelledBy'])->whereIn('campus_id',$campuses->pluck('id'))
             ->when($filters['history_term']??null,fn($q,$id)=>$q->where('term_assignment_id',$id));
         [$historyOptions,$clearHistory]=$this->options($historyQuery,$filters,'history_',$campuses);
@@ -87,7 +93,7 @@ class GepGraduationController
             if(!GepTermAssignment::whereKey($data['source_term'])->lockForUpdate()->first())$fail('Choose an existing source term.');
             $ids=GepEnrollment::whereIn('id',$data['enrollments'])->pluck('gep_student_id');GepStudent::whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
             $rows=$this->candidates()->whereIn('id',$data['enrollments'])->orderBy('id')->lockForUpdate()->get();
-            if($rows->count()!==count($data['enrollments']))$fail('Some students are no longer eligible or already have a graduation for this term. Refresh the selection.');
+            if($rows->count()!==count($data['enrollments']))$fail('Only L12 students can graduate. Some students are no longer eligible or already have a graduation for this term. Refresh the selection.');
             foreach($rows as $row){
                 abort_unless(Access::allows($request->user(),'apply',(int)$row->campus_id),403);
                 if((int)$row->term_assignment_id!==(int)$data['source_term'])$fail('Every selected student must belong to the source term.');
@@ -119,6 +125,7 @@ class GepGraduationController
             $before=$record->toArray();
             if($action==='confirm'){
                 if(!$row||!in_array($row->enrollment_status,['active','completed'],true))$fail('The source enrollment is no longer active or completed. Cancel this application and review the student.');
+                if(!$row->level?->canGraduate())$fail('Only L12 students can graduate. Cancel this application and review the student level.');
                 abort_unless(Access::allows($request->user(),'confirm',(int)$row->campus_id),403);
                 foreach(['campus_id','level_id','class_id','class_type_id','group_id','term_assignment_id'] as $key)if((int)$row->$key!==(int)$record->$key)$fail('The student placement changed. Cancel and reapply with the correct enrollment.');
                 $snapshot=$record->snapshot;$snapshot['before_confirm']=$row->getAttributes();

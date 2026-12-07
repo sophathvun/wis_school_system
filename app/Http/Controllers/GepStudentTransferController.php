@@ -54,7 +54,12 @@ class GepStudentTransferController
         $targetCampuses=Access::campuses($request->user(),'transfer');
         $transferCampusIds=$targetCampuses->pluck('id');
         $canTransfer=$targetCampuses->isNotEmpty();
-        if($request->expectsJson())return response()->json(['rows'=>view('gep._student-transfer-rows',compact('records','filters','transferCampusIds'))->render()]);
+        if($request->expectsJson())return response()->json([
+            'rows'=>view('gep._student-transfer-rows',compact('records','filters','transferCampusIds'))->render(),
+            'total'=>$records->total(),'filters'=>$filters,'selected_ids'=>$filters['student_ids']??[],
+            'source_options'=>collect(['campus_id'=>'campus_name_en','level_id'=>'level_name','class_id'=>'class_name','group_id'=>'session_name'])->map(fn($label,$field)=>$sourceOptions[$field]->map(fn($item)=>['id'=>$item->id,'label'=>$item->$label])->values()),
+            'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
+        ]);
         $historyOptions=[];$history=$this->history($request,$historyFilters,$historyOptions);
         return view('gep.student-transfers',[
             'filters'=>$filters,'campuses'=>$campuses,'sourceOptions'=>$sourceOptions,'targetCampuses'=>$targetCampuses,'transferCampusIds'=>$transferCampusIds,'terms'=>$terms,

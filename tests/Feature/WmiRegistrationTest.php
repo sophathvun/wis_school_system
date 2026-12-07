@@ -133,6 +133,18 @@ it('registers external students without changing enrollment and allows any regis
         ->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
 });
 
+it('requires other school students to be at least three years old on registration and update',function(){
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-07 12:00:00','Asia/Phnom_Penh'));
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>'2023-12-08']))
+        ->assertUnprocessable()->assertJsonValidationErrors('date_of_birth')->assertJsonPath('errors.date_of_birth.0','The student must be at least 3 years old.');
+    expect(WmiRegistration::count())->toBe(0);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>'2023-12-07']))->assertCreated();
+    $record=WmiRegistration::sole();
+    $this->putJson(route('wmi-management.registrations.update',$record),array_replace($this->data,['date_of_birth'=>'2024-01-01']))
+        ->assertUnprocessable()->assertJsonValidationErrors('date_of_birth');
+    expect($record->fresh()->date_of_birth->format('Y-m-d'))->toBe('2023-12-07');
+});
+
 it('loads Western class names by academic year and campus and filters students by the chosen class',function(){
     $two=SchoolClass::create(['class_name'=>'2A']);$ten=SchoolClass::create(['class_name'=>'10A']);
     $otherYear=AcademicYear::create(['academic_year'=>'2026-2027','period_type'=>'regular']);

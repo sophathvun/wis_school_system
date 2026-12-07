@@ -61,6 +61,10 @@ class GepPromotionController
         $canPromote=Access::allows($request->user(),'promote');
         if($request->expectsJson())return response()->json([
             'total'=>$records->total(),
+            'filters'=>$filters,
+            'source_options'=>collect(['campus_id'=>'campus_name_en','level_id'=>'level_name','class_id'=>'class_name','group_id'=>'session_name'])->map(fn($label,$field)=>$sourceOptions[$field]->map(fn($item)=>['id'=>$item->id,'label'=>$item->$label])->values()),
+            'target_terms'=>$targetTerms->map(fn($term)=>['id'=>$term->id,'label'=>$term->academicYear->academic_year.' · '.$term->term->term_name.' · '.ucfirst($term->lifecycle_status),'state'=>$term->lifecycle_status])->values(),
+            'student_filter_ready'=>$studentFilterReady,
             'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
             'selected_ids'=>$filters['student_ids']??[],
             'students'=>$records->getCollection()->take(8)->map(fn($row)=>[

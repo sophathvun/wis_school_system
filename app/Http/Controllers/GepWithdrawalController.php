@@ -55,7 +55,12 @@ class GepWithdrawalController
         $records=$query->orderBy('gep_student_id')->paginate(50)->withQueryString();
         $withdrawCampusIds=Access::campuses($request->user(),'withdraw')->pluck('id');
         $canWithdraw=$withdrawCampusIds->isNotEmpty();
-        if($request->expectsJson())return response()->json(['rows'=>view('gep._withdrawal-rows',compact('records','filters','withdrawCampusIds'))->render()]);
+        if($request->expectsJson())return response()->json([
+            'rows'=>view('gep._withdrawal-rows',compact('records','filters','withdrawCampusIds'))->render(),
+            'total'=>$records->total(),'filters'=>$filters,'selected_ids'=>$filters['student_ids']??[],'student_filter_ready'=>$studentFilterReady,
+            'source_options'=>collect(['campus_id'=>'campus_name_en','level_id'=>'level_name','class_id'=>'class_name','group_id'=>'session_name'])->map(fn($label,$field)=>$sourceOptions[$field]->map(fn($item)=>['id'=>$item->id,'label'=>$item->$label])->values()),
+            'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
+        ]);
         $historyOptions=[];$history=$this->history($request,$historyFilters,$historyOptions);
         return view('gep.withdrawals',[
             'studentFilterReady'=>$studentFilterReady,'filters'=>$filters,'campuses'=>$campuses,'sourceOptions'=>$sourceOptions,'withdrawCampusIds'=>$withdrawCampusIds,'terms'=>$terms,

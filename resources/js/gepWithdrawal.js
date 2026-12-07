@@ -96,6 +96,7 @@ if(page){
                 picker.button.textContent=total?total+' students selected':'';
             };
             select.addEventListener('change',refreshCount);
+            select._refreshWithdrawalCount=refreshCount;
             picker.button.addEventListener('click',refreshCount);
             footer.append(count);menu.append(footer);refreshCount();
         }
@@ -113,13 +114,6 @@ if(page){
     window.addEventListener('pageshow',syncFloatingLabels);
     syncFloatingLabels();
     const filters=page.querySelector('[data-source-filters]');
-    filters.addEventListener('change',event=>{
-        if(!event.target.matches('select') || event.target.multiple)return;
-        const chain=['source_term','campus_id','level_id','class_id','group_id','student_ids[]'];
-        const parent=chain.indexOf(event.target.name);
-        if(parent>=0)chain.slice(parent+1).forEach(name=>{const child=filters.elements[name];if(child.multiple)[...child.options].forEach(option=>option.selected=false);else child.value='';});
-        HTMLFormElement.prototype.submit.call(filters);
-    });
     const form=page.querySelector('[data-withdrawal-form]');
     let checks=[...form.querySelectorAll('[name="enrollments[]"]')];
     const selected=()=>checks.filter(check=>!check.disabled);
@@ -140,22 +134,46 @@ if(page){
     const selectionStatus=document.createElement('p');selectionStatus.className='small text-secondary px-4';selectionStatus.setAttribute('role','status');
     form.querySelector('.promotion-students').append(selectionStatus);
     let selectionRequest,selectionVersion=0,selectionReady=true;
-    students.addEventListener('change',async()=>{
+    const loadStudents=async()=>{
         selectionRequest?.abort();const current=++selectionVersion;
         selectionReady=false;review.disabled=true;
         if(students.selectedOptions.length>50){selectionStatus.textContent='Select at most 50 students.';return;}
-        selectionRequest=new AbortController();selectionStatus.textContent='Updating selected students...';
+        selectionRequest=new AbortController();selectionStatus.textContent='Updating filters and selected students...';filters.setAttribute('aria-busy','true');
         const url=new URL(filters.action);url.search=new URLSearchParams(new FormData(filters)).toString();
         try{
             const response=await fetch(url,{headers:{Accept:'application/json'},signal:selectionRequest.signal});
             if(!response.ok || response.redirected)throw new Error('Unable to update students. Change the selection to retry.');
             const data=await response.json();if(current!==selectionVersion)return;
+            for(const [name,options] of Object.entries(data.source_options)){
+                const select=filters.elements[name],placeholder=select.options[0]?.textContent||'';
+                select._transferPicker.setOptions(options,data.filters[name]||'');
+                select.options[0].textContent=placeholder;
+                select.disabled=!options.length;select._transferPicker.refresh();
+            }
+            students.disabled=!data.student_filter_ready;
+            students._transferPicker.setOptions(data.student_options,data.selected_ids);students._refreshWithdrawalCount();
+            form.elements.source_term.value=data.filters.source_term||'';
+            page.querySelector('[data-match-count]').textContent=Number(data.total).toLocaleString();syncFloatingLabels();
             form.querySelector('tbody').innerHTML=data.rows;
             checks=[...form.querySelectorAll('[name="enrollments[]"]')];update();
             history.replaceState(null,'',url);selectionReady=true;review.disabled=!page.querySelector('[data-review]').hasAttribute('data-withdrawal-allowed');
             selectionStatus.textContent=selected().length+' students selected';
         }catch(error){if(error.name!=='AbortError' && current===selectionVersion)selectionStatus.textContent=error.message;}
+        finally{if(current===selectionVersion)filters.removeAttribute('aria-busy');}
+    };
+    filters.addEventListener('submit',event=>{event.preventDefault();loadStudents();});
+    filters.addEventListener('change',event=>{
+        if(!event.target.matches('select')||event.target.multiple)return;
+        const chain=['source_term','campus_id','level_id','class_id','group_id','student_ids[]'];
+        const parent=chain.indexOf(event.target.name);if(parent<0)return;
+        chain.slice(parent+1).forEach(name=>{
+            const child=filters.elements[name];
+            if(child.multiple)[...child.options].forEach(option=>option.selected=false);else child.value='';
+            child.disabled=true;child._transferPicker.refresh();child._refreshWithdrawalCount?.();
+        });
+        syncFloatingLabels();loadStudents();
     });
+    students.addEventListener('change',loadStudents);
     // Custom searchable selects are hidden; validate them explicitly before opening review.
     form.noValidate=true;
     form.addEventListener('submit',async event=>{
