@@ -159,3 +159,15 @@
     #gep-enrollment-modal .gep-assignment-date{grid-column:span 2}
     #gep-enrollment-modal .gep-assignment-notes{grid-column:5/-1}
 }
+
+#gep-enrollments [data-gep-summary-card]{--gep-metric-start:#244567;--gep-metric-end:#426ba2}
+#gep-enrollments [data-gep-summary-card="active"]{--gep-metric-start:#326b80;--gep-metric-end:#54a1be}
+#gep-enrollments [data-gep-summary-card="new"]{--gep-metric-start:#4c4099;--gep-metric-end:#7b6bcb}
+#gep-enrollments [data-gep-summary-card="completed"]{--gep-metric-start:#235f91;--gep-metric-end:#3c91bd}
+#gep-enrollments [data-gep-summary-card="withdrawn"]{--gep-metric-start:#a93949;--gep-metric-end:#d7646d}
+#gep-enrollments [data-gep-summary-card]>.card{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ffffff29;border-radius:20px;background:linear-gradient(120deg,var(--gep-metric-start),var(--gep-metric-end));color:#fff;box-shadow:0 5px 16px color-mix(in srgb,var(--gep-metric-start) 20%,transparent)}
+#gep-enrollments [data-gep-summary-card]>.card::after{content:"";position:absolute;z-index:-1;pointer-events:none;width:160px;height:160px;right:-40px;bottom:-112px;border-radius:50%;background:#ffffff12;box-shadow:0 0 0 28px #ffffff05}
+#gep-enrollments [data-gep-summary-card] .text-secondary{color:#ffffffe0!important}
+#gep-enrollments [data-gep-summary-card] [id$="-label"]{font-weight:600;color:#fff!important}
+#gep-enrollments [data-gep-summary-card] strong{color:#fff}
+#gep-enrollments [data-gep-summary-card] .avatar{background:#ffffff24!important;color:#fff!important;border:1px solid #ffffff24;border-radius:13px;box-shadow:inset 0 1px 0 #ffffff1a}

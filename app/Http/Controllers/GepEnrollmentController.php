@@ -36,6 +36,36 @@ class GepEnrollmentController
         return app(\App\Support\GepStudentPhotoDownload::class)->response($enrollment->gepStudent);
     }
 
+    public function studentProfile(Request $request,GepEnrollment $enrollment)
+    {
+        $this->authorize($request,'view',(int)$enrollment->campus_id);
+        $member=$enrollment->gepStudent;
+        $student=array_intersect_key($member->profile??[],array_flip([...Profile::FIELDS,...collect(['province','district','commune','village'])->flatMap(fn($type)=>['birth_'.$type.'_en','birth_'.$type.'_kh'])->all()]));
+        $student['student_id']=$member->student_identifier?:$member->gep_code;
+        $student['photo_url']=$member->photo_url;
+        $student['photo_path']=$member->photo_path;
+        $student['gender_kh']=$student['gender_kh']??match($student['gender']??''){'M','Male'=>'ប្រុស','F','Female'=>'ស្រី',default=>''};
+        $student['nationality_country']=empty($student['nationality_country_id'])?null:DB::table('tb_country')->where('id',$student['nationality_country_id'])->first();
+        foreach(['province','district','commune','village'] as $type)
+            $student['birth_'.$type]=empty($student['birth_'.$type.'_id'])?null:DB::table('tb_'.$type)->where('id',$student['birth_'.$type.'_id'])->first();
+        $campuses=Access::campuses($request->user())->pluck('id');
+        $parents=$member->familyInformation();
+        if(!$parents && $member->student_id && $member->student?->enrollments()->whereIn('campus_id',$campuses)->exists())
+            $parents=\App\Support\GepWesternFamily::parents($member->student);
+        $student['families']=[['members'=>collect($parents)->map(function($parent,$type){
+            $country=empty($parent['nationality_country_id'])?null:DB::table('tb_country')->where('id',$parent['nationality_country_id'])->first();
+            $occupation=empty($parent['occupation_id'])?null:DB::table('tb_occupation')->where('id',$parent['occupation_id'])->first();
+            return ['relationship_type'=>$type,'full_name_en'=>$parent['name_en']??null,'full_name_kh'=>$parent['name_kh']??null,
+                'phone'=>$parent['phone']??null,'workplace'=>$parent['workplace']??null,
+                'occupation_en'=>$occupation?->occupation_name_en??($parent['occupation']??null),'occupation_kh'=>$occupation?->occupation_name_kh??($parent['occupation']??null),
+                'nationality_en'=>$country?->nationality_name_en??($parent['nationality']??null),'nationality_kh'=>$country?->nationality_name_kh??($parent['nationality']??null)];
+        })->values()]];
+        $siblings=blank($student['family_number']??null)?collect():GepStudent::whereKeyNot($member->id)->where('profile->family_number',$student['family_number'])
+            ->whereHas('enrollments',fn($q)=>$q->whereIn('campus_id',$campuses))->get()->map(fn($s)=>[
+                'name_en'=>$s->profile['full_name_en']??'','name_kh'=>$s->profile['full_name_kh']??'','student_id'=>$s->student_identifier?:$s->gep_code,'photo_url'=>$s->photo_url]);
+        return response()->json(['student'=>$student,'siblings'=>$siblings,'logo'=>app(\App\Support\GepReportBranding::class)->logo()])->header('Cache-Control','private, no-store');
+    }
+
     public function studentEnrollments(Request $request,GepEnrollment $enrollment)
     {
         $this->authorize($request,'view',(int)$enrollment->campus_id);
@@ -112,6 +142,10 @@ class GepEnrollmentController
         $summary['new']=(clone $newStudents)->distinct()->count('gep_student_id');
         foreach(['new-male'=>['M','Male'],'new-female'=>['F','Female']] as $key=>$genders)
             $summary[$key]=(clone $newStudents)->whereHas('gepStudent',fn($q)=>$q->whereIn('profile->gender',$genders))->distinct()->count('gep_student_id');
+        foreach(['active','completed','withdrawn'] as $status){
+            foreach(['male'=>['M','Male'],'female'=>['F','Female']] as $gender=>$genders)
+                $summary[$status.'-'.$gender]=(clone $query)->where('enrollment_status',$status)->whereHas('gepStudent',fn($q)=>$q->whereIn('profile->gender',$genders))->distinct()->count('gep_student_id');
+        }
         $count=$summary['total'];$perPage=($filters['perPage']??'10')==='all'?max(1,$count):(int)($filters['perPage']??10);
         $page=min((int)($filters['page']??1),max(1,(int)ceil($count/$perPage)));
         $result=$query->with(self::RELATIONS)->orderByDesc('enrolled_on')->orderByDesc('id')->paginate($perPage,['*'],'page',$page);

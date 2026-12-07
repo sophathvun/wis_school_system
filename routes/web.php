@@ -339,6 +339,7 @@ Route::post('/gep/students/promotion',[\App\Http\Controllers\GepPromotionControl
 Route::get('/gep/students/import-export/{type}/{format}',[\App\Http\Controllers\GepDataTransferController::class,'download'])->middleware('auth')->name('gep.transfer.download');
 Route::post('/gep/students/import-export/{type}',[\App\Http\Controllers\GepDataTransferController::class,'upload'])->middleware('auth')->name('gep.transfer.upload');
 Route::prefix('gep/students/enrollment')->middleware('auth')->group(function(){
+    Route::get('/{enrollment}/student-profile',[\App\Http\Controllers\GepEnrollmentController::class,'studentProfile'])->whereNumber('enrollment')->name('gep.enrollments.student-profile');
     Route::get('/{enrollment}/photo/download',[\App\Http\Controllers\GepEnrollmentController::class,'downloadPhoto'])->whereNumber('enrollment')->name('gep.enrollments.photo.download');
     Route::get('/{enrollment}/enrollments',[\App\Http\Controllers\GepEnrollmentController::class,'studentEnrollments'])->whereNumber('enrollment')->name('gep.enrollments.student-enrollments');
     Route::get('/profile',[\App\Http\Controllers\GepEnrollmentController::class,'profile'])->name('gep.enrollments.profile');

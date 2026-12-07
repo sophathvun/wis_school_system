@@ -1168,12 +1168,40 @@ it('updates only GEP information, records changes and retains deleted activity a
     $this->controller->save(($this->request)($this->payload));expect(GepEnrollment::count())->toBe(1)->and(GepStudent::count())->toBe(1);
 });
 
+it('shows GEP profiles to enrollment viewers with resolved family details and campus scoped siblings',function(){
+    $this->mock(\App\Support\GepReportBranding::class)->shouldReceive('logo')->andReturn('data:image/png;base64,logo');
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    $first=GepEnrollment::first();$second=GepEnrollment::latest('id')->first();
+    foreach([$first,$second] as $record)$record->gepStudent->update(['profile'=>[...$record->gepStudent->profile,'family_number'=>'GEP-SHARED','nationality_country_id'=>1,'birth_province_id'=>1,'family_history'=>[['private'=>'audit']]]]);
+    DB::table('tb_gep_family')->where('family_number','GEP-SHARED')->update(['parent_information'=>json_encode(['mother'=>['name_en'=>'GEP MOTHER','occupation_id'=>1,'nationality_country_id'=>1,'phone'=>'012345678']])]);
+    ($this->campusUser)(['gep-students.enrollment.create','gep-students.enrollment.edit']);
+    $result=$this->controller->studentProfile(($this->request)([],'GET'),$first->fresh())->getData(true);
+    expect($result['student']['full_name_en'])->toBe('EXISTING STUDENT')
+        ->and($result['student']['nationality_country']['nationality_name_en'])->toBe('Cambodian')
+        ->and($result['student']['birth_province']['province_name_en'])->toBe('Province One')
+        ->and($result['student']['families'][0]['members'][0]['full_name_en'])->toBe('GEP MOTHER')
+        ->and($result['student']['families'][0]['members'][0]['occupation_en'])->toBe('Teacher')
+        ->and($result['student'])->not->toHaveKey('family_history')->and($result['siblings'])->toBe([]);
+    expect(fn()=>$this->controller->studentProfile(($this->request)([],'GET'),$second))->toThrow(HttpException::class);
+    $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $all=$this->controller->studentProfile(($this->request)([],'GET'),$first->fresh())->getData(true);
+    expect($all['siblings'])->toHaveCount(1)->and($all['siblings'][0]['name_en'])->toBe('OTHER CAMPUS STUDENT');
+});
+
 it('paginates and summarizes the filtered GEP records and keeps completed historical students visible',function(){
     $this->controller->save(($this->request)($this->payload));
     $this->controller->save(($this->request)([...$this->payload,'student_id'=>2]));
+    $active=$this->controller->fetch(($this->request)([],'GET'))->getData(true)['summary'];
+    expect($active['active-male'])->toBe(1)->and($active['active-female'])->toBe(1);
     DB::table('tb_gep_enrollment')->where('id',1)->update(['enrollment_status'=>'completed']);
+    DB::table('tb_gep_enrollment')->where('id',2)->update(['enrollment_status'=>'withdrawn']);
+    $statuses=$this->controller->fetch(($this->request)([],'GET'))->getData(true)['summary'];
+    expect($statuses['active-male'])->toBe(0)->and($statuses['active-female'])->toBe(0)
+        ->and($statuses['completed-male'])->toBe(1)->and($statuses['completed-female'])->toBe(0)
+        ->and($statuses['withdrawn-male'])->toBe(0)->and($statuses['withdrawn-female'])->toBe(1);
     $list=$this->controller->fetch(($this->request)(['enrollment_status'=>'completed','perPage'=>'all','page'=>99],'GET'))->getData(true);
-    expect($list['summary'])->toBe(['total'=>1,'male'=>1,'female'=>0,'active'=>0,'pending'=>0,'completed'=>1,'withdrawn'=>0,'new'=>1,'new-male'=>1,'new-female'=>0])->and($list['records']['current_page'])->toBe(1)->and($list['records']['data'])->toHaveCount(1);
+    expect($list['summary'])->toBe(['total'=>1,'male'=>1,'female'=>0,'active'=>0,'pending'=>0,'completed'=>1,'withdrawn'=>0,'new'=>1,'new-male'=>1,'new-female'=>0,'active-male'=>0,'active-female'=>0,'completed-male'=>1,'completed-female'=>0,'withdrawn-male'=>0,'withdrawn-female'=>0])->and($list['records']['current_page'])->toBe(1)->and($list['records']['data'])->toHaveCount(1);
     $filtered=$this->controller->fetch(($this->request)(['search'=>'GEP-000002'],'GET'))->getData(true);expect($filtered['records']['data'])->toHaveCount(1);
     $this->controller->fetch(($this->request)(['campus_id'=>2],'GET'))->getData(true);expect(GepEnrollment::count())->toBe(2);
 });

@@ -5,6 +5,7 @@ import { setupBackToTop } from './helpers/backToTop.js';
 import { createStudentPhotoEditor } from './helpers/studentPhotoEditor.js';
 import {setupGepPhotoViewer} from './helpers/gepPhotoViewer.js';
 import {setupGepEnrollmentExpansion} from './helpers/gepEnrollmentExpansion.js';
+import {setupGepStudentProfileView} from './helpers/gepStudentProfileView.js';
 import { initPremiumDatePicker } from './premiumDatePicker.js';
 import { dateKhmer } from './helpers/staffProfileFields.js';
 import intlTelInput from 'intl-tel-input';
@@ -103,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return result;
     };
     const showError = (id,error) => { const element=get(id); element.textContent=error ? Object.values(error.errors??{}).flat().join(' ') || error.message : ''; element.classList.toggle('d-none',!error); };
+    setupGepStudentProfileView(root,request,error=>showError('gep-list-error',error));
     const toast = title => Swal.fire({toast:true,position:'top-end',icon:'success',title,showConfirmButton:false,timer:3000,timerProgressBar:true});
     const photoEditor=createStudentPhotoEditor({bootstrap,csrf:document.querySelector('meta[name="csrf-token"]').content,
         elements:{parent:get('gep-enrollment-modal'),input:get('gep-student-photo'),dropzone:get('gep-photo-dropzone'),preview:get('gep-photo-preview'),previewContainer:get('gep-photo-preview-container'),editButton:get('gep-photo-edit')},
@@ -202,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td><strong>${esc(row.term_assignment.academic_year.academic_year)}</strong><div>${esc(row.term_assignment.term.term_name)}</div></td>
                     <td><strong>${esc(row.campus.campus_name_en)}</strong><div>${esc(row.level.level_name)} · ${esc(row.school_class.class_name)}</div><div class="small text-secondary">${esc(row.class_type.type_name)} · ${esc(row.group.session_name)} (${esc(row.group.group_code)})</div></td>
                     <td><div class="mb-1"><span class="badge bg-${row.payment_status==='paid'?'green':row.payment_status==='unpaid'?'orange':'secondary'}-lt">${row.payment_status==='paid'?'Paid':row.payment_status==='unpaid'?'Unpaid':'Not Recorded'}</span></div><span class="badge bg-primary-lt me-1">${row.student_type==='old'?'Old':'New'}</span><span class="badge bg-${style}-lt">${esc(status[0].toUpperCase()+status.slice(1))}</span><div class="small text-secondary mt-1">${date(row.enrolled_on)}</div></td>
-                    <td><div class="btn-list justify-content-end flex-nowrap">${row.permissions.payment?`<button class="btn btn-sm btn-outline-success" data-action="payment" data-id="${row.id}" title="Update term payment status" aria-label="Update term payment status"><i class="ti ti-cash"></i></button>`:''}${row.permissions.history?`<button class="btn btn-sm btn-outline-secondary" data-action="history" data-id="${row.id}" title="Activity history" aria-label="Activity history"><i class="ti ti-history"></i></button>`:''}${row.permissions.edit?`<button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${row.id}" title="Edit enrollment" aria-label="Edit enrollment"><i class="ti ti-edit"></i></button>`:''}${row.permissions.delete?`<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${row.id}" title="Delete enrollment" aria-label="Delete enrollment"><i class="ti ti-trash"></i></button>`:''}</div></td></tr>`;
+                    <td><div class="btn-list justify-content-end flex-nowrap"><button type="button" class="btn btn-sm btn-outline-primary" data-action="profile" data-id="${row.id}" title="View student profile" aria-label="View student profile"><i class="ti ti-user" aria-hidden="true"></i></button>${row.permissions.payment?`<button class="btn btn-sm btn-outline-success" data-action="payment" data-id="${row.id}" title="Update term payment status" aria-label="Update term payment status"><i class="ti ti-cash"></i></button>`:''}${row.permissions.history?`<button class="btn btn-sm btn-outline-secondary" data-action="history" data-id="${row.id}" title="Activity history" aria-label="Activity history"><i class="ti ti-history"></i></button>`:''}${row.permissions.edit?`<button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${row.id}" title="Edit enrollment" aria-label="Edit enrollment"><i class="ti ti-edit"></i></button>`:''}${row.permissions.delete?`<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${row.id}" title="Delete enrollment" aria-label="Delete enrollment"><i class="ti ti-trash"></i></button>`:''}</div></td></tr>`;
             }).join('') : '<tr><td colspan="8" class="text-center text-secondary py-5">No GEP enrollments match these filters.</td></tr>';
             renderPagination(result.records,'gep-enrollment-pagination','gep-enrollment-per-page',load);
         } catch(error) { if(error.name!=='AbortError')showError('gep-list-error',error); }
@@ -309,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(source!=='existing'||get('gep-student-search').dataset.loadingStudent!==selectedId)return;
         await fillProfile(result.profile,result.student_identifier,result.gep_code);
         if(source!=='existing'||get('gep-student-search').dataset.loadingStudent!==selectedId)return;
-        get('gep-form-student_type').value=result.student_type_default||'new';sync(get('gep-form-student_type'));
+        get('gep-form-student_type').value='new';sync(get('gep-form-student_type'));
         enableProfile(true);photoEditor.resetPreview();if(result.photo_url)photoEditor.showPreview(result.photo_url);
         fillParents(result.parent_information||{});
         get('gep-student-information').classList.remove('d-none');get('gep-student-search').value=student.full_name_en;sync(get('gep-student-search'));closeLookup();
@@ -341,6 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     get('gep-enrollment-rows').addEventListener('click',async event=>{
         const button=event.target.closest('[data-action]');if(!button)return;const row=rows.find(r=>r.id===Number(button.dataset.id));if(!row)return;
+        if(button.dataset.action==='profile')return;
         if(button.dataset.action==='edit'){open(row);return;}
         if(button.dataset.action==='payment'){
             const result=await Swal.fire({title:'Term Payment Status',text:`${row.gep_student.profile?.full_name_en||''} - ${row.term_assignment.term.term_name}`,input:'select',inputOptions:{unpaid:'Unpaid',paid:'Paid',not_recorded:'Not Recorded'},inputValue:row.payment_status||'not_recorded',showCancelButton:true,confirmButtonText:'Save Status'});
@@ -354,6 +357,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return `<div class="gep-history-event"><strong>${esc(item.action[0].toUpperCase()+item.action.slice(1))}</strong><div class="small text-secondary mb-2">${date(item.created_at)} · ${esc(item.changed_by||'System')}</div><div class="gep-history-values">${Object.entries(values).filter(([field,value])=>!before||!after||JSON.stringify(before[field])!==JSON.stringify(value)).map(([field,value])=>`<div><span class="text-secondary">${esc(field.replace(/_id$/,'').replaceAll('_',' '))}:</span> ${before&&after?`${esc(historyValue(field,before[field]))} → `:''}${esc(historyValue(field,value))}</div>`).join('')}</div></div>`;
             }).join('')||'No activity recorded.';}catch(error){get('gep-history-body').textContent=error.message;}return;
         }
+        if(button.dataset.action!=='delete')return;
         const confirm=await Swal.fire({title:'Delete this GEP enrollment?',text:`${row.gep_student.profile?.full_name_en||''}. Student information and activity history will be preserved.`,icon:'warning',showCancelButton:true,confirmButtonText:'Delete Enrollment',confirmButtonColor:'#d63939'});
         if(confirm.isConfirmed)try{const result=await request(`/${row.id}`,'DELETE');toast(result.message);load(page);}catch(error){showError('gep-list-error',error);}
     });

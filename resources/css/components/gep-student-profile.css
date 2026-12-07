@@ -1,0 +1,179 @@
+.student-profile-section-card {
+    border: 1px solid var(--tblr-border-color);
+    border-radius: 0.85rem;
+    background: var(--tblr-bg-surface);
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(32, 41, 56, 0.04);
+}
+
+#enrollmentModal .student-profile-section-card,
+#enrollmentModal .student-profile-section-card-body {
+    overflow: visible;
+}
+
+#enrollmentModal .combobox-column-open,
+#enrollmentModal .combobox-field-open,
+#enrollmentModal .location-combobox.is-open {
+    position: relative;
+    z-index: 4000;
+}
+
+#enrollmentModal .location-combobox.is-open .location-combobox-menu {
+    z-index: 4001;
+}
+
+#enrollmentModal .location-combobox-menu-floating {
+    overflow: hidden;
+}
+
+.student-profile-section-card + .student-profile-section-card {
+    margin-top: 1.25rem;
+}
+
+.student-profile-section-card-header {
+    padding: 1.15rem 1.35rem;
+    border-bottom: 1px solid var(--tblr-border-color);
+}
+
+.student-profile-section-card-body {
+    padding: 1.35rem;
+}
+
+.student-profile-section-header {
+    margin-bottom: 0 !important;
+}
+
+.student-profile-paired-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.student-profile-paired-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 1.5rem;
+}
+
+.student-profile-paired-row > .d-flex {
+    min-width: 0;
+}
+
+.student-siblings-section {
+    margin: 0 0 1.25rem;
+}
+
+.student-siblings-section-title {
+    font-weight: 700;
+    margin-bottom: 0.65rem;
+}
+
+.student-sibling-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 0.75rem;
+}
+
+.student-sibling-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--tblr-border-color);
+    border-radius: 0.65rem;
+    background: var(--tblr-bg-surface-secondary, #f8fafc);
+}
+
+.student-sibling-photo {
+    width: 56px;
+    height: 72px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border-radius: 0.45rem;
+    border: 1px solid var(--tblr-border-color);
+    background: var(--tblr-bg-surface);
+}
+
+.student-sibling-info {
+    min-width: 0;
+}
+
+.student-sibling-name-kh,
+.student-sibling-name-en {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.student-sibling-name-en {
+    font-weight: 700;
+}
+
+.student-family-parent-heading .khmer-font-muol {
+    font-family: var(--khmer-font-muol) !important;
+    font-weight: 300 !important;
+    color: #1e3a5f !important;
+}
+
+.student-family-parent-heading > div {
+    font-size: 1.12rem;
+}
+
+.student-family-parent-heading > div:last-child {
+    font-weight: 700;
+    color: #1e3a5f;
+}
+
+.student-profile-enrollment-table th,
+.student-profile-enrollment-table td {
+    vertical-align: middle;
+    text-align: center;
+}
+
+.student-family-father-heading {
+    border-top: 2px dotted #94a3b8 !important;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+}
+
+.student-photo-siblings-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.student-photo-siblings-row > .text-start {
+    flex: 0 0 auto;
+    margin-bottom: 0 !important;
+}
+
+.student-photo-siblings-row > .student-siblings-section {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+    .student-photo-siblings-row {
+        flex-direction: column;
+    }
+
+    .student-photo-siblings-row > .student-siblings-section {
+        width: 100%;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .student-profile-paired-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.student-profile-paired-row > .d-flex {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+}
+
+
+#gep-student-profile-modal .modal-dialog{width:calc(100vw - 2rem);max-width:1200px}
+#gep-student-profile-modal .flex-fill{min-width:0;overflow-wrap:anywhere}
+@media(max-width:575px){#gep-student-profile-modal .student-profile-section-card-body{padding:12px}#gep-student-profile-modal .student-profile-section-card-header{padding:14px}#gep-student-profile-modal .student-profile-paired-row>.d-flex>div:first-child{flex-basis:125px!important}}
