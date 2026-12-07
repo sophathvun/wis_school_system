@@ -89,8 +89,6 @@ if(root){
             row.classList.toggle('is-dirty',isDirty);row.querySelector('.att-row-state').textContent=isDirty?(row.dataset.saving==='true'?'Saving…':autosaveError?'Not saved':'Waiting to save…'):row.dataset.leaveRecord==='true'?'Approved leave':row.dataset.saved==='true'?'Saved':'Not marked';
             if(row.dataset.editable==='true')row.querySelector('[data-missed]').disabled=current.status==='P';
         });
-        const count=dirty().length,indicator=root.querySelector('[data-autosave-status]');
-        if(indicator){indicator.textContent=autosaveError?'Not saved: '+autosaveError.message:autosavePromise?'Saving attendance…':count?count+' change'+(count===1?'':'s')+' waiting to save':'All changes saved automatically';indicator.classList.toggle('text-danger',Boolean(autosaveError));}
         const retry=root.querySelector('[data-autosave-retry]');if(retry){retry.hidden=!autosaveError;retry.disabled=Boolean(autosavePromise);}
         for(const code of ['P','T','E','U']){const el=root.querySelector(`[data-summary="${code}"]`);if(register&&el)el.textContent=rows().filter(row=>rowValue(row).status===code).length;}
         labels();
