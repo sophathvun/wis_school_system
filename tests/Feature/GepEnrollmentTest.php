@@ -1168,6 +1168,20 @@ it('updates only GEP information, records changes and retains deleted activity a
     $this->controller->save(($this->request)($this->payload));expect(GepEnrollment::count())->toBe(1)->and(GepStudent::count())->toBe(1);
 });
 
+it('returns activity history with historical assignment labels and enforces history campus permissions',function(){
+    $this->controller->save(($this->request)($this->payload));
+    $row=GepEnrollment::first();
+    $this->controller->save(($this->request)([...$this->payload,'notes'=>'Updated history note'],'PUT'),$row);
+    $result=$this->controller->history(($this->request)([],'GET'),$row)->getData(true);
+    expect(array_column($result['data'],'action'))->toBe(['updated','created'])
+        ->and($result['lookups']['term_assignment_id'][1])->toBe(['year'=>'2026','term'=>'Term 1'])
+        ->and($result['lookups']['campus_id'][1])->toBe('BKK')
+        ->and($result['lookups']['level_id'][1])->toBe('Level 1')
+        ->and($result['lookups']['class_type_id'][1])->toBe('Full-Time');
+    ($this->campusUser)(['gep-students.enrollment.history']);
+    expect(fn()=>$this->controller->history(($this->request)([],'GET'),$row))->toThrow(HttpException::class);
+});
+
 it('shows GEP profiles to enrollment viewers with resolved family details and campus scoped siblings',function(){
     $this->mock(\App\Support\GepReportBranding::class)->shouldReceive('logo')->andReturn('data:image/png;base64,logo');
     $this->controller->save(($this->request)($this->payload));

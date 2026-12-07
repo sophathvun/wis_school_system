@@ -261,6 +261,7 @@ class DashboardController
         $attendanceMetric = $this->activeOrCompletedStudentsMetric($enrollmentScope, $completedYear);
         $newStudentGenderCounts = (clone $enrollmentScope)
             ->where('tb_student_enrollment.student_type', 'new')
+            ->where('tb_student_enrollment.enrollment_status', '!=', 'withdrawn')
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->selectRaw("COUNT(DISTINCT CASE WHEN LOWER(COALESCE(tb_student.gender, '')) IN ('male', 'm') OR COALESCE(tb_student.gender_kh, '') LIKE '%ប្រុស%' THEN tb_student_enrollment.student_id END) as male")
             ->selectRaw("COUNT(DISTINCT CASE WHEN LOWER(COALESCE(tb_student.gender, '')) IN ('female', 'f') OR COALESCE(tb_student.gender_kh, '') LIKE '%ស្រី%' THEN tb_student_enrollment.student_id END) as female")
@@ -278,19 +279,7 @@ class DashboardController
             ->selectRaw("COUNT(DISTINCT CASE WHEN LOWER(COALESCE(tb_student.gender, '')) IN ('female', 'f') OR COALESCE(tb_student.gender_kh, '') LIKE '%ស្រី%' THEN tb_student_enrollment.student_id END) as female")
             ->first();
 
-        // Consolidate the repeated enrollment counters into one aggregate query.
-        // These cards previously each executed a separate full-table count.
-        $summary = (clone $enrollmentScope)
-            ->selectRaw('COUNT(DISTINCT student_id) as total_students')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN enrollment_status = 'active' THEN student_id END) as active_students")
-            ->selectRaw("SUM(CASE WHEN DATE(created_at) = ? THEN 1 ELSE 0 END) as new_enrollments", [today()->toDateString()])
-            ->selectRaw("COUNT(DISTINCT CASE WHEN student_type = 'new' THEN student_id END) as new_students")
-            ->selectRaw("SUM(CASE WHEN enrollment_status = 'withdrawn' THEN 1 ELSE 0 END) as withdrawn_students")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN enrollment_status = 'active' AND class_id IS NOT NULL THEN class_id END) as classes_count")
-            ->selectRaw("SUM(CASE WHEN enrollment_status = 'active' THEN 1 ELSE 0 END) as active_status")
-            ->selectRaw("SUM(CASE WHEN enrollment_status = 'withdrawn' THEN 1 ELSE 0 END) as withdrawn_status")
-            ->selectRaw("SUM(CASE WHEN enrollment_status IN ('completed', 'finished') THEN 1 ELSE 0 END) as completed_status")
-            ->first();
+        $summary = $this->enrollmentSummary($enrollmentScope);
 
         return [
             'total_students' => [
@@ -480,6 +469,24 @@ class DashboardController
             ->values();
     }
 
+    private function enrollmentSummary($enrollmentScope): object
+    {
+        // Consolidate the repeated enrollment counters into one aggregate query.
+        // These cards previously each executed a separate full-table count.
+        return (clone $enrollmentScope)
+            ->selectRaw("COUNT(DISTINCT CASE WHEN enrollment_status != 'withdrawn' THEN student_id END) as total_students")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN enrollment_status = 'active' THEN student_id END) as active_students")
+            ->selectRaw("SUM(CASE WHEN DATE(created_at) = ? THEN 1 ELSE 0 END) as new_enrollments", [today()->toDateString()])
+            ->selectRaw("COUNT(DISTINCT CASE WHEN student_type = 'new' AND enrollment_status != 'withdrawn' THEN student_id END) as new_students")
+            ->selectRaw("SUM(CASE WHEN enrollment_status = 'withdrawn' THEN 1 ELSE 0 END) as withdrawn_students")
+            ->selectRaw("COUNT(DISTINCT CASE WHEN enrollment_status = 'active' AND class_id IS NOT NULL THEN class_id END) as classes_count")
+            ->selectRaw("SUM(CASE WHEN enrollment_status = 'active' THEN 1 ELSE 0 END) as active_status")
+            ->selectRaw("SUM(CASE WHEN enrollment_status = 'withdrawn' THEN 1 ELSE 0 END) as withdrawn_status")
+            ->selectRaw("SUM(CASE WHEN enrollment_status IN ('completed', 'finished', 'graduated') THEN 1 ELSE 0 END) as completed_status")
+            ->first();
+
+    }
+
     private function studentsByGradeChart($enrollmentScope): array
     {
         $counts = (clone $enrollmentScope)
@@ -528,6 +535,7 @@ class DashboardController
     {
         // Like the grade chart, include historical enrollments in the selected year/campus.
         $counts = (clone $enrollmentScope)
+            ->where('tb_student_enrollment.enrollment_status', '!=', 'withdrawn')
             ->whereNotNull('tb_student_enrollment.academic_track_id')
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->join('tb_academic_track', 'tb_academic_track.id', '=', 'tb_student_enrollment.academic_track_id')
@@ -621,6 +629,7 @@ class DashboardController
     private function enrolledStudentsGenderCounts($enrollmentScope): object
     {
         return (clone $enrollmentScope)
+            ->where('tb_student_enrollment.enrollment_status', '!=', 'withdrawn')
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->selectRaw("COUNT(DISTINCT CASE WHEN LOWER(COALESCE(tb_student.gender, '')) IN ('male', 'm') OR COALESCE(tb_student.gender_kh, '') LIKE '%ប្រុស%' THEN tb_student_enrollment.student_id END) as male")
             ->selectRaw("COUNT(DISTINCT CASE WHEN LOWER(COALESCE(tb_student.gender, '')) IN ('female', 'f') OR COALESCE(tb_student.gender_kh, '') LIKE '%ស្រី%' THEN tb_student_enrollment.student_id END) as female")

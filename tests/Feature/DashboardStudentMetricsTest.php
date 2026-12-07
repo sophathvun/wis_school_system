@@ -38,7 +38,7 @@ it('counts distinct active male and female students within the dashboard year an
     ]);
     $scope = StudentEnrollment::where('academic_year_id', 10)->whereIn('campus_id', [1]);
     $counts = (new ReflectionMethod(DashboardController::class, 'enrolledStudentsGenderCounts'))->invoke(new DashboardController(), $scope);
-    expect((int) $counts->male)->toBe(3)
+    expect((int) $counts->male)->toBe(2)
         ->and((int) $counts->female)->toBe(3)
         ->and((int) $counts->active_male)->toBe(2)
         ->and((int) $counts->active_female)->toBe(2)
@@ -133,7 +133,24 @@ it('excludes withdrawn enrollments from campus grade tables and grade charts for
     expect($campusChart['1'])->toMatchArray(['value'=>0,'secondary_value'=>0])
         ->and($campusChart['Total'])->toMatchArray(['value'=>1,'secondary_value'=>1])
         ->and($scope->count())->toBe(6);
-})->with(['active','completed']);
+})->with(['active','completed','graduated']);
+
+it('includes Grade 12 graduates and completed failed students in totals while counting withdrawals separately',function(){
+    Schema::table('tb_student_enrollment',function(Blueprint $t){$t->string('student_type')->default('new');$t->integer('class_id')->nullable();$t->timestamp('created_at')->nullable();});
+    foreach(['active','completed','graduated','withdrawn'] as $i=>$status){
+        DB::table('tb_student')->insert(['id'=>$i+1,'gender'=>$i%2?'Female':'Male']);
+        DB::table('tb_student_enrollment')->insert(['student_id'=>$i+1,'campus_id'=>1,'academic_year_id'=>10,'enrollment_status'=>$status,'student_type'=>'new']);
+    }
+    DB::table('tb_student_enrollment')->insert(['student_id'=>4,'campus_id'=>2,'academic_year_id'=>10,'enrollment_status'=>'graduated']);
+    DB::table('tb_student_enrollment')->insert(['student_id'=>4,'campus_id'=>1,'academic_year_id'=>11,'enrollment_status'=>'graduated']);
+    $scope=StudentEnrollment::where('academic_year_id',10)->where('campus_id',1);
+    $controller=new DashboardController();
+    $summary=(new ReflectionMethod(DashboardController::class,'enrollmentSummary'))->invoke($controller,$scope);
+    $gender=(new ReflectionMethod(DashboardController::class,'enrolledStudentsGenderCounts'))->invoke($controller,$scope);
+    expect((int)$summary->total_students)->toBe(3)->and((int)$summary->new_students)->toBe(3)
+        ->and((int)$summary->withdrawn_students)->toBe(1)->and((int)$summary->completed_status)->toBe(2)
+        ->and((int)$gender->male)->toBe(2)->and((int)$gender->female)->toBe(1)->and($scope->count())->toBe(4);
+});
 
 it('counts only confirmed graduates while pending results and cancellations stay outside graduation totals',function(){
     Schema::create('tb_student_graduation',function(Blueprint $t){$t->id();$t->integer('student_id');$t->integer('academic_year_id');$t->integer('campus_id');$t->string('status');});
@@ -148,7 +165,7 @@ it('counts only confirmed graduates while pending results and cancellations stay
     expect($count)->toBe(1);
 });
 
-it('includes completed and withdrawn student tracks within the selected year and campus without double counting', function () {
+it('includes completed and graduated student tracks while separating withdrawals without double counting', function () {
     DB::connection()->getPdo()->sqliteCreateFunction('FIELD', function ($value, ...$options) {
         $index = array_search($value, $options, true);
         return $index === false ? 0 : $index + 1;
@@ -169,7 +186,7 @@ it('includes completed and withdrawn student tracks within the selected year and
     foreach ([
         ['student_id'=>1],
         ['student_id'=>1],
-        ['student_id'=>2, 'enrollment_status'=>'active', 'academic_track_id'=>2],
+        ['student_id'=>2, 'enrollment_status'=>'graduated', 'academic_track_id'=>2],
         ['student_id'=>3, 'enrollment_status'=>'withdrawn'],
         ['student_id'=>4, 'campus_id'=>2, 'academic_track_id'=>2],
         ['student_id'=>5, 'academic_year_id'=>11],
@@ -178,8 +195,8 @@ it('includes completed and withdrawn student tracks within the selected year and
     $scope=StudentEnrollment::where('academic_year_id', 10)->whereIn('campus_id', [1]);
     $rows=(new ReflectionMethod(DashboardController::class, 'studentsByTrackChart'))->invoke(new DashboardController(), $scope);
     $chart=collect($rows)->keyBy('label');
-    expect($chart['Science - Khmer'])->toMatchArray(['value'=>2, 'secondary_value'=>1])
+    expect($chart['Science - Khmer'])->toMatchArray(['value'=>1, 'secondary_value'=>0])
         ->and($chart['Science - English'])->toMatchArray(['value'=>1, 'secondary_value'=>1])
-        ->and($chart['Total'])->toMatchArray(['value'=>3, 'secondary_value'=>2])
+        ->and($chart['Total'])->toMatchArray(['value'=>2, 'secondary_value'=>1])
         ->and($scope->count())->toBe(5);
 });

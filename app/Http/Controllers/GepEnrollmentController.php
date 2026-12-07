@@ -437,7 +437,20 @@ class GepEnrollmentController
     public function history(Request $request,GepEnrollment $enrollment)
     {
         $this->authorize($request,'history',(int)$enrollment->campus_id);
-        return response()->json(['data'=>DB::table('tb_gep_enrollment_history as h')->leftJoin('users as u','u.id','=','h.changed_by')
-            ->where('enrollment_id',$enrollment->id)->orderByDesc('h.id')->get(['h.action','h.before_values','h.after_values','h.created_at','u.name as changed_by'])]);
+        $events=DB::table('tb_gep_enrollment_history as h')->leftJoin('users as u','u.id','=','h.changed_by')
+            ->where('enrollment_id',$enrollment->id)->orderByDesc('h.id')->get(['h.id','h.action','h.before_values','h.after_values','h.created_at','u.name as changed_by']);
+        $snapshots=$events->flatMap(function($event){
+            return collect([$event->before_values,$event->after_values])->filter()->map(function($json){
+                $value=json_decode($json,true)??[];
+                return $value['snapshot']['enrollment']??$value['enrollment']??$value;
+            });
+        });
+        $lookups=[];
+        foreach(['campus_id'=>['tb_school_info','campus_name_en'],'level_id'=>['tb_gep_level','level_name'],
+            'class_id'=>['tb_gep_class','class_name'],'class_type_id'=>['tb_gep_class_type','type_name'],'group_id'=>['tb_gep_group','session_name']] as $field=>[$table,$label])
+            $lookups[$field]=DB::table($table)->whereIn('id',$snapshots->pluck($field)->filter()->unique())->pluck($label,'id');
+        $lookups['term_assignment_id']=GepTermAssignment::with(['academicYear','term'])->whereIn('id',$snapshots->pluck('term_assignment_id')->filter()->unique())->get()
+            ->mapWithKeys(fn($term)=>[$term->id=>['year'=>$term->academicYear?->academic_year,'term'=>$term->term?->term_name]]);
+        return response()->json(['data'=>$events,'lookups'=>$lookups])->header('Cache-Control','private, no-store');
     }
 }

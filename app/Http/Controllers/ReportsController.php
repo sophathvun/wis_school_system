@@ -3022,7 +3022,7 @@ JS;
             $ids = $this->reportOptionEnrollments($request, [
                 'period_type' => $filters['period_type'] ?? 'all',
                 'academic_year_id' => $filters['academic_year_id'],
-            ])->pluck('tb_student_enrollment.campus_id')->unique();
+            ], $type)->pluck('tb_student_enrollment.campus_id')->unique();
             $campuses = $campuses->whereIn('id', $ids)->values();
         }
         return $campuses;
@@ -3113,7 +3113,7 @@ JS;
         return StudentEnrollment::with($relations)
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->where('tb_student_enrollment.status', 1)
-            ->whereIn('tb_student_enrollment.enrollment_status', ['active', 'completed'])
+            ->whereIn('tb_student_enrollment.enrollment_status', $this->isStudentStatisticsReport($type) ? ['active', 'completed', 'graduated'] : ['active', 'completed'])
             ->where('tb_student.status', 1)
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
             ->when(!$request->user()->isSuperAdmin() && !($type==='student-id-books-moeys' && \App\Support\StudentIdBookCodes::canViewAllCampuses($request->user())), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))
@@ -3253,12 +3253,12 @@ JS;
         return $grade || $class ? $grade . $class : '-';
     }
 
-    private function reportOptionEnrollments(Request $request, array $filters)
+    private function reportOptionEnrollments(Request $request, array $filters, string $type = '')
     {
         return StudentEnrollment::query()
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->where('tb_student_enrollment.status', 1)
-            ->whereIn('tb_student_enrollment.enrollment_status', ['active', 'completed'])
+            ->whereIn('tb_student_enrollment.enrollment_status', $this->isStudentStatisticsReport($type) ? ['active', 'completed', 'graduated'] : ['active', 'completed'])
             ->where('tb_student.status', 1)
             ->when(($filters['period_type'] ?? 'all') !== 'all', fn ($q) => $q->whereHas('academicYear', fn ($year) => $year->where('period_type', $filters['period_type'])))
             ->when(!$request->user()->isSuperAdmin(), fn ($q) => $q->whereIn('tb_student_enrollment.campus_id', $request->user()->accessibleCampuses()->pluck('tb_school_info.id')))

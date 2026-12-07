@@ -1,3 +1,4 @@
+import {gepHistoryMarkup} from './helpers/gepEnrollmentHistory.js';
 import Swal from 'sweetalert2';
 import { renderPagination } from './helpers/pagination.js';
 import { setupWmiYearPicker } from './helpers/wmiYearPicker.js';
@@ -21,6 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const get = id => document.getElementById(id), options = JSON.parse(root.dataset.options), permissions = JSON.parse(root.dataset.permissions), base = root.dataset.url;
     const form = get('gep-enrollment-form'), modal = bootstrap.Modal.getOrCreateInstance(get('gep-enrollment-modal'));
     const historyModal = bootstrap.Modal.getOrCreateInstance(get('gep-history-modal'));
+    let historyVersion=0;
+    get('gep-history-modal').addEventListener('hidden.bs.modal',()=>historyVersion++);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const date = value => { if (!value) return '—'; const [y,m,d] = value.slice(0,10).split('-'); return `${d}-${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m)-1]}-${y}`; };
     const fields = [...gepEnrollmentFilterChain,'enrollment_status','payment_status'];
@@ -199,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const student=row.gep_student.profile||{}, status=row.enrollment_status, style=({active:'green',pending:'orange',completed:'azure',withdrawn:'red',graduated:'purple'})[status];
                 return `<tr><td><span class="badge bg-primary-lt px-3 py-2 text-nowrap">${result.records.from+index}</span></td>
                     <td class="text-center">${row.gep_student.photo_url?`<button type="button" class="gep-photo-view-trigger" data-gep-photo="${esc(row.gep_student.photo_url)}" data-photo-name="${esc(row.gep_student.profile?.full_name_en||row.gep_student.student_identifier||'Student')}" data-photo-download="${esc(base)}/${row.id}/photo/download" aria-label="View photo of ${esc(row.gep_student.profile?.full_name_en||'student')}"><img class="gep-list-photo" src="${esc(row.gep_student.photo_url)}" alt="Student photo" loading="lazy"></button>`:'<span class="gep-list-photo-placeholder"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No photo</span></span>'}</td>
-                    <td><div class="text-primary fw-semibold">${esc(row.gep_student.student_identifier||row.gep_student.gep_code)}</div><button type="button" class="gep-student-name gep-enrollment-expand" data-gep-enrollments-toggle="${row.id}" aria-expanded="false" aria-controls="gep-student-enrollments-${row.id}" title="Show all term enrollments">${esc(student.full_name_en)}<i class="ti ti-chevron-down" aria-hidden="true"></i></button>${student.full_name_kh?`<div class="school-profile-khmer">${esc(student.full_name_kh)}</div>`:''}<div class="small text-secondary">DOB: ${date(student.date_of_birth)} · ${esc(student.gender||'—')}</div></td>
+                    <td><div class="text-primary fw-semibold">${esc(row.gep_student.student_identifier||row.gep_student.gep_code)}</div><button type="button" class="gep-student-name gep-enrollment-expand" data-gep-enrollments-toggle="${row.id}" aria-expanded="false" aria-controls="gep-student-enrollments-${row.id}" title="Show all term enrollments"><span>${student.full_name_kh?`<span class="d-block school-profile-khmer">${esc(student.full_name_kh)}</span>`:''}<span class="d-block">${esc(student.full_name_en)}</span></span><i class="ti ti-chevron-down" aria-hidden="true"></i></button><div class="small text-secondary">DOB: ${date(student.date_of_birth)} · ${esc(student.gender||'—')}</div></td>
                     <td><div><i class="ti ti-phone me-1"></i>${esc(student.home_phone||'—')}</div><div class="small text-secondary text-break"><i class="ti ti-mail me-1"></i>${esc(student.email||'—')}</div>${row.guardian_name?`<div class="small mt-1">Guardian: ${esc(row.guardian_name)}<br>${esc(row.guardian_phone||'')}</div>`:''}</td>
                     <td><strong>${esc(row.term_assignment.academic_year.academic_year)}</strong><div>${esc(row.term_assignment.term.term_name)}</div></td>
                     <td><strong>${esc(row.campus.campus_name_en)}</strong><div>${esc(row.level.level_name)} · ${esc(row.school_class.class_name)}</div><div class="small text-secondary">${esc(row.class_type.type_name)} · ${esc(row.group.session_name)} (${esc(row.group.group_code)})</div></td>
@@ -334,13 +337,6 @@ document.addEventListener('DOMContentLoaded', () => {
         catch(error){showError('gep-form-error',error);Object.keys(error.errors??{}).forEach(name=>form.elements.namedItem(name)?.classList.add('is-invalid'));}
         finally{button.disabled=false;}
     });
-    const historyValue=(field,value)=>{
-        if(field==='parent_information')return Object.entries(value||{}).map(([parent,details])=>`${parent}: ${Object.entries(details).filter(([,v])=>v).map(([key,v])=>`${key.replaceAll('_',' ')}: ${v}`).join(', ')}`).join('; ');
-        if(field==='student_profile')return Object.entries(value||{}).filter(([,v])=>v).map(([key,v])=>`${key.replaceAll('_',' ')}: ${v}`).join(', ');
-        const lists={term_assignment_id:termOptions(options.assignments),campus_id:options.campuses.map(c=>({value:c.id,label:c.campus_name_en}))};
-        for(const [key,[list,label]]of Object.entries(courseOptions))lists[key]=options[list].map(v=>({value:v.id,label:v[label]}));
-        return lists[field]?.find(v=>String(v.value)===String(value))?.label || (field==='enrolled_on'?date(value):value??'—');
-    };
     get('gep-enrollment-rows').addEventListener('click',async event=>{
         const button=event.target.closest('[data-action]');if(!button)return;const row=rows.find(r=>r.id===Number(button.dataset.id));if(!row)return;
         if(button.dataset.action==='profile')return;
@@ -351,11 +347,14 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if(button.dataset.action==='history'){
-            get('gep-history-body').textContent='Loading activity history…';historyModal.show();
-            try{const result=await request(`/${row.id}/history`);get('gep-history-body').innerHTML=result.data.map(item=>{
-                const before=JSON.parse(item.before_values||'null'),after=JSON.parse(item.after_values||'null'),values=after||before||{};
-                return `<div class="gep-history-event"><strong>${esc(item.action[0].toUpperCase()+item.action.slice(1))}</strong><div class="small text-secondary mb-2">${date(item.created_at)} · ${esc(item.changed_by||'System')}</div><div class="gep-history-values">${Object.entries(values).filter(([field,value])=>!before||!after||JSON.stringify(before[field])!==JSON.stringify(value)).map(([field,value])=>`<div><span class="text-secondary">${esc(field.replace(/_id$/,'').replaceAll('_',' '))}:</span> ${before&&after?`${esc(historyValue(field,before[field]))} → `:''}${esc(historyValue(field,value))}</div>`).join('')}</div></div>`;
-            }).join('')||'No activity recorded.';}catch(error){get('gep-history-body').textContent=error.message;}return;
+            document.getElementById('gep-history-title').textContent=`Student Activity History - ${row.gep_student.profile?.full_name_en||row.gep_student.student_identifier||'Student'}`;
+            const body=get('gep-history-body'),token=++historyVersion;
+            body.innerHTML='<tr><td colspan="14" class="text-center py-4" role="status">Loading activity history…</td></tr>';historyModal.show();
+            try{
+                const result=await request(`/${row.id}/history`);
+                if(token===historyVersion)body.innerHTML=gepHistoryMarkup(result.data,result.lookups);
+            }catch(error){if(token===historyVersion)body.innerHTML=`<tr><td colspan="14" class="text-center text-danger py-4">${esc(error.message)}</td></tr>`;}
+            return;
         }
         if(button.dataset.action!=='delete')return;
         const confirm=await Swal.fire({title:'Delete this GEP enrollment?',text:`${row.gep_student.profile?.full_name_en||''}. Student information and activity history will be preserved.`,icon:'warning',showCancelButton:true,confirmButtonText:'Delete Enrollment',confirmButtonColor:'#d63939'});
