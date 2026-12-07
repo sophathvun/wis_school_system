@@ -1,4 +1,5 @@
 import {startBackgroundPolling} from './helpers/backgroundPolling.js';
+import {chatPresenceLabel} from './helpers/chatPresence.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
 import { bindChatFullscreen } from './helpers/chatFullscreen.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
@@ -307,7 +308,8 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                         </div>
                         <div class="flex-fill min-w-0">
                             <div class="fw-semibold text-truncate">${esc(conversation.title)}</div>
-                            <div class="small text-secondary text-truncate">${conversation.type === 'direct' ? (conversation.online ? 'Online' : 'Offline') + ' &bull; ' : ''}${esc(conversation.last_message || 'No messages yet')}</div>
+                            ${conversation.type==='direct'?`<div class="small text-secondary text-truncate">${esc(conversation.position||'Staff')}</div>`:''}
+                            <div class="small text-secondary text-truncate">${conversation.type === 'direct' ? esc(chatPresenceLabel(conversation)) + ' &bull; ' : ''}${esc(conversation.last_message || 'No messages yet')}</div>
                         </div>
                         ${conversation.unread_messages ? `<span class="badge bg-red text-white">${conversation.unread_messages}</span>` : ''}
                     </div>
@@ -327,7 +329,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                     const isSelf = (user) => Boolean(user.is_current_user) || Number(user.id) === currentUserId || (currentUserName && String(user.name || '').trim().toLowerCase() === currentUserName);
                     const activeMemberIds = new Set((activeConversation?.users || []).map((user) => Number(user.id)));
                     const visibleUsers = users
-                        .filter((user) => `${user.name} ${user.department || ''}`.toLowerCase().includes(term))
+                        .filter((user) => `${user.name} ${user.position || ''} ${user.department || ''}`.toLowerCase().includes(term))
                         .filter((user) => !groupAdminMode || activeMemberIds.has(Number(user.id)))
                         .sort((a, b) => Number(isSelf(b)) - Number(isSelf(a)));
                     const composer = groupMode ? `
@@ -395,7 +397,8 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                                 <div class="fw-semibold text-truncate">${esc(user.name)}</div>
                                 <span class="chat-mini-status ${isOnline ? 'online' : ''}" title="${isOnline ? 'Online' : 'Offline'}"></span>
                             </div>
-                            <div class="small text-secondary text-truncate">${esc(user.department || 'Staff')} &middot; ${isOnline ? 'Online now' : 'Offline'}</div>
+                            <div class="small text-secondary text-truncate" title="${esc(user.position || 'Staff')}">${esc(user.position || 'Staff')}</div>
+                            <div class="small text-secondary">${esc(chatPresenceLabel({...user,online:isOnline}))}</div>
                         </div>
                         ${!isCurrentUser && !groupMode && user.unread_messages ? `<span class="badge bg-red text-white rounded-pill">${user.unread_messages > 99 ? '99+' : user.unread_messages}</span>` : ''}
                         ${action}
@@ -550,7 +553,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
                     conversationMembers.classList.toggle('d-none', activeConversation.type === 'group');
                     conversationMembers.textContent = activeConversation.type === 'group' ? '' : (activeConversation.users || [])
                         .filter((user) => user.id !== currentUserId)
-                        .map((user) => `${user.name} \u2022 ${user.online ? 'Online' : 'Offline'}`)
+                        .map((user) => `${user.position || 'Staff'} · ${chatPresenceLabel(user)}`)
                         .join(', ');
                     callStartButton.classList.toggle('d-none', activeConversation.type !== 'direct');
                     groupControls?.classList.add('d-none');

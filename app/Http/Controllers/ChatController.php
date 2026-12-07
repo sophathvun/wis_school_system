@@ -70,6 +70,8 @@ class ChatController
             'id' => $user->id,
             'name' => $user->name,
             'department' => $user->department?->name,
+            'position' => $user->position?->name,
+            'last_seen_at' => $user->last_seen_at?->toISOString(),
             'online' => (int) $user->id === $currentUserId ? true : ($user->last_seen_at?->greaterThan(now()->subMinutes(5)) ?? false),
             'is_current_user' => (int) $user->id === $currentUserId,
             'photo' => $user->photo_path ? asset('storage/'.$user->photo_path) : null,
@@ -82,7 +84,7 @@ class ChatController
         $this->touch($request);
 
         $conversations = $request->user()->chatConversations()
-            ->with(['users.department', 'messages' => fn ($query) => $query->latest()->limit(1)])
+            ->with(['users.department', 'users.position', 'messages' => fn ($query) => $query->latest()->limit(1)])
             ->orderByDesc('updated_at')
             ->get();
 
@@ -175,7 +177,7 @@ class ChatController
         abort_if($title === '', 422, 'Enter a group name.');
 
         $conversation->update(['title' => $title]);
-        $conversation->load(['users.department', 'messages' => fn ($query) => $query->latest()->limit(1)]);
+        $conversation->load(['users.department', 'users.position', 'messages' => fn ($query) => $query->latest()->limit(1)]);
 
         return response()->json($this->conversationData($conversation, $request->user()));
     }
@@ -203,7 +205,7 @@ class ChatController
 
         $conversation->users()->attach($ids->mapWithKeys(fn ($id) => [$id => ['role' => 'member']])->all());
         $conversation->touch();
-        $conversation->load(['users.department', 'messages' => fn ($query) => $query->latest()->limit(1)]);
+        $conversation->load(['users.department', 'users.position', 'messages' => fn ($query) => $query->latest()->limit(1)]);
 
         return response()->json($this->conversationData($conversation, $request->user()));
     }
@@ -233,7 +235,7 @@ class ChatController
 
         $conversation->users()->updateExistingPivot($ownerId, ['role' => 'owner']);
         $conversation->touch();
-        $conversation->load(['users.department', 'messages' => fn ($query) => $query->latest()->limit(1)]);
+        $conversation->load(['users.department', 'users.position', 'messages' => fn ($query) => $query->latest()->limit(1)]);
 
         return response()->json($this->conversationData($conversation, $request->user()));
     }
@@ -255,7 +257,7 @@ class ChatController
         $file = $data['photo'];
         $path = $file->storeAs('chat/group-photos', Str::uuid().'.'.($file->getClientOriginalExtension() ?: 'jpg'), 'public');
         $conversation->update(['photo_path' => $path]);
-        $conversation->load(['users.department', 'messages' => fn ($query) => $query->latest()->limit(1)]);
+        $conversation->load(['users.department', 'users.position', 'messages' => fn ($query) => $query->latest()->limit(1)]);
 
         return response()->json($this->conversationData($conversation, $request->user()));
     }
@@ -321,7 +323,7 @@ class ChatController
         $this->authorizeMember($request, $conversation);
         $this->ensureCallHistoryMessages($conversation);
         $request->user()->chatConversations()->updateExistingPivot($conversation->id, ['last_read_at' => now()]);
-        $conversation->load('users.department');
+        $conversation->load('users.department', 'users.position');
         $messages = $conversation->messages()->with(['user', 'reactions.user:id,name', 'replyTo.user:id,name', 'replyTo.hiddenByUsers:users.id'])->oldest()->limit(200)->get();
         $hiddenMessageIds = DB::table('chat_message_deletions')
             ->where('user_id', $request->user()->id)
@@ -366,7 +368,7 @@ class ChatController
         $conversation->touch();
         $this->sendChatPush($conversation, $message);
 
-        return response()->json($this->messageData($message->load('user'), $conversation->load('users.department'), $request->user()));
+        return response()->json($this->messageData($message->load('user'), $conversation->load('users.department', 'users.position'), $request->user()));
     }
 
     public function sendVoice(Request $request, ChatConversation $conversation)
@@ -409,7 +411,7 @@ class ChatController
         $conversation->touch();
         $this->sendChatPush($conversation, $message);
 
-        return response()->json($this->messageData($message->load('user'), $conversation->load('users.department'), $request->user()));
+        return response()->json($this->messageData($message->load('user'), $conversation->load('users.department', 'users.position'), $request->user()));
     }
 
     public function download(Request $request, ChatMessage $message)
@@ -464,14 +466,14 @@ class ChatController
             return $call;
         });
 
-        return response()->json($this->callData($call->load(['conversation.users.department', 'participants.user.department', 'signals.user']), $request->user()));
+        return response()->json($this->callData($call->load(['conversation.users.department', 'conversation.users.position', 'participants.user.department', 'signals.user']), $request->user()));
     }
 
     public function callShow(Request $request, ChatCall $call)
     {
         $this->authorizeCallMember($request, $call);
 
-        return response()->json($this->callData($call->load(['conversation.users.department', 'participants.user.department', 'signals.user']), $request->user()));
+        return response()->json($this->callData($call->load(['conversation.users.department', 'conversation.users.position', 'participants.user.department', 'signals.user']), $request->user()));
     }
 
     public function pendingCalls(Request $request)
@@ -481,7 +483,7 @@ class ChatController
         $calls = ChatCall::query()
             ->whereIn('status', ['ringing', 'active'])
             ->whereHas('participants', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with(['conversation.users.department', 'participants.user.department', 'signals.user'])
+            ->with(['conversation.users.department', 'conversation.users.position', 'participants.user.department', 'signals.user'])
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (ChatCall $call) => $this->callData($call, $request->user()))
@@ -495,7 +497,7 @@ class ChatController
         $this->authorizeCallMember($request, $call);
 
         return response()->json([
-            'call' => $this->callData($call->load(['conversation.users.department', 'participants.user.department', 'signals.user']), $request->user()),
+            'call' => $this->callData($call->load(['conversation.users.department', 'conversation.users.position', 'participants.user.department', 'signals.user']), $request->user()),
             'signals' => $call->signals()->with('user')->oldest()->get()->map(fn ($signal) => $this->callSignalData($signal))->values(),
         ]);
     }
@@ -552,7 +554,7 @@ class ChatController
 
         return response()->json([
             'signal' => $this->callSignalData($signal->load('user')),
-            'call' => $this->callData($call->load(['conversation.users.department', 'participants.user.department', 'signals.user']), $request->user()),
+            'call' => $this->callData($call->load(['conversation.users.department', 'conversation.users.position', 'participants.user.department', 'signals.user']), $request->user()),
         ]);
     }
 
@@ -565,7 +567,7 @@ class ChatController
     private function availableUsers(Request $request, bool $includeCurrentUser = false)
     {
         $user = $request->user();
-        $query = User::query()->where('status', 1)->with('department');
+        $query = User::query()->where('status', 1)->with(['department','position']);
 
         if (!$includeCurrentUser) {
             $query->where('id', '!=', $user->id);
@@ -658,12 +660,16 @@ class ChatController
                 ? ($conversation->photo_path ? asset('storage/'.$conversation->photo_path) : null)
                 : ($otherUsers->first()?->photo_path ? asset('storage/'.$otherUsers->first()->photo_path) : null),
             'online' => $conversation->type === 'direct' ? ($otherUsers->first()?->last_seen_at?->greaterThan(now()->subMinutes(5)) ?? false) : $otherUsers->contains(fn ($member) => $member->last_seen_at?->greaterThan(now()->subMinutes(5)) ?? false),
+            'last_seen_at' => $conversation->type === 'direct' ? $otherUsers->first()?->last_seen_at?->toISOString() : null,
+            'position' => $conversation->type === 'direct' ? $otherUsers->first()?->position?->name : null,
             'created_by' => $conversation->created_by,
             'can_manage_group' => $this->isGroupManager($conversation, $user),
             'can_assign_group_admins' => $this->isGroupManager($conversation, $user),
             'users' => $conversation->users->map(fn ($member) => [
                 'id' => $member->id,
                 'name' => $member->name,
+                'position' => $member->position?->name,
+                'last_seen_at' => $member->last_seen_at?->toISOString(),
                 'online' => $member->last_seen_at?->greaterThan(now()->subMinutes(5)) ?? false,
                 'photo' => $member->photo_path ? asset('storage/'.$member->photo_path) : null,
                 'role' => (int) $conversation->created_by === (int) $member->id ? 'owner' : ($member->pivot?->role ?: 'member'),

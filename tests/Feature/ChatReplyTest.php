@@ -12,12 +12,14 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     Storage::fake('public');
     Schema::create('users', function (Blueprint $table) {
-        $table->id(); $table->string('name'); $table->integer('department_id')->nullable();
-        $table->string('photo_path')->nullable(); $table->timestamp('last_seen_at')->nullable(); $table->timestamps();
+        $table->id(); $table->string('name'); $table->integer('department_id')->nullable();$table->integer('position_id')->nullable();
+        $table->string('photo_path')->nullable(); $table->timestamp('last_seen_at')->nullable();$table->boolean('status')->default(true); $table->timestamps();
     });
     Schema::create('tb_department', function (Blueprint $table) { $table->id(); $table->string('name'); $table->softDeletes(); });
+    Schema::create('access_positions',function(Blueprint $table){$table->id();$table->string('name');});
     foreach ([
         '2026_08_04_000026_create_chat_tables.php',
         '2026_08_09_000001_extend_chat_for_voice_calls_and_voice_messages.php',
@@ -32,6 +34,22 @@ beforeEach(function () {
     $this->message=$this->conversation->messages()->create(['user_id'=>1,'message'=>'Please review this.']);
     $this->actingAs(User::find(2));
     $this->mock(WebPushService::class, fn ($mock)=>$mock->shouldReceive('sendToUsers')->andReturnNull());
+});
+
+it('includes position and timestamped last activity in people and direct conversations',function(){
+    DB::table('access_positions')->insert(['id'=>1,'name'=>'Registrar Officer']);
+    $seen=now()->subMinutes(12)->startOfSecond();
+    User::find(1)->forceFill(['position_id'=>1,'last_seen_at'=>$seen])->save();
+    $this->conversation->update(['type'=>'direct']);
+    $this->getJson(route('chat.messages',$this->conversation))->assertOk()
+        ->assertJsonPath('conversation.position','Registrar Officer')->assertJsonPath('conversation.online',false)
+        ->assertJsonPath('conversation.last_seen_at',$seen->toISOString())
+        ->assertJsonPath('conversation.users.0.position','Registrar Officer');
+    $viewer=Mockery::mock(User::class)->makePartial();$viewer->setTable('users');$viewer->setRawAttributes(User::find(2)->getAttributes(),true);$viewer->exists=true;
+    $viewer->shouldReceive('isSuperAdmin')->andReturn(true);$this->actingAs($viewer);
+    $people=$this->getJson(route('chat.users'))->assertOk()->json();
+    $sender=collect($people)->firstWhere('id',1);
+    expect($sender['position'])->toBe('Registrar Officer')->and($sender['last_seen_at'])->toBe($seen->toISOString())->and($sender['online'])->toBeFalse();
 });
 
 it('links a reply to the selected message in direct and group chats', function ($type) {

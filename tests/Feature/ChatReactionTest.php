@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
     Schema::create('users', function (Blueprint $table) {
-        $table->id(); $table->string('name'); $table->integer('department_id')->nullable();
+        $table->id(); $table->string('name'); $table->integer('department_id')->nullable();$table->integer('position_id')->nullable();
         $table->string('photo_path')->nullable(); $table->timestamp('last_seen_at')->nullable(); $table->timestamps();
     });
     Schema::create('tb_department', function (Blueprint $table) { $table->id(); $table->string('name'); $table->softDeletes(); });
+    Schema::create('access_positions',function(Blueprint $table){$table->id();$table->string('name');});
     foreach ([
         '2026_08_04_000026_create_chat_tables.php',
         '2026_08_09_000001_extend_chat_for_voice_calls_and_voice_messages.php',

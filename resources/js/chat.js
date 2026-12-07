@@ -1,4 +1,5 @@
 import {startBackgroundPolling} from './helpers/backgroundPolling.js';
+import {chatPresenceLabel} from './helpers/chatPresence.js';
 import {bindChatFullscreen} from './helpers/chatFullscreen.js';
 import { renderMessageReactions, createMessageReactionController } from './helpers/chatReactions.js';
 import { renderReplyQuote, createMessageReplyController } from './helpers/chatReplies.js';
@@ -209,7 +210,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const isSelf = (user) => Boolean(user.is_current_user) || Number(user.id) === currentUserId || (currentUserName && String(user.name || "").trim().toLowerCase() === currentUserName);
         const activeMemberIds = new Set((activeConversation?.users || []).map((user) => Number(user.id)));
         const filtered = users
-            .filter((user) => `${user.name} ${user.department || ""}`.toLowerCase().includes(q))
+            .filter((user) => `${user.name} ${user.position || ""} ${user.department || ""}`.toLowerCase().includes(q))
             .filter((user) => modalMode !== "admins" || activeMemberIds.has(Number(user.id)))
             .sort((a, b) => Number(isSelf(b)) - Number(isSelf(a)));
         userList.innerHTML = filtered.map((user) => {
@@ -226,7 +227,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${avatar({ ...user, online: isOnline })}
                 <span class="form-check-label flex-fill min-w-0">
                     <span class="fw-semibold d-block text-truncate">${esc(user.name)}${isCurrentUser ? " (You)" : ""}${isExistingMember ? " (Member)" : ""}${isOwner ? " (Owner)" : ""}</span>
-                    <small class="text-secondary">${esc(user.department || "Staff")} &middot; ${isOnline ? "Online" : "Offline"}</small>
+                    <small class="text-secondary d-block">${esc(user.position || "Staff")}</small>
+                    <small class="text-secondary d-block">${esc(chatPresenceLabel({...user,online:isOnline}))}</small>
                 </span>
             </label>
         `;
@@ -244,7 +246,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         ${avatar({ name: chat.title, photo: chat.photo, online: chat.online }, "chat-avatar")}
                         <div class="flex-fill text-truncate">
                             <div class="fw-bold text-truncate">${esc(chat.title)}</div>
-                            <div class="small text-secondary text-truncate">${chat.type === "direct" ? `${chat.online ? "Online" : "Offline"} &middot; ` : ""}${esc(chat.last_message || "No messages yet")}</div>
+                            ${chat.type==='direct'?`<div class="small text-secondary text-truncate">${esc(chat.position||'Staff')}</div>`:''}
+                            <div class="small text-secondary text-truncate">${chat.type === "direct" ? `${esc(chatPresenceLabel(chat))} &middot; ` : ""}${esc(chat.last_message || "No messages yet")}</div>
                         </div>
                         ${chat.unread_messages ? `<span class="badge bg-red text-white rounded-pill">${chat.unread_messages > 99 ? "99+" : chat.unread_messages}</span>` : ""}
                     </div>
@@ -400,7 +403,7 @@ document.addEventListener("DOMContentLoaded", () => {
         membersLabel.classList.toggle('d-none', activeConversation.type === 'group');
         membersLabel.textContent = activeConversation.type === 'group' ? '' : (activeConversation.users || [])
             .filter((user) => user.id !== currentUserId)
-            .map((user) => `${user.name} - ${user.online ? "Online" : "Offline"}`)
+            .map((user) => `${user.position || 'Staff'} · ${chatPresenceLabel(user)}`)
             .join(", ");
         groupControls.classList.add("d-none");
         groupMenuButton.classList.toggle("d-none", activeConversation.type !== 'group');
