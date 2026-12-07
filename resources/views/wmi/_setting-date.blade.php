@@ -1,6 +1,6 @@
 <div class="premium-form-field date-picker" data-premium-date-picker data-premium-date-format="DD-MMM-YYYY" data-premium-date-portal="true" data-premium-date-validation="inline">
-    <label class="form-label" for="wmiSchedule-{{ $name }}">{{ $label }} <span class="text-danger">*</span></label>
-    <input class="form-control" id="wmiSchedule-{{ $name }}" type="text" autocomplete="off" placeholder="DD-MMM-YYYY" data-premium-date-input required>
+    <label class="form-label" for="wmiSchedule-{{ $name }}">{{ $label }} @if($required ?? true)<span class="text-danger">*</span>@endif</label>
+    <input class="form-control" id="wmiSchedule-{{ $name }}" type="text" autocomplete="off" placeholder="DD-MMM-YYYY" data-premium-date-input @required($required ?? true)>
     <input type="hidden" name="{{ $name }}" value="{{ $value }}" data-premium-date-value>
     <button type="button" class="date-picker-trigger" data-premium-date-toggle aria-label="Open {{ $label }} calendar" aria-expanded="false" aria-controls="wmiScheduleCalendar-{{ $name }}"><i class="ti ti-calendar" aria-hidden="true"></i></button>
     <div class="date-picker-popup d-none" id="wmiScheduleCalendar-{{ $name }}" role="dialog" aria-label="Choose {{ $label }}">

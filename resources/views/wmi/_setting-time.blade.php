@@ -1,8 +1,8 @@
 <div class="wmi-time-field" data-wmi-time-picker>
-    <label for="{{ $id }}" class="wmi-time-label">{{ $label }} <span class="text-danger">*</span></label>
+    <label for="{{ $id }}" class="wmi-time-label">{{ $label }} @if($required ?? true)<span class="text-danger">*</span>@endif</label>
     <div class="wmi-time-control">
         <span class="wmi-time-leading"><i class="ti ti-clock" aria-hidden="true"></i></span>
-        <input class="form-control" type="text" id="{{ $id }}" autocomplete="off" placeholder="09:00 AM" data-time-display required aria-describedby="{{ $id }}Hint {{ $id }}Error">
+        <input class="form-control" type="text" id="{{ $id }}" autocomplete="off" placeholder="09:00 AM" data-time-display @required($required ?? true) aria-describedby="{{ $id }}Hint {{ $id }}Error">
         <input type="hidden" name="{{ $name }}" value="{{ $value }}" data-time-value>
         <button class="wmi-time-toggle" type="button" data-time-toggle aria-label="Choose {{ $label }}" aria-haspopup="dialog" aria-controls="{{ $id }}Panel" aria-expanded="false"><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
     </div>

@@ -7,6 +7,7 @@ import {setupWmiRegistrationTools} from './helpers/wmiRegistrationTools.js';
 import {setupWmiYearPicker} from './helpers/wmiYearPicker.js';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
 import {setupWmiTimePickers} from './helpers/wmiTimePicker.js';
+import {setupWmiOnlineSchedule} from './helpers/wmiOnlineSchedule.js';
 const workspace=document.querySelector('[data-wmi-workspace]');
 if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'));
 setupWmiYears();
@@ -14,6 +15,7 @@ setupWmiExamCenters();
 setupWmiSchools();
 setupWmiRegistrations();
 setupWmiRegistrationTools();
+setupWmiOnlineSchedule();
 const scheduleYear=document.querySelector('[data-wmi-schedule-year]');
 if(scheduleYear){
     setupWmiYearPicker(scheduleYear,'WMI Year','ti-calendar');

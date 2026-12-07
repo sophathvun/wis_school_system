@@ -1,5 +1,14 @@
 .wmi-heading, .wmi-workspace .card { border-radius: 16px; box-shadow: 0 4px 20px rgb(15 23 42 / 4%); }
 .wmi-heading img { object-fit: contain; }
+.wmi-online-settings .premium-form-field { min-width: 0; }
+.wmi-online-settings .date-picker > .form-label,
+.wmi-online-settings .premium-form-field:has(> select) > .form-label { top: 7px; left: 12px; font-size: .72rem; font-weight: 500; color: var(--tblr-primary); }
+.wmi-online-settings .date-picker > .form-control { height: 64px; padding-top: 25px; padding-bottom: 9px; padding-right: 54px; border-radius: 15px; }
+.wmi-online-settings .date-picker > .date-picker-trigger { position: absolute; right: 8px; top: 12px; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 11px; }
+.wmi-online-settings textarea.form-control { height: auto; min-height: 112px; padding-top: 28px; }
+.wmi-online-settings .wmi-online-schedule-heading { display: flex; gap: 7px; align-items: center; margin: 4px 0 12px; font-size: .85rem; font-weight: 600; }
+.wmi-online-settings .wmi-time-label { font-size: .72rem; }
+.wmi-online-settings .wmi-time-control > .form-control { font-size: .95rem; }
 .wmi-workspace { display: grid; grid-template-columns: 270px minmax(0,1fr); gap: 20px; align-items: start; }
 .wmi-navigation { overflow: hidden; }
 .wmi-navigation-header { min-height: 76px; display: flex; flex-wrap: nowrap; gap: 10px; justify-content: space-between; background: var(--tblr-primary); color: #fff; padding: 16px; }
