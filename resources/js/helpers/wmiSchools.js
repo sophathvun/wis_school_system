@@ -1,5 +1,6 @@
 import {showConfirm,showError,showSuccess} from './sweet-alert2.js';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
+import {setupWmiSchoolSearch} from './wmiSchoolSearch.js';
 
 export function setupWmiSchools() {
     const root=document.querySelector('[data-wmi-schools]');if(!root)return;
@@ -9,7 +10,6 @@ export function setupWmiSchools() {
     const province=setupWmiYearPicker(form.elements.province_id,'Province / City','ti-map-pin');
     const typePicker=setupWmiYearPicker(form.elements.school_type,'School Type','ti-school');
     const filter=document.getElementById('wmiSchoolProvinceFilter');setupWmiYearPicker(filter,'Province / City','ti-map-pin');
-    filter.addEventListener('change',()=>filter.form.requestSubmit());
     const token=document.querySelector('meta[name="csrf-token"]')?.content;
     let editing=null,busy=false;
     const request=async(url,method,payload)=>{
@@ -25,7 +25,10 @@ export function setupWmiSchools() {
         element.querySelector('.modal-title').textContent=editing?'Edit School':'Add School';save.querySelector('span').textContent=editing?'Update School':'Save School';modal.show();
     };
     root.querySelector('[data-wmi-school-new]').addEventListener('click',()=>open());
-    root.querySelectorAll('[data-wmi-school-edit]').forEach(button=>button.addEventListener('click',()=>open(JSON.parse(button.dataset.school))));
+    root.addEventListener('click',event=>{
+        const button=event.target.closest('[data-wmi-school-edit]');
+        if(button&&!button.disabled)open(JSON.parse(button.dataset.school));
+    });
     element.addEventListener('shown.bs.modal',()=>form.elements.name_en.focus());
     element.addEventListener('hide.bs.modal',event=>{if(busy)event.preventDefault();});
     form.addEventListener('submit',async event=>{
@@ -36,11 +39,13 @@ export function setupWmiSchools() {
         catch(problem){error.textContent=problem.message;error.hidden=false;}
         finally{busy=false;save.disabled=false;fields.forEach(key=>{form.elements[key].disabled=false;});sync();}
     });
-    root.querySelectorAll('[data-wmi-school-delete]').forEach(button=>button.addEventListener('click',async()=>{
+    root.addEventListener('click',async event=>{
+        const button=event.target.closest('[data-wmi-school-delete]');if(!button)return;
         if(busy||button.disabled)return;
         const answer=await showConfirm('Delete school?',`Delete ${button.dataset.name}? Schools linked to data cannot be deleted.`,'Delete School');if(!answer.isConfirmed)return;
         busy=true;button.disabled=true;
         try{const result=await request(`${root.dataset.saveUrl}/${button.dataset.id}`,'DELETE');await showSuccess(result.message);window.location.reload();}
         catch(problem){showError(problem.message);button.disabled=false;}finally{busy=false;}
-    }));
+    });
+    setupWmiSchoolSearch(root,filter,()=>{});
 }

@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\{DB, Schema};
 
 class WmiYear extends Model
 {
-    protected $fillable = ['year'];
-    protected $casts = ['year'=>'integer'];
+    protected $fillable = ['year','contest_date','candidates_list_date','exam_start','exam_end'];
+    protected $casts = ['year'=>'integer','contest_date'=>'date:Y-m-d','candidates_list_date'=>'date:Y-m-d'];
 
     /** WMI child tables must use wmi_year_id and a restrictive foreign key. */
     public static function linkedYearIds(array $ids): array

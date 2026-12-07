@@ -5,7 +5,7 @@
 @unless($section==='preliminary-round' && $tab==='pre-registration')
 <section class="card wmi-heading mb-3"><div class="card-body d-flex align-items-center gap-3"><img src="{{ asset('images/wmi_logo.png') }}" alt="WMI" width="56" height="56"><div><div class="page-pretitle">WMI Management</div><h1 class="page-title">{{ $config['label'] }}</h1></div></div></section>
 @endunless
-<div class="wmi-workspace {{ empty($config['tabs']) ? 'wmi-workspace-single' : '' }} {{ $section==='settings' ? 'wmi-settings' : '' }}" data-wmi-workspace>
+<div class="wmi-workspace {{ empty($config['tabs']) ? 'wmi-workspace-single' : '' }} {{ $section==='settings' ? 'wmi-settings' : '' }} {{ $section==='preliminary-round' ? 'wmi-preliminary' : '' }}" data-wmi-workspace>
     @if($config['tabs'])
     <aside class="card wmi-navigation">
         <div class="card-header wmi-navigation-header"><h2 class="card-title">{{ $config['label'] }}</h2><button class="btn btn-icon wmi-navigation-toggle" type="button" data-wmi-toggle aria-controls="wmiNavigation" aria-expanded="true" aria-label="Collapse section navigation"><i class="ti ti-layout-sidebar-left-collapse" aria-hidden="true"></i></button></div>
@@ -27,6 +27,8 @@
             @include('wmi._schools')
         @elseif($section==='settings' && $tab==='room-seats')
             @include('wmi._room-seats')
+        @elseif($section==='settings' && $tab==='date-time')
+            @include('wmi._date-time')
         @elseif($section==='import-export')
             @include('wmi._import-export')
         @else

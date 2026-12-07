@@ -18,7 +18,7 @@ class WmiStudentCsv
             $headers=fgetcsv($handle,0,',','"','');
             if(!$headers)throw ValidationException::withMessages(['file'=>'The CSV is empty.']);
             $headers=array_map(fn($v)=>trim((string)$v),$headers);$headers[0]=ltrim($headers[0],"\xEF\xBB\xBF");
-            if(count(array_unique($headers))!==count($headers)||array_diff(self::HEADERS,$headers)||array_diff($headers,self::HEADERS))
+            if(count(array_unique($headers))!==count($headers)||array_diff(self::HEADERS,$headers)||array_diff($headers,[...self::HEADERS,'registered_by']))
                 throw ValidationException::withMessages(['file'=>'Use the Student History CSV template and keep all column headings unchanged.']);
             $line=1;
             while(($values=fgetcsv($handle,0,',','"',''))!==false){
@@ -33,6 +33,9 @@ class WmiStudentCsv
                     if(preg_match("/^'[=+@-]/",$value))$value=substr($value,1);
                     $row[$key]=$value===''?null:$value;
                 }
+                // Exported registrar names are informational. Import attribution
+                // always remains the authenticated importing user.
+                unset($row['registered_by']);
                 $rows[]=['line'=>$line,'data'=>$row];
                 if(count($rows)>5000)throw ValidationException::withMessages(['file'=>'Import at most 5,000 students at once.']);
             }
@@ -65,6 +68,7 @@ class WmiStudentCsv
             };
             foreach($rows as ['line'=>$line,'data'=>$row]){
                 try{
+                    if(($row['student_source']??null)==='western')$row['school_name']='WESTERN INTERNATIONAL SCHOOL';
                     validator($row,[
                         'registration_reference'=>['required','string','max:45','regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
                         'wmi_year'=>['required',Rule::in([(string)$year->year,'WMI '.$year->year])],

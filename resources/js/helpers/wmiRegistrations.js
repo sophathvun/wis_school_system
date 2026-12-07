@@ -1,5 +1,6 @@
 import {showConfirm,showError,showSuccess} from './sweet-alert2.js';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
+import {setupWmiRegistrationFilters} from './wmiRegistrationFilters.js';
 
 export function setupWmiRegistrations() {
     const root=document.querySelector('[data-wmi-registrations]');if(!root)return;
@@ -9,6 +10,10 @@ export function setupWmiRegistrations() {
     const fields=['wmi_year_id','wmi_exam_center_id','student_source','enrollment_id','wmi_school_id','student_name','student_name_kh','date_of_birth','gender','current_grade','grade_contest','campus_study','phone_number','telegram_number','email_address','remark'];
     const pickers=new Map();
     document.querySelectorAll('.wmi-registration-modal [data-registration-picker]').forEach(select=>pickers.set(select,setupWmiYearPicker(select,select.dataset.registrationPicker)));
+    const studentSelect=document.getElementById('wmiRegStudent');
+    const studentPicker=setupWmiYearPicker(studentSelect,'Student Name','ti-user');
+    studentPicker.searchInput.maxLength=100;
+    pickers.set(studentSelect,studentPicker);
     const sync=()=>{
         pickers.forEach(picker=>picker.sync());
         document.querySelectorAll('.wmi-registration-modal .wmi-modal-field').forEach(field=>{field.classList.toggle('wmi-has-value',Boolean(field.querySelector('input,select,textarea')?.value));});
@@ -26,36 +31,17 @@ export function setupWmiRegistrations() {
         const data=await response.json().catch(()=>({message:'Request failed. Refresh the page and try again.'}));
         if(!response.ok)throw Error(Object.values(data.errors||{}).flat().join('\n')||data.message);return data;
     };
-    const filterYear=document.getElementById('wmiRegistrationYearFilter');
-    const syncFilterLabels=()=>root.querySelectorAll('.wmi-filter-field').forEach(field=>{
-        field.classList.toggle('wmi-has-value',Boolean(field.querySelector('input,select')?.value?.trim()));
-    });
-    const filters=root.querySelector('[data-registration-filters]');
-    filters.addEventListener('input',syncFilterLabels);filters.addEventListener('change',syncFilterLabels);syncFilterLabels();
-    root.querySelectorAll('[data-registration-filter]').forEach(select=>{
-        setupWmiYearPicker(select,select.dataset.registrationFilter);
-        select.addEventListener('change',()=>select.form.requestSubmit());
-    });
-    root.querySelector('[data-registration-date]').addEventListener('change',event=>event.target.form.requestSubmit());
-    const filterCenters=(select,year)=>{for(const option of select.options)option.disabled=!!option.value&&!!year&&option.dataset.year!==String(year);if(select.selectedOptions[0]?.disabled)select.value='';};
-    const filterPanel=root.querySelector('[data-wmi-filter-panel]'),filterToggle=filterPanel.querySelector('[data-wmi-filter-toggle]');
-    const media=window.matchMedia('(min-width: 768px)');let filtersExpanded=media.matches;
-    const applyFilterState=()=>{
-        filterPanel.classList.toggle('is-expanded',filtersExpanded);
-        filterPanel.querySelector('#wmiDataFilters').hidden=!filtersExpanded;
-        filterToggle.setAttribute('aria-expanded',String(filtersExpanded));
-        filterToggle.setAttribute('aria-label',filtersExpanded?'Collapse filters':'Expand filters');
-        filterToggle.querySelector('i').className=`ti ti-chevron-${filtersExpanded?'up':'down'}`;
-    };
-    filterToggle.addEventListener('click',()=>{filtersExpanded=!filtersExpanded;applyFilterState();});
-    media.addEventListener('change',()=>{filtersExpanded=media.matches;applyFilterState();});applyFilterState();
-    let filterTimer;
-    root.querySelector('[data-registration-search]').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(()=>filterYear.form.requestSubmit(),650);});
+    const filterYear=setupWmiRegistrationFilters(root);
     let editing=null,busy=false,searchController=null,searchTimer=null,searchVersion=0;
-    const results=form.querySelector('[data-enrollment-results]'),selected=form.querySelector('[data-enrollment-selected]');
-    const studentSearch=document.getElementById('wmiRegStudentSearch'),academicYear=document.getElementById('wmiRegAcademicYear');
+    const studentSearch=studentPicker.searchInput,academicYear=document.getElementById('wmiRegAcademicYear');
+    const studentRecords=new Map();
     const lookupCampus=document.getElementById('wmiRegLookupCampus'),lookupGrade=document.getElementById('wmiRegLookupGrade');
-    const resetSearch=()=>{clearTimeout(searchTimer);searchController?.abort();searchVersion++;results.replaceChildren();studentSearch.value='';};
+    const resetSearch=()=>{
+        clearTimeout(searchTimer);searchController?.abort();searchVersion++;studentSearch.value='';studentRecords.clear();
+        const placeholder=new Option(academicYear.value?'Select Student':'Select Academic Year first','');placeholder.disabled=true;
+        studentSelect.replaceChildren(placeholder);
+        studentSelect.disabled=!academicYear.value;studentPicker.sync();studentPicker.refresh();
+    };
     const source=()=>form.elements.student_source.value;
     const sourceState=()=>{
         const western=source()==='western';
@@ -67,46 +53,96 @@ export function setupWmiRegistrations() {
         form.elements.student_name.required=!western;form.elements.current_grade.required=!western;form.elements.gender.required=!western;
         if(!western)form.elements.campus_study.value='Other';syncSchoolType();syncTelegram();sync();
     };
-    const yearChanged=()=>{filterCenters(form.elements.wmi_exam_center_id,form.elements.wmi_year_id.value);sync();};
+    const examAt=document.getElementById('wmiRegExamAt'),centerSelect=form.elements.wmi_exam_center_id;
+    const centerDisplay=document.getElementById('wmiRegCenterDisplay');
+    const syncExamCenter=()=>{
+        const matches=Array.from(centerSelect.options).filter(option=>option.value&&option.dataset.year===form.elements.wmi_year_id.value&&option.dataset.location===examAt.value);
+        for(const option of centerSelect.options)option.disabled=!!option.value&&!matches.includes(option);
+        if(matches.length===1)centerSelect.value=matches[0].value;
+        else if(!matches.some(option=>option.value===centerSelect.value))centerSelect.value='';
+        const multiple=matches.length>1;
+        form.querySelector('[data-exam-center-choice]').hidden=!multiple;
+        form.querySelector('[data-exam-center-display]').hidden=multiple;
+        centerDisplay.value=matches.length===1?matches[0].textContent:'';
+        sync();
+    };
+    const yearChanged=()=>{
+        const year=form.elements.wmi_year_id.value;
+        const available=Array.from(centerSelect.options).filter(option=>option.value&&option.dataset.year===year);
+        const locations=[...new Set(available.map(option=>option.dataset.location).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+        const saved=available.find(option=>option.value===centerSelect.value);
+        examAt.replaceChildren(new Option(year?'Select Location':'Select WMI Year first',''),...locations.map(location=>new Option(location,location)));
+        examAt.disabled=!year;examAt.value=saved?.dataset.location||'';
+        syncExamCenter();
+    };
+    examAt.addEventListener('change',syncExamCenter);
     form.elements.wmi_year_id.addEventListener('change',yearChanged);
     const registrar=document.getElementById('wmiRegRegistrar');
     const snapshot=(data)=>{
         ['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','email_address'].forEach(key=>{form.elements[key].value=data[key]??'';});
-        selected.textContent=`Selected: ${data.student_code||''} · ${data.student_name} · ${data.academic_year||''} · ${data.campus_study}`;results.replaceChildren();syncTelegram();sync();
+        syncTelegram();sync();
     };
     const search=async()=>{
         const q=studentSearch.value.trim();searchController?.abort();const version=++searchVersion;
-        if(!academicYear.value){results.textContent='Select an academic year to find a Western student.';return;}
-        searchController=new AbortController();results.textContent='Searching enrollments…';
+        if(!academicYear.value){studentPicker.setStatus('Select an academic year to find a Western student.');return;}
+        searchController=new AbortController();studentPicker.setStatus('Searching students…');
         try{
             const url=new URL(root.dataset.searchUrl,window.location.origin);url.searchParams.set('q',q);url.searchParams.set('academic_year_id',academicYear.value);
             if(lookupCampus.value)url.searchParams.set('campus_id',lookupCampus.value);
-            if(lookupGrade.value)url.searchParams.set('grade_id',lookupGrade.value);
+            if(lookupGrade.value){const [gradeId,classId]=lookupGrade.value.split(':');url.searchParams.set('grade_id',gradeId);url.searchParams.set('class_id',classId);}
             const response=await fetch(url,{headers:{Accept:'application/json'},signal:searchController.signal});const data=await response.json();
             if(version!==searchVersion)return;if(!response.ok)throw Error(data.message||'Could not search enrollments.');
-            results.replaceChildren();if(!data.data.length)results.textContent='No matching enrollments found.';
-            data.data.forEach(record=>{const button=document.createElement('button');button.type='button';button.className='wmi-enrollment-option';button.textContent=`${record.student_code} · ${record.student_name} · ${record.current_grade} · ${record.campus_study}`;button.addEventListener('click',()=>snapshot(record));results.append(button);});
-        }catch(problem){if(problem.name!=='AbortError'&&version===searchVersion)results.textContent=problem.message;}
+            const selectedId=studentSelect.value,selectedOption=studentSelect.selectedOptions[0]?.cloneNode(true);
+            const options=data.data.map(record=>{studentRecords.set(String(record.enrollment_id),record);const option=new Option(`${record.student_name} · ${record.student_code||''} · ${record.current_grade} · ${record.campus_study}`,record.enrollment_id);option.dataset.kh=record.student_name_kh||'';return option;});
+            if(selectedId&&selectedOption&&!data.data.some(record=>String(record.enrollment_id)===selectedId))options.push(selectedOption);
+            const placeholder=new Option('Select Student','');placeholder.disabled=true;
+            studentSelect.replaceChildren(placeholder,...options);studentSelect.value=selectedId;
+            studentPicker.sync();studentPicker.refresh();
+        }catch(problem){if(problem.name!=='AbortError'&&version===searchVersion)studentPicker.setStatus(problem.message);}
     };
     studentSearch.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(search,300);});
-    studentSearch.addEventListener('focus',search);
-    [lookupCampus,lookupGrade].forEach(select=>select.addEventListener('change',()=>{resetSearch();form.elements.enrollment_id.value='';selected.textContent='';search();}));
-    academicYear.addEventListener('change',()=>{resetSearch();form.elements.enrollment_id.value='';selected.textContent='';search();});
+    studentPicker.trigger.addEventListener('click',()=>{if(studentPicker.trigger.getAttribute('aria-expanded')==='true')search();});
+    studentSelect.addEventListener('change',()=>{const record=studentRecords.get(studentSelect.value);if(record)snapshot(record);else form.elements.enrollment_id.value='';});
+    let classController,classVersion=0;
+    const loadClasses=async()=>{
+        classController?.abort();const version=++classVersion;
+        lookupGrade.replaceChildren(new Option(academicYear.value?'Loading classes…':'Select Academic Year first',''));
+        lookupGrade.disabled=true;sync();
+        if(!academicYear.value)return;
+        classController=new AbortController();
+        try{
+            const url=new URL(root.dataset.searchUrl,window.location.origin);
+            url.searchParams.set('academic_year_id',academicYear.value);url.searchParams.set('options','classes');
+            if(lookupCampus.value)url.searchParams.set('campus_id',lookupCampus.value);
+            const response=await fetch(url,{headers:{Accept:'application/json'},signal:classController.signal});const data=await response.json();
+            if(version!==classVersion)return;
+            if(!response.ok)throw Error(data.message||'Could not load classes.');
+            lookupGrade.replaceChildren(new Option('All Grades / Classes',''),...data.classes.map(item=>new Option(item.class_name,item.value)));
+            lookupGrade.disabled=false;sync();
+        }catch(problem){
+            if(problem.name!=='AbortError'&&version===classVersion){lookupGrade.replaceChildren(new Option('Could not load classes',''));sync();studentPicker.setStatus(problem.message);}
+        }
+    };
+    lookupGrade.addEventListener('change',()=>{resetSearch();form.elements.enrollment_id.value='';search();});
+    [academicYear,lookupCampus].forEach(select=>select.addEventListener('change',async()=>{
+        resetSearch();form.elements.enrollment_id.value='';
+        await loadClasses();search();
+    }));
     form.querySelectorAll('[name="student_source"]').forEach(radio=>radio.addEventListener('change',()=>{
-        resetSearch();selected.textContent='';samePhone.checked=false;['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','telegram_number','email_address','wmi_school_id'].forEach(key=>{form.elements[key].value='';});sourceState();
+        resetSearch();samePhone.checked=false;['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','telegram_number','email_address','wmi_school_id'].forEach(key=>{form.elements[key].value='';});sourceState();
     }));
     const open=(record=null)=>{
-        if(busy)return;form.reset();resetSearch();editing=record?.id||null;selected.textContent='';error.hidden=true;
+        if(busy)return;form.reset();resetSearch();loadClasses();editing=record?.id||null;error.hidden=true;
         fields.forEach(key=>{if(key!=='student_source')form.elements[key].value=record?.[key]??'';});
         samePhone.checked=Boolean(phone.value&&phone.value===telegram.value);
         form.querySelector(`[name="student_source"][value="${record?.student_source||'western'}"]`).checked=true;
         if(!record)form.elements.wmi_year_id.value=filterYear.value;
         form.elements.wmi_year_id.disabled=!!record;
-        registrar.value=record?(record.registration_channel==='online'?'online':String(record.registrar_campus_id)):'online';
-        if(record?.student_source==='western')selected.textContent=`Selected: ${record.student_code||''} · ${record.student_name}`;
+        registrar.value=record?(record.registration_channel==='online'?'online':String(record.registrar_campus_id)):(registrar.dataset.defaultCampus||'online');
+        if(record?.student_source==='western'&&record.enrollment_id){studentSelect.append(new Option(`${record.student_name} · ${record.student_code||''}`,record.enrollment_id));studentSelect.value=String(record.enrollment_id);}
         yearChanged();sourceState();sync();element.querySelector('.modal-title').textContent=editing?'Edit WMI Registration':'Register WMI Student';save.querySelector('span').textContent=editing?'Update Registration':'Register Candidate';modal.show();
     };
-    root.querySelector('[data-wmi-registration-new]').addEventListener('click',()=>open());
+    root.querySelector('[data-wmi-registration-new]')?.addEventListener('click',()=>open());
     root.querySelectorAll('[data-wmi-registration-edit]').forEach(button=>button.addEventListener('click',()=>open(JSON.parse(button.dataset.registration))));
     root.querySelectorAll('[data-wmi-registration-delete]').forEach(button=>button.addEventListener('click',async()=>{
         if(busy||button.disabled)return;

@@ -64,8 +64,29 @@ it('denies WMI navigation and endpoints without WMI grants',function () {
     $this->get(route('wmi-management.registrations.export'))->assertForbidden();
     $this->get(route('wmi-management.students.template'))->assertForbidden();
     $this->get(route('wmi-management.students.export'))->assertForbidden();
+    $this->get(route('wmi-management.candidate-reports',['format'=>'pdf','report'=>'candidates']))->assertForbidden();
     $this->postJson(route('wmi-management.students.import'),[])->assertForbidden();
     expect(view('layouts.partials.wmi-menu',['wmiMenuIcon'=>'/images/wmi_logo.png'])->render())->not->toContain('WMI Management');
+});
+
+it('requires separate candidate report actions under the candidates tab',function(){
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.candidates']));
+    foreach(['print','excel','pdf'] as $format) $this->get(route('wmi-management.candidate-reports',['format'=>$format,'report'=>'candidates']))->assertForbidden();
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.candidates.print']));
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'candidates']))->assertOk()->assertSee('No candidates found');
+    $this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'candidates']))->assertForbidden();
+});
+
+it('lets date time viewers read settings and requires the update action to save them',function(){
+    (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
+    $this->actingAs(grantWmiPermissions(['wmi-management.settings.date-time']));
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'date-time']))->assertOk()->assertSee('Candidates List Date')->assertDontSee('>Save Date/Time</button>',false);
+    $values=['contest_date'=>'2026-02-07','candidates_list_date'=>'2026-01-21','exam_start'=>'09:00','exam_end'=>'10:20'];
+    $this->put(route('wmi-management.date-time.update',$this->year),$values)->assertForbidden();
+    $this->actingAs(grantWmiPermissions(['wmi-management.settings.date-time.update']));
+    $this->put(route('wmi-management.date-time.update',$this->year),$values)->assertRedirect();
+    expect($this->year->fresh()->exam_start)->toStartWith('09:00');
 });
 
 it('requires separate student history import and student export permissions',function(){

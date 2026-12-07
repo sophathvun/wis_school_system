@@ -4,6 +4,101 @@ use App\Models\{User,WmiYear,WmiExamCenter,WmiSchool,WmiRegistration,AcademicYea
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
+it('prints every filtered candidate in alphabetical room pages rather than the table pagination', function () {
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    for ($i=1;$i<=26;$i++) WmiRegistration::create(['reference'=>'REPORT-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'other','wmi_school_id'=>$this->school->id,'student_name'=>sprintf('CANDIDATE %02d',27-$i),'gender'=>'F','current_grade'=>'5',
+        'grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online','room_no'=>1,'seat_no'=>$i]);
+    WmiRegistration::create(['reference'=>'EXCLUDED','wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other',
+        'student_name'=>'OTHER ROOM','gender'=>'M','current_grade'=>'6','grade_contest'=>'6','campus_study'=>'Other','campus_registered'=>'Online','room_no'=>2,'seat_no'=>1]);
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'candidates','room_no'=>1,'per_page'=>15,'contest_date'=>'2026-02-07']));
+    $response->assertOk()->assertSeeInOrder(['CANDIDATE 01','CANDIDATE 25','CANDIDATE 26'])->assertDontSee('OTHER ROOM')->assertSee('February 07, 2026');
+    expect($response->viewData('pages'))->toHaveCount(2);
+    expect($response->viewData('pages')[1]['offset'])->toBe(25);
+});
+
+it('keeps room reports separate across centers and years and marks unassigned candidates', function () {
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $second=\App\Models\WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Province','name_key'=>'province','location'=>'Province']);
+    foreach ([$this->center,$second] as $i=>$center) WmiRegistration::create(['reference'=>'CENTER-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$center->id,
+        'student_source'=>'other','student_name'=>'CANDIDATE '.$i,'gender'=>'M','current_grade'=>'K','grade_contest'=>'K','campus_study'=>'Other','campus_registered'=>'Online','room_no'=>1,'seat_no'=>1]);
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'room-label']));
+    $response->assertOk()->assertSee('Room / seat allocation pending');
+    expect($response->viewData('pages'))->toHaveCount(3);
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'attendance-cover','wmi_exam_center_id'=>$second->id]))
+        ->assertOk()->assertSee('Province')->assertDontSee('Stadium');
+});
+
+it('exports native candidate workbooks with count formulas safe names and print areas', function () {
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_name'=>'=HYPERLINK("bad")','room_no'=>1,'seat_no'=>1]))->assertCreated();
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'candidates']));
+    $response->assertOk()->assertHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $path=tempnam(sys_get_temp_dir(),'wmi-test-');file_put_contents($path,$response->getContent());$zip=new ZipArchive;
+    try {
+        expect($zip->open($path))->toBeTrue();
+        for($i=0;$i<$zip->numFiles;$i++) { $name=$zip->getNameIndex($i); if(str_ends_with($name,'.xml')||str_ends_with($name,'.rels')) expect((new DOMDocument)->loadXML($zip->getFromIndex($i)))->toBeTrue(); }
+        $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->toContain('<f>COUNT(A8:A8)</f>')->toContain('t="inlineStr"')->toContain('=HYPERLINK(&quot;bad&quot;)');
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('_xlnm.Print_Area');
+        expect($zip->getFromName('xl/media/wmi.png'))->not->toBeFalse();
+    } finally { $zip->close();unlink($path); }
+});
+
+it('renders the five report types as downloadable PDFs', function (string $type) {
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['room_no'=>1,'seat_no'=>1]))->assertCreated();
+    $first=WmiRegistration::first();
+    for($i=2;$i<=25;$i++) { $copy=$first->replicate();$copy->reference='PDF-'.$i;$copy->seat_no=$i;$copy->student_name=($i%5===0?'A VERY LONG STUDENT NAME FOR WRAPPING ':'CANDIDATE ').$i;$copy->save(); }
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'pdf','report'=>$type]));
+    $response->assertOk()->assertHeader('Content-Type','application/pdf');
+    expect($response->getContent())->toStartWith('%PDF-');
+    expect(preg_match_all('~/Type\s*/Page\b~',$response->getContent()))->toBe(1);
+})->with(array_keys(\App\Support\WmiCandidateReport::TYPES));
+
+it('requires format permissions and rejects invalid report types',function(){
+    $this->getJson(route('wmi-management.candidate-reports',['format'=>'print','report'=>'unknown']))->assertUnprocessable();
+    $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->withArgs(fn($u,$code)=>$code==='wmi-management.preliminary-round.candidates.pdf')->andReturn(false);
+    $this->get(route('wmi-management.candidate-reports',['format'=>'pdf','report'=>'candidates']))->assertForbidden();
+});
+
+it('matches the portrait attendance and envelope samples using saved year settings',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['room_no'=>1,'seat_no'=>1]))->assertCreated();
+    $attendance=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'attendance']));
+    $attendance->assertOk()->assertSee('SIGNATURE')->assertDontSee('>School</th>',false)->assertDontSee('>Campus</th>',false)->assertDontSee('>Remark</th>',false);
+    expect($attendance->viewData('orientation'))->toBe('portrait');
+    $envelope=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'envelope','exam_start'=>'09:00','exam_end'=>'10:20']));
+    $envelope->assertOk()->assertSee('09:00 AM - 10:20 AM')->assertSee('For central exam committee')->assertSee('Number of exam papers received:')->assertSee('Contact Number');
+    expect($envelope->viewData('orientation'))->toBe('portrait');
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'attendance']));
+    $path=tempnam(sys_get_temp_dir(),'wmi-attendance-');file_put_contents($path,$response->getContent());$zip=new ZipArchive;
+    try{$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('orientation="portrait"')->toContain('Signature')->not->toContain('>School<')->not->toContain('>Campus<')->not->toContain('>Remark<');}
+    finally{$zip->close();unlink($path);}
+});
+
+it('saves date and time settings by year and uses them in reports instead of URL overrides',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $next=WmiYear::create(['year'=>2027]);
+    $values=['contest_date'=>'2027-02-06','candidates_list_date'=>'2027-01-20','exam_start'=>'13:00','exam_end'=>'14:20'];
+    $this->put(route('wmi-management.date-time.update',$next),$values)->assertRedirect(route('wmi-management.section',['section'=>'settings','tab'=>'date-time','wmi_year_id'=>$next->id]))->assertSessionHas('wmi_date_time_saved');
+    expect($next->fresh()->contest_date->format('Y-m-d'))->toBe('2027-02-06')->and($this->year->fresh()->contest_date->format('Y-m-d'))->toBe('2026-02-07');
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'date-time','wmi_year_id'=>$next->id]))->assertOk()->assertSee('value="2027-02-06"',false)->assertSee('value="13:00"',false);
+    foreach([['exam_end'=>'12:00'],['exam_start'=>'25:00'],['contest_date'=>'31-Feb-2027'],['candidates_list_date'=>'']] as $invalid)
+        $this->putJson(route('wmi-management.date-time.update',$next),array_replace($values,$invalid))->assertUnprocessable();
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    $center=WmiExamCenter::create(['wmi_year_id'=>$next->id,'name'=>'Next Center','name_key'=>'next center','location'=>'Province']);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['wmi_year_id'=>$next->id,'wmi_exam_center_id'=>$center->id]))->assertCreated();
+    $query=['contest_date'=>'2000-01-01','issue_date'=>'2000-01-02','exam_start'=>'01:00','exam_end'=>'02:00'];
+    $print=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'envelope',...$query]));
+    $print->assertOk()->assertSee('February 06, 2027')->assertSee('February 07, 2026')->assertSee('01:00 PM - 02:20 PM')->assertSee('09:00 AM - 10:20 AM')->assertDontSee('January 01, 2000');
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'candidates','wmi_year_id'=>$next->id,...$query]))->assertOk()->assertSee('January 20, 2027')->assertDontSee('January 02, 2000');
+    $excel=$this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'envelope','wmi_year_id'=>$next->id,...$query]));
+    $path=tempnam(sys_get_temp_dir(),'wmi-dates-');file_put_contents($path,$excel->getContent());$zip=new ZipArchive;
+    try{$zip->open($path);expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('February 06, 2027')->toContain('01:00 PM - 02:20 PM')->not->toContain('January 01, 2000');}finally{$zip->close();unlink($path);}
+});
+
 beforeEach(function () {
     $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturn(true);
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);$this->withoutVite();
@@ -13,8 +108,9 @@ beforeEach(function () {
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
+    (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
     $this->actingAs((new User(['name'=>'Registrar']))->forceFill(['id'=>1]));
-    $this->year=WmiYear::create(['year'=>2026]);
+    $this->year=WmiYear::create(['year'=>2026,'contest_date'=>'2026-02-07','candidates_list_date'=>'2026-01-21','exam_start'=>'09:00','exam_end'=>'10:20']);
     $this->center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Stadium','name_key'=>'stadium','location'=>'Phnom Penh']);
     $this->school=WmiSchool::create(['name_en'=>'Other School','name_kh'=>null,'name_key'=>'other school','school_type'=>'Private']);
     $this->campus=SchoolInfo::create(['campus_name_en'=>'STD','status'=>true]);
@@ -33,7 +129,70 @@ it('registers external students without changing enrollment and allows any regis
     $this->putJson(route('wmi-management.registrations.update',$record),array_replace($this->data,['registration_channel'=>'campus','registrar_campus_id'=>$this->otherCampus->id,'room_no'=>1,'seat_no'=>1]))->assertOk();
     expect($record->fresh()->campus_registered)->toBe('BKK')->and(StudentEnrollment::count())->toBe(1);
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
-        ->assertSee('OTHER STUDENT')->assertSee('Register Candidate')->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
+        ->assertSee('OTHER STUDENT')->assertSee('Register Candidate')->assertSee('Exam At:')->assertSee('Phnom Penh')
+        ->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
+});
+
+it('loads Western class names by academic year and campus and filters students by the chosen class',function(){
+    $two=SchoolClass::create(['class_name'=>'2A']);$ten=SchoolClass::create(['class_name'=>'10A']);
+    $otherYear=AcademicYear::create(['academic_year'=>'2026-2027','period_type'=>'regular']);
+    foreach([[$two,$this->academicYear,$this->campus],[$ten,$this->academicYear,$this->otherCampus],[$two,$otherYear,$this->otherCampus]] as [$class,$year,$campus]){
+        StudentEnrollment::create(['student_id'=>$this->student->id,'academic_year_id'=>$year->id,'campus_id'=>$campus->id,'grade_id'=>$this->grade->id,'class_id'=>$class->id]);
+    }
+    $scope=['academic_year_id'=>$this->academicYear->id,'options'=>'classes'];
+    $this->getJson(route('wmi-management.registrations.enrollments',$scope))->assertOk()->assertJsonCount(3,'classes')
+        ->assertJsonPath('classes.0.class_name','2A')->assertJsonPath('classes.1.class_name','5A')->assertJsonPath('classes.2.class_name','10A');
+    $this->getJson(route('wmi-management.registrations.enrollments',[...$scope,'campus_id'=>$this->campus->id]))->assertOk()->assertJsonCount(2,'classes');
+    $this->getJson(route('wmi-management.registrations.enrollments',[...$scope,'academic_year_id'=>$otherYear->id,'campus_id'=>$this->campus->id]))->assertOk()->assertJsonCount(0,'classes');
+    $this->getJson(route('wmi-management.registrations.enrollments',['academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'class_id'=>$this->class->id]))->assertOk()
+        ->assertJsonCount(1,'data')->assertJsonPath('data.0.current_grade','5A');
+    $this->getJson(route('wmi-management.registrations.enrollments',['academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'class_id'=>$ten->id]))->assertOk()->assertJsonCount(0,'data');
+});
+
+it('combines grade with letter only class names and distinguishes shared class letters',function(){
+    $class=SchoolClass::create(['class_name'=>'A']);
+    $grades=collect(['K3','K2','1','2','3'])->map(fn($label)=>Grade::create(['grade'=>$label]));
+    foreach($grades as $grade)StudentEnrollment::create(['student_id'=>$this->student->id,'academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'grade_id'=>$grade->id,'class_id'=>$class->id]);
+    $scope=['academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id];
+    $response=$this->getJson(route('wmi-management.registrations.enrollments',[...$scope,'options'=>'classes']))->assertOk();
+    expect(collect($response->json('classes'))->pluck('class_name')->all())->toBe(['1A','2A','3A','5A','K2-A','K3-A']);
+    $grade=$grades->first();
+    $this->getJson(route('wmi-management.registrations.enrollments',[...$scope,'class_id'=>$class->id,'grade_id'=>$grade->id]))
+        ->assertOk()->assertJsonCount(1,'data')->assertJsonPath('data.0.current_grade','K3-A');
+    expect(collect($response->json('classes'))->firstWhere('class_name','K3-A')['value'])->toBe($grade->id.':'.$class->id);
+});
+
+it('sorts Western student choices by name A to Z before limiting search results',function(){
+    $names=['SORT ZOE',...array_map(fn($n)=>'SORT MIDDLE '.str_pad($n,2,'0',STR_PAD_LEFT),range(1,25)),'SORT BOB','SORT alice'];
+    foreach($names as $i=>$name){
+        $student=Student::create(['student_id'=>'SORT'.$i,'full_name_en'=>$name,'gender'=>'M','date_of_birth'=>'2015-01-01']);
+        StudentEnrollment::create(['student_id'=>$student->id,'academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'grade_id'=>$this->grade->id,'class_id'=>$this->class->id]);
+    }
+    $response=$this->getJson(route('wmi-management.registrations.enrollments',['academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'q'=>'SORT']))
+        ->assertOk()->assertJsonCount(25,'data')->assertJsonPath('data.0.student_name','SORT alice')->assertJsonPath('data.1.student_name','SORT BOB');
+    expect(collect($response->json('data'))->pluck('student_name')->all())->not->toContain('SORT ZOE');
+});
+
+it('defaults registered campus to the user campus while allowing an explicit Online registration',function(){
+    DB::table('access_user_campuses')->insert([
+        ['user_id'=>1,'campus_id'=>$this->campus->id,'is_primary'=>true],
+        ['user_id'=>1,'campus_id'=>$this->otherCampus->id,'is_primary'=>false],
+    ]);
+    $url=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']);
+    $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->campus->id);
+    auth()->user()->active_campus_id=$this->otherCampus->id;
+    $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->otherCampus->id);
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    expect(WmiRegistration::sole()->campus_registered)->toBe('Online')->and(WmiRegistration::sole()->registrar_campus_id)->toBeNull();
+    // Registering a student from STD while the user works at BKK keeps both campuses distinct.
+    $this->postJson(route('wmi-management.registrations.store'),[...$this->data,
+        'student_source'=>'western','enrollment_id'=>$this->enrollment->id,
+        'registration_channel'=>'campus','registrar_campus_id'=>$this->otherCampus->id,
+        'campus_study'=>'BKK',
+    ])->assertCreated();
+    $western=WmiRegistration::where('student_source','western')->sole();
+    expect($western->campus_registered)->toBe('BKK')->and($western->registrar_campus_id)->toBe($this->otherCampus->id)
+        ->and($western->campus_study)->toBe('STD')->and($western->registered_by)->toBe(1);
 });
 
 function wmiHistoryCsv(array $rows): UploadedFile
@@ -53,7 +212,12 @@ function wmiHistoryRow(array $changes=[]): array
 it('downloads two importable sample records and imports history without changing current enrollment',function(){
     $template=$this->get(route('wmi-management.students.template',['wmi_year_id'=>$this->year->id]))->assertOk()->streamedContent();
     $lines=array_map(fn($line)=>str_getcsv($line,',','"',''),explode("\n",trim($template)));
-    expect($lines)->toHaveCount(3)->and($lines[1][1])->toBe('2026');
+    expect($lines)->toHaveCount(3)->and($lines[1][1])->toBe('2026')->and($lines[1][12])->toBe('WESTERN INTERNATIONAL SCHOOL');
+    $headers=$lines[0];$headers[0]=ltrim($headers[0],"\xEF\xBB\xBF");
+    foreach(array_slice($lines,1) as $sample){
+        $columns=array_combine($headers,$sample);
+        expect($columns['registered_by'])->toBe('Registrar')->and($columns['registered_at'])->toMatch('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/');
+    }
     $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('sample.csv',$template)])->assertOk()->assertJsonPath('imported',2);
     expect(WmiRegistration::count())->toBe(2)->and(StudentEnrollment::count())->toBe(1);
     WmiRegistration::query()->delete();
@@ -99,9 +263,16 @@ it('protects existing registrations and occupied seats during history import',fu
 });
 
 it('exports safe CSV text and applies student export filters',function(){
+    DB::table('users')->insert(['id'=>1,'name'=>'WMI Registrar']);
     $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>wmiHistoryCsv([wmiHistoryRow(['student_name'=>'=unsafe','phone_number'=>'+85512345678'])])])->assertOk();
     $csv=$this->get(route('wmi-management.students.export',['wmi_year_id'=>$this->year->id]))->assertOk()->streamedContent();
     expect($csv)->toContain("'=unsafe","'+85512345678");
+    $lines=array_map(fn($line)=>str_getcsv($line,',','"',''),explode("\n",trim($csv)));
+    $lines[0][0]=ltrim($lines[0][0],"\xEF\xBB\xBF");$row=array_combine($lines[0],$lines[1]);
+    expect($row['registered_by'])->toBe('WMI Registrar')->and($row['registered_at'])->toBe('2025-10-03 08:30:00')
+        ->and($row['school_name'])->toBe('WESTERN INTERNATIONAL SCHOOL');
+    $candidate=$this->get(route('wmi-management.registrations.export'))->assertOk()->streamedContent();
+    expect($candidate)->toContain('registered_by','registered_at','WMI Registrar','2025-10-03 08:30:00');
     $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('roundtrip.csv',$csv)])->assertOk()->assertJsonPath('skipped',1);
     $empty=$this->get(route('wmi-management.students.export',['q'=>'No Such Student']))->assertOk()->streamedContent();
     expect(count(explode("\n",trim($empty))))->toBe(1);
@@ -184,11 +355,101 @@ it('assigns unseated candidates deterministically while preserving existing room
 
 it('filters candidates and requires authentication for registration and import',function () {
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
-    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates','q'=>'NO MATCH']))->assertOk()->assertDontSee('OTHER STUDENT');
+    $filtered=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates','q'=>'NO MATCH']))->assertOk();
+    expect($filtered->viewData('registrations')->total())->toBe(0);
     $this->get(route('wmi-management.section',['section'=>'import-export']))->assertOk()->assertSee('Export Candidates')->assertSee('wmiIdImportModal')->assertDontSee('id="wmiSeatModal"',false);
     $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'room-seats']))->assertOk()->assertSee('wmiSeatModal')->assertDontSee('id="wmiIdImportModal"',false);
     auth()->logout();$this->postJson(route('wmi-management.registrations.store'),$this->data)->assertUnauthorized();
     $this->postJson(route('wmi-management.registrations.allocate'),['wmi_exam_center_id'=>$this->center->id,'capacity'=>25])->assertUnauthorized();
+});
+
+it('displays the candidate table only after a WMI year is selected',function(){
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    $base=['section'=>'preliminary-round','tab'=>'candidates'];
+    $initial=$this->get(route('wmi-management.section',$base))->assertOk()->assertSee('Select a WMI Year in the filters above')->assertDontSee('data-wmi-registration-edit',false)->assertDontSee('wmi-registration-table-wrap',false);
+    expect((int)$initial->viewData('registrationSummary')->total)->toBe(0);
+    expect($initial->viewData('candidateMetrics'))->toBe(['locations'=>['Phnom Penh'=>0,'Sihanouk Ville'=>0],'schools'=>0,'private'=>0,'public'=>0]);
+    expect($initial->viewData('candidateRoomMetrics'))->toBe(['total'=>0,'locations'=>['Phnom Penh'=>0,'Sihanouk Ville'=>0]]);
+    $this->get(route('wmi-management.section',[...$base,'wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('OTHER STUDENT')->assertSee('data-wmi-registration-edit',false)->assertDontSee('Select a WMI Year in the filters above');
+});
+
+it('counts candidates by exam location and distinct participating schools by type across all filtered pages',function(){
+    $coast=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Coastal Center','name_key'=>'coast','location'=>'Sihanoukville']);
+    $public=WmiSchool::create(['name_en'=>'Public School','name_key'=>'public school','school_type'=>'Public']);
+    $western=WmiSchool::create(['name_en'=>'Western International School','name_key'=>'western','school_type'=>'Private']);
+    $make=function($reference,$center,$source,$school){return WmiRegistration::create(['reference'=>$reference,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$center->id,'student_source'=>$source,'wmi_school_id'=>$school?->id,'student_name'=>$reference,'current_grade'=>'5','grade_contest'=>'5','gender'=>'M','campus_study'=>'STD','campus_registered'=>'Online']);};
+    for($i=0;$i<16;$i++)$make('METRIC-'.$i,$this->center,'western',null);
+    $make('METRIC-PUBLIC',$coast,'other',$public);$make('METRIC-PRIVATE',$coast,'other',$this->school);$make('METRIC-WESTERN',$coast,'other',$western);
+    $scope=['section'=>'preliminary-round','tab'=>'candidates','wmi_year_id'=>$this->year->id];
+    $result=$this->get(route('wmi-management.section',$scope))->assertOk()->assertSee('Total Candidate')->assertSee('Total Schools')->assertSee('Sihanouk Ville');
+    expect((int)$result->viewData('registrationSummary')->total)->toBe(19);
+    expect($result->viewData('candidateMetrics'))->toBe(['locations'=>['Phnom Penh'=>16,'Sihanouk Ville'=>3],'schools'=>3,'private'=>2,'public'=>1]);
+    $filtered=$this->get(route('wmi-management.section',[...$scope,'wmi_exam_center_id'=>$this->center->id]))->assertOk();
+    expect($filtered->viewData('candidateMetrics'))->toBe(['locations'=>['Phnom Penh'=>16,'Sihanouk Ville'=>0],'schools'=>1,'private'=>1,'public'=>0]);
+    $empty=$this->get(route('wmi-management.section',[...$scope,'q'=>'NONE-MATCH']))->assertOk();
+    expect($empty->viewData('candidateMetrics'))->toBe(['locations'=>['Phnom Penh'=>0,'Sihanouk Ville'=>0],'schools'=>0,'private'=>0,'public'=>0]);
+});
+
+it('counts assigned exam rooms once per center and year while following candidate filters',function(){
+    $coast=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Coast','name_key'=>'coast','location'=>'Sihanouk Ville']);
+    $next=WmiYear::create(['year'=>2027]);$nextCenter=WmiExamCenter::create(['wmi_year_id'=>$next->id,'name'=>'Next Center','name_key'=>'next','location'=>'Phnom Penh']);
+    foreach([[$this->center,1],[$this->center,1],[$this->center,2],[$this->center,null],[$coast,1],[$coast,2],[$nextCenter,1]] as $i=>[$center,$room]){
+        WmiRegistration::create(['reference'=>'ROOM-METRIC-'.$i,'wmi_year_id'=>$center->wmi_year_id,'wmi_exam_center_id'=>$center->id,'student_source'=>'other','student_name'=>'ROOM CANDIDATE '.$i,'current_grade'=>'5','grade_contest'=>'5','gender'=>'F','campus_study'=>'STD','campus_registered'=>'Online','room_no'=>$room,'seat_no'=>$room?$i+1:null]);
+    }
+    $scope=['section'=>'preliminary-round','tab'=>'candidates'];
+    $all=$this->get(route('wmi-management.section',$scope))->assertOk()->assertSee('Exam Rooms');
+    expect($all->viewData('candidateRoomMetrics'))->toBe(['total'=>0,'locations'=>['Phnom Penh'=>0,'Sihanouk Ville'=>0]]);
+    $year=$this->get(route('wmi-management.section',[...$scope,'wmi_year_id'=>$this->year->id]))->assertOk();
+    expect($year->viewData('candidateRoomMetrics'))->toBe(['total'=>4,'locations'=>['Phnom Penh'=>2,'Sihanouk Ville'=>2]]);
+    $room=$this->get(route('wmi-management.section',[...$scope,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'room_no'=>1]))->assertOk();
+    expect($room->viewData('candidateRoomMetrics'))->toBe(['total'=>1,'locations'=>['Phnom Penh'=>1,'Sihanouk Ville'=>0]]);
+    $empty=$this->get(route('wmi-management.section',[...$scope,'q'=>'NO MATCH']))->assertOk();
+    expect($empty->viewData('candidateRoomMetrics'))->toBe(['total'=>0,'locations'=>['Phnom Penh'=>0,'Sihanouk Ville'=>0]]);
+});
+
+it('provides six searchable candidate filters with dependent options and matching report results',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $second=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Province','name_key'=>'province','location'=>'Province']);
+    $next=WmiYear::create(['year'=>2027]);$nextCenter=WmiExamCenter::create(['wmi_year_id'=>$next->id,'name'=>'Next Center','name_key'=>'next','location'=>'Province']);
+    $make=function($name,$center,$room,$seat,$campus='STD'){
+        return WmiRegistration::create(['reference'=>'FILTER-'.str_replace(' ','-',$name),'wmi_year_id'=>$center->wmi_year_id,'wmi_exam_center_id'=>$center->id,
+            'student_source'=>'other','student_name'=>$name,'current_grade'=>'5','grade_contest'=>'5','gender'=>'F','campus_study'=>$campus,'campus_registered'=>'Online','room_no'=>$room,'seat_no'=>$seat]);
+    };
+    $alpha=$make('ALPHA STUDENT',$this->center,1,1);$zulu=$make('ZULU STUDENT',$this->center,1,2,'BKK');
+    $make('ROOM TWO STUDENT',$this->center,2,10);$make('OTHER CENTER STUDENT',$second,3,3);$make('NEXT YEAR STUDENT',$nextCenter,4,4);
+    for($i=1;$i<=16;$i++)$make(sprintf('EXTRA %02d',$i),$this->center,10,$i);
+    $scope=['section'=>'preliminary-round','tab'=>'candidates','wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id];
+    $response=$this->get(route('wmi-management.section',$scope))->assertOk();
+    expect($response->viewData('registrations')->total())->toBe(19)->and($response->viewData('candidateStudents'))->toHaveCount(19);
+    expect($response->viewData('candidateRooms')->map(fn($n)=>(int)$n)->all())->toBe([1,2,10]);
+    expect($response->viewData('candidateCenters')->modelKeys())->toBe([$second->id,$this->center->id]);
+    $dom=new DOMDocument;@$dom->loadHTML($response->getContent());$xp=new DOMXPath($dom);
+    $selects=$xp->query('//form[@data-candidate-filters]//select[@data-registration-filter]');$names=[];foreach($selects as $select)$names[]=$select->getAttribute('name');
+    expect($names)->toBe(['wmi_year_id','wmi_exam_center_id','room_no','seat_no','candidate_id','campus_study']);
+    $room=$this->get(route('wmi-management.section',[...$scope,'room_no'=>1]))->assertOk();
+    expect($room->viewData('candidateSeats')->map(fn($n)=>(int)$n)->all())->toBe([1,2]);
+    expect($room->viewData('candidateStudents')->pluck('student_name')->all())->toBe(['ALPHA STUDENT','ZULU STUDENT']);
+    $selected=[...$scope,'room_no'=>1,'seat_no'=>2,'candidate_id'=>$zulu->id,'campus_study'=>'BKK'];
+    $result=$this->get(route('wmi-management.section',$selected))->assertOk()->assertSee('seat_no=2',false);
+    expect($result->viewData('registrations')->pluck('id')->all())->toBe([$zulu->id])->and((int)$result->viewData('registrationSummary')->total)->toBe(1);
+    expect($result->viewData('candidateCampuses')->all())->toBe(['BKK']);
+    unset($selected['section'],$selected['tab']);
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'candidates',...$selected]))->assertOk()->assertSee('ZULU STUDENT')->assertDontSee('ALPHA STUDENT')->assertDontSee('NEXT YEAR STUDENT');
+    $this->get(route('wmi-management.section',[...$scope,'room_no'=>1,'seat_no'=>2,'campus_study'=>'STD']))->assertOk()->assertViewHas('registrations',fn($rows)=>$rows->total()===0);
+    $this->getJson(route('wmi-management.section',[...$scope,'seat_no'=>'invalid']))->assertUnprocessable();
+});
+
+it('places all five export choices under each candidates header button and keeps registration on pre registration',function(){
+    $response=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates','room_no'=>1,'seat_no'=>2,'campus_study'=>'STD']))->assertOk()->assertDontSee('data-wmi-registration-new',false)->assertDontSee('data-wmi-report-form',false);
+    $dom=new DOMDocument;@$dom->loadHTML($response->getContent());$xp=new DOMXPath($dom);
+    expect($xp->query('//section[contains(@class,"wmi-registration-list")]/div[contains(@class,"card-header")]//button[@data-bs-toggle="dropdown"]')->length)->toBe(3);
+    foreach(['print','excel','pdf'] as $format){
+        $links=$xp->query('//div[@aria-labelledby="wmiCandidateExport-'.$format.'"]/a');expect($links->length)->toBe(5);$reports=[];
+        foreach($links as $link){$url=parse_url($link->getAttribute('href'));parse_str($url['query'],$params);expect($url['path'])->toEndWith('/candidate-reports/'.$format);expect($params['room_no'])->toBe('1')->and($params['seat_no'])->toBe('2')->and($params['campus_study'])->toBe('STD');$reports[]=$params['report'];}
+        expect($reports)->toBe(array_keys(\App\Support\WmiCandidateReport::TYPES));
+    }
+    $response->assertSee('Cover Exam Envelop');
+    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()->assertSee('data-wmi-registration-new',false)->assertDontSee('wmiCandidateExport-print');
 });
 
 it('applies registration filters together and updates the summary above the candidate list',function () {

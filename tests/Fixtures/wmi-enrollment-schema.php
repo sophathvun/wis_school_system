@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Schema;
 
 return function () {
     if(!Schema::hasTable('users'))Schema::create('users',function(Blueprint $t){$t->id();$t->string('name');});
+    if(!Schema::hasTable('access_user_campuses'))Schema::create('access_user_campuses',function(Blueprint $t){$t->unsignedBigInteger('user_id');$t->unsignedBigInteger('campus_id');$t->boolean('is_primary')->default(false);$t->timestamp('assigned_at')->nullable();$t->timestamps();});
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->string('period_type')->default('regular');$t->timestamps();$t->softDeletes();});
     if(!Schema::hasTable('tb_school_info'))Schema::create('tb_school_info',function(Blueprint $t){$t->id();$t->string('campus_name_en');$t->boolean('status')->default(true);$t->timestamps();$t->softDeletes();});
     Schema::create('tb_grade',function(Blueprint $t){$t->id();$t->string('grade');$t->timestamps();$t->softDeletes();});

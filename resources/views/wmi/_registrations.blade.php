@@ -1,15 +1,26 @@
 <div data-wmi-registrations data-save-url="{{ route('wmi-management.registrations.store',[],false) }}" data-search-url="{{ route('wmi-management.registrations.enrollments',[],false) }}" data-import-url="{{ route('wmi-management.registrations.import-ids',[],false) }}" data-allocate-url="{{ route('wmi-management.registrations.allocate',[],false) }}">
-    @include('wmi._registration-filters')
+    @include($tab==='candidates'?'wmi._candidate-filters':'wmi._registration-filters')
+    @if($tab==='candidates')
+        @include('wmi._candidate-summary')
+    @else
     <div class="wmi-registration-summary mb-3">
         @foreach([['Registered Candidates',$registrationSummary->total,'ti-users'],['Committee IDs Assigned',$registrationSummary->assigned_ids,'ti-id'],['Rooms & Seats Assigned',$registrationSummary->seated,'ti-armchair']] as [$label,$value,$icon])
             <div class="card"><div class="card-body d-flex align-items-center gap-3"><span class="wmi-content-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span><div><div class="text-secondary small">{{ $label }}</div><strong class="h2 mb-0">{{ number_format($value) }}</strong></div></div></div>
         @endforeach
     </div>
+    @endif
     <section class="card wmi-years-card wmi-registration-list">
         <div class="card-header gap-3 flex-wrap"><span class="wmi-content-icon"><i class="ti ti-user-plus" aria-hidden="true"></i></span><div><div class="page-pretitle">Preliminary Round</div><h2 class="card-title mb-0">{{ $tab==='candidates'?'List of Candidates':'Pre Registration' }}</h2></div>
-            <button type="button" class="btn btn-primary ms-auto" data-wmi-registration-new @disabled($registrationYears->isEmpty()||$registrationCenters->isEmpty()||!\App\Support\WmiPermissions::current('preliminary-round.pre-registration.create'))><i class="ti ti-plus me-2" aria-hidden="true"></i>Register Candidate</button>
+            @if($tab==='candidates')
+                @include('wmi._candidate-export-menu')
+            @else
+                <button type="button" class="btn btn-primary ms-auto" data-wmi-registration-new @disabled($registrationYears->isEmpty()||$registrationCenters->isEmpty()||!\App\Support\WmiPermissions::current('preliminary-round.pre-registration.create'))><i class="ti ti-plus me-2" aria-hidden="true"></i>Register Candidate</button>
+            @endif
         </div>
         @if($registrationYears->isEmpty()||$registrationCenters->isEmpty())<div class="card-body border-bottom"><div class="alert alert-info mb-0">Create a WMI Year and assign an exam center in Settings to start registration.</div></div>@endif
+        @if($tab==='candidates' && !request()->filled('wmi_year_id'))
+            <div class="card-body text-center py-5"><span class="wmi-empty-icon"><i class="ti ti-calendar" aria-hidden="true"></i></span><h3>Select WMI Year</h3><p class="text-secondary mb-0">Select a WMI Year in the filters above to display its candidate list.</p></div>
+        @else
         <div class="table-responsive wmi-registration-table-wrap"><table class="table table-vcenter mb-0 wmi-registration-table"><thead><tr><th class="wmi-list-number">No.</th><th>Student Name</th><th>Contact Info</th><th>Study Information</th><th>Registration</th><th class="wmi-list-action">Action</th></tr></thead><tbody>
             @forelse($registrations as $record)
                 @php($payload=array_merge($record->only(['id','wmi_year_id','wmi_exam_center_id','student_source','enrollment_id','student_code','student_name','student_name_kh','gender','current_grade','grade_contest','campus_study','registrar_campus_id','wmi_school_id','phone_number','telegram_number','email_address','room_no','seat_no','remark']),['date_of_birth'=>$record->date_of_birth?->format('Y-m-d'),'registration_channel'=>$record->registrar_campus_id?'campus':'online']))
@@ -27,11 +38,12 @@
                         <div class="wmi-list-contact"><i class="ti ti-mail" aria-hidden="true"></i><span class="visually-hidden">Email: </span>@if($record->email_address)<a href="mailto:{{ $record->email_address }}">{{ $record->email_address }}</a>@else<span>?</span>@endif</div>
                     </td>
                     <td data-label="Study Information">
-                        <strong>{{ $record->school?->name_en??'Western International School' }}</strong>
+                        <strong>{{ $record->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$record->school?->name_en }}</strong>
                         <div class="wmi-list-line"><span class="wmi-list-label">School Type:</span> {{ $record->school?->school_type??'Private' }}</div>
                         <div class="wmi-list-inline"><span><span class="wmi-list-label">Campus:</span> {{ $record->campus_study }}</span><span><span class="wmi-list-label">Grade:</span> {{ $record->current_grade }}</span></div>
                     </td>
                     <td data-label="Registration">
+                        <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
                         <div class="wmi-list-inline"><span><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span><span><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</span></div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registeredBy?->name?:'?' }}</div>
@@ -45,5 +57,6 @@
             @empty<tr class="wmi-registration-empty"><td colspan="6" class="text-center py-5"><span class="wmi-empty-icon"><i class="ti ti-users" aria-hidden="true"></i></span><h3>No candidates found</h3><p class="text-secondary mb-0">Register a Western student or a student from another school.</p></td></tr>@endforelse
         </tbody></table></div>
         <div class="card-footer">@include('wmi._center-pagination',['records'=>$registrations])</div>
+        @endif
     </section>
 </div>

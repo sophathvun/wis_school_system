@@ -63,15 +63,22 @@ class WmiManagementController
         }
         $schools=null; $schoolProvinces=collect(); $assignedSchoolProvinces=collect(); $linkedSchoolIds=[];
         if ($section==='settings' && $tab==='schools') {
-            $request->validate(['province_id'=>['nullable','integer','exists:tb_province,id'],'per_page'=>['nullable','in:all,15,50,75,100']]);
+            $request->validate(['province_id'=>['nullable','integer','exists:tb_province,id'],'per_page'=>['nullable','in:all,15,50,75,100'],'q'=>['nullable','string','max:100']]);
             $pageSize=(string)($request->query('per_page')??'15');
             $schoolProvinces=\App\Models\Province::orderBy('province_name_en')->get();
             $assignedSchoolProvinces=\App\Models\Province::whereIn('id',\App\Models\WmiSchool::select('province_id')->whereNotNull('province_id'))->orderBy('province_name_en')->get();
-            $query=\App\Models\WmiSchool::with('province')->when($request->filled('province_id'),fn($q)=>$q->where('province_id',$request->integer('province_id')))->orderBy('name_en')->orderBy('id');
+            $query=\App\Models\WmiSchool::with('province')->when($request->filled('province_id'),fn($q)=>$q->where('province_id',$request->integer('province_id')))
+                ->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('name_en','like','%'.trim($request->query('q')).'%')->orWhere('name_kh','like','%'.trim($request->query('q')).'%')))
+                ->orderBy('name_en')->orderBy('id');
             $schools=$query->paginate($pageSize==='all'?max(1,(clone $query)->count()):(int)$pageSize,['*'],'page',$pageSize==='all'?1:null)->withQueryString();
             $linkedSchoolIds=\App\Models\WmiSchool::linkedIds($schools->modelKeys());
         }
         $registrationData=$section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true)?app(WmiRegistrationController::class)->pageData($request):[];
+        if($section==='settings' && $tab==='date-time'){
+            $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id']]);
+            $scheduleYears=\App\Models\WmiYear::orderByDesc('year')->get();
+            $registrationData=['scheduleYears'=>$scheduleYears,'scheduleYear'=>$request->filled('wmi_year_id')?$scheduleYears->firstWhere('id',$request->integer('wmi_year_id')):$scheduleYears->first()];
+        }
         if($section==='import-export'||($section==='settings'&&$tab==='room-seats')){
             $registrationData=['registrationYears'=>\App\Models\WmiYear::orderByDesc('year')->get(),'registrationCenters'=>\App\Models\WmiExamCenter::orderBy('name')->get()];
         }

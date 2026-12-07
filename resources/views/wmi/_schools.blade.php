@@ -2,18 +2,29 @@
     <div class="card-header gap-3 flex-wrap">
         <span class="wmi-content-icon"><i class="ti ti-school" aria-hidden="true"></i></span>
         <div><div class="page-pretitle">Settings</div><h2 class="card-title mb-0">Assign Schools</h2></div>
-        <div class="d-flex flex-nowrap align-items-center gap-2 ms-auto" style="max-width:100%;min-width:0">
-            <form method="GET" action="{{ route('wmi-management.section','settings') }}" class="wmi-center-filter mb-0" style="flex:1 1 240px;min-width:0">
+        <div class="wmi-school-header-tools ms-auto">
+            <form method="GET" action="{{ route('wmi-management.section','settings') }}" class="wmi-school-filter-form mb-0" role="search">
                 <input type="hidden" name="tab" value="schools"><input type="hidden" name="per_page" value="{{ request('per_page')??'15' }}">
+                <div class="wmi-school-search">
+                    <label class="visually-hidden" for="wmiSchoolSearch">Search Schools</label>
+                    <i class="ti ti-search" aria-hidden="true"></i>
+                    <input class="form-control" type="search" name="q" id="wmiSchoolSearch" value="{{ request('q') }}" placeholder="Search school name..." maxlength="100" autocomplete="off" data-wmi-school-search data-search-normalized="true">
+                    <button type="button" class="wmi-school-search-clear" aria-label="Clear school search" data-wmi-school-search-clear @if(!request('q')) hidden @endif><i class="ti ti-x" aria-hidden="true"></i></button>
+                </div>
+                <div class="wmi-center-filter">
                 <label class="visually-hidden" for="wmiSchoolProvinceFilter">School Location</label>
                 <select class="form-select" name="province_id" id="wmiSchoolProvinceFilter"><option value="">All Locations</option>
                     @foreach($assignedSchoolProvinces as $province)<option value="{{ $province->id }}" @selected((string)request('province_id')===(string)$province->id)>{{ $province->province_name_en }}@if($province->province_name_kh) — {{ $province->province_name_kh }}@endif</option>@endforeach
                 </select>
+                </div>
+                <noscript><button type="submit" class="btn btn-outline-primary">Search</button></noscript>
             </form>
             <button type="button" class="btn btn-primary flex-shrink-0 text-nowrap" @disabled(!\App\Support\WmiPermissions::current('settings.schools.create')) data-wmi-school-new><i class="ti ti-plus me-2" aria-hidden="true"></i>Add New</button>
         </div>
     </div>
     @if($schoolProvinces->isEmpty())<div class="card-body border-bottom"><div class="alert alert-info mb-0">School Location is optional. Add provinces in Location Settings when needed.</div></div>@endif
+    <div class="px-3 pt-2 text-secondary small" data-wmi-school-search-status role="status" aria-live="polite" hidden></div>
+    <div data-wmi-school-results>
     <div class="table-responsive"><table class="table table-vcenter mb-0"><thead><tr><th>No.</th><th>School Name (English)</th><th>School Name (Khmer)</th><th>School Type</th><th>School Location</th><th>Remark</th><th class="text-end">Actions</th></tr></thead><tbody>
         @forelse($schools as $school)
             @php($linked=in_array($school->id,$linkedSchoolIds,true))
@@ -31,8 +42,9 @@
                 </div></td>
             </tr>
         @empty
-            <tr><td colspan="7" class="text-center py-5"><span class="wmi-empty-icon"><i class="ti ti-school" aria-hidden="true"></i></span><h3>No schools found</h3><p class="text-secondary mb-0">Add a participating school to get started.</p></td></tr>
+            <tr><td colspan="7" class="text-center py-5"><span class="wmi-empty-icon"><i class="ti ti-school" aria-hidden="true"></i></span><h3>No schools found</h3><p class="text-secondary mb-0">{{ request()->filled('q')||request()->filled('province_id')?'Try another school name or location.':'Add a participating school to get started.' }}</p></td></tr>
         @endforelse
     </tbody></table></div>
     <div class="card-footer">@include('wmi._center-pagination',['records'=>$schools])</div>
+    </div>
 </section>

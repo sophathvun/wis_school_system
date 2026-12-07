@@ -18,6 +18,12 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
     const status=document.createElement('div');status.className='wmi-picker-status';status.setAttribute('role','status');
     panel.append(search,list,status);wrapper.append(trigger,panel);
     const close=()=>{panel.hidden=true;trigger.setAttribute('aria-expanded','false');};
+    const positionCandidateMenu=()=>{
+        if(!select.closest('[data-candidate-filters]')||panel.hidden)return;
+        panel.style.left='0px';panel.style.right='auto';
+        const bounds=panel.getBoundingClientRect();
+        panel.style.left=`${Math.max(12-bounds.left,Math.min(0,innerWidth-12-bounds.right))}px`;
+    };
     const decorate=(container,option)=>{
         const path=option?.dataset.flag;
         if(!path&&!option?.dataset.primaryLabel)return;
@@ -37,7 +43,7 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
         decorate(label,select.selectedOptions[0]);
         const floatingField=select.closest('.wmi-modal-field,.wmi-filter-field');
         if(floatingField){
-            label.textContent=select.value?label.textContent:'';
+            label.textContent=select.value||select.closest('[data-candidate-filters]')?(select.hasAttribute('data-picker-primary-only')?(select.selectedOptions[0]?.dataset.primaryLabel||label.textContent):label.textContent):'';
             floatingField.classList.toggle('wmi-has-value',Boolean(select.value));
         }
         trigger.disabled=select.disabled;if(select.disabled)close();
@@ -57,8 +63,10 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
             list.append(item);
         });
         status.textContent=options.length?'':`No matching ${searchLabel.toLowerCase()}`;status.hidden=options.length>0;
+        positionCandidateMenu();
     };
-    trigger.addEventListener('click',()=>{if(!panel.hidden){close();return;}search.value='';render();panel.hidden=false;trigger.setAttribute('aria-expanded','true');search.focus();});
+    trigger.addEventListener('click',()=>{if(!panel.hidden){close();return;}search.value='';render();panel.hidden=false;positionCandidateMenu();trigger.setAttribute('aria-expanded','true');search.focus();});
+    if(select.closest('[data-candidate-filters]'))window.addEventListener('resize',positionCandidateMenu);
     bindDropdownSearch(search,render);
     document.addEventListener('pointerdown',event=>{if(!wrapper.contains(event.target))close();});
     wrapper.addEventListener('focusout',event=>{if(!wrapper.contains(event.relatedTarget))close();});
@@ -79,5 +87,6 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
     select.addEventListener('change',()=>trigger.removeAttribute('aria-invalid'));
     select.addEventListener('focus',()=>trigger.focus());
     select.closest('.modal')?.addEventListener('hide.bs.modal',close);
-    sync();return {sync,focus:()=>trigger.focus()};
+    sync();return {sync,focus:()=>trigger.focus(),refresh:render,searchInput:search,trigger,
+        setStatus:message=>{list.replaceChildren();status.textContent=message;status.hidden=false;}};
 }

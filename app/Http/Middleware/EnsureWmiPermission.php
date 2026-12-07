@@ -19,6 +19,8 @@ class EnsureWmiPermission
             'students.import','students.template'=>'import-export.import-students',
             'students.export'=>'import-export.export-students',
             'registrations.allocate'=>'settings.room-seats.assign',
+            'candidate-reports'=>'preliminary-round.candidates.'.(string)$request->route('format'),
+            'date-time.update'=>'settings.date-time.update',
             default=>'view',
         };
         if($name==='registrations.enrollments'){

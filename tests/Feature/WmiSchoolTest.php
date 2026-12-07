@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 beforeEach(function () {
     $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturn(true);
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);$this->withoutVite();
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
     (require database_path('migrations/2026_07_31_000001_create_location_tables.php'))->up();
     (require database_path('migrations/2026_11_18_000004_create_wmi_schools.php'))->up();
@@ -14,6 +15,19 @@ beforeEach(function () {
     $this->actingAs(new User(['id'=>1,'name'=>'WMI Administrator']));
     $this->province=Province::create(['country_id'=>Country::first()->id,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ']);
     $this->data=['name_en'=>'Western School','name_kh'=>'សាលាវេស្ទើន','school_type'=>'Private','province_id'=>$this->province->id,'remark'=>'Participating school'];
+});
+
+it('searches school names across pages and combines search with location',function(){
+    for($i=1;$i<=17;$i++)WmiSchool::create(array_replace($this->data,['name_en'=>'Matching School '.$i,'name_key'=>'matching-'.$i]));
+    $other=Province::create(['country_id'=>Country::first()->id,'province_name_en'=>'Kampot']);
+    WmiSchool::create(array_replace($this->data,['name_en'=>'Matching Other','name_key'=>'matching-other','province_id'=>$other->id]));
+    WmiSchool::create(array_replace($this->data,['name_en'=>'Unrelated School','name_key'=>'unrelated','name_kh'=>'Unique Khmer Name']));
+    $scope=['section'=>'settings','tab'=>'schools','q'=>'Matching','province_id'=>$this->province->id];
+    $response=$this->get(route('wmi-management.section',$scope))->assertOk()->assertSee('data-wmi-school-search',false);
+    expect($response->viewData('schools')->total())->toBe(17)->and($response->viewData('schools')->nextPageUrl())->toContain('q=Matching')->toContain('province_id='.$this->province->id);
+    $this->get(route('wmi-management.section',[...$scope,'page'=>2]))->assertOk()->assertViewHas('schools',fn($rows)=>$rows->count()===2);
+    $this->get(route('wmi-management.section',[...$scope,'q'=>'Unique Khmer']))->assertOk()->assertViewHas('schools',fn($rows)=>$rows->total()===1);
+    $this->get(route('wmi-management.section',[...$scope,'q'=>'NO MATCH']))->assertOk()->assertSee('Try another school name or location.')->assertViewHas('schools',fn($rows)=>$rows->total()===0);
 });
 
 it('creates and edits a school using a province from location settings',function () {

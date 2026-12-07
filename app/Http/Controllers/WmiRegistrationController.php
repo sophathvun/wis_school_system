@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{WmiRegistration,WmiYear,WmiSchool,WmiExamCenter,StudentEnrollment,SchoolInfo,AcademicYear,Grade};
+use App\Models\{WmiRegistration,WmiYear,WmiSchool,WmiExamCenter,StudentEnrollment,SchoolInfo,AcademicYear};
 use App\Support\G9ExamSpreadsheet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,9 +20,13 @@ class WmiRegistrationController
             'campus_study'=>['nullable','string','max:255'],'campus_registered'=>['nullable','string','max:255'],
             'grade_contest'=>['nullable',Rule::in(self::GRADES)],'registered_by'=>['nullable','integer','min:1'],
             'registered_date'=>['nullable','date_format:Y-m-d']]);
+        $request->validate(['room_no'=>['nullable','integer','min:1','max:9999'],'seat_no'=>['nullable','integer','min:1','max:9999'],'candidate_id'=>['nullable','integer','exists:wmi_registrations,id']]);
         return WmiRegistration::with(['year','center','school','registeredBy'])
             ->when($request->filled('wmi_year_id'),fn($q)=>$q->where('wmi_year_id',$request->integer('wmi_year_id')))
             ->when($request->filled('wmi_exam_center_id'),fn($q)=>$q->where('wmi_exam_center_id',$request->integer('wmi_exam_center_id')))
+            ->when($request->filled('room_no'),fn($q)=>$q->where('room_no',$request->integer('room_no')))
+            ->when($request->filled('seat_no'),fn($q)=>$q->where('seat_no',$request->integer('seat_no')))
+            ->when($request->filled('candidate_id'),fn($q)=>$q->whereKey($request->integer('candidate_id')))
             ->when($request->filled('campus_study'),fn($q)=>$q->where('campus_study',$request->query('campus_study')))
             ->when($request->filled('campus_registered'),fn($q)=>$q->where('campus_registered',$request->query('campus_registered')))
             ->when($request->filled('grade_contest'),fn($q)=>$q->where('grade_contest',$request->query('grade_contest')))
@@ -35,12 +39,51 @@ class WmiRegistrationController
     public function pageData(Request $request): array
     {
         $query=$this->query($request);$size=(string)($request->query('per_page')??'15');
+        if($request->query('tab')==='candidates' && !$request->filled('wmi_year_id'))$query->whereRaw('1 = 0');
+        $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
+        $user=$request->user();
+        $defaultCampusId=$campuses->firstWhere('id',(int)$user?->active_campus_id)?->id;
+        if(!$defaultCampusId && $user)$defaultCampusId=$user->campuses()->where('tb_school_info.status',1)
+            ->orderByPivot('is_primary','desc')->orderBy('tb_school_info.id')->value('tb_school_info.id');
         $summary=(clone $query)->reorder()->selectRaw('COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated')->first();
-        return ['registrations'=>$query->paginate($size==='all'?max(1,(clone $query)->count()):(int)$size,['*'],'page',$size==='all'?1:null)->withQueryString(),
+        $candidateFilters=[];
+        if($request->query('tab')==='candidates'){
+            $locations=['Phnom Penh'=>0,'Sihanouk Ville'=>0];
+            $roomLocations=['Phnom Penh'=>0,'Sihanouk Ville'=>0];
+            $locationCounts=(clone $query)->reorder()->select('wmi_exam_center_id')->selectRaw('COUNT(*) as candidate_count, COUNT(DISTINCT room_no) as room_count')->groupBy('wmi_exam_center_id')->get();
+            foreach($locationCounts as $row){
+                $location=trim((string)$row->center?->location)?:'Unspecified';
+                $key=strtolower(preg_replace('/[^a-z]/i','',$location));
+                $location=match($key){'phnompenh'=>'Phnom Penh','sihanoukville','preahsihanouk'=>'Sihanouk Ville',default=>$location};
+                $locations[$location]=($locations[$location]??0)+(int)$row->candidate_count;
+                $roomLocations[$location]=($roomLocations[$location]??0)+(int)$row->room_count;
+            }
+            $candidateFilters['candidateRoomMetrics']=['total'=>array_sum($roomLocations),'locations'=>$roomLocations];
+            $schools=[];
+            $schoolGroups=(clone $query)->reorder()->select(['student_source','wmi_school_id'])->distinct()->get();
+            foreach($schoolGroups as $row){
+                $western=$row->student_source==='western';
+                $name=$western?'WESTERN INTERNATIONAL SCHOOL':trim((string)$row->school?->name_en);
+                if($name==='')continue;
+                $key=mb_strtolower(preg_replace('/\s+/u',' ',$name));
+                $schools[$key]=$western||$key==='western international school'?'Private':($row->school?->school_type??'Unspecified');
+            }
+            $candidateFilters['candidateMetrics']=['locations'=>$locations,'schools'=>count($schools),'private'=>count(array_filter($schools,fn($type)=>$type==='Private')),'public'=>count(array_filter($schools,fn($type)=>$type==='Public'))];
+            $scope=WmiRegistration::query()->when($request->filled('wmi_year_id'),fn($q)=>$q->where('wmi_year_id',$request->integer('wmi_year_id')))
+                ->when($request->filled('wmi_exam_center_id'),fn($q)=>$q->where('wmi_exam_center_id',$request->integer('wmi_exam_center_id')));
+            $rooms=(clone $scope)->whereNotNull('room_no')->distinct()->orderBy('room_no')->pluck('room_no');
+            $scope->when($request->filled('room_no'),fn($q)=>$q->where('room_no',$request->integer('room_no')));
+            $seats=(clone $scope)->whereNotNull('seat_no')->distinct()->orderBy('seat_no')->pluck('seat_no');
+            $scope->when($request->filled('seat_no'),fn($q)=>$q->where('seat_no',$request->integer('seat_no')));
+            $candidateFilters+=['candidateCenters'=>WmiExamCenter::with('wmiYear')->when($request->filled('wmi_year_id'),fn($q)=>$q->where('wmi_year_id',$request->integer('wmi_year_id')))->orderBy('name')->get(),
+                'candidateRooms'=>$rooms,'candidateSeats'=>$seats,
+                'candidateCampuses'=>(clone $scope)->distinct()->orderBy('campus_study')->pluck('campus_study'),
+                'candidateStudents'=>$scope->when($request->filled('campus_study'),fn($q)=>$q->where('campus_study',$request->query('campus_study')))->orderBy('student_name')->orderBy('id')->get(['id','student_name','student_code','reference','room_no','seat_no'])];
+        }
+        return $candidateFilters+['registrations'=>$query->paginate($size==='all'?max(1,(clone $query)->count()):(int)$size,['*'],'page',$size==='all'?1:null)->withQueryString(),
             'registrationSummary'=>$summary,'registrationYears'=>WmiYear::orderByDesc('year')->get(),
             'registrationCenters'=>WmiExamCenter::orderBy('name')->get(),'registrationSchools'=>WmiSchool::orderBy('name_en')->get(),
-            'registrationCampuses'=>SchoolInfo::where('status',1)->orderBy('campus_name_en')->get(),
-            'registrationGrades'=>Grade::orderBy('grade')->get(),
+            'registrationCampuses'=>$campuses,'registrationDefaultCampusId'=>$defaultCampusId,
             'studyCampusOptions'=>WmiRegistration::select('campus_study')->distinct()->orderBy('campus_study')->pluck('campus_study'),
             'registrarCampusOptions'=>WmiRegistration::select('campus_registered')->distinct()->orderBy('campus_registered')->pluck('campus_registered'),
             'registrationUsers'=>\App\Models\User::whereIn('id',WmiRegistration::select('registered_by')->whereNotNull('registered_by'))->orderBy('name')->get(['id','name']),
@@ -53,19 +96,43 @@ class WmiRegistrationController
         return ['enrollment_id'=>$enrollment->id,'student_code'=>$student->student_id,'student_name'=>$student->full_name_en,
             'student_name_kh'=>$student->full_name_kh,'date_of_birth'=>$student->date_of_birth?->format('Y-m-d'),
             'gender'=>in_array(strtolower((string)$student->gender),['m','male'],true)?'M':(in_array(strtolower((string)$student->gender),['f','female'],true)?'F':''),
-            'current_grade'=>$enrollment->schoolClass?->class_name?:($enrollment->grade?->grade??''),
+            'current_grade'=>self::gradeClassLabel($enrollment),
             'campus_study'=>$enrollment->campus?->campus_name_en??'', 'phone_number'=>$student->home_phone,'email_address'=>$student->email,
             'academic_year'=>$enrollment->academicYear?->academic_year];
+    }
+
+    private static function gradeClassLabel(StudentEnrollment $enrollment): string
+    {
+        $grade=trim((string)($enrollment->grade?->grade_short_name ?: $enrollment->grade?->grade));
+        $grade=preg_replace('/^Grade\s+/i','',$grade);
+        $grade=preg_replace('/^Kindergarten\s*/i','K',$grade);
+        $class=trim((string)$enrollment->schoolClass?->class_name);
+        if($class==='')return $grade;
+        // Existing complete names such as 1A and K3-A already include the grade.
+        if(preg_match('/^(?:\d|K\d|N(?:-|[A-Z]))/i',$class))return $class;
+        return rtrim($grade,'- ').(preg_match('/^(?:N|K\d)$/i',$grade)?'-':'').$class;
     }
 
     public function enrollments(Request $request)
     {
         $data=$request->validate(['q'=>['nullable','string','max:100'],'academic_year_id'=>['required','integer','exists:tb_academic_year,id'],
-            'campus_id'=>['nullable','integer','exists:tb_school_info,id'],'grade_id'=>['nullable','integer','exists:tb_grade,id']]);
+            'campus_id'=>['nullable','integer','exists:tb_school_info,id'],'grade_id'=>['nullable','integer','exists:tb_grade,id'],
+            'class_id'=>['nullable','integer','exists:tb_class,id'],'options'=>['nullable','in:classes']]);
+        if(($data['options']??null)==='classes'){
+            $placements=StudentEnrollment::with(['grade','schoolClass'])->where('academic_year_id',$data['academic_year_id'])
+                ->when($request->filled('campus_id'),fn($q)=>$q->where('campus_id',$data['campus_id']))
+                ->whereHas('student')->whereHas('schoolClass')->distinct()->get(['grade_id','class_id']);
+            $classes=$placements->map(fn($row)=>['id'=>$row->class_id,'grade_id'=>$row->grade_id,
+                'value'=>$row->grade_id.':'.$row->class_id,'class_name'=>self::gradeClassLabel($row)])
+                ->sort(fn($a,$b)=>strnatcasecmp($a['class_name'],$b['class_name']))->values();
+            return response()->json(['classes'=>$classes]);
+        }
         $records=StudentEnrollment::with(['student','campus','grade','schoolClass','academicYear'])->where('academic_year_id',$data['academic_year_id'])
             ->when($request->filled('campus_id'),fn($q)=>$q->where('campus_id',$data['campus_id']))
             ->when($request->filled('grade_id'),fn($q)=>$q->where('grade_id',$data['grade_id']))
+            ->when($request->filled('class_id'),fn($q)=>$q->where('class_id',$data['class_id']))
             ->whereHas('student',fn($q)=>$q->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('student_id','like','%'.$data['q'].'%')->orWhere('full_name_en','like','%'.$data['q'].'%')->orWhere('full_name_kh','like','%'.$data['q'].'%'))))
+            ->orderBy(\App\Models\Student::selectRaw('LOWER(TRIM(full_name_en))')->whereColumn('tb_student.id','tb_student_enrollment.student_id'))
             ->orderBy('student_id')->orderBy('id')->limit(25)->get();
         return response()->json(['data'=>$records->map(fn($record)=>self::enrollmentData($record))]);
     }
@@ -138,8 +205,8 @@ class WmiRegistrationController
         $query=$this->query($request);
         return response()->streamDownload(function() use($query){
             $handle=fopen('php://output','wb');fwrite($handle,"\xEF\xBB\xBF");
-            fputcsv($handle,['registration_reference','wmi_year','wmi_id_number','student_id','student_name','date_of_birth','gender','current_grade','grade_contest','campus_study','campus_registered','school_name','school_type','exam_center','phone_number','telegram_number','email_address','room_no','seat_no'],',','"','');
-            foreach($query->cursor() as $row) fputcsv($handle,array_map([G9ExamSpreadsheet::class,'csvCell'],[$row->reference,'WMI '.$row->year->year,$row->wmi_id_number,$row->student_code,$row->student_name,$row->date_of_birth?->format('Y-m-d'),$row->gender,$row->current_grade,$row->grade_contest,$row->campus_study,$row->campus_registered,$row->school?->name_en??'WESTERN INTERNATIONAL SCHOOL',$row->school?->school_type??'Private',$row->center->name,$row->phone_number,$row->telegram_number,$row->email_address,$row->room_no,$row->seat_no]),',','"','');
+            fputcsv($handle,['registration_reference','wmi_year','wmi_id_number','student_id','student_name','date_of_birth','gender','current_grade','grade_contest','campus_study','campus_registered','school_name','school_type','exam_center','phone_number','telegram_number','email_address','room_no','seat_no','registered_by','registered_at'],',','"','');
+            foreach($query->lazy(500) as $row) fputcsv($handle,array_map([G9ExamSpreadsheet::class,'csvCell'],[$row->reference,'WMI '.$row->year->year,$row->wmi_id_number,$row->student_code,$row->student_name,$row->date_of_birth?->format('Y-m-d'),$row->gender,$row->current_grade,$row->grade_contest,$row->campus_study,$row->campus_registered,$row->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$row->school?->name_en,$row->school?->school_type??'Private',$row->center->name,$row->phone_number,$row->telegram_number,$row->email_address,$row->room_no,$row->seat_no,$row->registeredBy?->name,$row->created_at?->format('Y-m-d H:i:s')]),',','"','');
             fclose($handle);
         },'wmi-candidates-'.now()->format('Ymd-His').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
     }
