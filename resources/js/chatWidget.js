@@ -28,7 +28,7 @@ import { bindChatImageEditor } from './helpers/chatImageEditor.js';
 
                 const launcher = document.getElementById('school-chat-launcher');
                 const drawer = document.getElementById('school-chat-drawer');
-                bindChatFullscreen(drawer,{buttons:widget.querySelectorAll('[data-chat-fullscreen]'),bodyClass:'school-chat-fullscreen-open',mobile:true,initialExpanded:true});
+                bindChatFullscreen(drawer,{buttons:widget.querySelectorAll('[data-chat-fullscreen]'),bodyClass:'school-chat-fullscreen-open',resetOnHide:true});
                 const minimize = document.getElementById('school-chat-minimize');
                 const unreadBadge = document.getElementById('school-chat-unread-badge');
                 const search = document.getElementById('school-chat-search');

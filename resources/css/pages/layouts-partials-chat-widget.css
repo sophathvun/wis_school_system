@@ -77,7 +77,7 @@ body.school-chat-fullscreen-open .school-chat-launcher{display:none!important}
 .school-chat-drawer.is-chat-fullscreen .chat-mini-item{width:100%;min-width:0}
 .school-chat-drawer.is-chat-fullscreen .chat-mini-message{overflow-wrap:anywhere}
 .school-chat-drawer .chat-mini-conversation-header>.btn{flex-shrink:0}
-@media(max-width:767px){.school-chat-drawer{top:var(--chat-viewport-top,0px)!important;height:var(--chat-viewport-height,100dvh)!important}.school-chat-drawer>.card-header{padding-left:1rem!important;padding-right:1rem!important}.school-chat-drawer>.card-header .avatar{display:none}.school-chat-drawer .chat-mini-conversation-header{gap:.35rem!important;padding-left:.65rem!important;padding-right:.65rem!important}}
+@media(max-width:767px){.school-chat-drawer>.card-header{padding-left:1rem!important;padding-right:1rem!important}.school-chat-drawer>.card-header .avatar{display:none}.school-chat-drawer .chat-mini-conversation-header{gap:.35rem!important;padding-left:.65rem!important;padding-right:.65rem!important}}
 
 .school-chat-drawer.conversation-open > .chat-widget-list-chrome { display: none !important; }
 .chat-widget-workspace { min-height: 0; }
@@ -630,26 +630,13 @@ body.school-chat-fullscreen-open .school-chat-launcher{display:none!important}
 }
 
 @media (max-width: 767px) {
-    .school-chat-drawer {
-        inset: 0;
-        right: 0;
-        left: 0;
-        bottom: 0;
-        width: 100%;
-        max-width: none;
-        height: 100dvh;
-        max-height: none;
-        border-radius: 0;
-        border-width: 0;
-        padding-bottom: env(safe-area-inset-bottom);
-    }
-
-    body.school-chat-drawer-open {
-        overflow: hidden;
-    }
-
-    body.school-chat-drawer-open .school-chat-launcher {
-        display: none;
+    .school-chat-drawer:not(.is-chat-fullscreen) {
+        right: .75rem;
+        bottom: calc(5rem + env(safe-area-inset-bottom));
+        width: 380px;
+        max-width: calc(100vw - 1.5rem);
+        height: min(620px,calc(var(--chat-viewport-height,100dvh) - 6rem - env(safe-area-inset-bottom)));
+        max-height: calc(var(--chat-viewport-height,100dvh) - 6rem - env(safe-area-inset-bottom));
     }
 
     .school-chat-call-panel {

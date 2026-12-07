@@ -1,11 +1,12 @@
-export function bindChatFullscreen(panel,{buttons,bodyClass,mobile=false,initialExpanded=false}={}) {
+export function bindChatFullscreen(panel,{buttons,bodyClass,mobile=false,initialExpanded=false,resetOnHide=false}={}) {
     if(!panel)return;
     const controls=[...buttons];
     const media=window.matchMedia('(max-width: 767px)');
     let expanded=initialExpanded;
     const sync=()=>{
-        if(panel.classList.contains('is-chat-fullscreen')!==expanded)panel.classList.toggle('is-chat-fullscreen',expanded);
         const visible=!panel.classList.contains('d-none');
+        if(!visible&&resetOnHide)expanded=false;
+        if(panel.classList.contains('is-chat-fullscreen')!==expanded)panel.classList.toggle('is-chat-fullscreen',expanded);
         document.body.classList.toggle(bodyClass,visible&&(expanded||(mobile&&media.matches)));
         controls.forEach(button=>{
             button.setAttribute('aria-pressed',String(expanded));

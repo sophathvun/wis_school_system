@@ -11,7 +11,7 @@ test('expands and restores chat, unlocks hidden panels and follows the mobile vi
     const doc=Object.assign(new EventTarget(),{body:{classList:classes()},querySelector:()=>null});
     globalThis.window=win;globalThis.document=doc;globalThis.MutationObserver=class{constructor(callback){mutation=callback;}observe(){}};
     try{
-        bindChatFullscreen(panel,{buttons,bodyClass:'chat-expanded',mobile:true,initialExpanded:true});
+        bindChatFullscreen(panel,{buttons,bodyClass:'chat-expanded',mobile:true,initialExpanded:true,resetOnHide:true});
         assert.equal(doc.body.classList.contains('chat-expanded'),true);
         assert.equal(panel.classList.contains('is-chat-fullscreen'),true);
         assert.equal(buttons[0].attributes['aria-label'],'Exit full screen');
@@ -26,7 +26,11 @@ test('expands and restores chat, unlocks hidden panels and follows the mobile vi
         win.visualViewport.height=420;win.visualViewport.offsetTop=20;win.visualViewport.dispatchEvent(new Event('resize'));
         assert.equal(panel.style.values['--chat-viewport-height'],'420px');
         assert.equal(panel.style.values['--chat-viewport-top'],'20px');
+        buttons[0].dispatchEvent(new Event('click'));
         panel.classList.add('d-none');mutation();
         assert.equal(doc.body.classList.contains('chat-expanded'),false);
+        panel.classList.remove('d-none');mutation();
+        assert.equal(panel.classList.contains('is-chat-fullscreen'),false);
+        assert.equal(buttons[0].attributes['aria-pressed'],'false');
     }finally{delete globalThis.window;delete globalThis.document;delete globalThis.MutationObserver;}
 });
