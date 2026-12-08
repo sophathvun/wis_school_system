@@ -93,6 +93,24 @@ class WmiOnlineController
                 'photo_url'=>$enrollment->student->photo_path && Storage::disk('public')->exists($enrollment->student->photo_path)?Storage::disk('public')->url($enrollment->student->photo_path):null]])
             ->header('Cache-Control','private, no-store');
     }
+    public function checkReceipt(Request $request,string $token,\App\Services\WmiReceiptCheck $checker)
+    {
+        $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();
+        $private=(string)$request->input('private_token','');
+        $correction=preg_match('/^[A-Za-z0-9]{64}$/',$private)&&WmiOnlineApplication::where('wmi_year_id',$setting->wmi_year_id)->where('token_hash',hash('sha256',$private))->where('status','needs_correction')->exists();
+        abort_unless($setting->isOpen()||$correction,403,'Online registration is closed.');
+        $request->validate(['receipt'=>['required','file','mimes:jpg,jpeg,png,webp,pdf','max:10240']]);
+        $result=$checker->inspect($request->file('receipt'));
+        return response()->json(collect($result)->only(['status','manual_review_required'])->all()+['message'=>\App\Services\WmiReceiptCheck::message($result)])
+            ->header('Cache-Control','private, no-store');
+    }
+    private function receiptAssessment(Request $request,array $information): array
+    {
+        $checker=app(\App\Services\WmiReceiptCheck::class);$result=$checker->inspect($request->file('receipt'));
+        if($result['status']==='blocked_personal_photo')throw \Illuminate\Validation\ValidationException::withMessages(['receipt'=>\App\Services\WmiReceiptCheck::message($result)]);
+        if($result['manual_review_required']&&!$request->boolean('receipt_manual_review'))throw \Illuminate\Validation\ValidationException::withMessages(['receipt'=>'We could not recognize this receipt. Please upload a clearer bank receipt or choose Submit for accountant review.']);
+        return $information+['receipt_check'=>$result+['manual_review_requested'=>$result['manual_review_required']&&$request->boolean('receipt_manual_review'),'checked_at'=>now()->toIso8601String()]];
+    }
     private function publicView(WmiOnlineSetting $setting,?WmiOnlineApplication $application,string $token)
     {
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
@@ -112,15 +130,15 @@ class WmiOnlineController
     }
     private function submission(Request $request): array
     {
-        return $request->validate(['private_token'=>['required','regex:/^[A-Za-z0-9]{64}$/'],'payment_reference'=>['required','string','max:150'],
-            'receipt'=>['required','file','mimes:jpg,jpeg,png,pdf','max:10240'],'website'=>['nullable','max:0'],'consent'=>['accepted']]);
+        return $request->validate(['private_token'=>['required','regex:/^[A-Za-z0-9]{64}$/'],'payment_reference'=>['nullable','string','max:150'],
+            'receipt'=>['required','file','mimes:jpg,jpeg,png,webp,pdf','max:10240'],'website'=>['nullable','max:0'],'consent'=>['accepted']]);
     }
     public function submit(Request $request,string $token,WmiOnlineRegistration $service)
     {
         $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();abort_unless($setting->isOpen(),403,'Online registration is closed.');
         $data=$this->submission($request);
         $existing=WmiOnlineApplication::where('token_hash',hash('sha256',$data['private_token']))->where('wmi_year_id',$setting->wmi_year_id)->first();
-        if(!$existing)$service->submit($setting,$service->information($request->all(),$setting->wmi_year_id),$request->file('receipt'),$data['payment_reference'],$data['private_token']);
+        if(!$existing)$service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$setting->wmi_year_id)),$request->file('receipt'),$data['payment_reference']??'',$data['private_token']);
         return redirect()->route('wmi-public.status',$data['private_token']);
     }
     private function privateApplication(string $token): WmiOnlineApplication
@@ -137,7 +155,7 @@ class WmiOnlineController
     {
         $application=$this->privateApplication($token);$this->submission($request);
         $setting=WmiOnlineSetting::where('wmi_year_id',$application->wmi_year_id)->firstOrFail();
-        $service->submit($setting,$service->information($request->all(),$application->wmi_year_id),$request->file('receipt'),$request->input('payment_reference'),$token,$application);
+        $service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$application->wmi_year_id)),$request->file('receipt'),$request->input('payment_reference')??'',$token,$application);
         return redirect()->route('wmi-public.status',$token);
     }
     public function show(WmiOnlineApplication $application)

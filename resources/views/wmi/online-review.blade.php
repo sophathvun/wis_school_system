@@ -4,6 +4,12 @@
 <div class="container-xl py-3">
     <a href="{{ route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]) }}" class="btn btn-outline-secondary mb-3">Back to Online Applications</a>
     @include('wmi._online-alerts')
+    @if(data_get($application->information,'receipt_check.manual_review_requested'))
+    <section class="alert alert-warning" role="alert"><h2 class="h4">Receipt Requires Manual Review</h2><p class="mb-0">Automatic checks could not recognize a bank transfer receipt. The applicant chose accountant review. Check the uploaded file and actual bank transaction before verifying payment.</p></section>
+    @elseif(data_get($application->information,'receipt_check.status')==='receipt_like')
+    <div class="alert alert-info">Receipt text was detected automatically. This does not verify the payment. Check the actual bank transaction before approval.</div>
+    @endif
+
     @if(!empty($duplicateMatches))
     <section class="alert alert-warning" role="alert"><h2 class="h4">Possible Duplicate Application</h2>
         <p>Another record in this WMI year has the same English name and date of birth. School names may differ. Compare the records before verifying payment or confirming registration.</p>

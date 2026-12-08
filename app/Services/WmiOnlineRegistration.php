@@ -29,7 +29,7 @@ class WmiOnlineRegistration
             'school_name'=>['nullable','string','max:150','required_if:student_source,other'],'school_type'=>['nullable','in:Private,Public','required_if:student_source,other'],
             'wmi_exam_center_id'=>['required','integer',Rule::exists('wmi_exam_centers','id')->where('wmi_year_id',$year)],
             'phone_number'=>['required','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],'telegram_number'=>['nullable','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],
-            'email_address'=>['nullable','email','max:150'],
+            'email_address'=>['nullable','email','max:150','regex:/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/'],
         ])->validate();
         $data['student_name']=trim($data['student_name']);$data['enrollment_id']=null;
         if($data['student_source']==='western'){

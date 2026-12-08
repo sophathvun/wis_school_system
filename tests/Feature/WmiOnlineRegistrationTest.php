@@ -20,6 +20,8 @@ beforeEach(function(){
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
     (require database_path('migrations/2026_12_08_000023_add_wmi_online_payment_qr.php'))->up();
+    $this->receiptResult=['status'=>'receipt_like','manual_review_required'=>false,'reason'=>'receipt_text_found','sha256'=>str_repeat('f',64)];
+    $this->mock(\App\Services\WmiReceiptCheck::class)->shouldReceive('inspect')->andReturnUsing(fn()=>$this->receiptResult);
     $this->grants=['payment'=>true,'confirm'=>true,'update'=>true,'view'=>true];
     $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturnUsing(function($user,$code){
         if(!$user)return false;
@@ -247,4 +249,57 @@ it('uploads replaces and serves the payment QR for public preview and download w
     Storage::disk('local')->assertMissing($first);Storage::disk('local')->assertExists($this->setting->fresh()->payment_qr_path);
     $saved=$this->setting->fresh()->payment_qr_path;
     $this->put($url,['enabled'=>1])->assertRedirect();expect($this->setting->fresh()->payment_qr_path)->toBe($saved);
+});
+
+
+it('accepts payment slip submissions without a payment reference',function(){
+    unset($this->data['payment_reference']);
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertDontSee('name="payment_reference"',false)->assertSee('data-receipt-drop',false);
+    ($this->submit)()->assertRedirect()->assertSessionHasNoErrors();
+    expect(WmiOnlineApplication::sole()->payment_reference)->toBe('');
+});
+
+
+it('checks receipts privately and requires an explicit manual review choice for uncertain files',function(){
+    $this->receiptResult=['status'=>'needs_review','manual_review_required'=>true,'reason'=>'receipt_not_recognized','sha256'=>str_repeat('a',64)];
+    $url=route('wmi-public.receipt-check',$this->setting->public_token);
+    $this->postJson($url,['receipt'=>UploadedFile::fake()->image('portrait.jpg')])->assertOk()->assertHeader('Cache-Control','no-store, private')->assertJsonPath('manual_review_required',true)->assertJsonMissingPath('sha256');
+    ($this->submit)()->assertSessionHasErrors('receipt');expect(WmiOnlineApplication::count())->toBe(0);
+    ($this->submit)(['receipt_manual_review'=>1])->assertRedirect()->assertSessionHasNoErrors();
+    $application=WmiOnlineApplication::sole();expect($application->status)->toBe('pending_review')->and($application->information['receipt_check']['manual_review_requested'])->toBeTrue()->and(WmiRegistration::count())->toBe(0);
+    $this->actingAs($this->actor);$this->get(route('wmi-management.online.show',$application))->assertOk()->assertSee('Receipt Requires Manual Review');
+    $this->post(route('wmi-management.online.review',$application),['stage'=>'accountant','action'=>'correction','note'=>'Upload a clear bank receipt.'])->assertRedirect();auth()->logout();
+    $this->post(route('wmi-public.resubmit',$this->token),[...$this->data,'receipt'=>UploadedFile::fake()->image('replacement.jpg')])->assertSessionHasErrors('receipt');
+    $this->setting->update(['enabled'=>false]);
+    $this->postJson($url,['receipt'=>UploadedFile::fake()->image('portrait.jpg')])->assertForbidden();
+    $this->postJson($url,['private_token'=>$this->token,'receipt'=>UploadedFile::fake()->image('portrait.jpg')])->assertOk();
+});
+
+it('identifies receipt text conservatively without approving payments',function(){
+    $checker=new \App\Services\WmiReceiptCheck;
+    expect($checker->classify('ABA Bank Transfer successful USD 25.00 Transaction ID 123456')['status'])->toBe('receipt_like')
+        ->and($checker->classify('Family portrait at school')['manual_review_required'])->toBeTrue()
+        ->and($checker->classify('Payment')['manual_review_required'])->toBeTrue()
+        ->and($checker->classify('')['manual_review_required'])->toBeTrue();
+});
+
+
+it('routes PDF and unreadable image receipts to manual review without storing OCR text',function(){
+    $checker=new \App\Services\WmiReceiptCheck;
+    $pdf=$checker->inspect(UploadedFile::fake()->createWithContent('slip.pdf',"%PDF-1.4\nPayment receipt"));
+    expect($pdf['manual_review_required'])->toBeTrue()->and($pdf['reason'])->toBe('pdf_manual_review')->and(array_keys($pdf))->not->toContain('text');
+    $bad=$checker->inspect(UploadedFile::fake()->createWithContent('broken.png','not an image'));
+    expect($bad['manual_review_required'])->toBeTrue()->and($bad['reason'])->toBe('image_not_readable');
+    expect(glob(storage_path('app/private/wmi-ocr-tmp/*.png'))?:[])->toBeEmpty();
+});
+
+
+it('blocks detected personal photos even when manual review is requested',function(){
+    $this->receiptResult=['status'=>'blocked_personal_photo','manual_review_required'=>false,'reason'=>'portrait_detected','sha256'=>str_repeat('b',64)];
+    $this->postJson(route('wmi-public.receipt-check',$this->setting->public_token),['receipt'=>UploadedFile::fake()->image('selfie.jpg')])->assertOk()->assertJsonPath('status','blocked_personal_photo')->assertJsonPath('manual_review_required',false)->assertJsonPath('message',\App\Services\WmiReceiptCheck::message($this->receiptResult));
+    ($this->submit)(['receipt_manual_review'=>1])->assertSessionHasErrors('receipt');
+    expect(WmiOnlineApplication::count())->toBe(0)->and(Storage::disk('local')->allFiles('wmi-online-receipts'))->toBeEmpty();
+    $this->receiptResult=['status'=>'receipt_like','manual_review_required'=>false,'reason'=>'receipt_text_found','sha256'=>str_repeat('c',64)];
+    ($this->submit)()->assertRedirect()->assertSessionHasNoErrors();
+    expect(WmiOnlineApplication::sole()->status)->toBe('pending_review');
 });

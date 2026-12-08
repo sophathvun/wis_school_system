@@ -35,6 +35,8 @@ return [
         ],
     ],
 
+    'wmi_receipt_ocr'=>['binary'=>env('WMI_RECEIPT_OCR_BINARY','tesseract'),'language'=>env('WMI_RECEIPT_OCR_LANGUAGE','eng'),'python'=>env('WMI_RECEIPT_FACE_PYTHON','python3')],
+
     'public_qr_base_url' => env('PUBLIC_QR_BASE_URL', env('APP_URL', 'http://localhost')),
     'document_verification_base_url' => env('DOCUMENT_VERIFICATION_BASE_URL'),
     'verification_url' => env('VERIFICATION_URL'),
