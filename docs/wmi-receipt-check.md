@@ -11,7 +11,7 @@ sudo apt-get update
 sudo apt-get install tesseract-ocr tesseract-ocr-eng python3-opencv opencv-data
 ```
 
-PHP GD must be enabled. The web/PHP service account must be able to execute Tesseract and write to `storage/app/private/wmi-ocr-tmp`. Each OCR process has a 20-second timeout. Images over 16 megapixels are routed to manual review; accepted images are scaled to at most 2400 pixels per side for OCR only. The original upload is preserved.
+PHP GD must be enabled. The web/PHP service account must be able to execute Tesseract and write to `storage/app/private/wmi-ocr-tmp`. Each OCR process has a 12-second timeout. A second grayscale/inverted pass is attempted for unrecognized images to improve dark-theme receipts. Images over 16 megapixels are routed to manual review; accepted images are scaled to at most 2400 pixels per side for OCR only. The original upload is preserved.
 
 Optional environment configuration:
 
@@ -25,7 +25,7 @@ Run `php artisan config:cache` after environment changes. On Windows, if Tessera
 
 ## Review behavior
 
-A receipt-like result requires payment/transaction text, amount information, and supporting transfer details. It is a text heuristic, not payment verification. A separate local face detector blocks portrait-like images without recognizable receipt text. It can produce false positives and false negatives. Accountants must verify the bank transaction before approving payment.
+A receipt-like result requires payment/transaction text, amount information, and supporting transfer details, or a bank-layout combination of a USD/KHR amount, Savings/Mobile Savings label, separate transaction number and either a dated time or account number. This supports Khmer bank screens without an English transfer heading. It is a text heuristic, not payment verification. A separate local face detector blocks portrait-like images without recognizable receipt text. It can produce false positives and false negatives. Accountants must verify the bank transaction before approving payment.
 
 Unrecognized images, PDFs, unreadable images, OCR failures and timeouts offer the student another upload or an explicit accountant review choice. Submission rechecks the actual file on the server and requires that choice for uncertain receipts. Selecting another file resets the choice. Correction submissions follow the same checks. Review requests appear in the staff list, application details and existing submission audit information. Detected personal photos cannot use the manual review override: the selected file is cleared, SweetAlert requests a receipt, and the server rejects the same image even if an attacker supplies the manual review flag. No automatic payment approval is performed.
 

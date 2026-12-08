@@ -303,3 +303,16 @@ it('blocks detected personal photos even when manual review is requested',functi
     ($this->submit)()->assertRedirect()->assertSessionHasNoErrors();
     expect(WmiOnlineApplication::sole()->status)->toBe('pending_review');
 });
+
+
+it('recognizes Khmer bank receipt layouts without English transfer headings',function(){
+    $checker=new \App\Services\WmiReceiptCheck;
+    $samples=[
+        '-3.00 USD THOU PISETH 64312447470 02, 2026 | 09:50PM Savings (012 547 740) trnx. 8c295a3a Canadia Bank Plc 12,285 KHR',
+        '-10,000 KHR CHANTHOL SOEUR 64525626056 05, 2026 | 10:32PM Mobile Savings (004 703 713) 2.46 USD',
+        '-4.00 USD TECH CHHEANG TRAY Nov 19, 2026 | 8:50PM Mobile Savings (600 864 745) 16,300.00 KHR 65450455846',
+    ];
+    foreach($samples as $sample)expect($checker->classify($sample)['status'])->toBe('receipt_like');
+    foreach(['Mobile Savings (012 547 740) USD 25.00','USD 25.00 64312447470 2026 09:50PM','Savings 64312447470 USD 25.00','Personal photo 2026 09:50PM','Savings (012 547 740) USD 25.00 2026 09:50PM'] as $text)
+        expect($checker->classify($text)['status'])->toBe('needs_review');
+});
