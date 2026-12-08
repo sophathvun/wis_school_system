@@ -54,6 +54,12 @@ class GepStudentStatisticsDetailController
         $datedPlacements=$withdrawals->filter(fn($record)=>$record->withdrawn_on)->map($placementKey)->flip();
         $withdrawals=new Collection($withdrawals->reject(fn($record)=>!$record->withdrawn_on&&$datedPlacements->has($placementKey($record)))
             ->unique(fn($record)=>$placementKey($record).':'.$record->withdrawn_on?->toDateString())->values()->all());
+        // A returned student is not a current dropout as of the selected month end.
+        // Use all campuses here so a return at another campus retires the old withdrawal too.
+        $monthEnd=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString();
+        $superseded=GepEnrollment::where('term_assignment_id',$term->id)->where('enrollment_status','withdrawn')->pluck('id')
+            ->diff(GepEnrollment::withoutSupersededWithdrawals($monthEnd)->where('term_assignment_id',$term->id)->pluck('id'))->flip();
+        $withdrawals=new Collection($withdrawals->reject(fn($record)=>$superseded->has($record->id))->values()->all());
         $undatedWithdrawals=$withdrawals->filter(fn($record)=>!$record->withdrawn_on&&$record->enrollment_status==='withdrawn'
             &&(!$record->enrolled_on||$record->enrolled_on->toDateString()<=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString()))->count();
         $summary=app(GepStudentStatisticsDetail::class)->summarize($records,$withdrawals,$filters['month']);

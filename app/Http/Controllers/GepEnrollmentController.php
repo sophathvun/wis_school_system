@@ -123,7 +123,7 @@ class GepEnrollmentController
             'payment_status'=>['nullable',Rule::in(['paid','unpaid','not_recorded'])],
             'search'=>['nullable','string','max:150'],'perPage'=>['nullable',Rule::in(['10','25','50','100','all'])], 'page'=>['nullable','integer','min:1'],
         ]);
-        $query=GepEnrollment::whereIn('campus_id',Access::campuses($request->user())->pluck('id'));
+        $query=GepEnrollment::withoutSupersededWithdrawals()->whereIn('campus_id',Access::campuses($request->user())->pluck('id'));
         if(filled($filters['payment_status']??null)){
             if($filters['payment_status']==='not_recorded')$query->whereNull('payment_status');
             else $query->where('payment_status',$filters['payment_status']);
@@ -375,6 +375,7 @@ class GepEnrollmentController
         DB::transaction(function()use($request,$enrollment,$data){
             $row=GepEnrollment::whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
             $this->authorize($request,'payment',(int)$row->campus_id);
+            if(!GepEnrollment::withoutSupersededWithdrawals()->whereKey($row->id)->exists())throw ValidationException::withMessages(['payment_status'=>'This withdrawn enrollment was replaced by a later enrollment in the same term. Update payment on the current enrollment.']);
             $status=$data['payment_status']==='not_recorded'?null:$data['payment_status'];
             if($row->payment_status===$status)return;
             $before=['payment_status'=>$row->payment_status];

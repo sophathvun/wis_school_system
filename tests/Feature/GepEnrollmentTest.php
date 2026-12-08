@@ -2970,3 +2970,29 @@ it('reports GEP withdrawal history with WIS-style columns and supports all repor
     ($this->campusUser)(['gep-reports.withdrawn-students.view']);
     expect(fn()=>$report->payload(($this->request)($filters,'GET')))->toThrow(HttpException::class);
 });
+
+
+it('shows one current term enrollment after reentry and prevents payment edits on its historical withdrawal',function(){
+    $this->controller->save(($this->request)($this->payload));$source=GepEnrollment::firstOrFail();
+    $source->update(['enrollment_status'=>'withdrawn','withdrawn_on'=>'2026-11-25','withdrawal_reason'=>'Moved']);
+    $payload=[...$this->payload,'source_enrollment_id'=>$source->id,'version'=>hash('sha256',json_encode($source->getAttributes())),'enrolled_on'=>'2026-12-04'];
+    app(App\Http\Controllers\GepReentryController::class)->store(($this->request)($payload));
+    $current=GepEnrollment::latest('id')->first();
+    $list=$this->controller->fetch(($this->request)(['term_assignment_id'=>1],'GET'))->getData(true);
+    expect($list['records']['total'])->toBe(1)->and($list['records']['data'][0]['id'])->toBe($current->id)
+        ->and($list['summary']['total'])->toBe(1)->and($list['summary']['active'])->toBe(1)->and($list['summary']['withdrawn'])->toBe(0);
+    $withdrawn=$this->controller->fetch(($this->request)(['term_assignment_id'=>1,'enrollment_status'=>'withdrawn'],'GET'))->getData(true);
+    expect($withdrawn['records']['total'])->toBe(0)->and(GepEnrollment::count())->toBe(2);
+    $dashboard=app(App\Services\GepDashboard::class)->data(($this->request)(['term_assignment_id'=>1],'GET'));
+    expect($dashboard['metrics']['active'])->toBe(1)->and($dashboard['metrics']['withdrawn'])->toBe(0)->and($dashboard['metrics']['enrollments'])->toBe(1);
+    expect(fn()=>$this->controller->updatePayment(($this->request)(['payment_status'=>'paid']),$source))->toThrow(ValidationException::class);
+    $this->controller->updatePayment(($this->request)(['payment_status'=>'paid']),$current);
+    expect($current->fresh()->payment_status)->toBe('paid')->and($source->fresh()->payment_status)->toBe('unpaid');
+    expect(GepEnrollment::withoutSupersededWithdrawals('2026-11-30')->whereKey($source->id)->exists())->toBeTrue()
+        ->and(GepEnrollment::withoutSupersededWithdrawals('2026-12-31')->whereKey($source->id)->exists())->toBeFalse();
+    $report=app(App\Http\Controllers\GepStudentStatisticsDetailController::class);
+    $november=$report->payload(($this->request)(['term_assignment_id'=>1,'month'=>'2026-11'],'GET'));
+    $december=$report->payload(($this->request)(['term_assignment_id'=>1,'month'=>'2026-12'],'GET'));
+    expect($november['grand']['cumulative'])->toBe(1)->and($december['grand']['total'])->toBe(1)
+        ->and($december['grand']['cumulative'])->toBe(0)->and($december['grand']['paid'])->toBe(1);
+});

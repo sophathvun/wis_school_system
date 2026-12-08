@@ -21,6 +21,25 @@ class GepEnrollment extends Model
             }
         });
     }
+    /** Keep withdrawn attempts as history once a later same-term enrollment exists. */
+    public function scopeWithoutSupersededWithdrawals($query,?string $asOf=null)
+    {
+        return $query->where(function($current)use($asOf){
+            $current->where('tb_gep_enrollment.enrollment_status','!=','withdrawn')->orWhereNotExists(function($later)use($asOf){
+                $later->selectRaw('1')->from('tb_gep_enrollment as later_enrollment')
+                    ->whereColumn('later_enrollment.gep_student_id','tb_gep_enrollment.gep_student_id')
+                    ->whereColumn('later_enrollment.term_assignment_id','tb_gep_enrollment.term_assignment_id')
+                    ->whereNull('later_enrollment.deleted_at')
+                    ->where(function($newer){
+                        $newer->whereColumn('later_enrollment.enrolled_on','>','tb_gep_enrollment.enrolled_on')
+                            ->orWhere(function($same){$same->whereColumn('later_enrollment.enrolled_on','tb_gep_enrollment.enrolled_on')->whereColumn('later_enrollment.id','>','tb_gep_enrollment.id');})
+                            ->orWhere(function($undated){$undated->whereNull('tb_gep_enrollment.enrolled_on')->whereColumn('later_enrollment.id','>','tb_gep_enrollment.id');});
+                    });
+                if($asOf)$later->whereNotNull('later_enrollment.enrolled_on')->whereDate('later_enrollment.enrolled_on','<=',$asOf);
+            });
+        });
+    }
+
     public function gepStudent(){return $this->belongsTo(GepStudent::class);}
     public function termAssignment(){return $this->belongsTo(GepTermAssignment::class);}
     public function campus(){return $this->belongsTo(SchoolInfo::class);}

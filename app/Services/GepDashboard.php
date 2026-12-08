@@ -16,7 +16,7 @@ class GepDashboard
         if(filled($filters['campus_id']??null))abort_unless($ids->contains((int)$filters['campus_id']),403);
         $years=GepAcademicYear::orderByDesc('academic_year')->get();
         $assignments=GepTermAssignment::with(['academicYear','term'])->get()->sort(fn($a,$b)=>strcmp($b->academicYear->academic_year,$a->academicYear->academic_year)?:$b->sort_order<=>$a->sort_order)->values();
-        $base=GepEnrollment::whereIn('campus_id',$ids);
+        $base=GepEnrollment::withoutSupersededWithdrawals()->whereIn('campus_id',$ids);
         $used=(clone $base)->distinct()->pluck('term_assignment_id');
         $preferred=$assignments->first(fn($a)=>$a->lifecycle_status==='started'&&$used->contains($a->id))
             ??$assignments->first(fn($a)=>$used->contains($a->id))??$assignments->first(fn($a)=>$a->lifecycle_status==='started')??$assignments->first();
