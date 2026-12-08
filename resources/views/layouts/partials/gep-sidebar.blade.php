@@ -75,7 +75,16 @@
                         </div>
                     </li>
                 @endif
+                @if(auth()->user()?->canUsePhotoEditor())
+                    <li class="nav-item {{ request()->routeIs('photo-editor.*')?'active':'' }}">
+                        <a class="nav-link" href="{{ route('photo-editor.index') }}" @if(request()->routeIs('photo-editor.*')) aria-current="page" @endif>
+                            <span class="nav-link-icon"><i class="ti ti-photo-edit" aria-hidden="true"></i></span>
+                            <span class="nav-link-title">Photo Editor</span>
+                        </a>
+                    </li>
+                @endif
                 @include('layouts.partials.communication-menu')
+                <li class="nav-item {{ request()->routeIs('help.*')?'active':'' }}"><a class="nav-link" href="{{ route('help.index') }}" @if(request()->routeIs('help.*')) aria-current="page" @endif><span class="nav-link-icon"><i class="ti ti-lifebuoy" aria-hidden="true"></i></span><span class="nav-link-title">GEP Help Center</span></a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ route('profile') }}"><span class="nav-link-icon"><i class="ti ti-user"></i></span><span class="nav-link-title">My Profile</span></a></li>
                 <li class="nav-item"><form method="post" action="{{ route('logout') }}">@csrf<button class="nav-link border-0 bg-transparent w-100" type="submit"><span class="nav-link-icon"><i class="ti ti-logout"></i></span><span class="nav-link-title">Log out</span></button></form></li>
             </ul>

@@ -24,6 +24,16 @@ it('requires authentication for help and individual articles',function(){
     $this->get('/help/profile-passkeys')->assertRedirect();
 });
 
+it('provides a GEP help center with searchable student guides and workspace-safe links',function(){
+    $this->actingAs(User::find(1))->withSession(['selected_program'=>'gep']);
+    $this->get('/help')->assertOk()->assertSee('GEP Help Center')->assertSee('GEP Student Help Guide')->assertDontSee('G9 National Exams');
+    $this->get('/help?q=Unpaid&category=gep-students')->assertOk()->assertSee('Use GEP Stu. Enrollment')->assertDontSee('Use GEP Stu. Transfer');
+    $this->get('/help/gep-students-enrollment')->assertOk()->assertSee('Payment Status')->assertSee(route('gep.students.section',['studentSection'=>'enrollment']),false);
+    $this->get('/help/gep-students-help-guide')->assertOk()->assertSee('Confirm All')->assertSee('L12')->assertSee('QR Code');
+    $this->get('/help/g9-certificates')->assertNotFound();
+    $this->get('/help?category=gep-attendance')->assertOk()->assertSee('Record GEP daily attendance');
+});
+
 it('explains GEP list level selection and separate class printing',function($section){
     $this->actingAs(User::find(1));
     $this->get('/help/gep-reports-'.$section)->assertOk()

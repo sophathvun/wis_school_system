@@ -72,6 +72,34 @@ it('routes the default dashboard to GEP and leaves shared profile access availab
     expect($response->getContent())->toBe('profile');
 });
 
+it('keeps shared photo editor pages and actions in the selected GEP workspace',function($programs,$method,$path){
+    $user=($this->give)($programs);
+    $request=($this->workspaceRequest)($path,$user,'gep',$method);
+    $request->headers->set('Accept','text/html');
+    $response=(new ResolveProgramWorkspace)->handle($request,fn()=>response('photo editor'));
+    expect($response->getContent())->toBe('photo editor')
+        ->and($request->session()->get('selected_program'))->toBe('gep')
+        ->and($request->attributes->get('active_program'))->toBe('gep');
+})->with([
+    [['gep'],'GET','/photo-editor'],
+    [['wis','gep'],'GET','/photo-editor'],
+    [['gep'],'POST','/photo-editor/background'],
+    [['gep'],'POST','/photo-editor/size'],
+    [['gep'],'POST','/photo-editor/download'],
+]);
+
+it('shows the GEP photo editor sidebar link only with its permission',function(){
+    $user=($this->give)(['gep']);$this->actingAs($user);
+    ($this->workspaceRequest)('/gep',$user,'gep');
+    expect(view('layouts.partials.gep-sidebar',['branding'=>null])->render())->not->toContain(route('photo-editor.index'));
+    $id=DB::table('access_permissions')->insertGetId(['code'=>'photo-editor.view','module'=>'photo-editor','action'=>'view','name'=>'Use Photo Editor']);
+    DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$id]);
+    $user=User::findOrFail(1);$this->actingAs($user);
+    $request=($this->workspaceRequest)('/photo-editor',$user,'gep');
+    $request->setRouteResolver(fn()=>app('router')->getRoutes()->getByName('photo-editor.index'));
+    expect(view('layouts.partials.gep-sidebar',['branding'=>null])->render())->toContain(route('photo-editor.index'),'Photo Editor','aria-current="page"');
+});
+
 it('persists an authorized switch and redirects to the selected dashboard',function(){
     $user=($this->give)(['wis','gep']);$this->actingAs($user);
     config(['session.driver'=>'array']);
@@ -512,6 +540,8 @@ it('opens authorized GEP student submenus and renders their breadcrumbs',functio
     if(in_array($section,['promotion','transfer','withdrawal','reentry','id-card','graduation'],true)){
         // Enrollment workflows require enrollment view access as well as their own menu grant.
         expect(fn()=>(new \App\Http\Controllers\GepStudentController)->index($request,$section))->toThrow(HttpException::class);
+    }elseif($section==='help-guide'){
+        expect((new \App\Http\Controllers\GepStudentController)->index($request,$section)->getTargetUrl())->toBe(route('help.show',['slug'=>'gep-students-help-guide']));
     }else{
         $view=(new \App\Http\Controllers\GepStudentController)->index($request,$section);
         expect($view->name())->toBe($section==='import-export'?'gep.data-transfer':'gep.students');
@@ -531,6 +561,22 @@ it('requires both GEP student parent and submenu permissions and GEP workspace a
     $user=($this->give)(['wis']);
     foreach(['gep-students.view','gep-students.enrollment.view'] as $code)DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>DB::table('access_permissions')->where('code',$code)->value('id')]);
     expect(\App\Support\GepStudentPermissions::allows($user,'enrollment'))->toBeFalse();
+});
+
+it('scopes GEP help to permitted student modules without changing permissions',function(){
+    $user=($this->give)(['gep']);$this->actingAs($user);
+    ($this->workspaceRequest)('/help',$user,'gep');
+    $help=app(\App\Support\HelpCenter::class);$before=DB::table('access_permissions')->count();
+    $articles=$help->articles($user,'gep');
+    expect($articles)->toHaveKey('gep-overview')->not->toHaveKeys(['gep-students-enrollment','gep-students-help-guide','g9-certificates','students-enrollment']);
+    foreach(['gep-students.view','gep-students.enrollment.view'] as $code)
+        DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$this->permissions[$code]]);
+    $articles=$help->articles($user,'gep');
+    expect($articles)->toHaveKey('gep-students-enrollment')->not->toHaveKeys(['gep-students-promotion','gep-students-help-guide']);
+    expect($help->search($articles,'Unpaid'))->toHaveKey('gep-students-enrollment');
+    expect(DB::table('access_permissions')->count())->toBe($before);
+    foreach($articles as $article)expect(str_starts_with($article['category'],'gep-')||$article['category']==='profile')->toBeTrue();
+    expect(view('layouts.partials.gep-sidebar',['branding'=>null])->render())->toContain('GEP Help Center',route('help.index'));
 });
 
 it('shows the shared School Information link in GEP only with its existing view permission',function(){

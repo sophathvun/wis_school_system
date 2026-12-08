@@ -8,6 +8,10 @@ use Illuminate\Support\Str;
 class HelpCenter
 {
     public const CATEGORIES = [
+        'gep-start' => ['label'=>'Getting started with GEP','icon'=>'ti-compass','description'=>'Choose a GEP task and understand campus access.'],
+        'gep-students' => ['label'=>'GEP Students','icon'=>'ti-users','description'=>'Enrollment, promotion, graduation, transfers, withdrawal, re-entry, ID cards, and CSV data.'],
+        'gep-attendance' => ['label'=>'GEP Attendance','icon'=>'ti-calendar-check','description'=>'Daily attendance, approved leave, reports, and school calendars.'],
+        'gep-settings' => ['label'=>'GEP Settings','icon'=>'ti-settings','description'=>'Academic years, terms, levels, classes, class types, and groups.'],
         'gep-reports' => ['label'=>'GEP Reports','icon'=>'ti-report-analytics','description'=>'GEP student lists, contact lists, statistics, and printing.'],
         'getting-started' => ['label'=>'Getting started','icon'=>'ti-compass','description'=>'Find your way around and understand access.'],
         'profile' => ['label'=>'My Profile','icon'=>'ti-user-circle','description'=>'Personal details, passwords, passkeys, QR name cards, and appearance preferences.'],
@@ -23,6 +27,7 @@ class HelpCenter
     public function catalog(): array
     {
         return [
+            ...$this->gepCatalog(),
             'gep-reports-graduated-certificates'=>['title'=>'Print GEP Graduation Certificates','summary'=>'Customize portrait certificates of completion and print confirmed GEP graduates.','category'=>'gep-reports','action'=>'graduated-certificates','route'=>'gep.reports.section','route_params'=>['reportSection'=>'graduated-certificates'],'keywords'=>'GEP graduation certificate completion frame portrait template course issue date number print PDF'],
             'gep-reports-customize-student-list'=>['title'=>'Customize a GEP student list','summary'=>'Select and reorder student, enrollment, and family columns, then export the list to Excel.','category'=>'gep-reports','action'=>'customize-student-list','route'=>'gep.reports.section','route_params'=>['reportSection'=>'customize-student-list'],'keywords'=>'GEP customize student list select columns reorder sort Excel family'],
             'gep-reports-student-photos'=>['title'=>'Print GEP student photos','summary'=>'Filter GEP students and print or download PDF photo sheets at 4×6 or 3×4 cm.','category'=>'gep-reports','action'=>'student-photos','route'=>'gep.reports.section','route_params'=>['reportSection'=>'student-photos'],'keywords'=>'GEP photos 4x6 3x4 print PDF student class campus'],
@@ -117,12 +122,21 @@ class HelpCenter
         ];
     }
 
-    public function articles(User $user): array
+    public function articles(User $user,?string $program=null): array
     {
         $articles=[];
         foreach($this->catalog() as $slug=>$article){
+            if($program==='gep'&&!str_starts_with($article['category'],'gep-')&&$article['category']!=='profile')continue;
             $permissions=match($article['category']){'g12'=>G12NationalExamPermissions::class,'attendance'=>AttendancePermissions::class,default=>G9NationalExamPermissions::class};
-            if($article['category']==='gep-reports'){
+            if($article['category']==='gep-start'){
+                if(!isset(ProgramWorkspace::available($user)['gep']))continue;
+            }elseif($article['category']==='gep-students'){
+                if(!GepStudentPermissions::allows($user,$article['action']))continue;
+            }elseif($article['category']==='gep-attendance'){
+                if(!GepAttendancePermissions::allows($user,$article['action']))continue;
+            }elseif($article['category']==='gep-settings'){
+                if(!GepSettingsPermissions::allows($user,$article['action']))continue;
+            }elseif($article['category']==='gep-reports'){
                 if(!GepReportPermissions::allows($user,$article['action']))continue;
             }elseif($article['category']==='academic-reports'){
                 if($article['action'] ? !AcademicReportPermissions::canView($user,$article['action']) : !AcademicReportPermissions::visibleTypes($user))continue;
@@ -134,8 +148,33 @@ class HelpCenter
                 if(!$this->settingsAllows($user,$article['action']))continue;
             }elseif($article['action']&&!$permissions::allows($user,$article['action']))continue;
             $body=file_get_contents(resource_path('help/'.$slug.'.md'));
-            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports','gep-reports'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
+            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>str_starts_with($article['category'],'gep-')?'':match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
         }
+        return $articles;
+    }
+
+    private function gepCatalog(): array
+    {
+        $articles=['gep-overview'=>['title'=>'Get started with GEP','summary'=>'Find the right student task, attendance register, setting, or report.','category'=>'gep-start','action'=>null,'route'=>null,'keywords'=>'GEP help guide start workspace campus permission']];
+        $summaries=[
+            'enrollment'=>'Register WIS and new students, check family information, and maintain term payment status.',
+            'promotion'=>'Select source students and move them into the destination term and class.',
+            'graduation'=>'Prepare Level 12 graduation records and confirm eligible students.',
+            'transfer'=>'Move students between permitted campuses or classes and retain their history.',
+            'withdrawal'=>'Record withdrawal dates and reasons for the selected students.',
+            'reentry'=>'Return withdrawn students to a permitted destination placement.',
+            'id-card'=>'Prepare GEP student QR ID cards and print the selected students.',
+            'import-export'=>'Download CSV templates, prepare data, review imports, and export records.',
+            'help-guide'=>'Follow the GEP student workflow from enrollment through graduation.',
+        ];
+        foreach(GepStudentPermissions::SECTIONS as $key=>$section){
+            $articles['gep-students-'.$key]=['title'=>$key==='help-guide'?'GEP Student Help Guide':'Use '.$section['label'],'summary'=>$summaries[$key],'category'=>'gep-students','action'=>$key,
+                'route'=>$key==='help-guide'?null:'gep.students.section','route_params'=>['studentSection'=>$key],'keywords'=>'GEP student '.$key.' '.$summaries[$key]];
+        }
+        foreach(['daily'=>['Record GEP daily attendance','view'],'records'=>['Review GEP attendance reports','view'],'settings'=>['Set the GEP attendance calendar','settings']] as $tab=>[$title,$action])
+            $articles['gep-attendance-'.$tab]=['title'=>$title,'summary'=>GepAcademicPermissions::ATTENDANCE_SECTIONS[$tab]['label'].' instructions for your permitted GEP classes.','category'=>'gep-attendance','action'=>$action,'route'=>'gep.academic.index','route_params'=>['academicMenu'=>'attendance','tab'=>$tab],'keywords'=>'GEP attendance '.$tab.' present tardy excused unexcused leave calendar report'];
+        foreach(GepSettingsPermissions::SECTIONS as $key=>$section)
+            $articles['gep-settings-'.$key]=['title'=>'Use '.$section['label'],'summary'=>$section['description'],'category'=>'gep-settings','action'=>$key,'route'=>'gep.settings.section','route_params'=>['section'=>$key],'keywords'=>'GEP setup settings '.$key.' '.$section['description']];
         return $articles;
     }
 

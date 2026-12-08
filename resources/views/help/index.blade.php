@@ -1,12 +1,12 @@
 @extends('layouts.app')
-@section('title','Help Center')
+@section('title',($isGep??false)?'GEP Help Center':'Help Center')
 @section('page-header','')
 @section('content')
 @vite(['resources/css/pages/help-center.css','resources/js/helpCenter.js'])
 <div class="help-center">
     <header class="help-hero">
-        <div class="help-eyebrow"><i class="ti ti-lifebuoy" aria-hidden="true"></i> SCHOOL SYSTEM · HELP CENTER</div>
-        <h1>How can we help?</h1>
+        <div class="help-eyebrow"><i class="ti ti-lifebuoy" aria-hidden="true"></i> {{ ($isGep??false)?'GENERAL ENGLISH PROGRAM':'SCHOOL SYSTEM' }} &middot; HELP CENTER</div>
+        <h1>{{ ($isGep??false)?'GEP Help Center':'How can we help?' }}</h1>
         <p>Clear instructions for your everyday work. Find a task, follow the steps, and get back to your page.</p>
         <form method="GET" action="{{ route('help.index') }}" class="help-search" role="search">
             @if($category)<input type="hidden" name="category" value="{{ $category }}">@endif
@@ -15,7 +15,11 @@
             <input id="helpSearch" name="q" type="search" value="{{ $query }}" maxlength="200" placeholder="Search a task, page name, or Khmer label…" data-search-normalized="true">
             <button type="submit">Search</button>
         </form>
-        <div class="help-hero-hint"><i class="ti ti-book" aria-hidden="true"></i> Start with Getting started or explore the examination guides.</div>
+        <div class="help-hero-hint"><i class="ti ti-book" aria-hidden="true"></i> {{ ($isGep??false)?'Start with the GEP Student Help Guide or browse enrollment, attendance, settings, and reports.':'Start with Getting started or explore the examination guides.' }}</div>
+        @if($isGep??false)<div class="d-flex flex-wrap gap-2 mt-3">
+            @if(isset($available['gep-students-help-guide']))<a class="btn btn-primary" href="{{ route('help.show','gep-students-help-guide') }}"><i class="ti ti-book me-2" aria-hidden="true"></i>GEP Student Help Guide</a>@endif
+            @if(isset($available['gep-overview']))<a class="btn btn-outline-primary" href="{{ route('help.show','gep-overview') }}"><i class="ti ti-compass me-2" aria-hidden="true"></i>Getting started</a>@endif
+        </div>@endif
     </header>
     <div class="help-layout">
         <aside class="help-navigation" aria-label="Help categories">

@@ -4,7 +4,7 @@
 @section('content')
 @vite(['resources/css/pages/help-center.css','resources/js/helpCenter.js'])
 <div class="help-center help-reader">
-    <nav class="help-breadcrumbs" aria-label="Breadcrumb"><a href="{{ route('help.index') }}"><i class="ti ti-lifebuoy" aria-hidden="true"></i> Help Center</a><i class="ti ti-chevron-right" aria-hidden="true"></i><a href="{{ route('help.index',['category'=>$article['category']]) }}">{{ \App\Support\HelpCenter::CATEGORIES[$article['category']]['label'] }}</a></nav>
+    <nav class="help-breadcrumbs" aria-label="Breadcrumb"><a href="{{ route('help.index') }}"><i class="ti ti-lifebuoy" aria-hidden="true"></i> {{ ($isGep??false)?'GEP Help Center':'Help Center' }}</a><i class="ti ti-chevron-right" aria-hidden="true"></i><a href="{{ route('help.index',['category'=>$article['category']]) }}">{{ \App\Support\HelpCenter::CATEGORIES[$article['category']]['label'] }}</a></nav>
     <div class="help-reader-layout">
         <main class="help-document">
             <header class="help-document-header"><div class="help-eyebrow">STEP-BY-STEP GUIDE · {{ $article['minutes'] }} MIN READ</div><h1>{{ $article['title'] }}</h1><p>{{ $article['summary'] }}</p>
