@@ -808,6 +808,11 @@ it('cascades GEP attendance options and retains historical placement after a tra
 it('renders GEP daily records and calendar with floating labels and premium calendars',function(){
     $data=gepAttendanceFixture($this);$c=app(App\Http\Controllers\GepAttendanceController::class);$c->save(($this->request)($data));$this->actingAs($this->user);
     GepEnrollment::first()->gepStudent->update(['photo_path'=>'gep_student_photos/test.webp']);
+    $student=GepEnrollment::first()->gepStudent;
+    App\Models\GepFamily::where('family_number',$student->profile['family_number'])->firstOrFail()->update(['parent_information'=>[
+        'father'=>['name_en'=>'Attendance Father','phone'=>'012 345 678'],
+        'mother'=>['name_en'=>'Attendance Mother','phone'=>'098 765 432'],
+    ]]);
     foreach(['daily','records','settings'] as $tab){
         $request=($this->request)([...array_diff_key($data,['marks'=>1]),'tab'=>$tab],'GET');
         $view=app(App\Http\Controllers\GepAcademicController::class)->index($request,'attendance');expect($view->name())->toBe($tab==='records'?'gep.attendance-reports':'gep.attendance');
@@ -816,6 +821,7 @@ it('renders GEP daily records and calendar with floating labels and premium cale
         if($tab==='daily')expect($html)->toContain('data-premium-date-today','P — Apply to Blank','Apply Leave','data-attendance-row');
         if($tab==='records')expect($html)->toContain('Stu. Attendance Detail','Attendance Statistics','REPORT PREVIEW');
         if($tab==='daily')expect($html)->toContain('data-gep-photo','gep-photo-view-trigger',route('gep.attendance.photo.download',GepEnrollment::first()));
+        if($tab==='daily')expect($html)->toContain('<th>Student ID / Name</th><th>Family Information</th><th>Attendance</th>','Attendance Father','012 345 678','Attendance Mother','098 765 432','ti ti-phone');
         if($tab==='settings')expect($html)->toContain('School Week / Day','Saturday','Save Calendar');
     }
     expect(App\Support\PermissionHierarchy::groups()['gep-attendance']['actions'])->toContain('gep-attendance.create','gep-attendance.settings');

@@ -118,6 +118,15 @@ class GepAttendanceController
         $availability=$calendar&&!$allCampuses?$this->availability($filters):['allowed'=>false,'reason'=>null];
         $students=$ready?$this->rosterQuery($filters)->get()->unique('gep_student_id')->sortBy(fn($e)=>$e->gepStudent->profile['full_name_en']??'')->values():collect();
         if(!empty($filters['student_id']))$students=$students->where('gep_student_id',(int)$filters['student_id'])->values();
+        $families=\App\Models\GepFamily::whereIn('family_number',$students->map(fn($row)=>$row->gepStudent->profile['family_number']??'')->filter()->unique())->get()->keyBy('family_number');
+        $familyInformation=$students->mapWithKeys(function($row)use($families,$campuses){
+            $student=$row->gepStudent;
+            $family=$families->get($student->profile['family_number']??'');
+            $parents=$family?($family->parent_information??[]):$student->familyInformation();
+            if(!$parents&&$student->student_id&&$student->student?->enrollments()->whereIn('campus_id',$campuses->pluck('id'))->exists())
+                $parents=\App\Support\GepWesternFamily::parents($student->student);
+            return [$student->id=>$parents];
+        });
         $marks=DB::table('tb_gep_attendance as a')->leftJoin('users as author','author.id','=','a.created_by')->where('a.attendance_date',$filters['date'])->whereIn('a.gep_student_id',$students->pluck('gep_student_id'))->select('a.*','author.name as added_by_name')->get()->keyBy('gep_student_id');
         $flags=collect(['view',...array_keys(Access::ACTIONS)])->mapWithKeys(fn($action)=>[$action=>!empty($filters['campus_id'])&&Access::allows($request->user(),$action,(int)$filters['campus_id'])])->all();
         if($allCampuses)$flags['settings']=true;
@@ -130,7 +139,7 @@ class GepAttendanceController
             ->when($filters['campus_id']??null,fn($q,$id)=>$q->where('l.campus_id',$id))->when($filters['student_id']??null,fn($q,$id)=>$q->where('l.gep_student_id',$id))
             ->orderByDesc('l.id')->limit(100)->get(['l.*','s.student_identifier','s.profile','u.name as created_name']);
         $leaveStudents=$ready?$this->rosterQuery($filters)->get()->unique('gep_student_id')->values():collect();
-        return view('gep.attendance',compact('filters','tab','campuses','terms','options','ready','calendar','availability','students','marks','flags','records','perPage','summary','allCampuses','calendarCampuses','calendarVersions','calendarSource','calendarMixed','leaves','leaveStudents')+['statuses'=>self::STATUSES]);
+        return view('gep.attendance',compact('filters','tab','campuses','terms','options','ready','calendar','availability','students','familyInformation','marks','flags','records','perPage','summary','allCampuses','calendarCampuses','calendarVersions','calendarSource','calendarMixed','leaves','leaveStudents')+['statuses'=>self::STATUSES]);
     }
     private function scope(Request $request): array
     {
