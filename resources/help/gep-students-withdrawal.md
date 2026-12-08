@@ -19,6 +19,6 @@ If the student returns, use **GEP Stu. Re-Entry** so the withdrawal remains in t
 
 With **GEP Withdrawal > Edit** permission, use **Edit Withdrawal Details** on a completed withdrawal in History. Imported withdrawn enrollments without an event appear under **Imported Withdrawals**, using the same history filters.
 
-Enter the actual **Withdrawn Date**, **Withdrawal Reason**, and optional notes. The calendar supports typing and Today. Choose **Save Changes** and check the success message. Dates cannot be before the original enrollment or in the future.
+Enter the actual **Withdrawn Date**, **Withdrawal Reason**, and optional notes. The calendar supports typing and Today. Choose **Save Changes** and check the success message. Historical corrections allow a date before the stored enrollment date, since imported enrollment dates may be inaccurate. The enrollment date stays unchanged. Future withdrawal dates are not allowed. New withdrawal requests still require a date on or after enrollment.
 
 Corrections retain an audit entry and update the relevant withdrawal used by statistics. A later re-entry, transfer, or other enrollment is preserved. Monthly Drop-Out then counts the withdrawal in the corrected date's month. If another user changed the record, refresh and review it before trying again.

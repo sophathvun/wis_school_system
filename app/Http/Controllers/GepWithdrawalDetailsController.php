@@ -32,8 +32,9 @@ class GepWithdrawalDetailsController
             abort_unless(($before['enrollment_status']??'')==='withdrawn',422,'Only completed withdrawals can be corrected.');
             if(!$event)abort_unless(!DB::table('tb_gep_enrollment_history')->where('enrollment_id',$row->id)->where('action','withdrawn')->exists(),409,'A withdrawal history record now exists. Refresh and edit that record.');
             abort_unless(hash_equals($event?hash('sha256',$event->after_values):self::version($row),$data['version']),409,'This withdrawal changed. Refresh before editing again.');
-            if(!empty($before['enrolled_on'])&&$data['withdrawn_on']<substr($before['enrolled_on'],0,10))
-                throw ValidationException::withMessages(['withdrawn_on'=>'Withdrawal date cannot be before this enrollment date.']);
+            // Historical/imported enrollment dates may be inaccurate. Authorized
+            // corrections must accept the actual withdrawal date without changing
+            // the enrollment date. New withdrawal requests keep their date checks.
             $after=[...$before,'withdrawn_on'=>$data['withdrawn_on'],'withdrawal_reason'=>trim($data['reason']),'withdrawal_notes'=>trim($data['notes']??'')?:null];
             $updateCurrent=!$row->deleted_at&&$row->enrollment_status==='withdrawn';
             foreach(['gep_student_id','term_assignment_id','campus_id','level_id','class_id','class_type_id','group_id'] as $field)

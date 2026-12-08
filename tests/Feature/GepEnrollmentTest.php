@@ -2297,7 +2297,7 @@ it('validates withdrawal corrections and lists imported withdrawals for permitte
     $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::first();$row->update(['enrollment_status'=>'withdrawn']);
     $controller=app(App\Http\Controllers\GepWithdrawalDetailsController::class);
     $data=['version'=>$controller::version($row),'withdrawn_on'=>'2026-11-23','reason'=>'Reason'];
-    expect(fn()=>$controller->save(($this->request)($data),'enrollment',$row->id))->toThrow(ValidationException::class);
+    expect(fn()=>$controller->save(($this->request)([...$data,'withdrawn_on'=>'invalid']),'enrollment',$row->id))->toThrow(ValidationException::class);
     expect(fn()=>$controller->save(($this->request)([...$data,'withdrawn_on'=>'2099-01-01']),'enrollment',$row->id))->toThrow(ValidationException::class);
     expect(fn()=>$controller->save(($this->request)([...$data,'withdrawn_on'=>'2026-11-27','reason'=>' ']),'enrollment',$row->id))->toThrow(ValidationException::class);
     ($this->campusUser)();$this->actingAs($this->user);$this->withoutVite();
@@ -2308,6 +2308,18 @@ it('validates withdrawal corrections and lists imported withdrawals for permitte
     $row->update(['campus_id'=>2]);
     expect(app(App\Http\Controllers\GepWithdrawalController::class)->index(($this->request)([],'GET'))->getData()['legacyWithdrawals']->total())->toBe(0);
     expect(fn()=>$controller->save(($this->request)([...$data,'withdrawn_on'=>'2026-11-27']),'enrollment',$row->id))->toThrow(HttpException::class);
+});
+
+it('allows actual historical withdrawal dates before inaccurate enrollment dates without altering the enrollment date',function(){
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::first();
+    $row->update(['enrollment_status'=>'withdrawn','enrolled_on'=>'2026-10-08']);
+    ($this->campusUser)();$controller=app(App\Http\Controllers\GepWithdrawalDetailsController::class);
+    $controller->save(($this->request)(['version'=>$controller::version($row),'withdrawn_on'=>'2026-10-07','reason'=>'Go to study in Korea']),'enrollment',$row->id);
+    expect($row->fresh()->withdrawn_on->toDateString())->toBe('2026-10-07')->and($row->fresh()->enrolled_on->toDateString())->toBe('2026-10-08');
+    $event=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->first();
+    $controller->save(($this->request)(['version'=>hash('sha256',$event->after_values),'withdrawn_on'=>'2026-10-06','reason'=>'Correct actual date']),'history',$event->id);
+    expect($row->fresh()->withdrawn_on->toDateString())->toBe('2026-10-06')->and($row->fresh()->enrolled_on->toDateString())->toBe('2026-10-08');
+    expect(DB::table('tb_gep_enrollment_history')->where('action','withdrawal_details_corrected')->count())->toBe(2);
 });
 
 it('withdraws GEP enrollments with date reason and history while preserving profiles families other terms and WIS',function(){
