@@ -5,7 +5,7 @@
 @if($canManageCertificateTemplate??false)
 <form method="post" action="{{ route('gep.reports.certificates.template') }}" class="gepc-template-editor" data-gepc-template-editor data-gepc-layout="{{ json_encode($editorLayout) }}" data-gepc-default-layout="{{ json_encode(\App\Support\GepCertificateLayout::defaults()) }}">
     @csrf
-    @foreach(['term_assignment_id','campus_id','level_class','student_id'] as $key)<input type="hidden" name="{{ $key }}" value="{{ $filters[$key]??'' }}">@endforeach
+    @include('gep._certificate-scope')
     <input type="hidden" name="template_data" data-gepc-template-data>
     <input type="hidden" name="template_version" value="{{ $certificateTemplateVersion??0 }}">
     <div class="gepc-editor-actions">
@@ -20,6 +20,7 @@
         <label class="gepc-editor-block">Selected Block<select class="form-select" data-gepc-select-block>
             @foreach(\App\Support\GepCertificateTypography::fields() as $key=>$definition)<option value="{{ $key }}">{{ $definition['label'] }}</option>@endforeach
             <option value="photo">Photo Box</option>
+            <option value="qr">QR Code</option>
         </select></label>
         <label data-gepc-text-tool>Font<select class="form-select" data-gepc-property="font">
             @foreach($editorFonts as $key=>$font)<option value="{{ $key }}" data-font-family="{{ $font['family'] }}">{{ $font['label'] }}</option>@endforeach
@@ -38,6 +39,7 @@
         <label>Top (mm)<input class="form-control" type="number" min="0" max="282" step="0.1" data-gepc-property="y"></label>
         <label>Width (mm)<input class="form-control" type="number" min="0" max="210" step="0.1" data-gepc-property="width"></label>
         <label data-gepc-photo-tool hidden>Height (mm)<input class="form-control" type="number" min="0" max="118.8" step="0.1" data-gepc-property="height"></label>
+        <div class="gepc-editor-qr-move" data-gepc-qr-tool hidden><span>Move QR (1 mm)</span><div class="gepc-qr-move-buttons">@foreach(['left'=>'arrow-left','up'=>'arrow-up','down'=>'arrow-down','right'=>'arrow-right'] as $direction=>$icon)<button type="button" class="btn btn-outline-secondary" data-gepc-qr-nudge="{{ $direction }}" aria-label="Move QR {{ $direction }}"><i class="ti ti-{{ $icon }}" aria-hidden="true"></i></button>@endforeach</div></div>
         <label class="gepc-editor-check" data-gepc-text-tool><input type="checkbox" data-gepc-property="bold"> Bold</label>
         <label class="gepc-editor-check" data-gepc-text-tool><input type="checkbox" data-gepc-property="bold_first_line"> Bold first line</label>
         <button class="btn btn-outline-primary" type="button" data-gepc-edit-text data-gepc-text-tool>Edit Text</button>

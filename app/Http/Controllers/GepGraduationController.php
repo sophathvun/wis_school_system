@@ -64,9 +64,18 @@ class GepGraduationController
         if(!empty($filters['history_student']))$historyQuery->where('gep_student_id',$filters['history_student']);
         if(!empty($filters['history_status']))$historyQuery->where('status',$filters['history_status']);
         $stats=(clone $historyQuery)->get(['status'])->countBy('status');
+        $confirmCampuses=Access::campuses($request->user(),'confirm')->pluck('id');
+        $confirmable=(clone $historyQuery)->where('status','pending_result')->whereNotNull('active_slot')
+            ->whereIn('campus_id',$confirmCampuses)->whereIn('level_id',GepLevel::all()->filter(fn($level)=>$level->canGraduate())->pluck('id'))
+            ->orderBy('term_assignment_id')->orderBy('gep_student_id')->get(['id','version']);
+        $confirmAllCount=$confirmable->count();
+        $confirmAllToken=$confirmAllCount?\Illuminate\Support\Facades\Crypt::encryptString(json_encode([
+            'user_id'=>$request->user()->id,'expires'=>now()->addHours(2)->timestamp,
+            'records'=>$confirmable->map(fn($record)=>['id'=>$record->id,'version'=>$record->version])->all(),
+        ],JSON_THROW_ON_ERROR)):null;
         $perPage=$filters['perPage']??15;$size=$perPage==='all'?max(1,(clone $historyQuery)->count()):(int)$perPage;
         $history=$historyQuery->orderByDesc('id')->paginate($size)->withQueryString();
-        return view('gep.graduations',compact('filters','terms','sourceOptions','students','selected','history','historyOptions','stats','perPage')+
+        return view('gep.graduations',compact('filters','terms','sourceOptions','students','selected','history','historyOptions','stats','perPage','confirmAllCount','confirmAllToken')+
             ['canApply'=>$applyCampuses->isNotEmpty(),'ready'=>$ready,'confirmCampuses'=>Access::campuses($request->user(),'confirm')->pluck('id'),'cancelCampuses'=>Access::campuses($request->user(),'cancel')->pluck('id')]);
     }
     private function snapshot(GepEnrollment $row): array
@@ -113,6 +122,12 @@ class GepGraduationController
         $data=$request->validate(['version'=>['required','integer','min:1'],'cancellation_type'=>[$action==='cancel'?'required':'nullable','in:failed,cancelled,other'],
             'cancellation_reason'=>[$action==='cancel'?'required':'nullable','string','max:500'],'certificate_number'=>['prohibited']]);
         $initial=GepGraduation::findOrFail($graduation);abort_unless(Access::allows($request->user(),$action,(int)$initial->campus_id),403);
+        $this->transition($request,$initial,$action,$data);
+        return redirect()->route('gep.students.section',['studentSection'=>'graduation','history_term'=>$initial->term_assignment_id])->with('graduation_success',$action==='confirm'?'Term pass confirmed. The student is now Graduated. No certificate number has been issued.':'Graduation cancelled. The reason and previous record remain in history.');
+    }
+    private function transition(Request $request,GepGraduation $initial,string $action,array $data): void
+    {
+        $graduation=$initial->id;
         DB::transaction(function()use($request,$data,$graduation,$action,$initial){
             GepTermAssignment::whereKey($initial->term_assignment_id)->lockForUpdate()->firstOrFail();
             GepStudent::whereKey($initial->gep_student_id)->lockForUpdate()->firstOrFail();
@@ -144,6 +159,24 @@ class GepGraduationController
             }
             $record->version++;$record->save();$this->event($record,$action==='confirm'?'graduation_confirmed':'graduation_cancelled',$before,$request);
         });
-        return redirect()->route('gep.students.section',['studentSection'=>'graduation','history_term'=>$initial->term_assignment_id])->with('graduation_success',$action==='confirm'?'Term pass confirmed. The student is now Graduated. No certificate number has been issued.':'Graduation cancelled. The reason and previous record remain in history.');
     }
+
+    public function confirmAll(Request $request)
+    {
+        abort_unless(Access::allows($request->user(),'confirm'),403);
+        $request->validate(['selection'=>['required','string']]);
+        try{$selection=json_decode(\Illuminate\Support\Facades\Crypt::decryptString($request->input('selection')),true,512,JSON_THROW_ON_ERROR);}
+        catch(\Throwable $error){throw ValidationException::withMessages(['graduation'=>'The graduation selection is invalid. Refresh the list and try again.']);}
+        if((int)($selection['user_id']??0)!==(int)$request->user()->id||($selection['expires']??0)<now()->timestamp||empty($selection['records']))
+            throw ValidationException::withMessages(['graduation'=>'The graduation selection expired. Refresh the list and try again.']);
+        DB::transaction(function()use($request,$selection){
+            foreach($selection['records'] as $item){
+                $record=GepGraduation::find($item['id']);
+                if(!$record)throw ValidationException::withMessages(['graduation'=>'A graduation record changed. Refresh the list before confirming all.']);
+                $this->transition($request,$record,'confirm',['version'=>$item['version']]);
+            }
+        });
+        return back()->with('graduation_success',count($selection['records']).' student graduations confirmed. All students are now Graduated. No certificate numbers have been issued.');
+    }
+
 }

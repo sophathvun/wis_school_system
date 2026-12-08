@@ -1,6 +1,6 @@
 import {createSeatPicker} from './scholarshipSeatPicker.js';
 import { initGepCertificateEditor } from './gepcCertificateEditor';
-import { showAlert } from './helpers/sweet-alert2';
+import { showAlert, showConfirm } from './helpers/sweet-alert2';
 import { curveTitle } from './gepcCertificateTitle';
 
 function applyFieldStyle(field) {
@@ -48,9 +48,37 @@ async function loadFontsAndFit(root = document) {
 
 function initGepCertificate() {
     const gepFilters=document.querySelector('[data-gepc-filters]');
-    gepFilters?.querySelectorAll('select').forEach(select=>{select.dataset.placeholder=select.options[0]?.textContent??'';createSeatPicker(select);});
-    gepFilters?.addEventListener('change',event=>{const chain=['term_assignment_id','campus_id','level_class','student_id'];const index=chain.indexOf(event.target.name);if(index<0)return;chain.slice(index+1).forEach(name=>gepFilters.elements[name].value='');gepFilters.requestSubmit();});
-    const filterForm = document.querySelector('.report-filter-form-gepc-certificate-wis');
+    const gepPickers=new Map();
+    const changedMultiple=new Set();
+    gepFilters?.querySelectorAll('select').forEach(select=>{
+        const isStudents=select.name==='student_ids[]';
+        select.dataset.placeholder=select.multiple?(isStudents?'All students':'Select Academic Year / Terms'):select.options[0]?.textContent??'';
+        const picker=createSeatPicker(select,{selectionCountLabel:select.multiple?(isStudents?'students selected':'terms selected'):null});
+        gepPickers.set(select,picker);
+        if(select.multiple)new MutationObserver(()=>{
+            if(changedMultiple.has(select)&&picker.button.getAttribute('aria-expanded')==='false'){
+                changedMultiple.delete(select);gepFilters.requestSubmit();
+            }
+        }).observe(picker.button,{attributes:true,attributeFilter:['aria-expanded']});
+    });
+    gepFilters?.addEventListener('change',event=>{
+        const chain=['term_assignment_ids[]','campus_id','level_class','student_ids[]'],index=chain.indexOf(event.target.name);
+        if(index<0)return;
+        chain.slice(index+1).forEach(name=>{const select=gepFilters.elements[name];if(select.multiple)[...select.options].forEach(option=>option.selected=false);else select.value='';changedMultiple.delete(select);gepPickers.get(select).refresh();});
+        if(event.target.multiple){
+            changedMultiple.add(event.target);
+            if(gepPickers.get(event.target).button.getAttribute('aria-expanded')==='false'){changedMultiple.delete(event.target);gepFilters.requestSubmit();}
+        }else{changedMultiple.clear();gepFilters.requestSubmit();}
+    });
+    const assignForm=document.querySelector('[data-gepc-assign-numbers]');
+    let assigning=false;
+    assignForm?.addEventListener('submit',async event=>{
+        event.preventDefault();if(assigning)return;
+        const result=await showConfirm('Assign certificate numbers?',`Assign ${assignForm.dataset.count} missing numbers to confirmed graduates in the current report, ordered by Campus, Term, Level / Class, then English student name A-Z. Existing numbers will stay unchanged.`,'Assign Numbers');
+        if(!result.isConfirmed)return;
+        assigning=true;assignForm.querySelector('button').disabled=true;HTMLFormElement.prototype.submit.call(assignForm);
+    });
+    const filterForm = document.querySelector('.report-filter-form-gepc-certificate-wis')||gepFilters;
     const qrToggle = document.querySelector('[data-gepc-qr-toggle]');
     const syncQrPreview = () => {
         if (!qrToggle) return;
@@ -63,6 +91,7 @@ function initGepCertificate() {
         const value = qrToggle.checked ? '1' : '0';
         syncQrPreview();
         filterForm.querySelector('[data-gepc-qr-value]').value = value;
+        document.querySelectorAll('input[name="certificate_show_qr"]').forEach(input=>{input.value=value;});
         document.querySelectorAll('.gepc-certificate-settings, [data-gepc-template-editor]').forEach((form) => {
             const input = form.querySelector('[name="certificate_show_qr"]');
             if (input) input.value = value;
@@ -73,10 +102,12 @@ function initGepCertificate() {
             return url.toString();
         };
         window.history.replaceState(null, '', withQr(window.location.href));
-        document.querySelectorAll('.premium-pagination a[href]').forEach((link) => {
+        document.querySelectorAll('.report-print-link,.report-pdf-link').forEach(link=>{link.href=withQr(link.href);});
+        document.querySelectorAll('.premium-pagination a[href],.pagination a[href]').forEach((link) => {
             if (link.getAttribute('href') !== '#') link.href = withQr(link.href);
         });
         document.querySelectorAll('[data-preview-page-size] option[data-url]').forEach((option) => { option.dataset.url = withQr(option.dataset.url); });
+        document.querySelectorAll('#gepc-page-size option').forEach(option=>{option.value=withQr(option.value);});
         document.querySelectorAll('[data-preview-goto-url]').forEach((input) => { input.dataset.previewGotoUrl = withQr(input.dataset.previewGotoUrl); });
     });
     filterForm?.addEventListener('change', (event) => {

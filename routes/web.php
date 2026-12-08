@@ -142,6 +142,8 @@ Route::get('/gep-student-card/{token}', [\App\Http\Controllers\GepIdCardControll
 Route::get('/student-card/{qr}/qr.svg', [StudentIdCardQrController::class, 'publicQr'])->where('qr','[A-Za-z0-9_-]{1,100}')->middleware('throttle:60,1')->name('student-id-card.public.qr');
 Route::get('/certificates/g9/{token}', [\App\Http\Controllers\G9CertificateVerificationController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('g9-certificate.verify');
+Route::get('/certificates/gep/{token}', [\App\Http\Controllers\GepCertificateVerificationController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('gep-certificate.verify');
 Route::get('/certificates/k3/{token}', [\App\Http\Controllers\K3CertificateVerificationController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('k3-certificate.verify');
 Route::get('/certificates/g12/{token}', [\App\Http\Controllers\G12CertificateVerificationController::class, 'show'])
@@ -151,6 +153,7 @@ Route::get('/certificates/g12/{token}', [\App\Http\Controllers\G12CertificateVer
 Route::post('/gep/id-cards/generate', [\App\Http\Controllers\GepIdCardController::class, 'generate'])->middleware('auth')->name('gep.id-cards.generate');
 Route::post('/gep/id-cards/generate-all', [\App\Http\Controllers\GepIdCardController::class, 'generateAll'])->middleware('auth')->name('gep.id-cards.generate-all');
 Route::post('/gep/graduations', [\App\Http\Controllers\GepGraduationController::class, 'apply'])->middleware('auth')->name('gep.graduations.apply');
+Route::post('/gep/graduations/confirm-all', [\App\Http\Controllers\GepGraduationController::class, 'confirmAll'])->middleware('auth')->name('gep.graduations.confirm-all');
 Route::post('/gep/graduations/{graduation}/{action}', [\App\Http\Controllers\GepGraduationController::class, 'change'])->whereNumber('graduation')->where('action','confirm|cancel')->middleware('auth')->name('gep.graduations.change');
 Route::post('/gep/id-cards/template', [\App\Http\Controllers\GepIdCardController::class, 'saveTemplate'])->middleware('auth')->name('gep.id-cards.template');
 Route::get('/gep/id-cards/print', [\App\Http\Controllers\GepIdCardController::class, 'printCards'])->middleware('auth')->name('gep.id-cards.print');

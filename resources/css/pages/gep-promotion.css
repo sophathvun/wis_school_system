@@ -168,6 +168,35 @@
 .gep-id-cards #gep-id-preview-modal .btn-close{filter:brightness(0) invert(1)}
 .gep-id-cards #gep-id-preview-modal .student-id-card-preview-wrap{padding:16px}
 .gep-graduation .graduation-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:22px}
+.gep-graduation{width:100%;max-width:none;min-width:0}
+.gep-graduation>.promotion-history-card{min-width:0;max-width:100%}
+.graduation-history-table-shell{container-type:inline-size;width:100%;min-width:0}
+.gep-graduation .graduation-history-table{table-layout:fixed;width:100%;min-width:0;margin:0}
+.gep-graduation .graduation-history-table :is(th,td){min-width:0;max-width:none;padding:clamp(8px,1cqi,16px) clamp(5px,.65cqi,12px);white-space:normal!important;overflow-wrap:anywhere;font-size:clamp(11px,.82cqi,14px);line-height:1.5}
+.gep-graduation .graduation-history-table th{font-size:clamp(10px,.74cqi,12px);letter-spacing:.025em}
+.gep-graduation .graduation-history-table :is(th,td):first-child{padding-left:3px;padding-right:3px}
+.gep-graduation .graduation-history-table td:first-child .badge{padding:3px 4px;white-space:normal!important}
+.gep-graduation .graduation-history-table :is(.badge,.btn){max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:inherit}
+.gep-graduation .graduation-history-table .btn{padding:7px 9px;min-width:0;line-height:1.4}
+.gep-graduation .graduation-history-table td:last-child :is(form,.d-flex){min-width:0;max-width:100%}
+.gep-graduation .graduation-history-table .school-profile-khmer{font-size:clamp(15px,1.1cqi,20px);line-height:1.65}
+.gep-graduation .graduation-history-table :is(.promotion-history-photo,.promotion-avatar){width:clamp(28px,2.6cqi,40px);height:clamp(36px,3.4cqi,50px);max-width:100%}
+@container(max-width:1050px){
+    .gep-graduation .graduation-history-table :is(colgroup,thead){display:none}
+    .gep-graduation .graduation-history-table,.gep-graduation .graduation-history-table tbody{display:block;width:100%}
+    .gep-graduation .graduation-history-table tbody>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-bottom:1px solid var(--tblr-border-color,#dfe6f0);padding:12px}
+    .gep-graduation .graduation-history-table td{display:flex;flex-direction:column;gap:4px;padding:9px 12px;border:0;font-size:13px}
+    .gep-graduation .graduation-history-table td::before{content:attr(data-label);font-size:10px;font-weight:600;letter-spacing:.035em;text-transform:uppercase;color:var(--tblr-secondary-color,#718096)}
+    .gep-graduation .graduation-history-table td:nth-child(3),.gep-graduation .graduation-history-table td:last-child{grid-column:1/-1}
+    .gep-graduation .graduation-history-table td>.badge{align-self:flex-start}
+    .gep-graduation .graduation-history-table .school-profile-khmer{font-size:18px}
+    .gep-graduation .graduation-history-table .graduation-history-empty{display:block}
+    .gep-graduation .graduation-history-table .graduation-history-empty td::before{content:none}
+}
+@container(max-width:420px){
+    .gep-graduation .graduation-history-table tbody>tr{padding:8px}
+    .gep-graduation .graduation-history-table td{padding:8px;font-size:12px}
+}
 .gep-graduation .graduation-metric{display:flex;align-items:flex-start;gap:16px;padding:22px;margin:0}
 .gep-graduation .graduation-metric small{display:block;font-size:12px;color:var(--tblr-secondary-color,#718096)}
 .gep-graduation .graduation-metric strong{display:block;font-size:30px;font-weight:700;margin:5px 0}

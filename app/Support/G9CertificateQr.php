@@ -17,9 +17,14 @@ class G9CertificateQr
 
     public static function image(string $token, ?string $faviconPath = null): string
     {
+        return self::imageForUrl(self::url($token),$faviconPath);
+    }
+
+    public static function imageForUrl(string $url, ?string $faviconPath = null): string
+    {
         // Keep the QR quiet zone inside a matching rounded corner frame. Embedding
         // the complete PNG preserves this border in both browser printing and PDF.
-        $png = (new Writer(new GDLibRenderer(324, 4)))->writeString(self::url($token), 'UTF-8', ErrorCorrectionLevel::H());
+        $png = (new Writer(new GDLibRenderer(324, 4)))->writeString($url, 'UTF-8', ErrorCorrectionLevel::H());
         $qr = imagecreatefromstring($png);
         $canvas = imagecreatetruecolor(420, 420);
         $white = imagecolorallocate($canvas, 255, 255, 255);

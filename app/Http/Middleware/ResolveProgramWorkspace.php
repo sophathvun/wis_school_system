@@ -10,7 +10,7 @@ class ResolveProgramWorkspace
 {
     public function handle(Request $request, Closure $next)
     {
-        if ($request->routeIs('wmi-public.*','app.*', 'staff-card.*', 'student-id-card.public*', 'gep.id-cards.public', 'g9-certificate.verify', 'k3-certificate.verify', 'g12-certificate.verify', 'placement-test.*')) return $next($request);
+        if ($request->routeIs('wmi-public.*','app.*', 'staff-card.*', 'student-id-card.public*', 'gep.id-cards.public', 'g9-certificate.verify', 'gep-certificate.verify', 'k3-certificate.verify', 'g12-certificate.verify', 'placement-test.*')) return $next($request);
         if (!$request->user()) return $next($request);
         $selected=ProgramWorkspace::selected($request->user());
         $request->attributes->set('active_program', $selected);

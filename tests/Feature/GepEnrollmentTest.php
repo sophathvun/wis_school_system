@@ -62,6 +62,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_29_000003_register_gep_reentry_permission.php'))->up();
     (require database_path('migrations/2026_11_29_000004_create_gep_id_cards.php'))->up();
     (require database_path('migrations/2026_11_30_000001_create_gep_graduations.php'))->up();
+    (require database_path('migrations/2026_12_08_000010_add_gep_certificate_qr_tokens.php'))->up();
     (require database_path('migrations/2026_11_30_000002_create_gep_attendance.php'))->up();
     (require database_path('migrations/2026_11_30_000003_create_gep_attendance_leave.php'))->up();
     (require database_path('migrations/2026_11_30_000005_add_gep_attendance_report_permissions.php'))->up();
@@ -114,6 +115,106 @@ it('issues separate GEP completion certificates only for confirmed graduates and
     ($this->campusUser)(['gep-reports.graduated-certificates.edit-template']);
     expect(fn()=>$report->saveTemplate(($this->request)(['template_version'=>1,'template_data'=>json_encode($layout)])))->toThrow(HttpException::class);
     if(getenv('GEP_CERTIFICATE_QA')){file_put_contents(storage_path('app/private/gep-certificate-qa.pdf'),$pdf);file_put_contents(storage_path('app/private/gep-certificate-qa.html'),$print);}
+});
+
+it('assigns GEP certificates across terms by campus term level class and English name and preserves existing numbers',function(){
+    $this->withoutVite();(require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
+    DB::table('tb_gep_class')->insert(['id'=>2,'class_name'=>'B']);
+    DB::table('tb_gep_term')->insert(['id'=>2,'term_name'=>'Term 2']);DB::table('tb_gep_term_assignment')->where('id',2)->update(['term_id'=>2]);
+    $make=function($name,$campus,$term,$class,$status='completed'){
+        $this->controller->save(($this->request)([...$this->payload,'source'=>'new','student_id'=>null,'full_name_en'=>$name,'campus_id'=>$campus,'term_assignment_id'=>$term,'class_id'=>$class,'enrollment_status'=>$term===2?'pending':'active']));
+        $row=GepEnrollment::latest('id')->first();
+        return App\Models\GepGraduation::create(['enrollment_id'=>$row->id,'gep_student_id'=>$row->gep_student_id,'term_assignment_id'=>$term,'campus_id'=>$campus,'level_id'=>1,'class_id'=>$class,'class_type_id'=>1,'group_id'=>1,'graduation_date'=>'2026-11-30','status'=>$status,'active_slot'=>$status==='cancelled'?null:1,'snapshot'=>['name_en'=>$name,'name_kh'=>'','identifier'=>$row->gepStudent->student_identifier,'display'=>['campus'=>$campus===1?'BKK':'STD','class'=>$class===1?'A':'B','level'=>'Level 12','term'=>'2026 / Term '.$term]]]);
+    };
+    $std=$make('AAA STD',2,1,1);$term2=$make('AAA TERM TWO',1,2,1);$classB=$make('AAA CLASS B',1,1,2);$zulu=$make('ZULU',1,1,1);$alpha=$make('ALPHA',1,1,1);
+    $pending=$make('PENDING',1,1,1,'pending_result');$cancelled=$make('CANCELLED',1,1,1,'cancelled');
+    $existing=$make('EXISTING',1,1,1);$existing->update(['certificate_number'=>'OLD001']);
+    $report=app(App\Http\Controllers\GepCertificateReportController::class);$scope=['term_assignment_ids'=>[2,1]];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['certificates']->pluck('id')->all())->toBe([$alpha->id,$existing->id,$zulu->id,$classB->id,$term2->id,$std->id])
+        ->and($data['assignableCount'])->toBe(5)->and($data['termLabel'])->toContain('Term 1','Term 2');
+    $report->save(($this->request)([...$scope,'action'=>'save-date','given_date'=>'2026-12-08','level_class'=>'1:1','course_name'=>'Advanced Course']));
+    $report->save(($this->request)([...$scope,'action'=>'edit-prefix','number_prefix'=>'MULTI']));
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));
+    expect($alpha->fresh()->certificate_number)->toBe('MULTI001')->and($zulu->fresh()->certificate_number)->toBe('MULTI002')
+        ->and($classB->fresh()->certificate_number)->toBe('MULTI003')->and($term2->fresh()->certificate_number)->toBe('MULTI004')
+        ->and($std->fresh()->certificate_number)->toBe('MULTI005')->and($existing->fresh()->certificate_number)->toBe('OLD001')
+        ->and($pending->fresh()->certificate_number)->toBeNull()->and($cancelled->fresh()->certificate_number)->toBeNull();
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));expect($std->fresh()->certificate_number)->toBe('MULTI005');
+    $report->save(($this->request)(['term_assignment_id'=>2,'action'=>'save-date','given_date'=>'2027-01-09']));
+    $data=$report->payload(($this->request)($scope,'GET'),true);
+    expect($data['ready'])->toBeTrue()->and($data['commonGivenDate'])->toBeNull()
+        ->and($data['certificates']->firstWhere('id',$alpha->id)->values['given_date'])->toBe('December 8, 2026')
+        ->and($data['certificates']->firstWhere('id',$term2->id)->values['given_date'])->toBe('January 9, 2027');
+    $html=$report->index(($this->request)($scope,'GET'))->getContent();expect($html)->toContain('term_assignment_ids[]','multiple','Selected Term','Term 2')->not->toContain('Apply Filters');
+    ($this->campusUser)();$data=$report->payload(($this->request)($scope,'GET'));expect($data['certificates']->pluck('id')->all())->not->toContain($std->id);
+    expect(fn()=>$report->payload(($this->request)(['term_assignment_ids'=>[1,999]],'GET')))->toThrow(HttpException::class);
+});
+
+it('shows optional GEP certificate verification QR codes in preview print and PDF and rejects cancelled certificates',function(){
+    $this->withoutVite();(require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
+    $this->controller->save(($this->request)($this->payload));$row=GepEnrollment::firstOrFail();
+    $graduate=App\Models\GepGraduation::create(['enrollment_id'=>$row->id,'gep_student_id'=>$row->gep_student_id,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'graduation_date'=>'2026-11-30','status'=>'completed','active_slot'=>1,'certificate_number'=>'QR2026001','snapshot'=>['name_en'=>'EXISTING STUDENT','name_kh'=>'','identifier'=>'GEP001','display'=>['campus'=>'BKK','class'=>'A','level'=>'Level 12','term'=>'2026 / Term 1']]]);
+    App\Models\GepCertificateSetting::create(['term_assignment_id'=>1,'given_date'=>'2026-12-08','number_prefix'=>'QR2026']);
+    $token=$graduate->qr_token;expect(strlen($token))->toBe(40)->and($graduate->toArray())->not->toHaveKey('qr_token');
+    $report=app(App\Http\Controllers\GepCertificateReportController::class);$scope=['term_assignment_ids'=>[1],'certificate_show_qr'=>'1'];
+    $data=$report->payload(($this->request)($scope,'GET'));$certificate=$data['certificates']->first();
+    expect($data['certificateShowQr'])->toBeTrue()->and($certificate->certificate_verification_url)->toBe(App\Support\GepCertificateQr::url($token))
+        ->and($certificate->certificate_qr_image)->toStartWith('data:image/png;base64,');
+    $dimensions=getimagesizefromstring(base64_decode(substr($certificate->certificate_qr_image,strlen('data:image/png;base64,'))));expect([$dimensions[0],$dimensions[1]])->toBe([420,420]);
+    $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();expect($print)->toContain('Scan to Verify.','Verify:','QR code to verify this GEP certificate');
+    $without=$report->download(($this->request)([...$scope,'certificate_show_qr'=>'0'],'GET'),'print')->getContent();expect($without)->not->toContain('QR code to verify this GEP certificate','Scan to Verify.');
+    $pdf=$report->download(($this->request)($scope,'GET'),'pdf')->getContent();expect($pdf)->toStartWith('%PDF-')->toContain('/Subtype /Image');
+    $noQr=$report->download(($this->request)([...$scope,'certificate_show_qr'=>'0'],'GET'),'pdf')->getContent();expect($noQr)->not->toContain('/Subtype /Image');
+    $verification=app(App\Http\Controllers\GepCertificateVerificationController::class);
+    expect($verification->show($token)->getContent())->toContain('Verified GEP Certificate','QR2026001','EXISTING STUDENT','08 Dec 2026')->not->toContain('Home Phone','Mother');
+    expect($verification->show($token)->headers->get('X-Robots-Tag'))->toBe('noindex, nofollow');
+    $this->get(route('gep-certificate.verify',$token))->assertOk()->assertHeader('X-Robots-Tag','noindex, nofollow');
+    $this->get(route('gep-certificate.verify',str_repeat('x',40)))->assertNotFound();
+    $graduate->update(['notes'=>'Changed notes']);expect($graduate->fresh()->qr_token)->toBe($token);
+    $graduate->update(['status'=>'cancelled','active_slot'=>null]);expect(fn()=>$verification->show($token))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    $this->get(route('gep-certificate.verify',$token))->assertNotFound();
+    $layout=App\Support\GepCertificateLayout::defaults();unset($layout['fields']['qr']);expect(App\Support\GepCertificateLayout::validate($layout)['fields']['qr'])->toHaveKeys(['x','y','width']);
+    if(getenv('GEP_CERTIFICATE_QR_QA')){file_put_contents(storage_path('app/private/gepc-qr-qa.pdf'),$pdf);file_put_contents(storage_path('app/private/gepc-qr-qa.html'),$print);}
+});
+
+it('filters numbers and prints certificates for multiple selected students across terms',function(){
+    $this->withoutVite();(require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
+    foreach(['ZULU','ALPHA','BRAVO'] as $index=>$name){
+        $term=$index===2?2:1;
+        $this->controller->save(($this->request)([...$this->payload,'source'=>'new','student_id'=>null,'full_name_en'=>$name,'term_assignment_id'=>$term,'enrollment_status'=>$term===2?'pending':'active']));
+        $row=GepEnrollment::latest('id')->first();
+        App\Models\GepGraduation::create(['enrollment_id'=>$row->id,'gep_student_id'=>$row->gep_student_id,'term_assignment_id'=>$term,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'graduation_date'=>'2026-11-30','status'=>'completed','active_slot'=>1,'snapshot'=>['name_en'=>$name,'name_kh'=>'','identifier'=>(string)$index,'display'=>['campus'=>'BKK','class'=>'A','level'=>'Level 12','term'=>'2026 / Term '.$term]]]);
+    }
+    $rows=App\Models\GepGraduation::orderBy('id')->get();$report=app(App\Http\Controllers\GepCertificateReportController::class);
+    $scope=['term_assignment_ids'=>[1,2],'student_ids'=>[$rows[2]->gep_student_id,$rows[1]->gep_student_id]];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['certificates']->pluck('id')->all())->toBe([$rows[1]->id,$rows[2]->id])->and($data['students'])->toHaveCount(3)->and($data['assignableCount'])->toBe(2);
+    $report->save(($this->request)([...$scope,'action'=>'save-date','given_date'=>'2026-12-08']));
+    $report->save(($this->request)([...$scope,'action'=>'edit-prefix','number_prefix'=>'SELECT']));
+    $report->save(($this->request)([...$scope,'action'=>'assign-numbers']));
+    expect($rows[0]->fresh()->certificate_number)->toBeNull()->and($rows[1]->fresh()->certificate_number)->toBe('SELECT001')->and($rows[2]->fresh()->certificate_number)->toBe('SELECT002');
+    $data=$report->payload(($this->request)($scope,'GET'),true);expect($data['certificates'])->toHaveCount(2)->and($data['ready'])->toBeTrue();
+    $html=$report->index(($this->request)($scope,'GET'))->getContent();expect($html)->toContain('id="gepc-students" name="student_ids[]" multiple','name="student_ids[]" value="'.$rows[1]->gep_student_id.'"');
+    $print=$report->download(($this->request)($scope,'GET'),'print')->getContent();expect($print)->toContain('ALPHA','BRAVO')->not->toContain('ZULU');
+    expect($report->payload(($this->request)(['term_assignment_id'=>1,'student_id'=>$rows[1]->gep_student_id],'GET'))['certificates'])->toHaveCount(1);
+    expect(fn()=>$report->payload(($this->request)([...$scope,'student_ids'=>[999]],'GET')))->toThrow(ValidationException::class);
+});
+
+it('rolls back multi term certificate numbering when any participating term lacks settings',function(){
+    (require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
+    foreach([1,2] as $id){
+        $this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'term_assignment_id'=>$id,'enrollment_status'=>$id===2?'pending':'active']));
+        $row=GepEnrollment::latest('id')->first();
+        App\Models\GepGraduation::create(['enrollment_id'=>$row->id,'gep_student_id'=>$row->gep_student_id,'term_assignment_id'=>$id,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'class_type_id'=>1,'group_id'=>1,'graduation_date'=>'2026-11-30','status'=>'completed','active_slot'=>1,'snapshot'=>['name_en'=>'STUDENT '.$id,'name_kh'=>'','identifier'=>(string)$id,'display'=>['campus'=>'BKK','class'=>'A','level'=>'Level 12','term'=>'2026 / Term '.$id]]]);
+    }
+    $report=app(App\Http\Controllers\GepCertificateReportController::class);
+    $report->save(($this->request)(['term_assignment_id'=>1,'action'=>'save-date','given_date'=>'2026-12-08']));
+    $report->save(($this->request)(['term_assignment_id'=>1,'action'=>'edit-prefix','number_prefix'=>'ATOMIC']));
+    expect(fn()=>$report->save(($this->request)(['term_assignment_ids'=>[1,2],'action'=>'assign-numbers'])))->toThrow(ValidationException::class);
+    expect(App\Models\GepGraduation::whereNotNull('certificate_number')->count())->toBe(0)
+        ->and(App\Models\GepCertificateSetting::where('term_assignment_id',1)->first()->next_sequence)->toBe(0);
 });
 
 it('saves GEP customized columns per user separately from WIS and restores their order',function(){
@@ -2491,6 +2592,48 @@ it('generates all missing QR codes across permitted campuses independent of filt
         ->and(DB::table('tb_student')->get()->toJson())->toBe($wis);
     $tokens=DB::table('tb_gep_student')->pluck('id_card_qr_code')->all();$controller->generateAll(($this->request)([]));
     expect(DB::table('tb_gep_student')->pluck('id_card_qr_code')->all())->toBe($tokens);
+});
+
+it('confirms all matching pending L12 graduations atomically and audits every student',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'L12']);
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepGraduationController::class);
+    $controller->apply(($this->request)(['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30']));
+    $view=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($view['confirmAllCount'])->toBe(2)->and(view('gep._graduation-content',$view)->with('errors',new Illuminate\Support\ViewErrorBag)->render())->toContain('Confirm All (2)');
+    $last=App\Models\GepGraduation::latest('id')->first();$last->increment('version');
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>$view['confirmAllToken']])))->toThrow(ValidationException::class);
+    expect(App\Models\GepGraduation::where('status','completed')->count())->toBe(0)
+        ->and(GepEnrollment::where('enrollment_status','graduated')->count())->toBe(0)
+        ->and(DB::table('tb_gep_enrollment_history')->where('action','graduation_confirmed')->count())->toBe(0);
+    $view=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    $controller->confirmAll(($this->request)(['selection'=>$view['confirmAllToken']]));
+    expect(App\Models\GepGraduation::where('status','completed')->count())->toBe(2)
+        ->and(GepEnrollment::where('enrollment_status','graduated')->count())->toBe(2)
+        ->and(App\Models\GepGraduation::whereNotNull('certificate_number')->count())->toBe(0)
+        ->and(DB::table('tb_gep_enrollment_history')->where('action','graduation_confirmed')->count())->toBe(2);
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>$view['confirmAllToken']])))->toThrow(ValidationException::class);
+});
+
+it('scopes confirm all to filters and permitted campuses and rejects changed access invalid or expired selections',function(){
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12']);
+    foreach([1,2] as $id)$this->controller->save(($this->request)([...$this->payload,'student_id'=>$id,'campus_id'=>$id]));
+    $rows=GepEnrollment::orderBy('id')->get();$controller=app(App\Http\Controllers\GepGraduationController::class);
+    $controller->apply(($this->request)(['source_term'=>1,'enrollments'=>$rows->pluck('id')->all(),'versions'=>$rows->mapWithKeys(fn($row)=>[$row->id=>hash('sha256',json_encode($row->getAttributes()))])->all(),'graduation_date'=>'2026-11-30']));
+    $all=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();
+    expect($all['confirmAllCount'])->toBe(2);
+    $filtered=$controller->index(($this->request)(['history_term'=>1,'history_campus_id'=>1],'GET'))->getData();
+    expect($filtered['confirmAllCount'])->toBe(1)
+        ->and($controller->index(($this->request)(['history_status'=>'cancelled'],'GET'))->getData()['confirmAllCount'])->toBe(0);
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>'tampered'])))->toThrow(ValidationException::class);
+    ($this->campusUser)();
+    $scoped=$controller->index(($this->request)(['history_term'=>1],'GET'))->getData();expect($scoped['confirmAllCount'])->toBe(1);
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>$all['confirmAllToken']])))->toThrow(HttpException::class);
+    expect(App\Models\GepGraduation::where('status','completed')->count())->toBe(0);
+    ($this->campusUser)(['gep-students.graduation.confirm']);
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>$scoped['confirmAllToken']])))->toThrow(HttpException::class);
+    ($this->campusUser)();$this->travel(3)->hours();
+    expect(fn()=>$controller->confirmAll(($this->request)(['selection'=>$scoped['confirmAllToken']])))->toThrow(ValidationException::class);
 });
 
 it('limits graduation options applications and confirmation to L12 while retaining earlier history',function(){

@@ -102,6 +102,17 @@ if(page){
         pickers.get(studentSelect).refresh();studentSelect.dispatchEvent(new Event('change',{bubbles:true}));
     });
     const loading=(title,target)=>Swal.fire({title,target,text:'Saving the graduation record and its history.',allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
+    const confirmAll=page.querySelector('[data-graduation-confirm-all]');
+    if(confirmAll){
+        let busy=false;
+        confirmAll.addEventListener('submit',async event=>{
+            event.preventDefault();if(busy)return;
+            const count=Number(confirmAll.dataset.count);
+            const result=await Swal.fire({title:`Confirm all ${count} graduations?`,text:'This confirms passing term results for all pending L12 students matching the current filters, across all pages in your permitted campuses. Their enrollments will become Graduated. No certificate numbers will be issued.',icon:'warning',showCancelButton:true,confirmButtonText:`Confirm ${count} Students`,cancelButtonText:'Back to list'});
+            if(!result.isConfirmed)return;
+            busy=true;confirmAll.querySelector('button').disabled=true;loading('Confirming student graduations');HTMLFormElement.prototype.submit.call(confirmAll);
+        });
+    }
     form.noValidate=true;
     form.addEventListener('submit',async event=>{
         event.preventDefault();if(submitting||!selectionReady)return;calendar.sync();

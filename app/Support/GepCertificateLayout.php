@@ -27,6 +27,7 @@ class GepCertificateLayout
         }
         $fields['title']['curve']=0;
         $fields['photo']=['x'=>40.5,'y'=>66.6,'width'=>13.5,'height'=>11.5];
+        $fields['qr']=['x'=>23,'y'=>67,'width'=>14];
         return ['fields'=>$fields];
     }
     public static function resolve(?array $layout): array
@@ -43,6 +44,11 @@ class GepCertificateLayout
         $rules=['fields'=>['required','array:'.implode(',',array_keys(self::defaults()['fields']))]];
         foreach(self::defaults()['fields'] as $key=>$field){
             $path='fields.'.$key;
+            if($key==='qr'){
+                $rules[$path]=['sometimes','array:x,y,width'];
+                foreach(['x'=>[0,98],'y'=>[0,95],'width'=>[8,20]] as $prop=>[$min,$max])$rules[$path.'.'.$prop]=['required_with:fields.qr','numeric',"between:$min,$max"];
+                continue;
+            }
             $rules[$path]=['required','array:'.implode(',',array_keys($field))];
             foreach(['x'=>[0,98],'y'=>[0,95],'width'=>[2,100]] as $prop=>[$min,$max])$rules[$path.'.'.$prop]=['required','numeric',"between:$min,$max"];
             if($key==='photo'){$rules[$path.'.height']=['required','numeric','between:2,40'];continue;}
@@ -59,7 +65,7 @@ class GepCertificateLayout
     public static function validate(array $layout): array
     {
         $layout=validator($layout,self::rules())->validate();
-        foreach($layout['fields'] as $key=>$field)if($field['x']+$field['width']>100.01||($key==='photo'&&$field['y']+$field['height']>100.01))throw \Illuminate\Validation\ValidationException::withMessages(['template_data'=>"$key must fit inside the A4 portrait page."]);
+        foreach($layout['fields'] as $key=>$field)if($field['x']+$field['width']>100.01||($key==='photo'&&$field['y']+$field['height']>100.01)||($key==='qr'&&$field['y']+($field['width']*210/100+3)*100/297>100.01))throw \Illuminate\Validation\ValidationException::withMessages(['template_data'=>"$key must fit inside the A4 portrait page."]);
         return self::resolve($layout);
     }
     public static function text(string $text,array $values): string{return G9CertificateLayout::text($text,$values);}
