@@ -7,10 +7,14 @@ use Symfony\Component\Process\Process;
 
 class WmiReceiptCheck
 {
-    public function inspect(UploadedFile $file): array
+    public const VERSION='v6';
+
+    public function inspect(UploadedFile $file,bool $fresh=false): array
     {
         $hash=hash_file('sha256',$file->getRealPath());
-        return Cache::remember('wmi-receipt-check-v5:'.$hash,now()->addMinutes(30),function()use($file,$hash){
+        $key='wmi-receipt-check-'.self::VERSION.':'.$hash;
+        if($fresh)Cache::forget($key);
+        return Cache::remember($key,now()->addMinutes(30),function()use($file,$hash){
             $result=['status'=>'needs_review','manual_review_required'=>true,'reason'=>'receipt_not_recognized','sha256'=>$hash];
             if($file->getMimeType()==='application/pdf')return [...$result,'reason'=>'pdf_manual_review'];
             $size=@getimagesize($file->getRealPath());
@@ -26,11 +30,13 @@ class WmiReceiptCheck
                 imagecopyresampled($canvas,$image,0,0,0,0,$width,$height,$size[0],$size[1]);imagepng($canvas,$path);
                 $portrait=app(WmiReceiptFaceCheck::class)->portrait($path);
                 $text=$this->readText($path);
+                $passes=['full'=>['readable'=>$text!==null,'signals'=>$text!==null?$this->classify($text)['signals']:[]]];
                 $assessment=$text!==null?$this->classify($text):[...$result,'reason'=>'ocr_unavailable'];
                 // Light text on dark bank themes can need a grayscale/inverted OCR pass.
                 if($text!==null&&$assessment['status']!=='receipt_like'){
                     imagefilter($canvas,IMG_FILTER_GRAYSCALE);imagefilter($canvas,IMG_FILTER_NEGATE);imagepng($canvas,$path);
                     $alternate=$this->readText($path,11,'eng');
+                    $passes['inverted_english']=['readable'=>$alternate!==null,'signals'=>$alternate!==null?$this->classify($alternate)['signals']:[]];
                     if($alternate!==null)$assessment=$this->classify($text."\n".$alternate);
                 }
                 // Phone status bars and decorative themes can dominate full-screen OCR.
@@ -43,11 +49,12 @@ class WmiReceiptCheck
                         imagecopyresampled($panel,$image,0,0,0,(int)($size[1]*0.28),$width,$panelHeight,$size[0],max(1,(int)($size[1]*0.43)));
                         imagefilter($panel,IMG_FILTER_GRAYSCALE);imagefilter($panel,IMG_FILTER_CONTRAST,-35);imagepng($panel,$path);
                         $focused=$this->readText($path,6,'eng');
+                        $passes['panel_english']=['readable'=>$focused!==null,'signals'=>$focused!==null?$this->classify($focused)['signals']:[]];
                         if($focused!==null)$assessment=$this->classify($text."\n".($alternate??'')."\n".$focused);
                     }finally{imagedestroy($panel);}
                 }
                 if($portrait===true&&$assessment['status']!=='receipt_like')return ['status'=>'blocked_personal_photo','manual_review_required'=>false,'reason'=>'portrait_detected','sha256'=>$hash];
-                return [...$assessment,'sha256'=>$hash,'face_check_available'=>$portrait!==null];
+                return [...$assessment,'sha256'=>$hash,'face_check_available'=>$portrait!==null,'diagnostics'=>['version'=>self::VERSION,'width'=>$size[0],'height'=>$size[1],'passes'=>$passes]];
             }catch(\Throwable){return [...$result,'reason'=>'ocr_unavailable'];}
             finally{if($canvas)imagedestroy($canvas);if($image)imagedestroy($image);if(is_file($path))unlink($path);}
         });
@@ -80,7 +87,8 @@ class WmiReceiptCheck
         $date=(bool)preg_match('/\b20\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+20\d{2}/i',$text);
         $bankLayout=$currencyAmount&&$account&&$transactionNumber&&(($time&&$date)||$accountNumber);
         $recognized=($payment&&$amount&&$details)||$bankLayout;
-        return ['status'=>$recognized?'receipt_like':'needs_review','manual_review_required'=>!$recognized,'reason'=>$recognized?'receipt_text_found':'receipt_not_recognized'];
+        return ['status'=>$recognized?'receipt_like':'needs_review','manual_review_required'=>!$recognized,'reason'=>$recognized?'receipt_text_found':'receipt_not_recognized',
+            'signals'=>['payment_word'=>$payment,'currency_amount'=>$currencyAmount,'savings_label'=>$account,'account_number'=>$accountNumber,'transaction_number'=>$transactionNumber,'time'=>$time,'date'=>$date]];
     }
 
     public static function message(array $result): string

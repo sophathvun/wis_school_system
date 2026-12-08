@@ -316,3 +316,10 @@ it('recognizes Khmer bank receipt layouts without English transfer headings',fun
     foreach(['Mobile Savings (012 547 740) USD 25.00','USD 25.00 64312447470 2026 09:50PM','Savings 64312447470 USD 25.00','Personal photo 2026 09:50PM','Savings (012 547 740) USD 25.00 2026 09:50PM'] as $text)
         expect($checker->classify($text)['status'])->toBe('needs_review');
 });
+
+
+it('reports receipt evidence without exposing extracted bank text',function(){
+    $result=(new \App\Services\WmiReceiptCheck)->classify('Mobile Savings (111 222 333) 25.00 USD 65450455846 Nov 19, 2026 | 8:50PM');
+    expect($result['signals']['currency_amount'])->toBeTrue()->and($result['signals']['savings_label'])->toBeTrue()->and($result['signals']['transaction_number'])->toBeTrue()->and($result['signals']['time'])->toBeTrue()->and($result['signals']['date'])->toBeTrue();
+    expect(json_encode($result))->not->toContain('111 222 333')->not->toContain('65450455846');
+});
