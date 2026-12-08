@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>WMI {{ $setting->year->year }} · Online Registration</title>@vite(['resources/css/pages/wmi-online-public.css','resources/js/wmiOnlinePublic.js'])</head>
-<body><main class="online-shell"><header class="online-hero"><span class="online-eyebrow">WORLD MATHEMATICS INVITATIONAL</span><h1>WMI {{ $setting->year->year }}</h1><p>Preliminary Round · Cambodia</p><div class="online-steps"><span>1. Apply online</span><span>2. Payment review</span><span>3. IR confirmation</span></div></header>
+<body><main class="online-shell"><header class="online-hero"><img class="online-hero-logo" src="{{ asset('images/wmi_logo.png') }}" alt="World Mathematics Invitational logo" width="112" height="112"><div class="online-hero-content"><span class="online-eyebrow">WORLD MATHEMATICS INVITATIONAL</span><h1>WMI {{ $setting->year->year }}</h1><p>Preliminary Round · Cambodia</p><div class="online-steps"><span>1. Apply online</span><span>2. Payment review</span><span>3. IR confirmation</span></div></div></header>
 @include('wmi._online-alerts')
 @if($application)
 <section class="online-card online-status"><span class="online-eyebrow">YOUR APPLICATION</span><h2>{{ $statuses[$application->status] }}</h2><strong>{{ $application->reference }}</strong><p>{{ $application->information['student_name'] }} · Contest Grade {{ $application->information['grade_contest'] }}</p>
