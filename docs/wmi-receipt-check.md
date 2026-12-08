@@ -45,3 +45,5 @@ sudo -u www-data php artisan wmi:check-receipt-ocr
 ```
 
 For Khmer receipts, set `WMI_RECEIPT_OCR_LANGUAGE=eng+khm` and `WMI_RECEIPT_OCR_BINARY=/usr/bin/tesseract` in `.env`, then run `php artisan config:cache`. The configured languages must appear in the diagnostic language list. Diagnose a saved receipt using `sudo -u www-data php artisan wmi:check-receipt-ocr /absolute/path/to/receipt.jpg`. The diagnostic prints only the classification and reason, not receipt text. CLI PHP and PHP-FPM can have different extensions and disabled process functions, so verify the web runtime too if the CLI succeeds but uploads still fail.
+
+Recognition also retries English-only OCR for Latin currency/account labels that can be missed by mixed Khmer/English OCR. For portrait phone screenshots that remain unrecognized, a contrast-enhanced pass reads the middle panel (28%?71% of image height), while retaining text from the full image. This does not relax receipt evidence requirements. The assessment cache version changes with this processing update, so old failures are not reused after deployment.
