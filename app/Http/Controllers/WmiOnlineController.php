@@ -80,11 +80,11 @@ class WmiOnlineController
         abort_unless($setting->isOpen()||$canCorrect,403,'Online registration is closed.');
         $data=$request->validate(['student_code'=>['required','string','max:80','regex:/^[0-9]+$/']]);
         // Return only the identity fields needed for this registration form.
-        $enrollment=\App\Models\StudentEnrollment::with(['student','campus','grade','schoolClass','academicYear','schoolGroup'])
+        $enrollment=\App\Support\WmiStudentPlacement::latest(\App\Models\StudentEnrollment::with(['student','campus','grade','schoolClass','academicYear','schoolGroup'])
             ->whereHas('student',fn($q)=>$q->where('student_id',$data['student_code']))
             ->whereHas('campus',fn($q)=>$q->where('status',1))
             ->whereNotIn('enrollment_status',['cancelled','promotion_cancelled'])
-            ->orderByDesc('academic_year_id')->orderByDesc('id')->first();
+            )->first();
         if(!$enrollment)return response()->json(['message'=>'No matching student found. Please check your Student ID or contact the WMI team.'],422)
             ->header('Cache-Control','private, no-store');
         $profile=WmiRegistrationController::enrollmentData($enrollment);

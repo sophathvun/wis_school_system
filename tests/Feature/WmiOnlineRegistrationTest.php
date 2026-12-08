@@ -13,6 +13,7 @@ beforeEach(function(){
     Storage::fake('local');
     (require database_path('migrations/2026_07_31_000001_create_location_tables.php'))->up();
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
+    Schema::table('tb_academic_year',fn(Blueprint $t)=>$t->string('lifecycle_status')->default('pending'));
     Schema::create('access_permissions',function(Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
     Schema::table('tb_student_enrollment',fn(Blueprint $t)=>$t->string('enrollment_status')->default('active'));
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
@@ -186,6 +187,16 @@ it('looks up numeric Western IDs and returns only registration identity from the
         ->assertExactJson(['student'=>['student_code'=>'0013130066','student_name'=>'WESTERN STUDENT','student_name_kh'=>'សិស្ស','date_of_birth'=>'2015-01-02','gender'=>'F','current_grade'=>'3A','campus_study'=>'STD','campus_id'=>$campus->id,'academic_year'=>'2026-2027','grade_group'=>'3A - Morning','photo_url'=>Storage::disk('public')->url('students/test.jpg')]]);
     $this->postJson($url,['student_code'=>'99999999'])->assertUnprocessable()->assertJsonPath('message','No matching student found. Please check your Student ID or contact the WMI team.')->assertDontSee('WESTERN STUDENT');
     $this->postJson($url,['student_code'=>'WIS123'])->assertUnprocessable()->assertJsonStructure(['errors'=>['student_code']]);
+    $year->update(['lifecycle_status'=>'started']);
+    $older=\App\Models\AcademicYear::create(['academic_year'=>'2017-2018','lifecycle_status'=>'finished']);
+    StudentEnrollment::create(['student_id'=>$student->id,'campus_id'=>$campus->id,'academic_year_id'=>$older->id,'grade_id'=>$grade->id,'class_id'=>$class->id]);
+    $future=\App\Models\AcademicYear::create(['academic_year'=>'2027-2028','lifecycle_status'=>'pending']);
+    StudentEnrollment::create(['student_id'=>$student->id,'campus_id'=>$campus->id,'academic_year_id'=>$future->id,'grade_id'=>$grade->id,'class_id'=>$class->id]);
+    $this->postJson($url,['student_code'=>'0013130066'])->assertOk()->assertJsonPath('student.academic_year','2026-2027');
+    $data=app(WmiOnlineRegistration::class)->information([...$this->data,'student_source'=>'western','student_code'=>'0013130066','campus_id'=>$campus->id],$this->year->id);
+    expect(StudentEnrollment::find($data['enrollment_id'])->academic_year_id)->toBe($year->id);
+    $future->update(['lifecycle_status'=>'finished']);$year->update(['lifecycle_status'=>'finished']);
+    $this->postJson($url,['student_code'=>'0013130066'])->assertOk()->assertJsonPath('student.academic_year','2027-2028');
     $this->setting->update(['enabled'=>false]);
     $this->postJson($url,['student_code'=>'0013130066'])->assertForbidden();
 });

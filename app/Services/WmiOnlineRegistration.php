@@ -35,8 +35,8 @@ class WmiOnlineRegistration
         if($data['student_source']==='western'){
             // Recheck the identity on submission; never trust the browser auto-filled fields.
             $student=Student::where('student_id',trim($data['student_code']))->whereDate('date_of_birth',$data['date_of_birth'])->first();
-            $enrollment=$student?StudentEnrollment::where('student_id',$student->id)->where('campus_id',$data['campus_id'])
-                ->whereNotIn('enrollment_status',['cancelled','promotion_cancelled'])->orderByDesc('academic_year_id')->orderByDesc('id')->first():null;
+            $enrollment=$student?\App\Support\WmiStudentPlacement::latest(StudentEnrollment::where('student_id',$student->id)->where('campus_id',$data['campus_id'])
+                ->whereNotIn('enrollment_status',['cancelled','promotion_cancelled']))->first():null;
             if(!$enrollment)throw ValidationException::withMessages(['student_code'=>'Please check the Western Student ID, date of birth and campus. Contact the WMI team if they do not match.']);
             $canonical=\App\Http\Controllers\WmiRegistrationController::enrollmentData($enrollment);
             foreach(['student_name','student_name_kh','date_of_birth','gender','current_grade'] as $field){

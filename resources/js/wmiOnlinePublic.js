@@ -1,5 +1,29 @@
 const form=document.querySelector('[data-online-form]');
 if(form){
+    const birthDisplay=form.querySelector('#birth-date');
+    const birthValue=form.elements.date_of_birth;
+    const birthCalendar=form.querySelector('[data-birth-calendar]');
+    const birthToggle=form.querySelector('[data-birth-calendar-toggle]');
+    const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const renderBirth=()=>{
+        const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(birthValue.value);
+        birthDisplay.value=match?`${match[3]}-${months[Number(match[2])-1]}-${match[1]}`:'';
+        birthCalendar.value=birthValue.value;birthDisplay.setCustomValidity('');
+    };
+    const parseBirth=()=>{
+        const match=/^(\d{1,2})-([a-z]{3})-(\d{4})$/i.exec(birthDisplay.value.trim());
+        const month=match?months.findIndex(value=>value.toLowerCase()===match[2].toLowerCase()):-1;
+        const iso=match&&month>=0?`${match[3]}-${String(month+1).padStart(2,'0')}-${match[1].padStart(2,'0')}`:'';
+        const date=iso?new Date(`${iso}T12:00:00`):null;
+        const valid=date&&date.getFullYear()===Number(match[3])&&date.getMonth()===month&&date.getDate()===Number(match[1])&&iso<=birthCalendar.max;
+        birthValue.value=valid?iso:'';birthCalendar.value=birthValue.value;
+        birthDisplay.setCustomValidity(!birthDisplay.value?'':valid?'':'Enter a valid birth date as DD-MMM-YYYY, for example 12-Sep-2020.');
+    };
+    birthDisplay.addEventListener('input',parseBirth);
+    birthDisplay.addEventListener('change',()=>{parseBirth();if(birthValue.value)renderBirth();});
+    birthCalendar.addEventListener('change',()=>{birthValue.value=birthCalendar.value;renderBirth();});
+    birthToggle.addEventListener('click',()=>{if(birthCalendar.disabled)return;if(birthCalendar.showPicker)birthCalendar.showPicker();else birthCalendar.focus();});
+    renderBirth();
     const source=form.querySelector('[name=student_source]');
     const code=form.querySelector('#student-code');
     const message=form.querySelector('#student-lookup-message');
@@ -32,7 +56,7 @@ if(form){
     };
     const clearProfile=()=>{
         verifiedCode='';summary.hidden=true;photo.removeAttribute('src');
-        for(const name of profileFields)form.elements[name].value='';
+        for(const name of profileFields)form.elements[name].value='';renderBirth();
     };
     const lookup=async()=>{
         clearTimeout(timer);request?.abort();const current=++version;
@@ -51,7 +75,7 @@ if(form){
                 notify(response.status===429?'Too many lookups. Please wait one minute and try again.':response.status===422?'No matching student found. Please check your Student ID or contact the WMI team.':result.message||'Unable to look up this student. Please try again.','error');return;
             }
             for(const name of profileFields)form.elements[name].value=result.student[name]??'';
-            showSummary(result.student);verifiedCode=code.value;notify('Student found. Your information has been filled automatically.','success');
+            renderBirth();showSummary(result.student);verifiedCode=code.value;notify('Student found. Your information has been filled automatically.','success');
         }catch(error){if(error.name!=='AbortError'&&current===version)notify('Unable to look up this student. Please check your connection and try again.','error');}
     };
     const sync=()=>{
@@ -65,6 +89,7 @@ if(form){
             const select=form.elements[name];select.classList.toggle('online-auto-filled',source.value==='western');
             select.setAttribute('aria-readonly',source.value==='western'?'true':'false');
         }
+        birthDisplay.readOnly=source.value==='western';birthCalendar.disabled=source.value==='western';birthToggle.hidden=source.value==='western';
         notify('');
     };
     source.addEventListener('change',()=>{request?.abort();clearTimeout(timer);version++;clearProfile();sync();if(source.value==='western')lookup();});sync();
