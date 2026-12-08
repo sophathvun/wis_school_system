@@ -32,3 +32,16 @@ Unrecognized images, PDFs, unreadable images, OCR failures and timeouts offer th
 Face detection uses Windows FaceDetector locally and OpenCV on Linux. It detects faces occupying at least 2% of the image area, without identifying the person or storing face coordinates. Images containing recognizable receipt text remain eligible for accountant verification to avoid blocking receipts with small profile images. If the detector is unavailable, the file remains subject to OCR and manual review; this is not guaranteed classification of every personal photo.
 
 OCR assessments are cached by file SHA-256 for 30 minutes without extracted text. This is not duplicate-payment detection; repeated receipt detection remains separate work.
+
+## Live/local recognition differences
+
+Windows uses Windows OCR when Tesseract is absent; Linux uses Tesseract. Their accuracy differs. Small screenshots are enlarged up to 3 times (maximum 2400 pixels per side); a second inverted pass uses Tesseract block mode. Deploy updated code and clear old cached assessments after OCR configuration changes.
+
+Run on Ubuntu:
+
+```sh
+sudo apt-get install tesseract-ocr tesseract-ocr-eng tesseract-ocr-khm
+sudo -u www-data php artisan wmi:check-receipt-ocr
+```
+
+For Khmer receipts, set `WMI_RECEIPT_OCR_LANGUAGE=eng+khm` and `WMI_RECEIPT_OCR_BINARY=/usr/bin/tesseract` in `.env`, then run `php artisan config:cache`. The configured languages must appear in the diagnostic language list. Diagnose a saved receipt using `sudo -u www-data php artisan wmi:check-receipt-ocr /absolute/path/to/receipt.jpg`. The diagnostic prints only the classification and reason, not receipt text. CLI PHP and PHP-FPM can have different extensions and disabled process functions, so verify the web runtime too if the CLI succeeds but uploads still fail.

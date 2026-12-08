@@ -10,7 +10,7 @@ class WmiReceiptCheck
     public function inspect(UploadedFile $file): array
     {
         $hash=hash_file('sha256',$file->getRealPath());
-        return Cache::remember('wmi-receipt-check-v3:'.$hash,now()->addMinutes(30),function()use($file,$hash){
+        return Cache::remember('wmi-receipt-check-v4:'.$hash,now()->addMinutes(30),function()use($file,$hash){
             $result=['status'=>'needs_review','manual_review_required'=>true,'reason'=>'receipt_not_recognized','sha256'=>$hash];
             if($file->getMimeType()==='application/pdf')return [...$result,'reason'=>'pdf_manual_review'];
             $size=@getimagesize($file->getRealPath());
@@ -21,7 +21,7 @@ class WmiReceiptCheck
             try{
                 $image=@imagecreatefromstring($file->getContent());
                 if(!$image)return [...$result,'reason'=>'image_not_readable'];
-                $scale=min(1,2400/max($size[0],$size[1]));$width=max(1,(int)($size[0]*$scale));$height=max(1,(int)($size[1]*$scale));
+                $scale=min(3,2400/max($size[0],$size[1]));$width=max(1,(int)($size[0]*$scale));$height=max(1,(int)($size[1]*$scale));
                 $canvas=imagecreatetruecolor($width,$height);imagefill($canvas,0,0,imagecolorallocate($canvas,255,255,255));
                 imagecopyresampled($canvas,$image,0,0,0,0,$width,$height,$size[0],$size[1]);imagepng($canvas,$path);
                 $portrait=app(WmiReceiptFaceCheck::class)->portrait($path);
@@ -30,7 +30,7 @@ class WmiReceiptCheck
                 // Light text on dark bank themes can need a grayscale/inverted OCR pass.
                 if($text!==null&&$assessment['status']!=='receipt_like'){
                     imagefilter($canvas,IMG_FILTER_GRAYSCALE);imagefilter($canvas,IMG_FILTER_NEGATE);imagepng($canvas,$path);
-                    $alternate=$this->readText($path);
+                    $alternate=$this->readText($path,6);
                     if($alternate!==null)$assessment=$this->classify($text."\n".$alternate);
                 }
                 if($portrait===true&&$assessment['status']!=='receipt_like')return ['status'=>'blocked_personal_photo','manual_review_required'=>false,'reason'=>'portrait_detected','sha256'=>$hash];
@@ -40,10 +40,10 @@ class WmiReceiptCheck
         });
     }
 
-    private function readText(string $path): ?string
+    private function readText(string $path,int $mode=11): ?string
     {
         try{
-            $process=new Process([config('services.wmi_receipt_ocr.binary','tesseract'),$path,'stdout','-l',config('services.wmi_receipt_ocr.language','eng'),'--psm','11']);
+            $process=new Process([config('services.wmi_receipt_ocr.binary','tesseract'),$path,'stdout','-l',config('services.wmi_receipt_ocr.language','eng'),'--psm',(string)$mode]);
             $process->setTimeout(12);$process->run();
             if(!$process->isSuccessful()&&PHP_OS_FAMILY==='Windows'){
                 $process=new Process(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',base_path('scripts/wmi-receipt-ocr.ps1'),'-ImagePath',$path]);
