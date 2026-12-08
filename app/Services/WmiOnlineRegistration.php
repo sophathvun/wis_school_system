@@ -45,7 +45,12 @@ class WmiOnlineRegistration
             $data['enrollment_id']=$enrollment->id;$data['student_code']=$student->student_id;
             $data['school_name']='WESTERN INTERNATIONAL SCHOOL';$data['school_type']='Private';
             $data['campus_study']=SchoolInfo::findOrFail($data['campus_id'])->campus_name_en;
-        }else{$data['student_code']=null;$data['campus_id']=null;$data['campus_study']='OTHER';}
+        }else{
+            $school=WmiSchool::where('name_en',trim($data['school_name']))->where('school_type',$data['school_type'])->first();
+            if(!$school)throw ValidationException::withMessages(['school_name'=>'Select a school from the assigned schools matching the selected School Type.']);
+            $data['school_name']=$school->name_en;$data['school_type']=$school->school_type;
+            $data['student_code']=null;$data['campus_id']=null;$data['campus_study']='OTHER';
+        }
         return $data;
     }
 

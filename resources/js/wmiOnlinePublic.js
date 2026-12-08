@@ -26,6 +26,73 @@ if(form){
     birthToggle.addEventListener('click',()=>{if(birthCalendar.disabled)return;if(birthCalendar.showPicker)birthCalendar.showPicker();else birthCalendar.focus();});
     renderBirth();
     const source=form.querySelector('[name=student_source]');
+    const premiumSelects=new Map();
+    const setupPremiumSelect=(select,label,icon,description,{searchable=false,allowed=()=>true}={})=>{
+        const picker=document.createElement('div');picker.className='online-category-picker';
+        const toggle=document.createElement('button');toggle.type='button';toggle.id=`${select.id}-toggle`;toggle.className='online-category-toggle';
+        toggle.setAttribute('aria-haspopup','listbox');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',`${select.id}-options`);
+        const menu=document.createElement('div');menu.id=`${select.id}-options`;menu.className='online-category-menu';menu.hidden=true;menu.setAttribute('role','listbox');menu.setAttribute('aria-label',label);
+        const options=[];
+        const search=searchable?document.createElement('input'):null;
+        const empty=document.createElement('p');empty.className='online-select-empty';empty.textContent='No matching schools. Please contact the WMI team.';empty.hidden=true;
+        if(search){search.type='search';search.placeholder='Search school name...';search.className='online-select-search';search.setAttribute('aria-label','Search school name');menu.append(search);}
+        const filter=()=>{
+            const term=(search?.value||'').trim().toLocaleLowerCase();
+            for(const item of options)item.button.hidden=!allowed(item.option)||Boolean(term&&!`${item.option.textContent} ${item.option.dataset.schoolKh||''}`.toLocaleLowerCase().includes(term));
+            empty.hidden=options.some(item=>!item.button.hidden);
+        };
+        search?.addEventListener('input',filter);
+        const sync=()=>{
+            const selected=select.selectedOptions[0];
+            toggle.innerHTML=`<span class="online-category-icon">${icon(select.value)}</span><span class="online-category-label"></span><svg class="online-category-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>`;
+            toggle.querySelector('.online-category-label').textContent=selected?.textContent||`Select ${label}`;
+            for(const item of options){const active=item.value===select.value;item.button.setAttribute('aria-selected',String(active));item.button.classList.toggle('is-selected',active);}
+        };
+        const close=()=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false');};
+        const open=()=>{if(search)search.value='';filter();menu.hidden=false;toggle.setAttribute('aria-expanded','true');if(search)search.focus();else (options.find(item=>!item.button.hidden&&item.value===select.value)||options.find(item=>!item.button.hidden))?.button.focus();};
+        for(const option of select.options){
+            if(!option.value)continue;
+            const button=document.createElement('button');button.type='button';button.className='online-category-option';button.setAttribute('role','option');button.tabIndex=-1;
+            button.innerHTML=`<span class="online-category-icon">${icon(option.value)}</span><span class="online-category-option-text"><strong></strong><small></small></span><span class="online-category-check" aria-hidden="true">&#10003;</span>`;
+            button.querySelector('strong').textContent=option.dataset.centerName||option.textContent;
+            button.querySelector('small').textContent=description(option);
+            button.addEventListener('click',()=>{if(select.value!==option.value){select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));}sync();close();toggle.focus();});
+            menu.append(button);options.push({button,value:option.value,option});
+        }
+        menu.append(empty);
+        select.after(picker);picker.append(toggle,menu);select.hidden=true;select.dataset.premiumSelect='true';premiumSelects.set(select,toggle);
+        form.querySelector(`label[for="${select.id}"]`).htmlFor=toggle.id;
+        toggle.addEventListener('click',()=>menu.hidden?open():close());
+        toggle.addEventListener('keydown',event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open();}});
+        menu.addEventListener('keydown',event=>{
+            const visible=options.filter(item=>!item.button.hidden);
+            const index=visible.findIndex(item=>item.button===document.activeElement);
+            if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&visible.length){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?visible.length-1:(index+(event.key==='ArrowDown'?1:-1)+visible.length)%visible.length;visible[next].button.focus();}
+            if(event.key==='Escape'){event.preventDefault();close();toggle.focus();}
+        });
+        picker.addEventListener('focusout',event=>{if(!picker.contains(event.relatedTarget))close();});
+        document.addEventListener('click',event=>{if(!picker.contains(event.target))close();});
+        select.addEventListener('change',sync);select.addEventListener('premium-select-sync',()=>{sync();filter();});sync();filter();
+    };
+    const categoryIcon=value=>value==='western'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v6c4 3 8 3 12 0v-6M22 9v7"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 21V7l8-4 8 4v14M2 21h20M9 21v-5h6v5M8 8h2m4 0h2M8 12h2m4 0h2"/></svg>';
+    setupPremiumSelect(source,'Student Category',categoryIcon,option=>option.value==='western'?'Find your details using your WIS Student ID':'Register with your school and student details');
+    const locationIcon=()=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+    setupPremiumSelect(form.querySelector('#exam-center'),'Exam At / Exam Center',locationIcon,option=>option.dataset.location||'');
+    setupPremiumSelect(form.querySelector('#contest-grade'),'Contest Grade',()=>categoryIcon('western'),option=>option.value==='K'?'Kindergarten':'Contest Grade '+option.value);
+    setupPremiumSelect(form.querySelector('#campus-id'),'Campus Study',locationIcon,()=> 'Western International School');
+    setupPremiumSelect(form.querySelector('#school-type'),'School Type',()=>categoryIcon('other'),option=>option.value==='Private'?'Private school':'Public school');
+    const schoolType=form.querySelector('#school-type'),schoolName=form.querySelector('#school-name');
+    setupPremiumSelect(schoolName,'School Name',()=>categoryIcon('other'),option=>[option.dataset.schoolKh,option.dataset.schoolType].filter(Boolean).join(' | '),{searchable:true,allowed:option=>option.dataset.schoolType===schoolType.value});
+    const filterSchools=()=>{
+        for(const option of schoolName.options)option.disabled=Boolean(option.value)&&option.dataset.schoolType!==schoolType.value;
+        if(schoolName.selectedOptions[0]?.disabled)schoolName.value='';
+        schoolName.dispatchEvent(new Event('premium-select-sync'));
+    };
+    schoolType.addEventListener('change',()=>{filterSchools();schoolName.dispatchEvent(new Event('change',{bubbles:true}));});filterSchools();
+
+    const personIcon=()=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
+    setupPremiumSelect(form.querySelector('#gender'),'Gender',personIcon,()=> '');
+
     const code=form.querySelector('#student-code');
     const message=form.querySelector('#student-lookup-message');
     const summary=form.querySelector('#student-summary');
@@ -57,7 +124,7 @@ if(form){
     };
     const clearProfile=()=>{
         verifiedCode='';summary.hidden=true;photo.removeAttribute('src');
-        for(const name of profileFields)form.elements[name].value='';renderBirth();
+        for(const name of profileFields){form.elements[name].value='';form.elements[name].dispatchEvent(new Event('premium-select-sync'));}renderBirth();
     };
     const lookup=async()=>{
         clearTimeout(timer);request?.abort();const current=++version;
@@ -75,7 +142,7 @@ if(form){
             if(!response.ok){
                 notify(response.status===429?'Too many lookups. Please wait one minute and try again.':response.status===422?'No matching student found. Please check your Student ID or contact the WMI team.':result.message||'Unable to look up this student. Please try again.','error');return;
             }
-            for(const name of profileFields)form.elements[name].value=result.student[name]??'';
+            for(const name of profileFields){form.elements[name].value=result.student[name]??'';form.elements[name].dispatchEvent(new Event('premium-select-sync'));}
             renderBirth();showSummary(result.student);refreshFieldErrors();verifiedCode=code.value;notify('Student found. Your information has been filled automatically.','success');
         }catch(error){if(error.name!=='AbortError'&&current===version)notify('Unable to look up this student. Please check your connection and try again.','error');}
     };
@@ -212,13 +279,13 @@ if(form){
     // Replace device-specific validation bubbles with one summary and inline errors.
     form.noValidate=true;
     let attemptedSubmit=false,errorCounter=0;
-    const controls=()=>[...form.querySelectorAll('input,select,textarea')].filter(input=>!input.disabled&&input.type!=='hidden'&&!input.closest('[hidden]')&&!input.matches('[data-birth-calendar]'));
+    const controls=()=>[...form.querySelectorAll('input,select,textarea')].filter(input=>!input.disabled&&input.type!=='hidden'&&(!input.closest('[hidden]')||input.dataset.premiumSelect==='true')&&!input.matches('[data-birth-calendar]'));
     const fieldLabel=input=>{
         if(input.name==='consent')return 'Information confirmation';
         return (form.querySelector(`label[for="${input.id}"]`)?.textContent||input.closest('.online-field')?.querySelector('label')?.textContent||input.name||'This field').replace(/\*/g,'').trim();
     };
     const fieldMessage=input=>{
-        if(input.disabled||input.closest('[hidden]'))return '';
+        if(input.disabled||(input.closest('[hidden]')&&!premiumSelects.has(input)))return '';
         const blank=input.type==='checkbox'?!input.checked:input.type==='file'?!input.files.length:!input.value.trim();
         if(input.required&&blank)return input.name==='consent'?'Please confirm that the information is correct.':`Please complete ${fieldLabel(input)}.`;
         return input.validity.valid?'':input.validationMessage||`Please check ${fieldLabel(input)}.`;
@@ -232,6 +299,7 @@ if(form){
         }
         if(box){if(message)box.textContent=message;box.hidden=!message;}
         input.classList.toggle('online-input-error',Boolean(message));
+        const proxy=premiumSelects.get(input);if(proxy){proxy.classList.toggle('online-input-error',Boolean(message));proxy.setAttribute('aria-invalid',message?'true':'false');if(box)proxy.setAttribute('aria-describedby',box.id);}
         input.setAttribute('aria-invalid',message?'true':'false');
         if(input===receipt)receiptDrop.classList.toggle('online-input-error',Boolean(message));
         if(input.name==='consent')input.closest('.online-consent').classList.toggle('online-consent-error',Boolean(message));
@@ -255,7 +323,7 @@ if(form){
         const list=document.createElement('ul');
         for(const entry of invalid){const item=document.createElement('li');item.textContent=entry.label;list.append(item);}summary.append(list);
         Swal.fire({icon:'warning',title:'Please Complete Required Fields',html:summary,confirmButtonText:'Fill in the fields',confirmButtonColor:'#326bc3'}).then(()=>{
-            const target=invalid[0].input===receipt?receiptDrop:invalid[0].input;
+            const target=invalid[0].input===receipt?receiptDrop:(premiumSelects.get(invalid[0].input)||invalid[0].input);
             target.scrollIntoView({block:'center',behavior:'smooth'});target.focus({preventScroll:true});
         });
         return false;

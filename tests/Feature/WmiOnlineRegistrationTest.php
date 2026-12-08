@@ -31,6 +31,7 @@ beforeEach(function(){
     $this->year=WmiYear::create(['year'=>2027]);
     $this->center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Stadium','name_key'=>'stadium','location'=>'Phnom Penh']);
     $this->setting=WmiOnlineSetting::create(['wmi_year_id'=>$this->year->id,'public_token'=>str_repeat('p',48),'enabled'=>true,'instructions'=>'Register for WMI','payment_instructions'=>'Payment instructions']);
+    foreach(['Example School','Different School'] as $name)\App\Models\WmiSchool::create(['name_en'=>$name,'name_key'=>strtolower($name),'school_type'=>'Private']);
     $this->token=str_repeat('a',64);
     $this->data=['private_token'=>$this->token,'student_source'=>'other','student_name'=>'ONLINE STUDENT','date_of_birth'=>'2015-01-02','gender'=>'F','current_grade'=>'5A','grade_contest'=>'5',
         'school_name'=>'Example School','school_type'=>'Private','wmi_exam_center_id'=>$this->center->id,'phone_number'=>'012345678','payment_reference'=>'PAY-123','consent'=>'1'];
@@ -339,4 +340,14 @@ it('retries faint portrait receipt values without relaxing receipt requirements'
         ->and($result['diagnostics']['version'])->toBe('v7')
         ->and($result['diagnostics']['passes']['receipt_values']['signals']['savings_label'])->toBeTrue();
     expect(glob(storage_path('app/private/wmi-ocr-tmp/*.png'))?:[])->toBeEmpty();
+});
+
+
+it('uses assigned schools and rejects unassigned schools or mismatched school types',function(){
+    \App\Models\WmiSchool::create(['name_en'=>'Public Test School','name_key'=>'public test school','school_type'=>'Public']);
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertSee('Public Test School')->assertSee('data-school-type="Public"',false)->assertSee('select id="school-name"',false);
+    ($this->submit)(['school_name'=>'Not Assigned School'])->assertSessionHasErrors('school_name');
+    ($this->submit)(['school_name'=>'Public Test School','school_type'=>'Private'])->assertSessionHasErrors('school_name');
+    ($this->submit)(['school_name'=>'Public Test School','school_type'=>'Public'])->assertRedirect()->assertSessionHasNoErrors();
+    expect(WmiOnlineApplication::sole()->information['school_name'])->toBe('Public Test School')->and(WmiOnlineApplication::sole()->information['school_type'])->toBe('Public');
 });

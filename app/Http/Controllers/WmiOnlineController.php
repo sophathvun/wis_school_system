@@ -123,7 +123,7 @@ class WmiOnlineController
             $center->setRelation('registrationCampus',$matches->count()===1?$matches->first():null);
         }
         return response()->view('wmi.online-public',['setting'=>$setting,'application'=>$application,'privateToken'=>$token,
-            'centers'=>$centers,
+            'centers'=>$centers,'schools'=>\App\Models\WmiSchool::whereIn('school_type',['Private','Public'])->orderBy('name_en')->get(['name_en','name_kh','school_type']),
             'campuses'=>$campuses,'statuses'=>WmiOnlineRegistration::STATUSES,
             'canSubmit'=>$application?$application->status==='needs_correction':$setting->isOpen()])
             ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer')->header('X-Robots-Tag','noindex, nofollow');
