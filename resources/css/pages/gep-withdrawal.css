@@ -49,3 +49,12 @@
     line-height: 1.6;
 }
 
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-dialog{width:calc(100% - 32px);max-width:520px;margin-left:auto;margin-right:auto}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-content{border-radius:16px}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-header{padding:16px 20px}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-title{font-size:16px}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-body{padding:18px 20px}
+.gep-withdrawal #gep-withdrawal-edit-modal [data-withdrawal-edit-student]{font-size:13px;margin-bottom:14px}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-footer{padding:12px 20px;gap:8px}
+.gep-withdrawal #gep-withdrawal-edit-modal .modal-footer .btn{font-size:13px;min-height:38px;padding:8px 14px}
+@media(max-width:575px){.gep-withdrawal #gep-withdrawal-edit-modal .modal-dialog{width:calc(100% - 24px);margin:12px auto;min-height:calc(100% - 24px)}}

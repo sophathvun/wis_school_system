@@ -1,5 +1,7 @@
 ## Prepare the statistics
 
+**Drop-Out means Withdrawn.** Monthly Drop-Out counts withdrawals dated within Report Month. Cumulative Drop-Out counts withdrawals in the selected term through that month, including legacy Withdrawn records with no Withdrawn Date. Those undated records cannot be assigned to a month until their actual withdrawal dates are supplied; the report displays a notice when they exist.
+
 Choose **Report Date** after **Report Month**. The calendar supports typed dates and **Today**. Report Date defaults to today and appears in the preview, A4 print, Excel statistics sheets, and PDF. It does not change the student-count cutoff: Report Month still controls the statistics.
 
 **Prepared By** and **Approved By**, including their positions, come from **GEP Reports > Report Signatories** for each reported campus. All-campus output shows each campus's own signatories. Missing assignments display a dash. Changes to these assignments require the separate signatory permissions.

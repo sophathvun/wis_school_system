@@ -47,15 +47,22 @@ class GepStudentStatisticsDetailController
             $withdrawals->push((new GepEnrollment)->forceFill([...$data,'id'=>$event->enrollment_id]));
         }
         $withdrawals->load(['campus','level','schoolClass','classType']);
-        $eventIds=$events->pluck('enrollment_id');
-        foreach($records as $record)if($record->enrollment_status==='withdrawn'&&!$eventIds->contains($record->id))$withdrawals->push($record);
+        // Include current withdrawals too: older history may lack a date that was
+        // subsequently supplied on the enrollment. Prefer its dated version.
+        foreach($records as $record)if($record->enrollment_status==='withdrawn')$withdrawals->push($record);
+        $placementKey=fn($record)=>implode(':',[$record->campus_id,$record->level_id,$record->class_id,$record->class_type_id,$record->id]);
+        $datedPlacements=$withdrawals->filter(fn($record)=>$record->withdrawn_on)->map($placementKey)->flip();
+        $withdrawals=new Collection($withdrawals->reject(fn($record)=>!$record->withdrawn_on&&$datedPlacements->has($placementKey($record)))
+            ->unique(fn($record)=>$placementKey($record).':'.$record->withdrawn_on?->toDateString())->values()->all());
+        $undatedWithdrawals=$withdrawals->filter(fn($record)=>!$record->withdrawn_on&&$record->enrollment_status==='withdrawn'
+            &&(!$record->enrolled_on||$record->enrolled_on->toDateString()<=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString()))->count();
         $summary=app(GepStudentStatisticsDetail::class)->summarize($records,$withdrawals,$filters['month']);
         $title='Student Statistics for '.CarbonImmutable::parse($filters['month'].'-01')->format('F Y');
         $termLabel=$term->academicYear->academic_year.' / '.$term->term->term_name;
         $logo=app(GepReportBranding::class)->logo();
         $reportDate=CarbonImmutable::parse($filters['report_date'])->format('d-M-Y');
         $signatories=\App\Models\GepReportSignatory::whereIn('campus_id',$ids)->get()->keyBy('campus_id');
-        $data=compact('filters','campuses','terms','term','title','termLabel','logo','reportDate','signatories')+$summary;
+        $data=compact('filters','campuses','terms','term','title','termLabel','logo','reportDate','signatories','undatedWithdrawals')+$summary;
         if($includeRoster){
             $end=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString();
             $data['listRecords']=$records->filter(fn($record)=>GepStudentStatisticsDetail::includedAt($record,$end))->values();

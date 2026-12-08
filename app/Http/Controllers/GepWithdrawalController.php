@@ -62,11 +62,18 @@ class GepWithdrawalController
             'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
         ]);
         $historyOptions=[];$history=$this->history($request,$historyFilters,$historyOptions);
+        $legacyQuery=GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group','termAssignment.academicYear','termAssignment.term'])
+            ->whereIn('campus_id',$campuses->pluck('id'))->where('enrollment_status','withdrawn')
+            ->whereNotIn('id',DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->select('enrollment_id'));
+        foreach(['history_term'=>'term_assignment_id','history_campus'=>'campus_id','history_level'=>'level_id','history_class'=>'class_id','history_class_type'=>'class_type_id','history_group'=>'group_id','history_student'=>'gep_student_id'] as $filter=>$column)
+            if($request->filled($filter))$legacyQuery->where($column,$request->integer($filter));
+        if($request->filled('history_status')&&$request->input('history_status')!=='approved')$legacyQuery->whereRaw('1=0');
+        $legacyWithdrawals=$legacyQuery->orderBy('id')->paginate(25,['*'],'legacy_page')->withQueryString();
         return view('gep.withdrawals',[
             'studentFilterReady'=>$studentFilterReady,'filters'=>$filters,'campuses'=>$campuses,'sourceOptions'=>$sourceOptions,'withdrawCampusIds'=>$withdrawCampusIds,'terms'=>$terms,
             'levels'=>GepLevel::where('status',1)->orderBy('sort_order')->get(),'classes'=>GepClass::where('status',1)->orderBy('sort_order')->get(),
             'types'=>GepClassType::where('status',1)->orderBy('sort_order')->get(),'groups'=>GepGroup::where('status',1)->orderBy('sort_order')->get(),
-            'records'=>$records,'canWithdraw'=>$canWithdraw,'history'=>$history,'historyOptions'=>$historyOptions,
+            'records'=>$records,'canWithdraw'=>$canWithdraw,'history'=>$history,'historyOptions'=>$historyOptions,'legacyWithdrawals'=>$legacyWithdrawals,
             'historyFilters'=>$historyFilters,'openWithdrawal'=>$request->boolean('open_withdrawal') || ($request->hasSession() && $request->session()->has('errors')),
         ]);
     }
@@ -75,6 +82,9 @@ class GepWithdrawalController
     {
         $campuses=Access::campuses($request->user());
         $campusIds=$campuses->pluck('id');
+        $legacy=GepEnrollment::whereIn('campus_id',$campusIds)->where('enrollment_status','withdrawn')
+            ->whereNotIn('id',DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->select('enrollment_id'))
+            ->when($filters['history_term']??null,fn($query,$term)=>$query->where('term_assignment_id',$term));
         // Approved requests are represented by their final withdrawal event, once only.
         $query=DB::table('tb_gep_enrollment_history as h')->where(fn($q)=>$q->where('h.action','withdrawn')->orWhere(fn($q)=>$q->where('h.action','withdrawal_request')->whereIn('h.after_values->withdrawal_status',['pending','rejected'])))
             ->where(fn($q)=>$q->whereIn('h.before_values->campus_id',$campusIds)->orWhereIn('h.after_values->campus_id',$campusIds))
@@ -83,7 +93,7 @@ class GepWithdrawalController
             json_decode($event->before_values,true)['campus_id']??null,
             json_decode($event->after_values,true)['campus_id']??null,
         ])->filter()->unique();
-        $options['campuses']=$campuses->whereIn('id',$historyCampusIds)->values();
+        $options['campuses']=$campuses->whereIn('id',$historyCampusIds->merge((clone $legacy)->pluck('campus_id')))->values();
         $clear=false;
         if(!empty($filters['history_campus'])){
             abort_unless($campusIds->contains((int)$filters['history_campus']),403);
@@ -92,15 +102,18 @@ class GepWithdrawalController
             }else{
                 $id=(int)$filters['history_campus'];
                 $query->where(fn($q)=>$q->where('h.before_values->campus_id',$id)->orWhere('h.after_values->campus_id',$id));
+                $legacy->where('campus_id',$id);
             }
         }
         foreach([['history_level','level_id','levels',GepLevel::class,'level_name'],['history_class','class_id','classes',GepClass::class,'class_name'],['history_class_type','class_type_id','types',GepClassType::class,'type_name'],['history_group','group_id','groups',GepGroup::class,'session_name']] as [$key,$column,$list,$model,$label]){
             $ids=(clone $query)->pluck('h.after_values')->map(fn($json)=>json_decode($json,true)[$column]??null)->unique();
+            $ids=$ids->merge((clone $legacy)->pluck($column))->unique();
             $options[$list]=$model::whereIn('id',$ids)->orderBy('sort_order')->orderBy($label)->get();
             if($clear || (!empty($filters[$key]) && !$options[$list]->contains('id',(int)$filters[$key]))){unset($filters[$key]);$clear=true;}
-            if(!empty($filters[$key]))$query->where('h.after_values->'.$column,(int)$filters[$key]);
+            if(!empty($filters[$key])){$query->where('h.after_values->'.$column,(int)$filters[$key]);$legacy->where($column,(int)$filters[$key]);}
         }
         $studentIds=(clone $query)->pluck('h.after_values')->map(fn($json)=>json_decode($json,true)['gep_student_id']??null)->filter()->unique();
+        $studentIds=$studentIds->merge((clone $legacy)->pluck('gep_student_id'))->unique();
         $options['students']=GepStudent::whereIn('id',$studentIds)->get(['id','student_identifier','profile'])
             ->sortBy(fn($student)=>mb_strtolower($student->profile['full_name_en']??$student->student_identifier))->values();
         if($clear || (!empty($filters['history_student']) && !$options['students']->contains('id',(int)$filters['history_student'])))unset($filters['history_student']);
@@ -115,6 +128,13 @@ class GepWithdrawalController
             $event->before=json_decode($event->before_values,true);$event->after=json_decode($event->after_values,true);
             $event->status=$event->action==='withdrawn'?'approved':$event->after['withdrawal_status'];
             $event->can_review=$event->status==='pending' && Access::allows($request->user(),'withdraw',(int)$event->after['campus_id']);
+            $event->can_edit=$event->status==='approved' && Access::allows($request->user(),'edit',(int)$event->after['campus_id']);
+            if(empty($event->after['display'])){
+                $snapshot=(new GepEnrollment)->forceFill($event->after);
+                $snapshot->load(['campus','termAssignment.academicYear','termAssignment.term','level','schoolClass','classType','group']);
+                $event->after['display']=['campus'=>$snapshot->campus?->campus_name_en,'term'=>$snapshot->termAssignment?->academicYear?->academic_year.' / '.$snapshot->termAssignment?->term?->term_name,
+                    'level'=>$snapshot->level?->level_name,'class'=>$snapshot->schoolClass?->class_name,'class_type'=>$snapshot->classType?->type_name,'group'=>$snapshot->group?->session_name];
+            }
             $event->version=hash('sha256',$event->after_values);
             $event->student=$students->get($event->after['gep_student_id']);return $event;
         });

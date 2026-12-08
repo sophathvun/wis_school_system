@@ -9,13 +9,13 @@ class GepWithdrawalPermissions
 {
     public static function allows(?User $user,string $action='view',?int $campus=null): bool
     {
-        if(!$user || !in_array($action,['view','withdraw'],true))return false;
+        if(!$user || !in_array($action,['view','withdraw','edit'],true))return false;
         $campuses=$campus===null?$user->accessibleCampuses()->pluck('tb_school_info.id')->all():[$campus];
         foreach($campuses as $id){
             // All grants must apply to the same campus; a menu grant elsewhere is insufficient.
             if(GepEnrollmentPermissions::allows($user,'view',(int)$id)
                 && $user->hasPermission('gep-students.withdrawal.view',(int)$id)
-                && ($action==='view' || $user->hasPermission('gep-students.withdrawal.withdraw',(int)$id)))return true;
+                && ($action==='view' || $user->hasPermission('gep-students.withdrawal.'.$action,(int)$id)))return true;
         }
         return false;
     }

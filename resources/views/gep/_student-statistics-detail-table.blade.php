@@ -1,3 +1,4 @@
+@if(($undatedWithdrawals??0)>0)<div class="gep-dropout-date-notice" style="font-size:11px;margin:8px 0">{{ number_format($undatedWithdrawals) }} withdrawn enrollment(s) have no Withdrawn Date. Included in Cumulative Drop-Out; Monthly Drop-Out requires the actual withdrawal date.</div>@endif
 <table class="gep-statistics-table">
     <colgroup>@foreach([3,10,5,5.5,5.5,5.5,5.5,5.5,5.5,5.5,5.5,5,5,6,7,4.5,4.5,6] as $width)<col style="width:{{ $width }}%">@endforeach</colgroup>
     <thead><tr><th rowspan="2">No.</th><th rowspan="2">Level</th><th rowspan="2">Class<br>Type</th>

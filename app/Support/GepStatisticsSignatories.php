@@ -36,6 +36,7 @@ class GepStatisticsSignatories
             $rows[]=['values'=>$values,'merges'=>$full?[[0,$columns-1]]:[[0,$half-1],[$half,$columns-1]],'height'=>$height];
         };
         $add('','',true,12);
+        if(($data['undatedWithdrawals']??0)>0)$add($data['undatedWithdrawals'].' withdrawn enrollment(s) have no Withdrawn Date. Included in Cumulative Drop-Out; Monthly Drop-Out requires the actual date.','',true,30);
         $blocks=self::blocks($data);
         foreach($blocks as $block){
             if(count($blocks)>1)$add($block['campus'],'',true);

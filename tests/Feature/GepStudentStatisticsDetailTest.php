@@ -162,3 +162,12 @@ it('formats campus province and report date above both signatories',function(){
         ->and($rows[2]['merges'])->toBe([[0,8],[9,17]])
         ->and($rows[3]['values'][0])->toBe('Prepared By')->and($rows[3]['values'][9])->toBe('Approved By');
 });
+
+
+it('includes undated withdrawn students in cumulative dropouts without inventing a monthly date',function(){
+    $undated=gepStatisticsRecord(1,1,'E','F','old','withdrawn');
+    $dated=gepStatisticsRecord(2,1,'M','M','old','withdrawn','2026-11-08');
+    $future=gepStatisticsRecord(3,1,'M','M','old','withdrawn');$future->enrolled_on=CarbonImmutable::parse('2026-12-01');
+    $data=app(GepStudentStatisticsDetail::class)->summarize(collect([$undated,$dated,$future]),collect([$undated,$undated,$dated,$future]),'2026-11');
+    expect($data['grand']['cumulative'])->toBe(2)->and($data['grand']['monthly'])->toBe(1)->and($data['grand']['total'])->toBe(0);
+});

@@ -1,0 +1,2 @@
+<button type="button" class="btn btn-sm btn-outline-secondary" data-withdrawal-edit="{{ route('gep.withdrawals.details.save',['source'=>$editSource,'record'=>$editId]) }}"
+data-edit-version="{{ $editVersion }}" data-edit-student="{{ $editStudent }}" data-edit-date="{{ filled($editDate)?substr($editDate,0,10):'' }}" data-edit-reason="{{ $editReason??'' }}" data-edit-notes="{{ $editNotes??'' }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit Withdrawal Details</button>

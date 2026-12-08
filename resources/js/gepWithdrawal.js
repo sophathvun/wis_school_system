@@ -6,6 +6,31 @@ import {createSeatPicker} from './scholarshipSeatPicker.js';
 
 const page=document.querySelector('.gep-withdrawal');
 if(page){
+    const editModalElement=page.querySelector('#gep-withdrawal-edit-modal');
+    if(editModalElement){
+        const editModal=bootstrap.Modal.getOrCreateInstance(editModalElement),editForm=editModalElement.querySelector('form');
+        const editDate=initPremiumDatePicker(editModalElement.querySelector('[data-premium-date-picker]'));
+        const editError=editForm.querySelector('[data-withdrawal-edit-error]');let saveUrl='',saving=false;
+        page.querySelectorAll('[data-withdrawal-edit]').forEach(button=>button.addEventListener('click',()=>{
+            if(saving)return;saveUrl=button.dataset.withdrawalEdit;editForm.reset();editError.hidden=true;
+            editForm.elements.version.value=button.dataset.editVersion;editForm.elements.reason.value=button.dataset.editReason||'';
+            editForm.elements.notes.value=button.dataset.editNotes||'';editDate.setValue(button.dataset.editDate||'');
+            editForm.querySelector('[data-withdrawal-edit-student]').textContent=button.dataset.editStudent;
+            editForm.querySelectorAll('.scholarship-field').forEach(field=>field.classList.toggle('has-value',Boolean(field.querySelector('input:not([type=hidden]),textarea')?.value)));
+            editModal.show();
+        }));
+        editForm.addEventListener('submit',async event=>{
+            event.preventDefault();if(saving)return;editDate.sync();if(!editForm.reportValidity())return;
+            const save=editForm.querySelector('[type=submit]');saving=true;save.disabled=true;editError.hidden=true;
+            try{
+                const response=await fetch(saveUrl,{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':editForm.querySelector('[name=_token]').value},body:new FormData(editForm)});
+                const result=await response.json();if(!response.ok)throw new Error(Object.values(result.errors??{}).flat().join(' ')||result.message||'Unable to update withdrawal details.');
+                saving=false;editModal.hide();await Swal.fire({icon:'success',title:'Withdrawal Updated',text:result.message,confirmButtonText:'OK'});location.reload();
+            }catch(error){editError.textContent=error.message;editError.hidden=false;}
+            finally{saving=false;save.disabled=false;}
+        });
+        editModalElement.addEventListener('hide.bs.modal',event=>{if(saving)event.preventDefault();});
+    }
     page.querySelectorAll('[data-gep-withdrawal-review]').forEach(button=>{
         const tooltip=Tooltip.getOrCreateInstance(button,{title:'Click to review this withdrawal request and approve or reject it.',placement:'top',container:'body',trigger:'hover focus',customClass:'withdrawal-review-tooltip',delay:{show:180,hide:0}});
         button.addEventListener('click',async()=>{

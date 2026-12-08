@@ -47,11 +47,14 @@ class GepStudentStatisticsDetail
         $seen=[];
         foreach($withdrawals as $r){
             $date=$r->withdrawn_on?->toDateString();
-            if(!$date||$date>$end)continue;
+            if($date&&$date>$end)continue;
+            // Legacy imports can have Withdrawn status without a withdrawal date.
+            // Keep them in the term's cumulative count without inventing a month.
+            if(!$date&&($r->enrollment_status!=='withdrawn'||($r->enrolled_on&&$r->enrolled_on->toDateString()>$end)))continue;
             $id=$ensure($r);$event=$id.':'.$r->id.':'.$date;
             if(isset($seen[$event]))continue;$seen[$event]=true;
             $rows[$id]['counts']['cumulative']++;
-            if($date>=$start)$rows[$id]['counts']['monthly']++;
+            if($date&&$date>=$start)$rows[$id]['counts']['monthly']++;
         }
         $campuses=[];$grand=self::emptyCounts();
         $ordered=collect($rows)->sort(function($a,$b){

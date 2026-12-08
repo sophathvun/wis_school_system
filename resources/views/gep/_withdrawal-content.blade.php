@@ -1,5 +1,6 @@
 <div class="gep-promotion gep-promotion-form gep-withdrawal" data-success="{{ session('withdrawal_success') }}">
     @include('gep._withdrawal-history')
+    @include('gep._withdrawal-legacy')
     <div class="modal modal-blur fade" id="gep-withdrawal-modal" tabindex="-1" aria-labelledby="gep-withdrawal-modal-title" aria-hidden="true" data-open="{{ !empty($openWithdrawal)?'true':'false' }}">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><div><h2 class="modal-title" id="gep-withdrawal-modal-title">Student Withdrawal</h2><small class="text-secondary">Submit a withdrawal request. The student remains active until approval.</small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
@@ -59,4 +60,5 @@
             <button type="button" class="transfer-back-to-top" data-withdrawal-top hidden aria-label="Back to top of withdrawal form"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
         </div></div>
     </div>
+@include('gep._withdrawal-edit-modal')
 </div>
