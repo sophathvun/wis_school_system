@@ -912,7 +912,6 @@ class StudentEnrollmentController
         $values = [
             (string) $grade->grade,
             (string) $grade->grade_short_name,
-            (string) $grade->grade_order,
         ];
 
         foreach ($values as $value) {

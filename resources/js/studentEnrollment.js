@@ -1,4 +1,5 @@
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
+import {gradeIs12} from './helpers/enrollment-grade.js';
 import Swal from 'sweetalert2';
 import { renderPagination, renderPageInfo } from "./helpers/pagination.js";
 import { showSuccess, showConfirm, showError } from "./helpers/sweet-alert2.js";
@@ -1619,13 +1620,8 @@ const applyNewEnrollmentCambodiaDefaults = () => {
 };
 const academicTrackLabel = (item) =>
     [item.name_kh, item.name_en].filter(Boolean).join(" / ");
-const gradeLooksLike12 = (grade) =>
-    !!grade &&
-    [grade.grade, grade.grade_short_name, grade.grade_order].some((value) =>
-        /(^|[^0-9])12([^0-9]|$)/.test(String(value ?? "")),
-    );
 const selectedGradeIs12 = () =>
-    gradeLooksLike12(
+    gradeIs12(
         gradeItems.find(
             (item) =>
                 String(item.id) === String(field("grade_id")?.value || ""),
