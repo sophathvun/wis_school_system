@@ -323,3 +323,20 @@ it('reports receipt evidence without exposing extracted bank text',function(){
     expect($result['signals']['currency_amount'])->toBeTrue()->and($result['signals']['savings_label'])->toBeTrue()->and($result['signals']['transaction_number'])->toBeTrue()->and($result['signals']['time'])->toBeTrue()->and($result['signals']['date'])->toBeTrue();
     expect(json_encode($result))->not->toContain('111 222 333')->not->toContain('65450455846');
 });
+
+
+it('retries faint portrait receipt values without relaxing receipt requirements',function(){
+    $this->mock(\App\Services\WmiReceiptFaceCheck::class)->shouldReceive('portrait')->andReturn(false);
+    $checker=new class extends \App\Services\WmiReceiptCheck {
+        public int $calls=0;
+        protected function readText(string $path,int $mode=11,?string $language=null): ?string {
+            $this->calls++;
+            return $this->calls===4?'10,000 KHR 64525626056 2026 10:32PM Mobile Savings (004 703 713) 2.46 USD':'10:32 PM';
+        }
+    };
+    $result=$checker->inspect(UploadedFile::fake()->image('faint-receipt.png',576,1280),true);
+    expect($checker->calls)->toBe(4)->and($result['status'])->toBe('receipt_like')
+        ->and($result['diagnostics']['version'])->toBe('v7')
+        ->and($result['diagnostics']['passes']['receipt_values']['signals']['savings_label'])->toBeTrue();
+    expect(glob(storage_path('app/private/wmi-ocr-tmp/*.png'))?:[])->toBeEmpty();
+});

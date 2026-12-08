@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 class WmiReceiptCheck
 {
-    public const VERSION='v6';
+    public const VERSION='v7';
 
     public function inspect(UploadedFile $file,bool $fresh=false): array
     {
@@ -53,6 +53,31 @@ class WmiReceiptCheck
                         if($focused!==null)$assessment=$this->classify($text."\n".($alternate??'')."\n".$focused);
                     }finally{imagedestroy($panel);}
                 }
+                if($text!==null&&$assessment['status']!=='receipt_like'&&$height>$width){
+                    // Receipt values are pale gray on white in some Khmer banking apps.
+                    // Isolate the right-hand values column, enlarge it and binarize the text.
+                    $cropWidth=max(1,(int)($size[0]*0.51));$cropHeight=max(1,(int)($size[1]*0.38));
+                    $valueWidth=min(1800,$cropWidth*4);$valueHeight=max(1,(int)($cropHeight*$valueWidth/$cropWidth));
+                    $values=imagecreatetruecolor($valueWidth,$valueHeight);
+                    try{
+                        imagecopyresampled($values,$image,0,0,(int)($size[0]*0.43),(int)($size[1]*0.32),$valueWidth,$valueHeight,$cropWidth,$cropHeight);
+                        imagefilter($values,IMG_FILTER_GRAYSCALE);
+                        $histogram=array_fill(0,256,0);
+                        for($y=0;$y<$valueHeight;$y+=3)for($x=0;$x<$valueWidth;$x+=3)$histogram[imagecolorat($values,$x,$y)&255]++;
+                        // White receipt panels need a high cutoff to retain faint account text.
+                        // Dark panels instead need inversion, preserving bright receipt values.
+                        $light=array_sum(array_slice($histogram,225));$dark=array_sum(array_slice($histogram,0,80));
+                        $white=imagecolorallocate($values,255,255,255);$black=imagecolorallocate($values,0,0,0);
+                        for($y=0;$y<$valueHeight;$y++)for($x=0;$x<$valueWidth;$x++){
+                            $gray=imagecolorat($values,$x,$y)&255;
+                            $ink=$light>$dark?$gray<225:$gray>135;
+                            imagesetpixel($values,$x,$y,$ink?$black:$white);
+                        }
+                        imagepng($values,$path);$valueText=$this->readText($path,6,'eng');
+                        $passes['receipt_values']=['readable'=>$valueText!==null,'signals'=>$valueText!==null?$this->classify($valueText)['signals']:[]];
+                        if($valueText!==null)$assessment=$this->classify($text."\n".($alternate??'')."\n".($focused??'')."\n".$valueText);
+                    }finally{imagedestroy($values);}
+                }
                 if($portrait===true&&$assessment['status']!=='receipt_like')return ['status'=>'blocked_personal_photo','manual_review_required'=>false,'reason'=>'portrait_detected','sha256'=>$hash];
                 return [...$assessment,'sha256'=>$hash,'face_check_available'=>$portrait!==null,'diagnostics'=>['version'=>self::VERSION,'width'=>$size[0],'height'=>$size[1],'passes'=>$passes]];
             }catch(\Throwable){return [...$result,'reason'=>'ocr_unavailable'];}
@@ -60,7 +85,7 @@ class WmiReceiptCheck
         });
     }
 
-    private function readText(string $path,int $mode=11,?string $language=null): ?string
+    protected function readText(string $path,int $mode=11,?string $language=null): ?string
     {
         try{
             $process=new Process([config('services.wmi_receipt_ocr.binary','tesseract'),$path,'stdout','-l',$language??config('services.wmi_receipt_ocr.language','eng'),'--psm',(string)$mode]);
