@@ -98,6 +98,13 @@ class G9CertificateTracking
                     $this->authorize($user,'certificates-correct',$candidate->campus_id);
                     if(mb_strlen(trim($data['reason']??''))<5)$this->fail('reason','Enter a correction reason of at least five characters.');
                 }
+                // Imported records can have an unknown printed date. Complete receipt
+                // evidence is enough to transition from Printed & Signed to Received.
+                $hasReceipt=($uploads['receipt']??null) instanceof UploadedFile
+                    || $candidate->certificateFiles()->where('kind','receipt')->exists();
+                if($data['status']==='printed_signed'&&!empty($data['received_date'])&&!empty($data['recipient'])&&$hasReceipt){
+                    $data['status']='received';
+                }
                 if($data['status']==='awaiting'&&!empty($data['printed_signed_date']))$this->fail('printed_signed_date','Clear the printed and signed date while awaiting printing.');
                 if($data['status']!=='received'&&(!empty($data['received_date'])||!empty($data['recipient'])))$this->fail('received_date','Clear the received date and recipient unless the student has received the certificate.');
                 if(!empty($data['received_date'])&&!empty($data['printed_signed_date'])&&$data['received_date']<$data['printed_signed_date'])$this->fail('received_date','Student receipt cannot be before the certificate was printed and signed.');

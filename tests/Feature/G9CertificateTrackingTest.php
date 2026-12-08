@@ -317,3 +317,22 @@ it('paginates all filtered tracking data and reconciles stage summaries',functio
     expect($filtered['records']['total'])->toBe(1)->and($filtered['records']['data'][0]['id'])->toBe($two->id);
     expect(fn()=>$this->controller->data(g12Request($this->admin,['academic_year'=>1,'status'=>'diploma']),$this->tracking))->toThrow(ValidationException::class);
 });
+
+
+it('automatically records receipt from printed status with signed evidence even when the imported print date is unknown',function(){
+    $candidate=g9TrackedCandidate('receipt-without-print-date');
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(['printed_signed_date'=>'']),['provisional'=>g9TrackingUpload()]);
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(['status'=>'printed_signed','printed_signed_date'=>'','received_date'=>'2026-12-08','recipient'=>'Student','version'=>1]),['receipt'=>g9TrackingUpload('signed.pdf','signed copy')]);
+    $saved=G9ExamCertificateTracking::sole();
+    expect($saved->status)->toBe('received')->and($saved->printed_signed_date)->toBeNull()->and($saved->received_date)->toBe('2026-12-08')->and($saved->recipient)->toBe('Student')->and($saved->version)->toBe(2);
+    $event=json_decode(DB::table('tb_g9_exam_event')->latest('id')->value('details'),true);
+    expect($event['after']['status'])->toBe('received');
+});
+
+it('uses an existing signed copy for automatic receipt but still rejects receipt dates before printing',function(){
+    $candidate=g9TrackedCandidate('existing-receipt');
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(),['receipt'=>g9TrackingUpload()]);
+    expect(fn()=>$this->tracking->save($this->admin,$candidate,g9TrackingInput(['received_date'=>'2026-09-30','recipient'=>'Student','version'=>1]),[]))->toThrow(ValidationException::class);
+    $this->tracking->save($this->admin,$candidate,g9TrackingInput(['received_date'=>'2026-10-03','recipient'=>'Student','version'=>1]),[]);
+    expect(G9ExamCertificateTracking::sole()->status)->toBe('received');
+});

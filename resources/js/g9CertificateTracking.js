@@ -123,7 +123,7 @@ if(root){
         // Completing receipt evidence is an explicit receipt action, even if the status
         // dropdown still contains the previous Printed & Signed value.
         if(editable && (hasStoredReceipt||form.elements.receipt_file.files.length>0)
-            && form.elements.printed_signed_date.value && form.elements.received_date.value
+            && form.elements.received_date.value
             && receivedDateInput.checkValidity() && form.elements.recipient.value.trim()){
             form.elements.status.value='received';
         }
@@ -167,7 +167,7 @@ if(root){
             const label=event.target.closest('[data-certificate-file-label]'),file=event.target.files[0];label.classList.toggle('has-file',Boolean(file));
             label.querySelector('strong').textContent=file?.name||(event.target.name==='receipt_file'?'Choose student-signed copy image or PDF':'Choose certificate image or PDF');
         }
-        if(['receipt_file','received_date','recipient'].includes(event.target.name))syncReceiptStatus();
+        if(['receipt_file','received_date','recipient','printed_signed_date'].includes(event.target.name))syncReceiptStatus();
         syncStatus();
         if(event.target.name==='printed_signed_date')receivedDateElement.dispatchEvent(new Event('premium-date-range-change'));
     });

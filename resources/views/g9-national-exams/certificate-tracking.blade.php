@@ -79,7 +79,7 @@
                     </div>
                 </section>
                 <details class="g9-certificate-history mt-3" data-certificate-history hidden><summary>Previous uploads</summary><div data-certificate-history-files></div></details>
-                <p class="text-secondary small mt-3 mb-0">Upload the student-signed copy and complete the printed date, received date and recipient. Status will automatically change to Received by Student when these details are complete. Previous uploads are retained.</p>
+                <p class="text-secondary small mt-3 mb-0">Upload the student-signed copy and complete the received date and recipient. Status will automatically change to Received by Student. Enter the printed date when known; it may remain blank for imported history. Previous uploads are retained.</p>
             </div>
             <div class="modal-footer"><button class="btn" type="button" data-bs-dismiss="modal">Close</button><a class="btn btn-outline-primary" data-certificate-print target="_blank" rel="noopener" hidden><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Cert.</a><button class="btn btn-primary" type="submit" data-certificate-save><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save Certificate</button></div>
         </form></div>
