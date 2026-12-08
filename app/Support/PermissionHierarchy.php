@@ -61,7 +61,7 @@ class PermissionHierarchy
             'gep-reports'=>[
                 'label'=>'GEP Reports','permission'=>'gep-reports.view',
                 'modules'=>array_map(fn($key)=>'gep-reports.'.$key,array_keys(GepReportPermissions::SECTIONS)),'actions'=>[],
-                'description'=>'Access GEP reports. GEP workspace access is also required.',
+                'description'=>'Access GEP reports. GEP workspace access is also required. Report Signatories has separate View, Filter, Assign, and Edit permissions. Campus users can access and change assignments only within their permitted campuses.',
             ],
             'wmi-management'=>[
                 'label'=>'WMI Management','permission'=>'wmi-management.view',

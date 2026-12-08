@@ -618,6 +618,7 @@ it('opens each authorized GEP report with its own breadcrumb and sidebar item',f
         'student-list'=>\App\Http\Controllers\GepStudentListReportController::class,
         'student-contact-list'=>\App\Http\Controllers\GepStudentContactListReportController::class,
         'withdrawn-students'=>\App\Http\Controllers\GepWithdrawalReportController::class,
+        'assign-signatories'=>\App\Http\Controllers\GepReportSignatoryController::class,
         default=>null,
     };
     if($controller)$this->mock($controller)->shouldReceive('index')->once()->with($request)
@@ -648,10 +649,10 @@ it('registers all GEP report permissions for central management without granting
     $migration=require database_path('migrations/2026_11_20_000008_add_gep_report_menu_permissions.php');
     $migration->up();$migration->up();
     $ids=DB::table('access_permissions')->where('module','like','gep-reports%')->pluck('id');
-    expect($ids)->toHaveCount(9)->and(DB::table('access_role_permissions')->where('role_id',1)->whereIn('permission_id',$ids)->count())->toBe(0)
-        ->and(DB::table('access_role_permissions')->where('role_id',2)->whereIn('permission_id',$ids)->count())->toBe(9);
+    expect($ids)->toHaveCount(count(\App\Support\GepReportPermissions::catalog()))->and(DB::table('access_role_permissions')->where('role_id',1)->whereIn('permission_id',$ids)->count())->toBe(0)
+        ->and(DB::table('access_role_permissions')->where('role_id',2)->whereIn('permission_id',$ids)->count())->toBe(count(\App\Support\GepReportPermissions::catalog()));
     $group=\App\Support\PermissionHierarchy::groups()['gep-reports'];
-    expect($group['modules'])->toHaveCount(8)->and($group['permission'])->toBe('gep-reports.view');
+    expect($group['modules'])->toHaveCount(count(\App\Support\GepReportPermissions::SECTIONS))->and($group['permission'])->toBe('gep-reports.view');
     $migration->down();expect(DB::table('access_permissions')->where('module','like','gep-reports%')->count())->toBe(0);
 });
 

@@ -12,8 +12,10 @@ table.gep-statistics-table{width:100%;border-collapse:collapse;font-size:7pt}
 .gep-statistics-table .subtotal td,.gep-statistics-table .subtotal th{background:#8eb4df;font-weight:bold}
 .gep-statistics-table .grand-total td,.gep-statistics-table .grand-total th{background:#efefdf;font-weight:bold}
 thead{display:table-header-group}
+{!! file_get_contents(resource_path('css/pages/gep-statistics-signatories.css')) !!}
 </style></head><body>
 @if($logo)<img src="{{ $logo }}" style="width:75mm" alt="GEP Report Logo">@endif
 <h1>{{ $title }}</h1><p>{{ $termLabel }}</p>
 @include('gep._student-statistics-detail-table')
+@include('gep._statistics-signatories')
 </body></html>

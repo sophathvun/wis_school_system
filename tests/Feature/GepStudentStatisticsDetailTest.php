@@ -137,3 +137,28 @@ it('leaves zero-student group cells blank while showing zero females in populate
         expect($xp->evaluate('string(//tbody/tr[2]/td[9])'))->toBe('0');
     }
 });
+
+
+it('formats campus province and report date above both signatories',function(){
+    $schools=collect();
+    foreach([1=>'Phnom Penh',2=>'Preah Sihanouk'] as $id=>$province){
+        $school=new App\Models\SchoolInfo;$school->id=$id;
+        $school->setRelation('addressProvince',new App\Models\Province(['province_name_en'=>$province]));$schools->push($school);
+    }
+    $data=['filters'=>['report_date'=>'2026-12-15'],'campuses'=>$schools,'campusRows'=>[
+        ['name'=>'BKK','rows'=>[['campus_id'=>1]]],['name'=>'SHV','rows'=>[['campus_id'=>2]]],
+    ]];
+    $blocks=App\Support\GepStatisticsSignatories::blocks($data);
+    expect($blocks[0]['date_line'])->toBe('Phnom Penh, December 15, 2026.')
+        ->and($blocks[1]['date_line'])->toBe('Preah Sihanouk Ville, December 15, 2026.');
+    $html=view('gep._statistics-signatories',$data)->render();
+    expect($html)->toContain('Phnom Penh, December 15, 2026.','Preah Sihanouk Ville, December 15, 2026.');
+    expect(substr_count($html,'Phnom Penh, December 15, 2026.'))->toBe(2)
+        ->and(substr_count($html,'Preah Sihanouk Ville, December 15, 2026.'))->toBe(2);
+    expect(strpos($html,'Phnom Penh, December 15, 2026.'))->toBeLessThan(strpos($html,'Prepared By'));
+    $rows=App\Support\GepStatisticsSignatories::excelRows($data,18);
+    expect($rows[2]['values'][0])->toBe('Phnom Penh, December 15, 2026.')
+        ->and($rows[2]['values'][9])->toBe('Phnom Penh, December 15, 2026.')
+        ->and($rows[2]['merges'])->toBe([[0,8],[9,17]])
+        ->and($rows[3]['values'][0])->toBe('Prepared By')->and($rows[3]['values'][9])->toBe('Approved By');
+});

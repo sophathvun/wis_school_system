@@ -16,6 +16,7 @@ class GepReportController
         }
         abort_unless(isset(GepReportPermissions::SECTIONS[$reportSection]), 404);
         abort_unless(isset($sections[$reportSection]), 403);
+        if ($reportSection === 'assign-signatories') return app(GepReportSignatoryController::class)->index($request);
         if ($reportSection === 'student-list') return app(GepStudentListReportController::class)->index($request);
         if ($reportSection === 'student-contact-list') return app(GepStudentContactListReportController::class)->index($request);
         if ($reportSection === 'attendance-list') return app(GepAttendanceListReportController::class)->index($request);

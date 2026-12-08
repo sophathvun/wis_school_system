@@ -22,6 +22,7 @@ export default defineConfig({
                 "resources/js/gepStatisticsDetail.js",
                 "resources/js/gepStudentPhotos.js",
                 "resources/js/gepCustomStudentList.js",
+                "resources/js/gepReportSignatories.js",
                 "resources/js/gepWithdrawalReport.js",
                 "resources/js/gepDataTransfer.js",
                 "resources/js/gepTermAssignments.js",

@@ -66,6 +66,10 @@ beforeEach(function(){
     (require database_path('migrations/2026_11_30_000002_create_gep_attendance.php'))->up();
     (require database_path('migrations/2026_11_30_000003_create_gep_attendance_leave.php'))->up();
     (require database_path('migrations/2026_11_30_000005_add_gep_attendance_report_permissions.php'))->up();
+    Schema::create('hrm_staff',fn(Blueprint $table)=>$table->id());
+    DB::table('hrm_staff')->insert([['id'=>1],['id'=>2]]);
+    (require database_path('migrations/2026_12_08_000020_create_gep_report_signatories.php'))->up();
+    (require database_path('migrations/2026_12_08_000021_make_gep_signatory_dates_optional.php'))->up();
     $this->user=Mockery::mock(User::class)->makePartial();$this->user->id=1;$this->user->shouldReceive('isSuperAdmin')->andReturn(true);
     $this->request=function(array $data=[],string $method='POST'){$r=Request::create('/gep/students/enrollment',$method,$data);app()->instance('request',$r);$r->setUserResolver(fn()=>$this->user);return $r;};
     $this->payload=['source'=>'existing','student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_type_id'=>1,'class_id'=>1,'group_id'=>1,'enrollment_status'=>'active','enrolled_on'=>'2026-11-24'];
@@ -389,6 +393,56 @@ it('reports GEP detail statistics for one or all permitted campuses with approve
     expect(fn()=>$report->payload(($this->request)([...$scope,'campus_id'=>2],'GET')))->toThrow(HttpException::class);
     ($this->campusUser)(['gep-reports.student-statistics-detail.view']);
     expect(fn()=>$report->payload(($this->request)($scope,'GET')))->toThrow(HttpException::class);
+});
+
+it('includes report dates and campus signatories in statistics outputs',function(){
+    Schema::table('tb_school_info',fn(Blueprint $table)=>$table->integer('address_province_id')->nullable());
+    DB::table('tb_province')->where('id',1)->update(['province_name_en'=>'Phnom Penh']);
+    DB::table('tb_province')->insert(['id'=>2,'country_id'=>1,'province_name_en'=>'Preah Sihanouk']);
+    DB::table('tb_school_info')->where('id',1)->update(['address_province_id'=>1]);
+    DB::table('tb_school_info')->where('id',2)->update(['address_province_id'=>2]);
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
+    foreach([1=>'BKK',2=>'STD'] as $campus=>$name)\App\Models\GepReportSignatory::create([
+        'campus_id'=>$campus,'prepared_by_staff_id'=>1,'approved_by_staff_id'=>2,
+        'prepared_by_name'=>$name.' Preparer','prepared_by_position'=>$name.' Registrar',
+        'approved_by_name'=>$name.' Approver','approved_by_position'=>$name.' Director',
+    ]);
+    app()->instance(App\Support\GepReportBranding::class,Mockery::mock(App\Support\GepReportBranding::class)->shouldReceive('logo')->andReturn(null)->getMock());
+    $report=app(App\Http\Controllers\GepStudentStatisticsDetailController::class);
+    $scope=['term_assignment_id'=>1,'month'=>'2026-11','report_date'=>'2026-12-08','campus_id'=>1];
+    $data=$report->payload(($this->request)($scope,'GET'));
+    expect($data['reportDate'])->toBe('08-Dec-2026')->and($data['signatories']->keys()->all())->toBe([1]);
+    $this->withoutVite();app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
+    $preview=view('gep.student-statistics-detail',$data)->render();
+    expect($preview)->toContain('name="report_date"','data-premium-date-today','report_date=2026-12-08','Prepared By','Approved By','BKK Preparer','BKK Approver')->not->toContain('STD Preparer');
+    expect(strpos($preview,'id="statistics-month"'))->toBeLessThan(strpos($preview,'id="statistics-report-date"'));
+    foreach(['print','pdf'] as $format){
+        $html=$format==='print'?$report->download(($this->request)($scope,'GET'),'print')->getContent():view('gep.student-statistics-detail-pdf',$data)->render();
+        expect($html)->toContain('Phnom Penh, December 08, 2026.','Prepared By','Approved By','BKK Preparer','BKK Approver','BKK Registrar','BKK Director')->not->toContain('STD Preparer');
+    }
+    foreach(['xlsx','xlsx-cen','xlsx-campus'] as $format){
+        $bytes=$report->download(($this->request)($scope,'GET'),$format)->getContent();
+        $path=tempnam(sys_get_temp_dir(),'gep-signatures-');file_put_contents($path,$bytes);$zip=new ZipArchive;
+        try{
+            expect($zip->open($path))->toBeTrue();$xml=$zip->getFromName('xl/worksheets/sheet1.xml');
+            expect(simplexml_load_string($xml))->not->toBeFalse();
+            expect($xml)->toContain('Phnom Penh, December 08, 2026.','Prepared By','Approved By','BKK Preparer','BKK Approver','BKK Registrar','BKK Director','<f>SUM(')->not->toContain('STD Preparer');
+            if(getenv('GEP_STATISTICS_QA'))file_put_contents(storage_path('app/private/gep-statistics-signatories-'.$format.'.xlsx'),$bytes);
+        }finally{$zip->close();unlink($path);}
+    }
+    $all=$report->payload(($this->request)(array_diff_key($scope,['campus_id'=>true]),'GET'));
+    expect(view('gep.student-statistics-detail-print',$all)->render())->toContain('BKK Preparer','STD Preparer','BKK Approver','STD Approver','Phnom Penh, December 08, 2026.','Preah Sihanouk Ville, December 08, 2026.');
+    $default=$report->payload(($this->request)(array_diff_key($scope,['report_date'=>true]),'GET'));
+    expect($default['filters']['report_date'])->toBe(now('Asia/Phnom_Penh')->toDateString());
+    expect(fn()=>$report->payload(($this->request)([...$scope,'report_date'=>'2026-02-30'],'GET')))->toThrow(ValidationException::class);
+    expect($report->payload(($this->request)([...$scope,'report_date'=>'2027-01-01'],'GET'))['grand'])->toBe($data['grand']);
+    ($this->campusUser)();
+    expect($report->payload(($this->request)(array_diff_key($scope,['campus_id'=>true]),'GET'))['signatories']->keys()->all())->toBe([1]);
+    if(getenv('GEP_STATISTICS_QA')){
+        file_put_contents(storage_path('app/private/gep-statistics-signatories.pdf'),$report->download(($this->request)($scope,'GET'),'pdf')->getContent());
+        file_put_contents(storage_path('app/private/gep-statistics-signatories.html'),$preview);
+    }
 });
 
 it('exports CEN statistics with template styled campus rosters and formula totals',function(){

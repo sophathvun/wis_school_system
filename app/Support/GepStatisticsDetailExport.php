@@ -78,6 +78,15 @@ class GepStatisticsDetailExport
             }
             $addRow(['Grand Total','','',...array_values($data['grand']),''],array_fill(0,18,$ids['grand']));$merge('A'.$rn.':C'.$rn);
             foreach(range('D','Q') as $column)$formula($column.$rn,$subtotalRows?'SUM('.implode(',',array_map(fn($r)=>$column.$r,$subtotalRows)).')':'0');
+            $formats=$sx->query('//s:cellXfs')->item(0);$signStyle=$formats->childNodes->item(3)->cloneNode(true);
+            $signStyle->setAttribute('borderId','0');$signStyle->setAttribute('fillId','0');
+            $signStyle->getElementsByTagName('alignment')->item(0)->setAttribute('horizontal','center');
+            $signStyleId=$formats->childNodes->length;$formats->appendChild($signStyle);$formats->setAttribute('count',(string)$formats->childNodes->length);
+            foreach(GepStatisticsSignatories::excelRows($data,18) as $line){
+                $addRow($line['values'],array_fill(0,18,$signStyleId),$line['height']);
+                foreach($line['merges'] as [$first,$last])$merge(chr(65+$first).$rn.':'.chr(65+$last).$rn);
+            }
+            $zip->addFromString('xl/styles.xml',$styles->saveXML());
             $merges->setAttribute('count',(string)$merges->childNodes->length);$xp->query('//s:dimension')->item(0)->setAttribute('ref','A1:R'.$rn);
             $pane=$xp->query('//s:pane')->item(0);$pane->setAttribute('ySplit','5');$pane->setAttribute('topLeftCell','A6');
             $zip->addFromString('xl/worksheets/sheet1.xml',$doc->saveXML());

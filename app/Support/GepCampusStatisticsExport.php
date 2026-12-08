@@ -64,6 +64,7 @@ class GepCampusStatisticsExport extends GepCenStatisticsExport
         ++$rn;$values=['Grand Total','',''];
         foreach($keys as $i=>$key){$col=chr(68+$i);$values[]=['formula'=>$subtotals?'SUM('.implode(',',array_map(fn($r)=>$col.$r,$subtotals)).')':'SUM(0)','value'=>$data['grand'][$key]];}
         $values[]='';$rows.=$this->row($rn,$values,$layout['grandStyles'],$layout['grandHeight']);$merges[]='A'.$rn.':C'.$rn;
+        $this->appendSignatories($data,$rows,$merges,$rn,18);
         return $this->sheet($layout,['A2'=>$data['title'],'A3'=>$data['termLabel']],$rows,$merges,'R',$rn,5,'landscape',(bool)$data['logo']);
     }
 

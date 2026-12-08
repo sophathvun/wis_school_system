@@ -13,4 +13,5 @@ body{font-family:Arial,sans-serif;background:white;margin:0;color:#152b3b}
 @unless($pdfExport??false)@include('partials.national-exam-print-toolbar')@endunless
 <main class="statistics-paper"><header class="gep-statistics-header">@if($logo)<img src="{{ $logo }}" alt="GEP Report Logo">@endif<h1>{{ $title }}</h1><p>{{ $termLabel }}</p></header>
 @include('gep._student-statistics-detail-table')
+@include('gep._statistics-signatories')
 </main></body></html>

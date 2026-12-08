@@ -13,8 +13,8 @@ class GepStudentStatisticsDetailController
     public function payload(Request $request,bool $includeRoster=false,bool $includeMovements=false): array
     {
         abort_unless(GepReportPermissions::allows($request->user(),'student-statistics-detail'),403);
-        $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','month'=>'nullable|date_format:Y-m']);
-        $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get()
+        $filters=$request->validate(['term_assignment_id'=>'nullable|integer|min:1','campus_id'=>'nullable|integer|min:1','month'=>'nullable|date_format:Y-m','report_date'=>'nullable|date_format:Y-m-d']);
+        $campuses=SchoolInfo::with('addressProvince')->where('status',1)->orderBy('campus_name_en')->get()
             ->filter(fn($c)=>GepReportPermissions::allows($request->user(),'student-statistics-detail',(int)$c->id))->values();
         abort_unless($campuses->isNotEmpty(),403);
         if(!empty($filters['campus_id']))abort_unless($campuses->contains('id',(int)$filters['campus_id']),403);
@@ -34,6 +34,7 @@ class GepStudentStatisticsDetailController
         $campuses=$campuses->whereIn('id',$termCampusIds->merge($historyCampusIds)->map(fn($id)=>(int)$id)->unique())->values();
         if(!empty($filters['campus_id'])&&!$campuses->contains('id',(int)$filters['campus_id']))unset($filters['campus_id']);
         $filters['month']??=now('Asia/Bangkok')->format('Y-m');
+        $filters['report_date']??=now('Asia/Phnom_Penh')->toDateString();
         $ids=!empty($filters['campus_id'])?[(int)$filters['campus_id']]:$campuses->pluck('id')->all();
         $records=GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group'])
             ->where('term_assignment_id',$term->id)->whereIn('campus_id',$ids)->get();
@@ -52,7 +53,9 @@ class GepStudentStatisticsDetailController
         $title='Student Statistics for '.CarbonImmutable::parse($filters['month'].'-01')->format('F Y');
         $termLabel=$term->academicYear->academic_year.' / '.$term->term->term_name;
         $logo=app(GepReportBranding::class)->logo();
-        $data=compact('filters','campuses','terms','term','title','termLabel','logo')+$summary;
+        $reportDate=CarbonImmutable::parse($filters['report_date'])->format('d-M-Y');
+        $signatories=\App\Models\GepReportSignatory::whereIn('campus_id',$ids)->get()->keyBy('campus_id');
+        $data=compact('filters','campuses','terms','term','title','termLabel','logo','reportDate','signatories')+$summary;
         if($includeRoster){
             $end=CarbonImmutable::parse($filters['month'].'-01')->endOfMonth()->toDateString();
             $data['listRecords']=$records->filter(fn($record)=>GepStudentStatisticsDetail::includedAt($record,$end))->values();

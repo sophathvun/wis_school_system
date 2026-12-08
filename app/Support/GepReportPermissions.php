@@ -17,6 +17,7 @@ class GepReportPermissions
         'student-statistics' => ['label' => 'Stu. Statistics (Summary)', 'icon' => 'ti-chart-pie'],
         'student-photos' => ['label' => 'Stu. Photos', 'icon' => 'ti-photo'],
         'customize-student-list' => ['label' => 'Customize Stu. List', 'icon' => 'ti-table-options'],
+        'assign-signatories' => ['label' => 'Report Signatories', 'icon' => 'ti-signature'],
     ];
 
     public static function catalog(): array
@@ -26,6 +27,7 @@ class GepReportPermissions
             $rows[] = ['code' => 'gep-reports.'.$key.'.view', 'module' => 'gep-reports.'.$key, 'action' => 'view', 'name' => 'View GEP '.$item['label']];
         }
         foreach(['save-date'=>'Save GEP certificate issue date and course names (term-wide)','assign-numbers'=>'Assign GEP graduation certificate numbers','edit-prefix'=>'Edit GEP certificate prefix for future numbers','edit-template'=>'Edit GEP certificate template (all terms)'] as $action=>$name)$rows[]=['code'=>'gep-reports.graduated-certificates.'.$action,'module'=>'gep-reports.graduated-certificates','action'=>$action,'name'=>$name];
+        foreach(['filter'=>'Filter GEP report signatories by permitted campus','assign'=>'Assign GEP report signatories within permitted campuses','edit'=>'Edit GEP report signatories within permitted campuses'] as $action=>$name)$rows[]=['code'=>'gep-reports.assign-signatories.'.$action,'module'=>'gep-reports.assign-signatories','action'=>$action,'name'=>$name];
         return $rows;
     }
 

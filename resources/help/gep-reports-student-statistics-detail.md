@@ -1,5 +1,9 @@
 ## Prepare the statistics
 
+Choose **Report Date** after **Report Month**. The calendar supports typed dates and **Today**. Report Date defaults to today and appears in the preview, A4 print, Excel statistics sheets, and PDF. It does not change the student-count cutoff: Report Month still controls the statistics.
+
+**Prepared By** and **Approved By**, including their positions, come from **GEP Reports > Report Signatories** for each reported campus. All-campus output shows each campus's own signatories. Missing assignments display a dash. Changes to these assignments require the separate signatory permissions.
+
 1. Open **GEP Reports > Stu. Statistics (Detail)**.
 2. Select an **Academic Year / Term** and **Report Month**.
 3. Select a **Campus**, or leave **All campuses** selected to include every campus your account can access.

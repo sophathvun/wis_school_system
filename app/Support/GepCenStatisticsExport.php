@@ -96,7 +96,25 @@ class GepCenStatisticsExport
         $values=['Grand Total',''];++$rn;
         foreach($keys as $index=>$key){$col=chr(67+$index);$values[]=['formula'=>$subtotals?'SUM('.implode(',',array_map(fn($n)=>$col.$n,$subtotals)).')':'SUM(0)','value'=>$data['grand'][$key]];}
         $values[]='';$values[]='';$rows.=$this->row($rn,$values,$layout['grandStyles'],$layout['grandHeight']);$merges[]='A'.$rn.':B'.$rn;
+        $this->appendSignatories($data,$rows,$merges,$rn,16);
         return $this->sheet($layout,['A6'=>$data['title'],'A7'=>$data['termLabel']],$rows,$merges,'P',$rn,9,'landscape',(bool)$data['logo']);
+    }
+
+    protected function appendSignatories(array $data,string &$rows,array &$merges,int &$rn,int $columns): void
+    {
+        $styles=new DOMDocument;$styles->loadXML($this->layout['styles']);$xp=new DOMXPath($styles);$xp->registerNamespace('s',self::NS);
+        $formats=$xp->query('//s:cellXfs')->item(0);$format=$formats->childNodes->item(66)->cloneNode(true);
+        $format->setAttribute('borderId','0');$format->setAttribute('fillId','0');
+        $alignment=$format->getElementsByTagName('alignment')->item(0);
+        if(!$alignment){$alignment=$styles->createElementNS(self::NS,'alignment');$format->appendChild($alignment);}
+        $alignment->setAttribute('horizontal','center');$alignment->setAttribute('vertical','center');$alignment->setAttribute('wrapText','1');
+        $styleId=$formats->childNodes->length;$formats->appendChild($format);$formats->setAttribute('count',(string)$formats->childNodes->length);
+        $this->layout['styles']=$styles->saveXML();$cellStyles=[];
+        for($column=0;$column<$columns;$column++)$cellStyles[chr(65+$column)]=$styleId;
+        foreach(GepStatisticsSignatories::excelRows($data,$columns) as $line){
+            $rows.=$this->row(++$rn,$line['values'],$cellStyles,$line['height']);
+            foreach($line['merges'] as [$first,$last])$merges[]=chr(65+$first).$rn.':'.chr(65+$last).$rn;
+        }
     }
 
     private function roster(array $data,string $campus,$records): array
