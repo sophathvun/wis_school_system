@@ -2,6 +2,8 @@
 use Illuminate\Support\Facades\Route;
 Route::get('/wmi/register/{token}',[\App\Http\Controllers\WmiOnlineController::class,'form'])->middleware('throttle:60,1')->name('wmi-public.form');
 Route::post('/wmi/register/{token}',[\App\Http\Controllers\WmiOnlineController::class,'submit'])->middleware('throttle:8,1')->name('wmi-public.submit');
+Route::post('/wmi/register/{token}/student-lookup',[\App\Http\Controllers\WmiOnlineController::class,'lookup'])->middleware('throttle:12,1')->name('wmi-public.lookup');
+Route::get('/wmi/register/{token}/payment-qr',[\App\Http\Controllers\WmiOnlineController::class,'paymentQr'])->middleware('throttle:60,1')->name('wmi-public.payment-qr');
 Route::get('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'status'])->middleware('throttle:60,1')->name('wmi-public.status');
 Route::post('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'resubmit'])->middleware('throttle:8,1')->name('wmi-public.resubmit');
 use App\Http\Controllers\AcademicYearController;

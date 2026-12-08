@@ -18,6 +18,7 @@ beforeEach(function(){
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
+    (require database_path('migrations/2026_12_08_000023_add_wmi_online_payment_qr.php'))->up();
     $this->grants=['payment'=>true,'confirm'=>true,'update'=>true,'view'=>true];
     $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturnUsing(function($user,$code){
         if(!$user)return false;
@@ -38,7 +39,9 @@ it('accepts public applications privately and only creates a candidate after pay
     ($this->submit)()->assertRedirect(route('wmi-public.status',$this->token));
     $application=WmiOnlineApplication::sole();
     expect($application->status)->toBe('pending_review')->and(WmiRegistration::count())->toBe(0)->and($application->token_hash)->toBe(hash('sha256',$this->token));
-    $this->get(route('wmi-public.status',$this->token))->assertOk()->assertHeader('Cache-Control','no-store, private')->assertSee('Pending payment review')->assertDontSee($application->receipt_path);
+    $this->get(route('wmi-public.status',$this->token))->assertOk()->assertHeader('Cache-Control','no-store, private')->assertSee('Pending payment review')
+        ->assertSee('Application Submitted Successfully')->assertSee('Application Reference')->assertSee($application->reference)
+        ->assertSee('You do not need to submit it again.')->assertDontSee('data-online-form',false)->assertDontSee($application->receipt_path);
     $this->get(route('wmi-public.status',str_repeat('b',64)))->assertNotFound();
     $this->get(route('wmi-management.online.receipt',$application))->assertRedirect();
     $this->actingAs($this->actor);
@@ -88,6 +91,33 @@ it('blocks duplicate identities and makes browser retries idempotent',function()
         ->and(Storage::disk('local')->allFiles('wmi-online-receipts'))->toHaveCount(1);
 });
 
+it('flags matching names and birth dates across schools for staff without exposing other applications publicly',function(){
+    ($this->submit)()->assertRedirect();$first=WmiOnlineApplication::sole();
+    ($this->submit)(['private_token'=>str_repeat('b',64),'school_name'=>'Different School','student_name'=>' online   student '])->assertRedirect();
+    $second=WmiOnlineApplication::latest('id')->first();
+    $matches=\App\Support\WmiOnlineDuplicateReview::matches(collect([$first,$second]));
+    expect($matches[$first->id])->toHaveCount(1)->and($matches[$first->id][0]['reference'])->toBe($second->reference);
+    expect($matches[$second->id])->toHaveCount(1)->and(WmiOnlineApplication::count())->toBe(2);
+    $this->get(route('wmi-public.status',$this->token))->assertOk()->assertDontSee('Possible Duplicate Application')->assertDontSee($second->reference);
+    $this->actingAs($this->actor);
+    $this->get(route('wmi-management.online.show',$first))->assertOk()->assertSee('Possible Duplicate Application')->assertSee($second->reference)->assertSee('Different School');
+    $second->update(['information'=>[...$second->information,'date_of_birth'=>'2014-01-02']]);
+    expect(\App\Support\WmiOnlineDuplicateReview::matches(collect([$first]))[$first->id])->toBeEmpty();
+    $year=WmiYear::create(['year'=>2028]);$second->update(['wmi_year_id'=>$year->id,'information'=>[...$second->information,'date_of_birth'=>$first->information['date_of_birth']]]);
+    expect(\App\Support\WmiOnlineDuplicateReview::matches(collect([$first]))[$first->id])->toBeEmpty();
+});
+
+it('flags existing candidates but excludes the applications own confirmed candidate',function(){
+    ($this->submit)();$application=WmiOnlineApplication::sole();
+    $registration=WmiRegistration::create(['wmi_year_id'=>$this->year->id,'reference'=>'WMI-EXISTING',
+        'wmi_exam_center_id'=>$this->center->id,'campus_study'=>'OTHER','campus_registered'=>'Online',
+        'student_source'=>'other','student_name'=>'Online   Student','date_of_birth'=>'2015-01-02','gender'=>'F','grade_contest'=>'5','current_grade'=>'5A','phone_number'=>'012345678']);
+    $matches=\App\Support\WmiOnlineDuplicateReview::matches(collect([$application]))[$application->id];
+    expect($matches)->toHaveCount(1)->and($matches[0]['type'])->toBe('registration');
+    $application->update(['wmi_registration_id'=>$registration->id,'status'=>'confirmed']);
+    expect(\App\Support\WmiOnlineDuplicateReview::matches(collect([$application]))[$application->id])->toBeEmpty();
+});
+
 it('enforces publishing dates file type consent and matching exam year',function(){
     $this->setting->update(['enabled'=>false]);($this->submit)()->assertForbidden();$this->setting->update(['enabled'=>true,'opens_at'=>now()->addDay()]);($this->submit)()->assertForbidden();
     $this->setting->update(['opens_at'=>null,'closes_at'=>now()->subMinute()]);($this->submit)()->assertForbidden();$this->setting->update(['closes_at'=>null]);
@@ -116,11 +146,11 @@ it('keeps rejection terminal and refuses duplicate candidates created during rev
 
 it('verifies Western ID birth date and campus without exposing student data and preserves WIS records',function(){
     $campus=SchoolInfo::create(['campus_name_en'=>'STD','status'=>1]);
-    $student=Student::create(['student_id'=>'WIS123','full_name_en'=>'PRIVATE WIS NAME','gender'=>'M','date_of_birth'=>'2015-01-02']);
+    $student=Student::create(['student_id'=>'13130066','full_name_en'=>'PRIVATE WIS NAME','gender'=>'M','date_of_birth'=>'2015-01-02']);
     StudentEnrollment::create(['student_id'=>$student->id,'campus_id'=>$campus->id]);
     $this->get(route('wmi-public.form',$this->setting->public_token))->assertDontSee('PRIVATE WIS NAME');
-    ($this->submit)(['student_source'=>'western','student_code'=>'WIS123','campus_id'=>$campus->id,'date_of_birth'=>'2016-01-02'])->assertSessionHasErrors('student_code');
-    ($this->submit)(['student_source'=>'western','student_code'=>'WIS123','campus_id'=>$campus->id])->assertRedirect();
+    ($this->submit)(['student_source'=>'western','student_code'=>'13130066','campus_id'=>$campus->id,'date_of_birth'=>'2016-01-02'])->assertSessionHasErrors('student_code');
+    ($this->submit)(['student_source'=>'western','student_code'=>'13130066','campus_id'=>$campus->id])->assertRedirect();
     $application=WmiOnlineApplication::sole();$this->actingAs($this->actor);$url=route('wmi-management.online.review',$application);
     $this->post($url,['stage'=>'accountant','action'=>'verify']);$this->post($url,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
     expect(WmiRegistration::sole()->campus_study)->toBe('STD')->and(WmiRegistration::sole()->school->name_en)->toBe('WESTERN INTERNATIONAL SCHOOL')
@@ -136,4 +166,74 @@ it('saves year specific settings generates a real QR and registers review permis
         ->and(DB::table('access_permissions')->where('code','wmi-management.preliminary-round.online-applications.confirm')->exists())->toBeTrue();
     $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'online-registration']))->assertOk()->assertSee('Download QR');
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications']))->assertOk()->assertSee('Online Applications');
+});
+
+
+it('looks up numeric Western IDs and returns only registration identity from the latest eligible placement',function(){
+    Schema::table('tb_student',fn(Blueprint $t)=>$t->string('photo_path')->nullable());
+    Schema::table('tb_student_enrollment',fn(Blueprint $t)=>$t->unsignedBigInteger('group_id')->nullable());
+    Schema::create('tb_group',function(Blueprint $t){$t->id();$t->string('group_name');$t->timestamps();$t->softDeletes();});
+    Storage::fake('public');Storage::disk('public')->put('students/test.jpg','photo fixture');
+    $group=\App\Models\SchoolGroup::create(['group_name'=>'Morning']);
+    $campus=SchoolInfo::create(['campus_name_en'=>'STD','status'=>1]);
+    $student=Student::create(['student_id'=>'0013130066','photo_path'=>'students/test.jpg','full_name_en'=>'WESTERN STUDENT','full_name_kh'=>'សិស្ស','gender'=>'female','date_of_birth'=>'2015-01-02','home_phone'=>'012345678','email'=>'private@example.com']);
+    $grade=\App\Models\Grade::create(['grade'=>'Grade 3']);$class=\App\Models\SchoolClass::create(['class_name'=>'A']);
+    $year=\App\Models\AcademicYear::create(['academic_year'=>'2026-2027']);
+    StudentEnrollment::create(['student_id'=>$student->id,'campus_id'=>$campus->id,'academic_year_id'=>$year->id,'grade_id'=>$grade->id,'class_id'=>$class->id,'group_id'=>$group->id]);
+    StudentEnrollment::create(['student_id'=>$student->id,'campus_id'=>$campus->id,'academic_year_id'=>$year->id,'enrollment_status'=>'cancelled']);
+    $url=route('wmi-public.lookup',$this->setting->public_token);
+    $this->postJson($url,['student_code'=>'0013130066'])->assertOk()->assertHeader('Cache-Control','no-store, private')
+        ->assertExactJson(['student'=>['student_code'=>'0013130066','student_name'=>'WESTERN STUDENT','student_name_kh'=>'សិស្ស','date_of_birth'=>'2015-01-02','gender'=>'F','current_grade'=>'3A','campus_study'=>'STD','campus_id'=>$campus->id,'academic_year'=>'2026-2027','grade_group'=>'3A - Morning','photo_url'=>Storage::disk('public')->url('students/test.jpg')]]);
+    $this->postJson($url,['student_code'=>'99999999'])->assertUnprocessable()->assertJsonPath('message','No matching student found. Please check your Student ID or contact the WMI team.')->assertDontSee('WESTERN STUDENT');
+    $this->postJson($url,['student_code'=>'WIS123'])->assertUnprocessable()->assertJsonStructure(['errors'=>['student_code']]);
+    $this->setting->update(['enabled'=>false]);
+    $this->postJson($url,['student_code'=>'0013130066'])->assertForbidden();
+});
+
+it('formats Cambodia contact numbers and rejects invalid phone and Telegram values',function(){
+    ($this->submit)(['phone_number'=>'+855 12 989 989','telegram_number'=>'0978989898'])->assertRedirect()->assertSessionHasNoErrors();
+    $info=WmiOnlineApplication::sole()->information;
+    expect($info['phone_number'])->toBe('012 989 989')->and($info['telegram_number'])->toBe('097 898 9898');
+    ($this->submit)(['private_token'=>str_repeat('c',64),'student_name'=>'INVALID CONTACT','phone_number'=>'1234','telegram_number'=>'@name'])->assertSessionHasErrors(['phone_number','telegram_number']);
+    ($this->submit)(['private_token'=>str_repeat('d',64),'student_source'=>'western','student_code'=>'12abc'])->assertSessionHasErrors('student_code');
+});
+
+
+it('shows configured exam schedule registration window and STD school address above student information',function(){
+    Schema::table('wmi_years',function(Blueprint $t){$t->date('contest_date')->nullable();$t->string('exam_start')->nullable();$t->string('exam_end')->nullable();});
+    Schema::table('tb_school_info',function(Blueprint $t){$t->string('address_en')->nullable();$t->string('google_map_url')->nullable();});
+    $this->year->update(['contest_date'=>'2027-02-07','exam_start'=>'09:00:00','exam_end'=>'10:20:00']);
+    $this->setting->update(['opens_at'=>now()->subDay(),'closes_at'=>now()->addDay()]);
+    $campus=SchoolInfo::create(['campus_name_en'=>'STD','status'=>1,'address_en'=>'STD ADDRESS FROM SCHOOL INFORMATION','google_map_url'=>'https://maps.google.com/?q=STD']);
+    WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'WIS-Preah Sihanouk Ville Campus','name_key'=>'shv','location'=>'Sihanouk Ville']);
+    SchoolInfo::create(['campus_name_en'=>'SHV','status'=>1,'address_en'=>'SHV SCHOOL ADDRESS','google_map_url'=>'https://maps.google.com/?q=SHV']);
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertSee('SHV SCHOOL ADDRESS')->assertSee('https://maps.google.com/?q=SHV',false)
+        ->assertSeeInOrder(['WMI Preliminary Registration 2027','Who can join?','February 07, 2027','09:00 AM - 10:20 AM','STD ADDRESS FROM SCHOOL INFORMATION','View on Google Maps','$25.00','Registration Period','Student Information'])
+        ->assertSee('https://maps.google.com/?q=STD',false)
+        ->assertSee($this->setting->opens_at->timezone('Asia/Phnom_Penh')->format('F d, Y'));
+    $campus->update(['google_map_url'=>'javascript:alert(1)']);
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertDontSee('javascript:alert(1)',false);
+});
+
+
+it('uploads replaces and serves the payment QR for public preview and download with settings permissions',function(){
+    $url=route('wmi-management.online.settings',$this->year);
+    $this->actingAs($this->actor);
+    $this->post($url,['_method'=>'PUT','enabled'=>1,'payment_qr'=>UploadedFile::fake()->image('payment.png')])->assertRedirect()->assertSessionHasNoErrors();
+    $first=$this->setting->fresh()->payment_qr_path;expect($first)->not->toBeNull();Storage::disk('local')->assertExists($first);expect(pathinfo($first,PATHINFO_EXTENSION))->toBe('webp');
+    expect(getimagesizefromstring(Storage::disk('local')->get($first))['mime'])->toBe('image/webp');
+    auth()->logout();$public=route('wmi-public.payment-qr',$this->setting->public_token);
+    $this->get($public)->assertOk()->assertHeader('Content-Type','image/webp');
+    $download=$this->get($public.'?download=1');expect(getimagesizefromstring($download->getContent())['mime'])->toBe('image/jpeg');$download->assertOk()->assertHeader('Content-Type','image/jpeg')->assertDownload('WMI-2027-Payment-QR.jpg');
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertSee('data-payment-dialog',false)->assertSee('Download Payment QR (JPG)')->assertSee('<details open',false)->assertSee('Collapse')->assertSee('Expand');
+    $this->get(route('wmi-public.payment-qr','invalid'))->assertNotFound();
+    $this->actingAs($this->actor);$this->grants['update']=false;
+    $this->post($url,['_method'=>'PUT','enabled'=>1,'payment_qr'=>UploadedFile::fake()->image('blocked.png')])->assertForbidden();
+    $this->grants['update']=true;
+    $this->post($url,['_method'=>'PUT','enabled'=>1,'payment_qr'=>UploadedFile::fake()->create('bad.svg',1,'image/svg+xml')])->assertSessionHasErrors('payment_qr');
+    expect($this->setting->fresh()->payment_qr_path)->toBe($first);
+    $this->post($url,['_method'=>'PUT','enabled'=>1,'payment_qr'=>UploadedFile::fake()->image('replacement.jpg')])->assertRedirect()->assertSessionHasNoErrors();
+    Storage::disk('local')->assertMissing($first);Storage::disk('local')->assertExists($this->setting->fresh()->payment_qr_path);
+    $saved=$this->setting->fresh()->payment_qr_path;
+    $this->put($url,['enabled'=>1])->assertRedirect();expect($this->setting->fresh()->payment_qr_path)->toBe($saved);
 });

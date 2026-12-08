@@ -15,22 +15,35 @@ class WmiOnlineController
     {
         $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id'],'status'=>['nullable',Rule::in(array_keys(WmiOnlineRegistration::STATUSES))],'q'=>['nullable','string','max:100']]);
         $years=WmiYear::orderByDesc('year')->get();$year=$request->filled('wmi_year_id')?$years->firstWhere('id',$request->integer('wmi_year_id')):$years->first();
-        return ['onlineYears'=>$years,'onlineYear'=>$year,'onlineSetting'=>$year?WmiOnlineSetting::where('wmi_year_id',$year->id)->first():null,
+        $result=['onlineYears'=>$years,'onlineYear'=>$year,'onlineSetting'=>$year?WmiOnlineSetting::where('wmi_year_id',$year->id)->first():null,
             'onlineStatuses'=>WmiOnlineRegistration::STATUSES,
             'applications'=>$tab==='online-applications'?WmiOnlineApplication::with('year')->when($year,fn($q)=>$q->where('wmi_year_id',$year->id))->when(!$year,fn($q)=>$q->whereRaw('1=0'))
                 ->when($request->filled('status'),fn($q)=>$q->where('status',$request->query('status')))
                 ->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('reference','like','%'.$request->query('q').'%')->orWhere('information->student_name','like','%'.$request->query('q').'%')))
                 ->latest('id')->paginate(20)->withQueryString():null];
+        $result['onlineDuplicateMatches']=\App\Support\WmiOnlineDuplicateReview::matches($result['applications']?->getCollection()??collect());
+        return $result;
     }
     public function settings(Request $request,WmiYear $year)
     {
         abort_unless(WmiPermissions::current('settings.online-registration.update'),403);
-        $data=$request->validate(['enabled'=>['required','boolean'],'opens_at'=>['nullable','date'],'closes_at'=>['nullable','date','after:opens_at'],'instructions'=>['nullable','string','max:5000'],'payment_instructions'=>['nullable','string','max:5000']]);
+        $data=$request->validate(['enabled'=>['required','boolean'],'opens_at'=>['nullable','date'],'closes_at'=>['nullable','date','after:opens_at'],'instructions'=>['nullable','string','max:5000'],'payment_instructions'=>['nullable','string','max:5000'],'payment_qr'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120']]);
         foreach(['opens_at','closes_at'] as $field)$data[$field]=filled($data[$field]??null)?\Carbon\Carbon::parse($data[$field],'Asia/Phnom_Penh')->utc():null;
-        DB::transaction(function()use($year,$data){
-            WmiYear::whereKey($year->id)->lockForUpdate()->firstOrFail();
-            $setting=WmiOnlineSetting::firstOrCreate(['wmi_year_id'=>$year->id],['public_token'=>Str::random(48)]);$setting->update($data);
-        });
+        $file=$request->file('payment_qr');unset($data['payment_qr']);$newPath=null;$oldPath=null;
+        try{
+            if($file){
+                $bytes=\App\Services\WmiPaymentQrImage::webp($file->getContent());
+                $newPath='wmi-online-payment-qr/'.Str::uuid().'.webp';
+                abort_unless(Storage::disk('local')->put($newPath,$bytes),500,'Unable to save the payment QR image.');
+                $data['payment_qr_path']=$newPath;
+            }
+            DB::transaction(function()use($year,$data,&$oldPath){
+                WmiYear::whereKey($year->id)->lockForUpdate()->firstOrFail();
+                $setting=WmiOnlineSetting::firstOrCreate(['wmi_year_id'=>$year->id],['public_token'=>Str::random(48)]);
+                $oldPath=$setting->payment_qr_path;$setting->update($data);
+            });
+        }catch(\Throwable $error){if($newPath)Storage::disk('local')->delete($newPath);throw $error;}
+        if($newPath&&$oldPath&&$oldPath!==$newPath)Storage::disk('local')->delete($oldPath);
         return back()->with('success','Online registration settings saved.');
     }
     public function qr(WmiOnlineSetting $setting)
@@ -40,16 +53,60 @@ class WmiOnlineController
         return response((new \BaconQrCode\Writer($renderer))->writeString(route('wmi-public.form',$setting->public_token)),200,
             ['Content-Type'=>'image/svg+xml','Content-Disposition'=>'inline; filename="wmi-'.$setting->year->year.'-registration-qr.svg"','Cache-Control'=>'private, no-store']);
     }
+    public function paymentQr(Request $request,string $token)
+    {
+        $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();
+        $path=$setting->payment_qr_path;
+        abort_unless($path&&Storage::disk('local')->exists($path),404);
+        $name='WMI-'.$setting->year->year.'-Payment-QR.'.pathinfo($path,PATHINFO_EXTENSION);
+        $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'];
+        if($request->boolean('download')){
+            $bytes=\App\Services\WmiPaymentQrImage::jpg(Storage::disk('local')->get($path));
+            return response($bytes,200,$headers+['Content-Type'=>'image/jpeg','Content-Disposition'=>'attachment; filename="WMI-'.$setting->year->year.'-Payment-QR.jpg"']);
+        }
+        return Storage::disk('local')->response($path,$name,$headers);
+    }
     public function form(string $token)
     {
         $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();
         return $this->publicView($setting,null,Str::random(64));
     }
+    public function lookup(Request $request,string $token)
+    {
+        $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();
+        $correctionToken=(string)$request->input('private_token','');
+        $canCorrect=preg_match('/^[A-Za-z0-9]{64}$/',$correctionToken)
+            && WmiOnlineApplication::where('wmi_year_id',$setting->wmi_year_id)->where('token_hash',hash('sha256',$correctionToken))->where('status','needs_correction')->exists();
+        abort_unless($setting->isOpen()||$canCorrect,403,'Online registration is closed.');
+        $data=$request->validate(['student_code'=>['required','string','max:80','regex:/^[0-9]+$/']]);
+        // Return only the identity fields needed for this registration form.
+        $enrollment=\App\Models\StudentEnrollment::with(['student','campus','grade','schoolClass','academicYear','schoolGroup'])
+            ->whereHas('student',fn($q)=>$q->where('student_id',$data['student_code']))
+            ->whereHas('campus',fn($q)=>$q->where('status',1))
+            ->whereNotIn('enrollment_status',['cancelled','promotion_cancelled'])
+            ->orderByDesc('academic_year_id')->orderByDesc('id')->first();
+        if(!$enrollment)return response()->json(['message'=>'No matching student found. Please check your Student ID or contact the WMI team.'],422)
+            ->header('Cache-Control','private, no-store');
+        $profile=WmiRegistrationController::enrollmentData($enrollment);
+        return response()->json(['student'=>collect($profile)->only(['student_code','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study'])->all()+['campus_id'=>$enrollment->campus_id,'academic_year'=>$profile['academic_year'],
+                'grade_group'=>implode(' - ',array_filter([$profile['current_grade'],$enrollment->schoolGroup?->group_name])),
+                'photo_url'=>$enrollment->student->photo_path && Storage::disk('public')->exists($enrollment->student->photo_path)?Storage::disk('public')->url($enrollment->student->photo_path):null]])
+            ->header('Cache-Control','private, no-store');
+    }
     private function publicView(WmiOnlineSetting $setting,?WmiOnlineApplication $application,string $token)
     {
+        $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
+        $centers=WmiExamCenter::where('wmi_year_id',$setting->wmi_year_id)->orderBy('location')->orderBy('name')->get();
+        $normalize=fn($name)=>strtolower(preg_replace('/[^a-z0-9]/i','',preg_replace('/western international school|\bwis\b|campus/i','',(string)$name)));
+        foreach($centers as $center){
+            $key=$normalize($center->name);
+            $code=match($key){'stadium'=>'std','preahsihanoukville','preahsihanouk','sihanoukville'=>'shv',default=>$key};
+            $matches=$campuses->filter(fn($campus)=>$normalize($campus->campus_name_en)===$code);
+            $center->setRelation('registrationCampus',$matches->count()===1?$matches->first():null);
+        }
         return response()->view('wmi.online-public',['setting'=>$setting,'application'=>$application,'privateToken'=>$token,
-            'centers'=>WmiExamCenter::where('wmi_year_id',$setting->wmi_year_id)->orderBy('location')->orderBy('name')->get(),
-            'campuses'=>SchoolInfo::where('status',1)->orderBy('campus_name_en')->get(),'statuses'=>WmiOnlineRegistration::STATUSES,
+            'centers'=>$centers,
+            'campuses'=>$campuses,'statuses'=>WmiOnlineRegistration::STATUSES,
             'canSubmit'=>$application?$application->status==='needs_correction':$setting->isOpen()])
             ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer')->header('X-Robots-Tag','noindex, nofollow');
     }
@@ -87,6 +144,7 @@ class WmiOnlineController
     {
         abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
         return response()->view('wmi.online-review',['application'=>$application->load(['events.user','year','verifier','confirmer']),'statuses'=>WmiOnlineRegistration::STATUSES,
+            'duplicateMatches'=>\App\Support\WmiOnlineDuplicateReview::matches(collect([$application]))[$application->id]??[],
             'center'=>WmiExamCenter::find($application->information['wmi_exam_center_id'])])->header('Cache-Control','private, no-store');
     }
     public function receipt(WmiOnlineApplication $application)

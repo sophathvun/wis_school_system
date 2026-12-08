@@ -4,7 +4,7 @@
         @include('wmi._online-alerts')
         <form method="get" class="mb-4"><input type="hidden" name="tab" value="online-registration"><div class="d-flex gap-2 align-items-center"><div class="premium-form-field flex-grow-1"><label class="form-label" for="online-year">WMI Year</label><select class="form-select" name="wmi_year_id" id="online-year">@foreach($onlineYears as $year)<option value="{{ $year->id }}" @selected($onlineYear?->id===$year->id)>WMI {{ $year->year }}</option>@endforeach</select></div><button class="btn btn-outline-primary text-nowrap">Select Year</button></div></form>
         @if($onlineYear)
-        <div class="row g-4"><div class="col-lg-8"><form method="post" action="{{ route('wmi-management.online.settings',$onlineYear) }}" data-wmi-online-settings>@csrf @method('put')
+        <div class="row g-4"><div class="col-lg-8"><form method="post" action="{{ route('wmi-management.online.settings',$onlineYear) }}" data-wmi-online-settings enctype="multipart/form-data">@csrf @method('put')
             <fieldset @disabled(!\App\Support\WmiPermissions::current('settings.online-registration.update'))>
             <div class="premium-form-field mb-3"><label class="form-label" for="online-enabled">Registration availability</label><select class="form-select" name="enabled" id="online-enabled"><option value="0">Closed</option><option value="1" @selected(old('enabled',$onlineSetting?->enabled))>Open for applications</option></select></div>
             <p class="form-hint mb-3">Opening and closing times use Cambodia time (UTC+7). Leave both fields blank for no date limit.</p>
@@ -20,6 +20,13 @@
                 @endforeach
             </div>
             @foreach(['instructions'=>'Registration instructions','payment_instructions'=>'Payment instructions / bank details / fee'] as $field=>$label)<div class="premium-form-field mb-3"><label class="form-label" for="online-{{ $field }}">{{ $label }}</label><textarea class="form-control" id="online-{{ $field }}" name="{{ $field }}" rows="4" maxlength="5000">{{ old($field,$onlineSetting?->$field) }}</textarea></div>@endforeach
+            <div class="wmi-payment-upload mb-3" data-payment-drop>
+                <label class="form-label" for="online-payment-qr">Payment QR Code</label>
+                <label class="wmi-payment-drop" for="online-payment-qr"><i class="ti ti-cloud-upload" aria-hidden="true"></i><strong>Drag &amp; drop your payment QR image</strong><span>or click to browse ? JPG, PNG or WebP ? Up to 5 MB</span><input type="file" id="online-payment-qr" name="payment_qr" accept="image/jpeg,image/png,image/webp" data-payment-file></label>
+                <p class="form-hint mt-2">Saved as WebP. Applicants download a JPG copy.</p>
+                <p class="small text-danger mt-2" data-payment-error role="alert" hidden></p>
+                <div class="wmi-payment-preview" data-payment-preview @if(!$onlineSetting?->payment_qr_path) hidden @endif><img data-payment-image @if($onlineSetting?->payment_qr_path) src="{{ route('wmi-public.payment-qr',$onlineSetting->public_token) }}" @endif alt="Payment QR preview"><span data-payment-filename>Current payment QR</span></div>
+            </div>
             <button class="btn btn-primary">Save Settings</button></fieldset>
         </form></div><div class="col-lg-4"><div class="border rounded p-3 text-center">
             @if($onlineSetting)

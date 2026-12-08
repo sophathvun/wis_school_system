@@ -14,24 +14,34 @@ class WmiOnlineRegistration
 
     public function information(array $input,int $year): array
     {
+        foreach(['phone_number','telegram_number'] as $field){
+            $raw=preg_replace('/[\s().-]+/','',(string)($input[$field]??''));
+            $raw=preg_replace('/^(?:\+?855|00855)/','0',$raw);
+            $value=\App\Support\PhoneNumber::formatCambodian($raw);
+            $input[$field]=$value===''?null:$value;
+        }
         $data=Validator::make($input,[
-            'student_source'=>['required','in:western,other'],'student_code'=>['nullable','string','max:80','required_if:student_source,western'],
+            'student_source'=>['required','in:western,other'],'student_code'=>['nullable','string','max:80','required_if:student_source,western','regex:/^[0-9]+$/'],
             'student_name'=>['required','string','max:150'],'student_name_kh'=>['nullable','string','max:150'],
             'date_of_birth'=>['required','date_format:Y-m-d','before:today'],'gender'=>['required','in:M,F'],
             'current_grade'=>['required','string','max:30'],'grade_contest'=>['required',Rule::in(\App\Http\Controllers\WmiRegistrationController::GRADES)],
             'campus_id'=>['nullable','integer','required_if:student_source,western',Rule::exists('tb_school_info','id')->where('status',1)],
             'school_name'=>['nullable','string','max:150','required_if:student_source,other'],'school_type'=>['nullable','in:Private,Public','required_if:student_source,other'],
             'wmi_exam_center_id'=>['required','integer',Rule::exists('wmi_exam_centers','id')->where('wmi_year_id',$year)],
-            'phone_number'=>['required','string','max:40','regex:/^[+0-9 ()\-]{6,40}$/'],'telegram_number'=>['nullable','string','max:40'],
+            'phone_number'=>['required','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],'telegram_number'=>['nullable','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],
             'email_address'=>['nullable','email','max:150'],
         ])->validate();
         $data['student_name']=trim($data['student_name']);$data['enrollment_id']=null;
         if($data['student_source']==='western'){
-            // Verify without returning any stored student or family information to the public.
+            // Recheck the identity on submission; never trust the browser auto-filled fields.
             $student=Student::where('student_id',trim($data['student_code']))->whereDate('date_of_birth',$data['date_of_birth'])->first();
             $enrollment=$student?StudentEnrollment::where('student_id',$student->id)->where('campus_id',$data['campus_id'])
                 ->whereNotIn('enrollment_status',['cancelled','promotion_cancelled'])->orderByDesc('academic_year_id')->orderByDesc('id')->first():null;
             if(!$enrollment)throw ValidationException::withMessages(['student_code'=>'Please check the Western Student ID, date of birth and campus. Contact the WMI team if they do not match.']);
+            $canonical=\App\Http\Controllers\WmiRegistrationController::enrollmentData($enrollment);
+            foreach(['student_name','student_name_kh','date_of_birth','gender','current_grade'] as $field){
+                if(filled($canonical[$field]??null))$data[$field]=$canonical[$field];
+            }
             $data['enrollment_id']=$enrollment->id;$data['student_code']=$student->student_id;
             $data['school_name']='WESTERN INTERNATIONAL SCHOOL';$data['school_type']='Private';
             $data['campus_study']=SchoolInfo::findOrFail($data['campus_id'])->campus_name_en;

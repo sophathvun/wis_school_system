@@ -4,6 +4,15 @@
 <div class="container-xl py-3">
     <a href="{{ route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]) }}" class="btn btn-outline-secondary mb-3">Back to Online Applications</a>
     @include('wmi._online-alerts')
+    @if(!empty($duplicateMatches))
+    <section class="alert alert-warning" role="alert"><h2 class="h4">Possible Duplicate Application</h2>
+        <p>Another record in this WMI year has the same English name and date of birth. School names may differ. Compare the records before verifying payment or confirming registration.</p>
+        <ul class="mb-0">@foreach($duplicateMatches as $match)<li>
+            @if($match['type']==='application')<a href="{{ route('wmi-management.online.show',$match['id']) }}">{{ $match['reference'] }}</a> — {{ $match['school'] }} — {{ $statuses[$match['status']]??$match['status'] }}
+            @else{{ $match['reference'] }} — Registered candidate @endif
+        </li>@endforeach</ul>
+    </section>
+    @endif
     <div class="card mb-3"><div class="card-header"><div><div class="page-pretitle">WMI {{ $application->year->year }}</div><h1 class="card-title">{{ $application->information['student_name'] }}</h1><span class="text-secondary">{{ $application->reference }}</span></div><span class="badge bg-azure-lt ms-auto">{{ $statuses[$application->status] }}</span></div><div class="card-body"><div class="row g-3">
         @foreach(['student_source'=>'Student Source','student_code'=>'Western Student ID','student_name'=>'English Name','student_name_kh'=>'Khmer Name','gender'=>'Gender','date_of_birth'=>'Date of Birth','current_grade'=>'Current Grade / Class','grade_contest'=>'Contest Grade','school_name'=>'School','school_type'=>'School Type','campus_study'=>'Campus Study','phone_number'=>'Phone','telegram_number'=>'Telegram','email_address'=>'Email'] as $field=>$label)<div class="col-md-4"><div class="text-secondary small">{{ $label }}</div><strong>{{ $application->information[$field]??'—' }}</strong></div>@endforeach
         <div class="col-md-4"><div class="text-secondary small">Exam At / Center</div><strong>{{ $center?->location }} / {{ $center?->name }}</strong></div>
