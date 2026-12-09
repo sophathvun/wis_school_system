@@ -27,6 +27,7 @@ class WmiOnlineRegistration
             'current_grade'=>['required','string','max:30'],'grade_contest'=>['required',Rule::in(\App\Http\Controllers\WmiRegistrationController::GRADES)],
             'campus_id'=>['nullable','integer','required_if:student_source,western',Rule::exists('tb_school_info','id')->where('status',1)],
             'school_name'=>['nullable','string','max:150','required_if:student_source,other'],'school_type'=>['nullable','in:Private,Public','required_if:student_source,other'],
+            'school_name_other'=>['nullable','string','max:150','required_if:school_name,__other__'],
             'wmi_exam_center_id'=>['required','integer',Rule::exists('wmi_exam_centers','id')->where('wmi_year_id',$year)],
             'phone_number'=>['required','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],'telegram_number'=>['nullable','string','max:40','regex:/^0[1-9][0-9] [0-9]{3} [0-9]{3,4}$/'],
             'email_address'=>['nullable','email','max:150','regex:/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/'],
@@ -46,9 +47,21 @@ class WmiOnlineRegistration
             $data['school_name']='WESTERN INTERNATIONAL SCHOOL';$data['school_type']='Private';
             $data['campus_study']=SchoolInfo::findOrFail($data['campus_id'])->campus_name_en;
         }else{
-            $school=WmiSchool::where('name_en',trim($data['school_name']))->where('school_type',$data['school_type'])->first();
-            if(!$school)throw ValidationException::withMessages(['school_name'=>'Select a school from the assigned schools matching the selected School Type.']);
-            $data['school_name']=$school->name_en;$data['school_type']=$school->school_type;
+            if($data['school_name']==='__other__'){
+                $name=preg_replace('/\s+/u',' ',trim($data['school_name_other']??''));
+                if(!preg_match("/^[A-Za-z0-9 .,\x{2019}'&()\/#:+\x{2013}\x{2014}-]+$/u",$name)||!preg_match('/[A-Za-z]/',$name))
+                    throw ValidationException::withMessages(['school_name_other'=>'Enter the school name in English letters.']);
+                $name=strtoupper($name);
+                $school=WmiSchool::whereRaw('UPPER(TRIM(name_en)) = ?',[$name])->first();
+                if($school&&$school->school_type!==$data['school_type'])throw ValidationException::withMessages(['school_type'=>'This school is already assigned under a different School Type. Please select the matching type.']);
+                $data['school_name']=$name;
+                $data['school_name_other']=$name;$data['school_other']=true;
+            }else{
+                $school=WmiSchool::where('name_en',trim($data['school_name']))->where('school_type',$data['school_type'])->first();
+                if(!$school)throw ValidationException::withMessages(['school_name'=>'Select a school from the assigned schools matching the selected School Type.']);
+                $data['school_name']=$school->name_en;$data['school_type']=$school->school_type;
+                unset($data['school_name_other']);
+            }
             $data['student_code']=null;$data['campus_id']=null;$data['campus_study']='OTHER';
         }
         return $data;
@@ -60,16 +73,27 @@ class WmiOnlineRegistration
             'other:'.Str::lower(preg_replace('/\s+/u',' ',trim($data['student_name']))).'|'.$data['date_of_birth'].'|'.Str::lower(trim($data['school_name'])));
     }
 
-    public function submit(WmiOnlineSetting $setting,array $information,UploadedFile $receipt,string $paymentReference,string $token,?WmiOnlineApplication $existing=null): WmiOnlineApplication
+    public function submit(WmiOnlineSetting $setting,array $information,UploadedFile $receipt,string $paymentReference,string $token,?WmiOnlineApplication $existing=null,array $referenceDocuments=[]): WmiOnlineApplication
     {
-        $path=$receipt->store('wmi-online-receipts','local');
+        $paths=[];
         try{
-            return DB::transaction(function()use($setting,$information,$receipt,$paymentReference,$token,$existing,$path){
+            $path=$receipt->store('wmi-online-receipts','local');$paths[]=$path;
+            $documents=[];
+            if($information['student_source']==='other')foreach($referenceDocuments as $document){
+                $pdf=$document->getMimeType()==='application/pdf';
+                $bytes=$pdf?$document->getContent():WmiReferenceImage::webp($document->getContent());
+                $extension=$pdf?'pdf':'webp';
+                $documentPath='wmi-online-reference-documents/'.Str::uuid().'.'.$extension;$paths[]=$documentPath;
+                if(!Storage::disk('local')->put($documentPath,$bytes))throw new \RuntimeException('Unable to save reference document.');
+                $documents[]=['path'=>$documentPath,'name'=>pathinfo($document->getClientOriginalName(),PATHINFO_FILENAME).'.'.$extension,'size'=>strlen($bytes)];
+            }
+            return DB::transaction(function()use($setting,$information,$receipt,$paymentReference,$token,$existing,$path,$documents){
                 WmiYear::whereKey($setting->wmi_year_id)->lockForUpdate()->firstOrFail();
                 $setting=WmiOnlineSetting::whereKey($setting->id)->lockForUpdate()->firstOrFail();
                 if(!$existing)abort_unless($setting->isOpen(),403,'Online registration is closed.');
                 $record=$existing?WmiOnlineApplication::whereKey($existing->id)->lockForUpdate()->firstOrFail():null;
                 if($record&&$record->status!=='needs_correction')throw ValidationException::withMessages(['application'=>'This application is not open for correction.']);
+                if($information['student_source']==='other')$information['reference_documents']=$documents?:($record?->information['reference_documents']??[]);
                 $identity=$this->identity($information);
                 if(WmiOnlineApplication::where('wmi_year_id',$setting->wmi_year_id)->where('identity_hash',$identity)->when($record,fn($q)=>$q->where('id','!=',$record->id))->exists())
                     throw ValidationException::withMessages(['application'=>'An application already exists for these details. Please use your private application link or contact the WMI team.']);
@@ -83,7 +107,7 @@ class WmiOnlineRegistration
                 $record->events()->create(['action'=>$existing?'resubmitted':'submitted','details'=>['before'=>$previous,'after'=>$information,'receipt_path'=>$path,'payment_reference'=>$paymentReference,'consent_accepted_at'=>now()->toIso8601String()]]);
                 return $record;
             });
-        }catch(\Throwable $error){Storage::disk('local')->delete($path);throw $error;}
+        }catch(\Throwable $error){Storage::disk('local')->delete($paths);throw $error;}
     }
 
     public function review(WmiOnlineApplication $application,User $user,string $action,string $stage,?string $note): WmiOnlineApplication
@@ -117,7 +141,8 @@ class WmiOnlineRegistration
                         throw ValidationException::withMessages(['action'=>'A matching candidate already exists. Review it before confirming.']);
                 }
                 $key=Str::lower(preg_replace('/\s+/u',' ',trim($data['school_name'])));
-                $school=WmiSchool::firstOrCreate(['name_key'=>$key],['name_en'=>$data['school_name'],'school_type'=>$data['school_type']]);
+                $school=WmiSchool::whereRaw('LOWER(TRIM(name_en)) = ?',[$key])->first()
+                    ?? WmiSchool::firstOrCreate(['name_key'=>$key],['name_en'=>$data['school_name'],'school_type'=>$data['school_type']]);
                 $registration=WmiRegistration::create(collect($data)->only(['student_source','student_code','student_name','student_name_kh','date_of_birth','gender','current_grade','grade_contest','campus_study','phone_number','telegram_number','email_address','enrollment_id'])->all()+[
                     'wmi_year_id'=>$record->wmi_year_id,'wmi_exam_center_id'=>$center->id,'wmi_school_id'=>$school->id,'reference'=>'WMI-'.Str::upper((string)Str::uuid()),
                     'campus_registered'=>'Online','registrar_campus_id'=>null,'registered_by'=>null,'registration_channel'=>'online',

@@ -128,17 +128,17 @@ class WmiOnlineController
             'canSubmit'=>$application?$application->status==='needs_correction':$setting->isOpen()])
             ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer')->header('X-Robots-Tag','noindex, nofollow');
     }
-    private function submission(Request $request): array
+    private function submission(Request $request,?WmiOnlineApplication $application=null): array
     {
         return $request->validate(['private_token'=>['required','regex:/^[A-Za-z0-9]{64}$/'],'payment_reference'=>['nullable','string','max:150'],
-            'receipt'=>['required','file','mimes:jpg,jpeg,png,webp,pdf','max:10240'],'website'=>['nullable','max:0'],'consent'=>['accepted']]);
+            'receipt'=>['required','file','mimes:jpg,jpeg,png,webp,pdf','max:10240'],'reference_documents'=>['exclude_unless:student_source,other',\Illuminate\Validation\Rule::requiredIf($request->input('student_source')==='other'&&empty($application?->information['reference_documents'])),'nullable','array','min:1','max:5'],'reference_documents.*'=>['file','mimes:jpg,jpeg,png,webp,pdf','max:10240'],'website'=>['nullable','max:0'],'consent'=>['accepted']]);
     }
     public function submit(Request $request,string $token,WmiOnlineRegistration $service)
     {
         $setting=WmiOnlineSetting::where('public_token',$token)->firstOrFail();abort_unless($setting->isOpen(),403,'Online registration is closed.');
         $data=$this->submission($request);
         $existing=WmiOnlineApplication::where('token_hash',hash('sha256',$data['private_token']))->where('wmi_year_id',$setting->wmi_year_id)->first();
-        if(!$existing)$service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$setting->wmi_year_id)),$request->file('receipt'),$data['payment_reference']??'',$data['private_token']);
+        if(!$existing)$service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$setting->wmi_year_id)),$request->file('receipt'),$data['payment_reference']??'',$data['private_token'],null,$request->file('reference_documents',[]));
         return redirect()->route('wmi-public.status',$data['private_token']);
     }
     private function privateApplication(string $token): WmiOnlineApplication
@@ -153,9 +153,9 @@ class WmiOnlineController
     }
     public function resubmit(Request $request,string $token,WmiOnlineRegistration $service)
     {
-        $application=$this->privateApplication($token);$this->submission($request);
+        $application=$this->privateApplication($token);$this->submission($request,$application);
         $setting=WmiOnlineSetting::where('wmi_year_id',$application->wmi_year_id)->firstOrFail();
-        $service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$application->wmi_year_id)),$request->file('receipt'),$request->input('payment_reference')??'',$token,$application);
+        $service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$application->wmi_year_id)),$request->file('receipt'),$request->input('payment_reference')??'',$token,$application,$request->file('reference_documents',[]));
         return redirect()->route('wmi-public.status',$token);
     }
     public function show(WmiOnlineApplication $application)
@@ -170,6 +170,13 @@ class WmiOnlineController
         abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
         abort_unless(Storage::disk('local')->exists($application->receipt_path),404);
         return Storage::disk('local')->download($application->receipt_path,'payment-slip.'.pathinfo($application->receipt_path,PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+    }
+    public function referenceDocument(WmiOnlineApplication $application,int $index)
+    {
+        abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
+        $document=$application->information['reference_documents'][$index]??null;
+        abort_unless($document&&Storage::disk('local')->exists($document['path']),404);
+        return Storage::disk('local')->download($document['path'],'reference-document-'.($index+1).'.'.pathinfo($document['path'],PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
     public function review(Request $request,WmiOnlineApplication $application,WmiOnlineRegistration $service)
     {

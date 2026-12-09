@@ -702,6 +702,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::put('/wmi-management/online-registration/{year}',[\App\Http\Controllers\WmiOnlineController::class,'settings'])->name('wmi-management.online.settings');
     Route::get('/wmi-management/online-registration/{setting}/qr.svg',[\App\Http\Controllers\WmiOnlineController::class,'qr'])->name('wmi-management.online.qr');
     Route::get('/wmi-management/online-applications/{application}',[\App\Http\Controllers\WmiOnlineController::class,'show'])->name('wmi-management.online.show');
+    Route::get('/wmi-management/online-applications/{application}/reference-documents/{index}',[\App\Http\Controllers\WmiOnlineController::class,'referenceDocument'])->whereNumber('index')->name('wmi-management.online.reference-document');
     Route::get('/wmi-management/online-applications/{application}/receipt',[\App\Http\Controllers\WmiOnlineController::class,'receipt'])->name('wmi-management.online.receipt');
     Route::post('/wmi-management/online-applications/{application}/review',[\App\Http\Controllers\WmiOnlineController::class,'review'])->name('wmi-management.online.review');
     Route::get('/wmi-management/students/template', [\App\Http\Controllers\WmiStudentCsvController::class,'template'])->name('wmi-management.students.template');

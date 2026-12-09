@@ -35,7 +35,7 @@ beforeEach(function(){
     $this->token=str_repeat('a',64);
     $this->data=['private_token'=>$this->token,'student_source'=>'other','student_name'=>'ONLINE STUDENT','date_of_birth'=>'2015-01-02','gender'=>'F','current_grade'=>'5A','grade_contest'=>'5',
         'school_name'=>'Example School','school_type'=>'Private','wmi_exam_center_id'=>$this->center->id,'phone_number'=>'012345678','payment_reference'=>'PAY-123','consent'=>'1'];
-    $this->submit=function(array $override=[]){return $this->post(route('wmi-public.submit',$this->setting->public_token),[...$this->data,'receipt'=>UploadedFile::fake()->createWithContent('slip.pdf',"%PDF-1.4\nPayment"),...$override]);};
+    $this->submit=function(array $override=[]){return $this->post(route('wmi-public.submit',$this->setting->public_token),[...$this->data,'reference_documents'=>[UploadedFile::fake()->image('student-id.jpg')],'receipt'=>UploadedFile::fake()->createWithContent('slip.pdf',"%PDF-1.4\nPayment"),...$override]);};
 });
 
 it('accepts public applications privately and only creates a candidate after payment and IR confirmation',function(){
@@ -350,4 +350,68 @@ it('uses assigned schools and rejects unassigned schools or mismatched school ty
     ($this->submit)(['school_name'=>'Public Test School','school_type'=>'Private'])->assertSessionHasErrors('school_name');
     ($this->submit)(['school_name'=>'Public Test School','school_type'=>'Public'])->assertRedirect()->assertSessionHasNoErrors();
     expect(WmiOnlineApplication::sole()->information['school_name'])->toBe('Public Test School')->and(WmiOnlineApplication::sole()->information['school_type'])->toBe('Public');
+});
+
+
+it('accepts Other School names in uppercase English and preserves them for corrections',function(){
+    ($this->submit)(['school_name'=>'__other__','school_name_other'=>'  new   international school  '])->assertRedirect()->assertSessionHasNoErrors();
+    $application=WmiOnlineApplication::sole();
+    expect($application->information['school_name'])->toBe('NEW INTERNATIONAL SCHOOL')->and($application->information['school_other'])->toBeTrue();
+    expect(\App\Models\WmiSchool::where('name_en','NEW INTERNATIONAL SCHOOL')->exists())->toBeFalse();
+    $this->actingAs($this->actor);
+    $this->post(route('wmi-management.online.review',$application),['stage'=>'accountant','action'=>'correction','note'=>'Check your details.'])->assertRedirect();auth()->logout();
+    $this->get(route('wmi-public.status',$this->token))->assertOk()->assertSee('NEW INTERNATIONAL SCHOOL')->assertSee('data-custom-school',false);
+    $this->actingAs($this->actor);
+    $this->post(route('wmi-management.online.review',$application),['stage'=>'accountant','action'=>'verify'])->assertSessionHasErrors('action');
+});
+
+it('rejects blank non-English and inconsistent Other School details',function(){
+    ($this->submit)(['school_name'=>'__other__','school_name_other'=>''])->assertSessionHasErrors('school_name_other');
+    ($this->submit)(['school_name'=>'__other__','school_name_other'=>"\u{179F}\u{17B6}\u{179B}\u{17B6}"])->assertSessionHasErrors('school_name_other');
+    ($this->submit)(['school_name'=>'__other__','school_name_other'=>'12345'])->assertSessionHasErrors('school_name_other');
+    ($this->submit)(['school_name'=>'__other__','school_name_other'=>'example school','school_type'=>'Public'])->assertSessionHasErrors('school_type');
+    expect(WmiOnlineApplication::count())->toBe(0);
+});
+
+it('stores reference documents privately with authorized review downloads and preserves them on correction',function(){
+    ($this->submit)(['reference_documents'=>[UploadedFile::fake()->image('student-record.jpg'),UploadedFile::fake()->image('reference.png')]])->assertRedirect()->assertSessionHasNoErrors();
+    $application=WmiOnlineApplication::sole();$documents=$application->information['reference_documents'];
+    expect($documents)->toHaveCount(2);foreach($documents as $document){Storage::disk('local')->assertExists($document['path']);$bytes=Storage::disk('local')->get($document['path']);expect(strlen($bytes))->toBeLessThan(50000);expect(getimagesizefromstring($bytes)['mime'])->toBe('image/webp');}
+    $url=route('wmi-management.online.reference-document',[$application,0]);
+    $this->get($url)->assertRedirect();$this->actingAs($this->actor);
+    $this->get($url)->assertOk()->assertDownload('reference-document-1.webp');
+    $this->get(route('wmi-management.online.reference-document',[$application,99]))->assertNotFound();
+    $this->grants['view']=false;$this->get($url)->assertForbidden();$this->grants['view']=true;
+    app(WmiOnlineRegistration::class)->review($application,$this->actor,'correction','accountant','Check details');auth()->logout();
+    $this->post(route('wmi-public.resubmit',$this->token),$this->data+['receipt'=>UploadedFile::fake()->create('payment.pdf',10,'application/pdf')])->assertRedirect()->assertSessionHasNoErrors();
+    expect($application->fresh()->information['reference_documents'])->toBe($documents);
+});
+it('rejects unsupported oversized and excessive reference documents',function(){
+    ($this->submit)(['reference_documents'=>[UploadedFile::fake()->create('script.txt',1,'text/plain')]])->assertSessionHasErrors('reference_documents.0');
+    ($this->submit)(['reference_documents'=>[UploadedFile::fake()->create('large.pdf',10241,'application/pdf')]])->assertSessionHasErrors('reference_documents.0');
+    ($this->submit)(['reference_documents'=>array_map(fn()=>UploadedFile::fake()->create('reference.pdf',1,'application/pdf'),range(1,6))])->assertSessionHasErrors('reference_documents');
+    expect(WmiOnlineApplication::count())->toBe(0);expect(Storage::disk('local')->allFiles())->toBeEmpty();
+});
+
+it('requires reference documents for Other School applications',function(){
+    ($this->submit)(['reference_documents'=>null])->assertSessionHasErrors('reference_documents');
+    ($this->submit)(['reference_documents'=>[]])->assertSessionHasErrors('reference_documents');
+    expect(WmiOnlineApplication::count())->toBe(0);
+});
+
+it('compresses detailed reference images below 50 KB and rejects non-images',function(){
+    $image=imagecreatetruecolor(1500,1000);
+    for($y=0;$y<1000;$y+=2)for($x=0;$x<1500;$x+=2)imagefilledrectangle($image,$x,$y,$x+1,$y+1,mt_rand(0,0xffffff));
+    ob_start();imagepng($image);$input=ob_get_clean();imagedestroy($image);
+    $output=\App\Services\WmiReferenceImage::webp($input);
+    expect(strlen($input))->toBeGreaterThan(50000)->and(strlen($output))->toBeLessThan(50000)->and(getimagesizefromstring($output)['mime'])->toBe('image/webp');
+    expect(fn()=>\App\Services\WmiReferenceImage::webp('%PDF-1.4'))->toThrow(\Illuminate\Validation\ValidationException::class);
+});
+
+it('accepts reference PDFs without converting or changing their contents',function(){
+    $contents="%PDF-1.4\nReference document\n%%EOF";
+    ($this->submit)(['reference_documents'=>[UploadedFile::fake()->createWithContent('birth-certificate.pdf',$contents)]])->assertRedirect()->assertSessionHasNoErrors();
+    $application=WmiOnlineApplication::sole();$document=$application->information['reference_documents'][0];
+    expect($document['name'])->toBe('birth-certificate.pdf')->and(Storage::disk('local')->get($document['path']))->toBe($contents);
+    $this->actingAs($this->actor)->get(route('wmi-management.online.reference-document',[$application,0]))->assertOk()->assertDownload('reference-document-1.pdf');
 });
