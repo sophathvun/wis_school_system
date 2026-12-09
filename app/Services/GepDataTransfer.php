@@ -27,9 +27,16 @@ class GepDataTransfer
     }
     private function lookup(string $table,string $column,string $value,array $parent=[]): int
     {
-        $query=DB::table($table)->where($column,$value);foreach($parent as $key=>$id)$query->where($key,$id);
+        $query=DB::table($table)->where(function($query)use($table,$column,$value){
+            $query->where($column,$value);
+            if($table==='tb_gep_level' && $column==='level_name')$query->orWhere('short_name',$value);
+        });
+        foreach($parent as $key=>$id)$query->where($key,$id);
         $ids=$query->pluck('id');
-        if($ids->count()!==1)throw new \RuntimeException("{$column}: '{$value}' must match exactly one setting within its parent.");
+        if($ids->count()!==1){
+            $label=$table==='tb_gep_level' && $column==='level_name'?'Level name or abbreviation':$column;
+            throw new \RuntimeException("{$label}: '{$value}' must match exactly one setting within its parent.");
+        }
         return (int)$ids[0];
     }
     private function term(array $row): int

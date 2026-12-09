@@ -41,7 +41,7 @@ beforeEach(function(){
     Schema::create('tb_gep_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->boolean('status')->default(true);});
     Schema::create('tb_gep_term',function(Blueprint $t){$t->id();$t->string('term_name');$t->boolean('status')->default(true);});
     Schema::create('tb_gep_term_assignment',function(Blueprint $t){$t->id();$t->integer('academic_year_id');$t->integer('term_id');$t->integer('sort_order');$t->string('lifecycle_status');});
-    foreach(['level'=>'level_name','class_type'=>'type_name','class'=>'class_name','group'=>'session_name'] as $table=>$name)Schema::create('tb_gep_'.$table,function(Blueprint $t)use($name,$table){$t->id();$t->string($name);$t->integer('sort_order')->default(1);$t->boolean('status')->default(true);if($table==='group')$t->string('group_code');});
+    foreach(['level'=>'level_name','class_type'=>'type_name','class'=>'class_name','group'=>'session_name'] as $table=>$name)Schema::create('tb_gep_'.$table,function(Blueprint $t)use($name,$table){$t->id();$t->string($name);$t->integer('sort_order')->default(1);$t->boolean('status')->default(true);if($table==='group')$t->string('group_code');if($table==='level')$t->string('short_name')->nullable();});
     DB::table('users')->insert(['id'=>1,'name'=>'GEP Registrar']);DB::table('access_roles')->insert([['id'=>1,'code'=>'central-office-admin'],['id'=>2,'code'=>'campus']]);
     DB::table('tb_school_info')->insert([['id'=>1,'campus_name_en'=>'BKK'],['id'=>2,'campus_name_en'=>'STD']]);
     DB::table('tb_gep_academic_year')->insert(['id'=>1,'academic_year'=>'2026']);
@@ -86,7 +86,6 @@ beforeEach(function(){
 it('issues separate GEP completion certificates only for confirmed graduates and permitted campuses',function(){
     $this->withoutVite();
     (require database_path('migrations/2026_12_03_000010_create_gep_certificate_templates.php'))->up();
-    Schema::table('tb_gep_level',fn(Blueprint $t)=>$t->string('short_name')->nullable());
     DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Level 12','short_name'=>'L12']);
     $this->controller->save(($this->request)($this->payload));
     $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
@@ -583,7 +582,6 @@ it('summarizes GEP campuses by configured level order with distinct and new coun
     $this->controller->save(($this->request)([...$this->payload,'student_id'=>2,'campus_id'=>2]));
     $first=GepEnrollment::first();$second=GepEnrollment::orderByDesc('id')->first();
     DB::table('tb_gep_level')->where('id',1)->update(['sort_order'=>20]);
-    Schema::table('tb_gep_level',fn(Blueprint $table)=>$table->string('short_name')->nullable());
     DB::table('tb_gep_level')->where('id',1)->update(['short_name'=>'L1']);
     DB::table('tb_gep_level')->insert([['id'=>2,'level_name'=>'YL2','sort_order'=>1,'status'=>1],['id'=>3,'level_name'=>'Hidden Level','sort_order'=>0,'status'=>0]]);
     $second->update(['level_id'=>2,'student_type'=>'old']);
@@ -1685,6 +1683,46 @@ it('reuses setting matches during an import and refreshes them after success or 
     }))->toThrow(\RuntimeException::class);
     DB::table('tb_country')->where('id',2)->update(['country_name_en'=>'Changed']);
     expect($names::country(['any'=>'Thailand']))->toBeNull();
+});
+
+it('imports a historical fifth term only in its assigned year',function(){
+    $transfer=app(\App\Services\GepDataTransfer::class);
+    DB::table('tb_gep_term')->insert(['id'=>5,'term_name'=>'Term 5','status'=>true]);
+    DB::table('tb_gep_academic_year')->insert(['id'=>5,'academic_year'=>'2020','status'=>true]);
+    DB::table('tb_gep_term_assignment')->insert(['academic_year_id'=>5,'term_id'=>5,'sort_order'=>5,'lifecycle_status'=>'finished']);
+    $transfer->import('students',[['student_identifier'=>'HISTORY-5','full_name_en'=>'HISTORY TEST']],$this->user);
+    $row=$transfer->samples('enrollments')[0];
+    $row=array_replace($row,['student_identifier'=>'HISTORY-5','academic_year'=>'2020','term'=>'Term 5',
+        'campus'=>DB::table('tb_school_info')->where('id',1)->value('campus_name_en'),
+        'enrollment_status'=>'completed','enrolled_on'=>'2020-10-01']);
+    DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user));
+    expect(GepEnrollment::first()->termAssignment->term->term_name)->toBe('Term 5')
+        ->and(GepEnrollment::first()->enrollment_status)->toBe('completed');
+    $row['academic_year']='2026';$row['enrolled_on']='2026-10-01';
+    expect(fn()=>DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user)))->toThrow(ValidationException::class);
+    expect(GepEnrollment::count())->toBe(1)
+        ->and(DB::table('tb_gep_term_assignment')->where('academic_year_id',1)->where('term_id',5)->exists())->toBeFalse();
+});
+
+it('imports levels by full name or abbreviation and rejects ambiguous level matches atomically',function(){
+    $transfer=app(\App\Services\GepDataTransfer::class);
+    DB::table('tb_gep_term_assignment')->where('id',2)->delete();
+    DB::table('tb_gep_level')->where('id',1)->update(['level_name'=>'Young Learner 5','short_name'=>'YL5']);
+    $transfer->import('students',[['student_identifier'=>'LEVEL-TEST','full_name_en'=>'LEVEL TEST']],$this->user);
+    $row=array_replace($transfer->samples('enrollments')[0],[
+        'student_identifier'=>'LEVEL-TEST','level'=>'YL5',
+        'campus'=>DB::table('tb_school_info')->where('id',1)->value('campus_name_en'),
+    ]);
+    DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user));
+    expect(GepEnrollment::first()->level_id)->toBe(1);
+    $row['level']='Young Learner 5';
+    DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user));
+    expect(GepEnrollment::count())->toBe(1)->and(GepEnrollment::first()->level_id)->toBe(1);
+    DB::table('tb_gep_level')->insert(['id'=>2,'level_name'=>'YL5','short_name'=>'OTHER']);
+    $row['level']='YL5';$row['notes']='Must not save';
+    expect(fn()=>DB::transaction(fn()=>$transfer->import('enrollments',[$row],$this->user)))
+        ->toThrow(ValidationException::class,'Level name or abbreviation');
+    expect(GepEnrollment::count())->toBe(1)->and(GepEnrollment::first()->notes)->not->toBe('Must not save');
 });
 
 it('preserves historical GEP IDs during import without advancing the new ID sequence',function(){
