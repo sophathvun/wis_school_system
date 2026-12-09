@@ -29,8 +29,10 @@ class CheckStudentMerge extends Command
             $overlap=$enrollments->where('student_id',$source->id)->pluck('academic_year_id')->intersect($enrollments->where('student_id',$target->id)->pluck('academic_year_id'))->unique();
             if($overlap->isNotEmpty())$this->warn('Both records have enrollments in academic year keys: '.$overlap->implode(', ').'. Review overlapping enrollments.');
         }
+        $schema=Schema::getCurrentSchemaName();
+        $this->line('Database scope: '.$schema.' (current connection only)');
         $rows=[];
-        foreach(Schema::getTableListing() as $table){
+        foreach(Schema::getTableListing($schema,false) as $table){
             if($table==='tb_student')continue;
             $columns=Schema::getColumns($table);$foreign=[];
             foreach(Schema::getForeignKeys($table) as $key)foreach($key['columns'] as $column)$foreign[$column]=$key['foreign_table'];
@@ -48,6 +50,15 @@ class CheckStudentMerge extends Command
             }
         }
         $this->table(['Table','Column','Link type','Duplicate rows','Retain rows'],$rows);
+        foreach(['tb_family_student'=>'family_id','tb_student_family_member'=>'family_member_id'] as $table=>$link){
+            if(!Schema::hasTable($table))continue;
+            $links=DB::table($table)->whereIn('student_id',[$source->id,$target->id])->get();
+            $this->line('Family links: '.$table);
+            $this->table(['Student ID','Related key','Relationship','Primary contact'],$links->map(fn($r)=>[$r->student_id==$source->id?$old:$correct,$r->$link,$r->relationship_type??'',isset($r->is_primary_contact)?(int)$r->is_primary_contact:''])->all());
+            $shared=$links->where('student_id',$source->id)->pluck($link)->intersect($links->where('student_id',$target->id)->pluck($link))->unique();
+            if($shared->isNotEmpty())$this->warn('Shared family link keys need deduplication and permission review: '.$shared->implode(', '));
+        }
+
         $this->warn('JSON snapshots, polymorphic links, archived exports and files require a separate review; this audit does not certify a complete merge plan.');
         $this->info('Read only. No students, enrollments, certificates, payments or history were changed.');
         return self::SUCCESS;
