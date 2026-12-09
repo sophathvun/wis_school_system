@@ -1667,6 +1667,26 @@ it('previews and imports GEP profiles enrollments and families separately withou
     expect(app(\App\Services\GepStudentIdAllocator::class)->synchronize())->toBe(193510);
 });
 
+it('reuses setting matches during an import and refreshes them after success or failure',function(){
+    $names=\App\Support\GepTransferNames::class;
+    DB::enableQueryLog();DB::flushQueryLog();
+    $names::withImportCache(function()use($names){
+        for($i=0;$i<20;$i++)expect($names::country(['any'=>'Cambodia']))->toBe(1);
+        for($i=0;$i<20;$i++)expect($names::country(['any'=>'Unknown']))->toBeNull();
+    });
+    $queries=DB::getQueryLog();DB::disableQueryLog();
+    expect($queries)->toHaveCount(2);
+    DB::table('tb_country')->insert(['id'=>3,'country_name_en'=>'Cambodia']);
+    // An ambiguous setting must not reuse the previous successful import's match.
+    expect($names::withImportCache(fn()=>$names::country(['any'=>'Cambodia'])))->toBeNull();
+    expect(fn()=>$names::withImportCache(function()use($names){
+        expect($names::country(['any'=>'Thailand']))->toBe(2);
+        throw new \RuntimeException('Import failed');
+    }))->toThrow(\RuntimeException::class);
+    DB::table('tb_country')->where('id',2)->update(['country_name_en'=>'Changed']);
+    expect($names::country(['any'=>'Thailand']))->toBeNull();
+});
+
 it('preserves historical GEP IDs during import without advancing the new ID sequence',function(){
     $rows=[['student_identifier'=>'17L7B0010','full_name_en'=>'LEGACY ONE'],['student_identifier'=>'GEP-0020','full_name_en'=>'LEGACY TWO']];
     DB::transaction(fn()=>app(\App\Services\GepDataTransfer::class)->import('students',$rows,$this->user));

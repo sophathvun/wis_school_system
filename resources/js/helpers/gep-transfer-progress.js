@@ -14,10 +14,19 @@ export async function readGepTransferProgress(response, onMessage) {
     };
     try {
         while (true) {
-            const {value, done} = await reader.read();
+            let chunk;
+            try { chunk = await reader.read(); }
+            catch {
+                throw new Error('The connection was interrupted before confirmation. The server may still be processing this import. Wait, then refresh and check the saved records before trying again.');
+            }
+            const {value, done} = chunk;
             buffer += decoder.decode(value, {stream: !done});
             let end;
-            while ((end = buffer.indexOf('\n')) !== -1) { process(buffer.slice(0, end)); buffer = buffer.slice(end + 1); }
+            while ((end = buffer.indexOf('\n')) !== -1) {
+                process(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
+                // Completion is sent only after the transaction and session are saved.
+                if (complete) return complete;
+            }
             if (done) break;
         }
         process(buffer);

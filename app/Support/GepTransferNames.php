@@ -6,6 +6,17 @@ use Illuminate\Support\Facades\DB;
 /** Human-readable transfer values are retained independently of location keys. */
 class GepTransferNames
 {
+    private static ?array $importMatches=null;
+
+    /** Reuse setting matches only for this import, never across requests or later edits. */
+    public static function withImportCache(callable $callback): mixed
+    {
+        $previous=self::$importMatches;
+        self::$importMatches=[];
+        try{return $callback();}
+        finally{self::$importMatches=$previous;}
+    }
+
     public static function fields(): array
     {
         $fields=['nationality_en','nationality_kh'];
@@ -18,6 +29,8 @@ class GepTransferNames
     public static function match(string $table,array $names,array $columns,array $parent=[]): ?int
     {
         $normalize=fn($value)=>mb_strtolower(preg_replace('/\s+/u',' ',trim((string)$value)));
+        $cacheKey=serialize([$table,array_map($normalize,$names),$columns,$parent]);
+        if(self::$importMatches!==null && array_key_exists($cacheKey,self::$importMatches))return self::$importMatches[$cacheKey];
         $query=DB::table($table);
         foreach($parent as $key=>$value)$query->where($key,$value);
         $matches=$query->get()->filter(function($record)use($names,$columns,$normalize){
@@ -28,7 +41,9 @@ class GepTransferNames
             }
             return collect($names)->contains(fn($value)=>filled($value));
         });
-        return $matches->count()===1?(int)$matches->first()->id:null;
+        $result=$matches->count()===1?(int)$matches->first()->id:null;
+        if(self::$importMatches!==null)self::$importMatches[$cacheKey]=$result;
+        return $result;
     }
 
     public static function country(array $names): ?int

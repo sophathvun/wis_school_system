@@ -129,7 +129,10 @@ if (document.querySelector('[data-gep-transfer-progress]')) {
             window.location.assign(complete.redirect);
         } catch (error) {
             reset();
-            await Swal.fire({icon:'error',title:'GEP import',text:error.message,confirmButtonText:'OK'});
+            const message = error instanceof TypeError
+                ? 'The connection to the server was interrupted. The server may still be processing this import. Wait, then refresh and check the saved records before trying again.'
+                : error.message;
+            await Swal.fire({icon:'error',title:'GEP import',text:message,confirmButtonText:'OK'});
         }
     });
 }

@@ -76,6 +76,10 @@ class GepDataTransfer
     }
     public function import(string $type,array $rows,User $user,?callable $progress=null): array
     {
+        return Names::withImportCache(fn()=>$this->importRows($type,$rows,$user,$progress));
+    }
+    private function importRows(string $type,array $rows,User $user,?callable $progress): array
+    {
         $counts=['created'=>0,'updated'=>0,'rows'=>count($rows),'unresolved_names'=>0];$keys=[];
         if($progress)$progress(0,count($rows));
         foreach($rows as $index=>$row){

@@ -93,6 +93,9 @@ class GepDataTransferController
         return response()->stream(function()use($request,$type,$transfer){
             // Finish transactions and report the outcome even if the browser disconnects.
             ignore_user_abort(true);
+            // Large CSVs can exceed the web PHP limit even while progress is flowing.
+            $timeLimit=(int)ini_get('max_execution_time');
+            set_time_limit(0);
             $send=function(array $message){echo json_encode($message,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)."\n";if(ob_get_level())@ob_flush();flush();};
             $lastPercent=-1;
             $this->progress=function(int $processed,int $total)use($send,&$lastPercent){
@@ -112,7 +115,7 @@ class GepDataTransferController
                 $send(['event'=>'error','message'=>'You do not have permission to import these records. No rows were saved.']);
             }catch(\Throwable $error){
                 report($error);$send(['event'=>'error','message'=>'The request could not finish. Refresh the page and check the import result before trying again.']);
-            }finally{$this->progress=null;}
+            }finally{$this->progress=null;set_time_limit($timeLimit);}
         },200,['Content-Type'=>'application/x-ndjson','Cache-Control'=>'no-cache, no-store','X-Accel-Buffering'=>'no']);
     }
 }
