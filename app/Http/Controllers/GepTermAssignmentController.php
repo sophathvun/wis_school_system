@@ -96,17 +96,19 @@ class GepTermAssignmentController
             GepTermAssignment::whereIn('academic_year_id',GepAcademicYear::where('academic_year','>',$year)->select('id'))
                 ->update(['lifecycle_status'=>'pending','started_slot'=>null]);
             $record->forceFill(['lifecycle_status'=>'started','started_slot'=>1])->save();
+            app(\App\Services\GepEnrollmentTermStatuses::class)->synchronize($request->user()->id);
         });
         return response()->json(['message'=>'GEP term started.']);
     }
     public function finish(Request $request,GepTermAssignment $assignment)
     {
         $this->authorize($request,'finish');
-        DB::transaction(function()use($assignment){
+        DB::transaction(function()use($request,$assignment){
             GepAcademicYear::orderBy('id')->lockForUpdate()->get(['id']);
             $record=GepTermAssignment::lockForUpdate()->findOrFail($assignment->id);
             if($record->lifecycle_status!=='started')throw ValidationException::withMessages(['term_id'=>'Only a Started term can be finished.']);
             $record->forceFill(['lifecycle_status'=>'finished','started_slot'=>null])->save();
+            app(\App\Services\GepEnrollmentTermStatuses::class)->synchronize($request->user()->id,$record->id);
         });
         return response()->json(['message'=>'GEP term finished.']);
     }

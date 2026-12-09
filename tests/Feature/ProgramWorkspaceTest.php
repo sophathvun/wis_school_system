@@ -393,6 +393,7 @@ function gepAssignmentsTestSetup($test,array $actions=['create','edit','delete',
     (require database_path('migrations/2026_11_19_000005_create_gep_terms.php'))->up();
     (require database_path('migrations/2026_11_20_000004_create_gep_term_assignments.php'))->up();
     (require database_path('migrations/2026_11_20_000006_make_gep_term_dates_optional.php'))->up();
+    Schema::create('tb_gep_enrollment',function(Blueprint $t){$t->id();$t->integer('term_assignment_id');$t->string('enrollment_status');$t->softDeletes();$t->integer('updated_by')->nullable();$t->timestamps();});
     foreach(['gep-settings.assign-terms.view',...array_map(fn($a)=>'gep-settings.assign-terms.'.$a,$actions)] as $code)
         DB::table('access_role_permissions')->insertOrIgnore(['role_id'=>1,'permission_id'=>DB::table('access_permissions')->where('code',$code)->value('id')]);
     $year=$test->postJson('/gep/settings/academic-years',['academic_year'=>'2025','lifecycle_status'=>'started'])->assertCreated()->json('data.id');

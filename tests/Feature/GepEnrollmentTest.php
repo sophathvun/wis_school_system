@@ -1725,6 +1725,32 @@ it('imports levels by full name or abbreviation and rejects ambiguous level matc
     expect(GepEnrollment::count())->toBe(1)->and(GepEnrollment::first()->notes)->not->toBe('Must not save');
 });
 
+it('synchronizes enrollment statuses when switching terms backwards and finishing without changing payment or withdrawals',function(){
+    Schema::table('tb_gep_term_assignment',function(Blueprint $t){$t->integer('started_slot')->nullable();$t->timestamps();});
+    $this->controller->save(($this->request)($this->payload));
+    DB::table('tb_gep_term_assignment')->where('id',1)->update(['lifecycle_status'=>'finished']);
+    DB::table('tb_gep_term_assignment')->where('id',2)->update(['lifecycle_status'=>'started','started_slot'=>1]);
+    $first=GepEnrollment::first();
+    $first->update(['enrollment_status'=>'completed']);
+    $later=$first->replicate();$later->term_assignment_id=2;$later->enrollment_status='completed';$later->save();
+    $withdrawn=$first->replicate();$withdrawn->enrollment_status='withdrawn';$withdrawn->active_slot=null;$withdrawn->save();
+    $graduated=$first->replicate();$graduated->enrollment_status='graduated';$graduated->active_slot=null;$graduated->save();
+    $deleted=$first->replicate();$deleted->enrollment_status='completed';$deleted->active_slot=null;$deleted->save();$deleted->delete();
+    $payment=DB::table('tb_gep_enrollment')->orderBy('id')->pluck('payment_status','id')->all();
+    $controller=app(\App\Http\Controllers\GepTermAssignmentController::class);
+    $assignment=\App\Models\GepTermAssignment::findOrFail(1);
+    $controller->start(($this->request)(['confirm_finish_current'=>true]),$assignment);
+    expect($first->refresh()->enrollment_status)->toBe('active')->and($later->refresh()->enrollment_status)->toBe('pending')
+        ->and($withdrawn->refresh()->enrollment_status)->toBe('withdrawn')->and($graduated->refresh()->enrollment_status)->toBe('graduated')
+        ->and(GepEnrollment::withTrashed()->find($deleted->id)->enrollment_status)->toBe('completed')
+        ->and(DB::table('tb_gep_enrollment_history')->where('action','term_status_synced')->count())->toBe(2);
+    $controller->finish(($this->request)(),$assignment);
+    expect($first->refresh()->enrollment_status)->toBe('completed')->and($later->refresh()->enrollment_status)->toBe('pending')
+        ->and(DB::table('tb_gep_enrollment')->orderBy('id')->pluck('payment_status','id')->all())->toBe($payment);
+    $controller->start(($this->request)(),\App\Models\GepTermAssignment::findOrFail(2));
+    expect($first->refresh()->enrollment_status)->toBe('completed')->and($later->refresh()->enrollment_status)->toBe('active');
+});
+
 it('preserves historical GEP IDs during import without advancing the new ID sequence',function(){
     $rows=[['student_identifier'=>'17L7B0010','full_name_en'=>'LEGACY ONE'],['student_identifier'=>'GEP-0020','full_name_en'=>'LEGACY TWO']];
     DB::transaction(fn()=>app(\App\Services\GepDataTransfer::class)->import('students',$rows,$this->user));
