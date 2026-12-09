@@ -1,5 +1,5 @@
 import '../css/components/student-document-description.css';
-import { setupAutoGrowTextarea } from './helpers/autoGrowTextarea.js';
+import { setupDocumentDescriptionEditor } from './helpers/documentDescriptionEditor.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import {gradeIs12} from './helpers/enrollment-grade.js';
 import Swal from 'sweetalert2';
@@ -131,7 +131,7 @@ const enrollmentHistoryTable = document.getElementById(
     "enrollmentHistoryTable",
 );
 const field = (id) => document.getElementById(id);
-setupAutoGrowTextarea(field("enrollment-document-description"));
+setupDocumentDescriptionEditor(field("enrollment-document-description"));
 const applyEnrollmentDocumentPermissions = () => {
     const card = document.querySelector(".enrollment-document-card");
     const uploadButton = field("enrollment-document-upload-tab-button");

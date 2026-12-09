@@ -475,18 +475,22 @@
     }
 
     [data-student-documents-page] .table td:nth-child(4)::before {
-        content: "Number";
+        content: "Description";
     }
 
     [data-student-documents-page] .table td:nth-child(5)::before {
-        content: "File";
-    }
-
-    [data-student-documents-page] .table td:nth-child(6) {
-        display: block;
+        content: "Number";
     }
 
     [data-student-documents-page] .table td:nth-child(6)::before {
+        content: "File";
+    }
+
+    [data-student-documents-page] .table td:nth-child(7) {
+        display: block;
+    }
+
+    [data-student-documents-page] .table td:nth-child(7)::before {
         content: none;
     }
 

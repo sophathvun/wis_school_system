@@ -1,5 +1,5 @@
 import '../css/components/student-document-description.css';
-import { setupAutoGrowTextarea } from './helpers/autoGrowTextarea.js';
+import { setupDocumentDescriptionEditor } from './helpers/documentDescriptionEditor.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 document.addEventListener('DOMContentLoaded', () => {
     const page = document.querySelector('[data-student-documents-page]');
@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     page.dataset.enhanced = '1';
 
     const $ = id => document.getElementById(id);
-    setupAutoGrowTextarea($('document-description'));
+    setupDocumentDescriptionEditor($('document-description'));
     const state = { allStudents: [], students: [], filterOptions: {}, types: [] };
     let studentSearchTimer = null;
     const optionsUrl = page.dataset.optionsUrl;

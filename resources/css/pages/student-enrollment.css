@@ -720,18 +720,22 @@
     }
 
     #enrollment-document-list-tab .table td:nth-child(4)::before {
-        content: "Number";
+        content: "Description";
     }
 
     #enrollment-document-list-tab .table td:nth-child(5)::before {
-        content: "File";
-    }
-
-    #enrollment-document-list-tab .table td:nth-child(6) {
-        display: block;
+        content: "Number";
     }
 
     #enrollment-document-list-tab .table td:nth-child(6)::before {
+        content: "File";
+    }
+
+    #enrollment-document-list-tab .table td:nth-child(7) {
+        display: block;
+    }
+
+    #enrollment-document-list-tab .table td:nth-child(7)::before {
         content: none;
     }
 
