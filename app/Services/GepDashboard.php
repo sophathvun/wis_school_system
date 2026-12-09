@@ -62,7 +62,7 @@ class GepDashboard
                 $left=$a->first()->level;$right=$b->first()->level;
                 return ($left?->sort_order??PHP_INT_MAX)<=>($right?->sort_order??PHP_INT_MAX)
                     ?: strnatcasecmp($left?->level_name??'Unassigned',$right?->level_name??'Unassigned');
-            })->map(fn($items)=>['label'=>$items->first()->level?->level_name??'Unassigned','total'=>$items->count()])->values(),
+            })->map(fn($items)=>['label'=>trim((string)$items->first()->level?->short_name)?:($items->first()->level?->level_name??'Unassigned'),'total'=>$items->count()])->values(),
             'recent'=>$rows->take(6),
             'yearLabel'=>$years->firstWhere('id',(int)$yearId)?->academic_year??'All academic years',
             'campusLabel'=>$campuses->firstWhere('id',(int)$campusId)?->campus_name_en??'All permitted campuses',
