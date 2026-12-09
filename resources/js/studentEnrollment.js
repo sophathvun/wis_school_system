@@ -1,3 +1,5 @@
+import '../css/components/student-document-description.css';
+import { setupAutoGrowTextarea } from './helpers/autoGrowTextarea.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import {gradeIs12} from './helpers/enrollment-grade.js';
 import Swal from 'sweetalert2';
@@ -129,6 +131,7 @@ const enrollmentHistoryTable = document.getElementById(
     "enrollmentHistoryTable",
 );
 const field = (id) => document.getElementById(id);
+setupAutoGrowTextarea(field("enrollment-document-description"));
 const applyEnrollmentDocumentPermissions = () => {
     const card = document.querySelector(".enrollment-document-card");
     const uploadButton = field("enrollment-document-upload-tab-button");
@@ -814,12 +817,12 @@ const renderStudentDocumentRows = (documents = []) =>
                           : "";
                   const fileActions = viewAction + downloadAction;
 
-                  return `<tr><td>${escapeHtml(document.type?.name_en || document.document_type || "-")}<div class="small school-profile-khmer">${escapeHtml(document.type?.name_kh || "")}</div></td><td>${escapeHtml(document.title || "-")}</td><td>${escapeHtml(document.document_number || "-")}</td><td>${escapeHtml(document.original_filename || "-")}</td><td><div class="d-flex flex-wrap gap-2">${fileActions || '<span class="text-secondary">-</span>'}</div></td></tr>`;
+                  return `<tr><td>${escapeHtml(document.type?.name_en || document.document_type || "-")}<div class="small school-profile-khmer">${escapeHtml(document.type?.name_kh || "")}</div></td><td>${escapeHtml(document.title || "-")}</td><td class="student-document-description"><div>${escapeHtml(document.description || "-")}</div></td><td>${escapeHtml(document.document_number || "-")}</td><td>${escapeHtml(document.original_filename || "-")}</td><td><div class="d-flex flex-wrap gap-2">${fileActions || '<span class="text-secondary">-</span>'}</div></td></tr>`;
               })
               .join("")
         : `<tr><td colspan="6" class="text-center text-secondary">No student documents found.</td></tr>`;
 const studentDocumentSectionMarkup = () =>
-    `<div class="student-profile-section-card"><div class="student-profile-section-card-header"><div class="h3 mb-0 d-flex align-items-center gap-2"><i class="ti ti-file-description"></i>STUDENT DOCUMENTS</div></div><div class="student-profile-section-card-body"><div class="table-responsive"><table class="table table-vcenter student-profile-enrollment-table mb-0"><thead><tr><th>Document Type</th><th>Title</th><th>Document Number</th><th>File</th><th>Action</th></tr></thead><tbody><tr><td colspan="6" class="text-center text-secondary">Loading documents...</td></tr></tbody></table></div></div></div>`;
+    `<div class="student-profile-section-card"><div class="student-profile-section-card-header"><div class="h3 mb-0 d-flex align-items-center gap-2"><i class="ti ti-file-description"></i>STUDENT DOCUMENTS</div></div><div class="student-profile-section-card-body"><div class="table-responsive"><table class="table table-vcenter student-profile-enrollment-table mb-0"><thead><tr><th>Document Type</th><th>Title</th><th>Description</th><th>Document Number</th><th>File</th><th>Action</th></tr></thead><tbody><tr><td colspan="6" class="text-center text-secondary">Loading documents...</td></tr></tbody></table></div></div></div>`;
 const loadStudentDocumentSection = async (studentId, target) => {
     if (!target || !studentId) return;
     if (!canStudentDocumentView) {
@@ -4194,18 +4197,18 @@ const loadEnrollmentDocuments = async (studentId) => {
 
     if (!canStudentDocumentView) {
         list.innerHTML =
-            '<tr><td colspan="6" class="text-center text-secondary py-4">You do not have permission to view submitted documents.</td></tr>';
+            '<tr><td colspan="7" class="text-center text-secondary py-4">You do not have permission to view submitted documents.</td></tr>';
         return;
     }
 
     if (!studentId) {
         list.innerHTML =
-            '<tr><td colspan="6" class="text-center text-secondary py-4">Save or select a student to view submitted documents.</td></tr>';
+            '<tr><td colspan="7" class="text-center text-secondary py-4">Save or select a student to view submitted documents.</td></tr>';
         return;
     }
 
     list.innerHTML =
-        '<tr><td colspan="6" class="text-center text-secondary py-4">Loading documents...</td></tr>';
+        '<tr><td colspan="7" class="text-center text-secondary py-4">Loading documents...</td></tr>';
 
     try {
         const response = await fetch("/student-documents/fetch/" + studentId, {
@@ -4247,6 +4250,7 @@ const loadEnrollmentDocuments = async (studentId) => {
                           "<td>" + String(index + 1).padStart(2, "0") + "</td>" +
                           "<td>" + typeName + "</td>" +
                           "<td>" + escapeHtml(document.title || "-") + "</td>" +
+                          '<td class="student-document-description"><div>' + escapeHtml(document.description || "-") + "</div></td>" +
                           "<td>" + escapeHtml(document.document_number || "-") + "</td>" +
                           "<td>" + fileName + "</td>" +
                           '<td class="text-center"><div class="enrollment-document-actions">' +
@@ -4254,7 +4258,7 @@ const loadEnrollmentDocuments = async (studentId) => {
                           '</div></td></tr>';
                   })
                   .join("")
-            : '<tr><td colspan="6" class="text-center text-secondary py-4">No submitted documents found.</td></tr>';
+            : '<tr><td colspan="7" class="text-center text-secondary py-4">No submitted documents found.</td></tr>';
         list.querySelectorAll("[data-enrollment-document-delete]").forEach((button) => {
             button.addEventListener("click", () =>
                 deleteEnrollmentDocument(
@@ -4266,7 +4270,7 @@ const loadEnrollmentDocuments = async (studentId) => {
     } catch (error) {
         console.error(error);
         list.innerHTML =
-            '<tr><td colspan="6" class="text-center text-danger py-4">Unable to load submitted documents.</td></tr>';
+            '<tr><td colspan="7" class="text-center text-danger py-4">Unable to load submitted documents.</td></tr>';
     }
 };
 form.addEventListener("input", (event) => {

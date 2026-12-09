@@ -795,7 +795,7 @@
                                                 <tr>
                                                     <th>NO.</th>
                                                     <th>Document Type</th>
-                                                    <th>Title</th>
+                                                    <th>Title</th><th>Description</th>
                                                     <th>Number</th>
                                                     <th>File</th>
                                                     <th class="text-center">Actions</th>
@@ -803,7 +803,7 @@
                                             </thead>
                                             <tbody id="enrollment-document-list">
                                                 <tr>
-                                                    <td colspan="6" class="text-center text-secondary">Save or select a
+                                                    <td colspan="7" class="text-center text-secondary">Save or select a
                                                         student to view submitted documents.</td>
                                                 </tr>
                                             </tbody>

@@ -47,7 +47,7 @@
                     <tr>
                         <th>NO.</th>
                         <th>Document Type</th>
-                        <th>Title</th>
+                        <th>Title</th><th>Description</th>
                         <th>Number</th>
                         <th>File</th>
                         <th class="text-center">Actions</th>
@@ -55,7 +55,7 @@
                 </thead>
                 <tbody id="student-documents-table">
                     <tr>
-                        <td colspan="6" class="text-center">Select a student.</td>
+                        <td colspan="7" class="text-center">Select a student.</td>
                     </tr>
                 </tbody>
             </table>

@@ -1,3 +1,5 @@
+import '../css/components/student-document-description.css';
+import { setupAutoGrowTextarea } from './helpers/autoGrowTextarea.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 document.addEventListener('DOMContentLoaded', () => {
     const page = document.querySelector('[data-student-documents-page]');
@@ -5,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     page.dataset.enhanced = '1';
 
     const $ = id => document.getElementById(id);
+    setupAutoGrowTextarea($('document-description'));
     const state = { allStudents: [], students: [], filterOptions: {}, types: [] };
     let studentSearchTimer = null;
     const optionsUrl = page.dataset.optionsUrl;
@@ -162,7 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderStudentResults();
         renderStudentProfileCard();
         if (!studentSelect.value) {
-            $('student-documents-table').innerHTML = '<tr><td colspan="6" class="text-center">Select a student.</td></tr>';
+            $('student-documents-table').innerHTML = '<tr><td colspan="7" class="text-center">Select a student.</td></tr>';
         }
     };
 
@@ -309,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
         studentSearch.value = '';
         syncStudentSelection();
         renderStudentProfileCard();
-        $('student-documents-table').innerHTML = '<tr><td colspan="6" class="text-center">Select a student.</td></tr>';
+        $('student-documents-table').innerHTML = '<tr><td colspan="7" class="text-center">Select a student.</td></tr>';
         if (term) {
             studentSelected.textContent = 'Searching...';
             studentResults.innerHTML = '<div class="text-secondary px-2 py-3">Searching students...</div>';
@@ -537,7 +540,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = $('student-document-student').value;
         renderStudentProfileCard();
         if (!id) {
-            $('student-documents-table').innerHTML = '<tr><td colspan="6" class="text-center">Select a student.</td></tr>';
+            $('student-documents-table').innerHTML = '<tr><td colspan="7" class="text-center">Select a student.</td></tr>';
             return;
         }
         const documents = await (await fetch('/student-documents/fetch/' + id)).json();
@@ -549,8 +552,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const downloadButton = doc.file_path && can('student-documents.download') ? `<a class="btn btn-sm btn-outline-success student-document-action-btn" href="/student-documents/${doc.id}/download" title="Download Document" aria-label="Download Document"><i class="ti ti-download"></i><span>Download</span></a>` : '';
             const deleteButton = can('student-documents.delete') ? `<button type="button" class="btn btn-sm btn-outline-danger student-document-action-btn" data-delete="${doc.id}" title="Delete Document" aria-label="Delete Document"><i class="ti ti-trash"></i><span>Delete</span></button>` : '';
             const actions = viewButton + downloadButton + deleteButton;
-            return `<tr><td>${String(index + 1).padStart(2, '0')}</td><td>${titleKh ? `<div class="student-document-type-khmer school-profile-khmer">${esc(titleKh)}</div>` : ''}<div class="small text-secondary">${esc(titleEn)}</div></td><td>${esc(doc.title || '-')}</td><td>${esc(doc.document_number || '-')}</td><td>${esc(fileName)}</td><td class="text-center"><div class="student-document-actions">${actions || '<span class="text-secondary">-</span>'}</div></td></tr>`;
-        }).join('') : '<tr><td colspan="6" class="text-center">No documents found.</td></tr>';
+            return `<tr><td>${String(index + 1).padStart(2, '0')}</td><td>${titleKh ? `<div class="student-document-type-khmer school-profile-khmer">${esc(titleKh)}</div>` : ''}<div class="small text-secondary">${esc(titleEn)}</div></td><td>${esc(doc.title || '-')}</td><td class="student-document-description"><div>${esc(doc.description || '-')}</div></td><td>${esc(doc.document_number || '-')}</td><td>${esc(fileName)}</td><td class="text-center"><div class="student-document-actions">${actions || '<span class="text-secondary">-</span>'}</div></td></tr>`;
+        }).join('') : '<tr><td colspan="7" class="text-center">No documents found.</td></tr>';
         $('student-documents-table').querySelectorAll('[data-delete]').forEach(button => button.onclick = async () => {
             if (!confirm('Delete this document?')) return;
             await fetch('/student-documents/' + button.dataset.delete, {
