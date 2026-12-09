@@ -288,7 +288,7 @@ it('exports safe CSV text and applies student export filters',function(){
     $this->postJson(route('wmi-management.students.import'),['wmi_year_id'=>$this->year->id,'file'=>UploadedFile::fake()->createWithContent('roundtrip.csv',$csv)])->assertOk()->assertJsonPath('skipped',1);
     $empty=$this->get(route('wmi-management.students.export',['q'=>'No Such Student']))->assertOk()->streamedContent();
     expect(count(explode("\n",trim($empty))))->toBe(1);
-    $this->get(route('wmi-management.section','import-export'))->assertOk()->assertSee('CSV Template (2 Samples)')->assertSee('wmiStudentImportModal');
+    $this->get(route('wmi-management.section','import-export'))->assertOk()->assertSee('CSV Template (2 Samples)')->assertSee('wmiStudentImportModal')->assertSee('action="/wmi-management/students/import"',false);
 });
 
 it('rejects malformed history CSV files without importing partial records',function($content){
