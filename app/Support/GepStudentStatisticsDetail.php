@@ -24,7 +24,7 @@ class GepStudentStatisticsDetail
         $ensure=function($r)use(&$rows,$key){
             $id=$key($r);
             $rows[$id]??=['campus_id'=>$r->campus_id,'campus'=>$r->campus?->campus_name_en??'',
-                'level'=>trim(($r->level?->level_name??'').' - '.($r->schoolClass?->class_name??''),' -'),
+                'level'=>trim((trim((string)$r->level?->short_name)?:($r->level?->level_name??'')).' - '.($r->schoolClass?->class_name??''),' -'),
                 'level_order'=>(int)($r->level?->sort_order??0),
                 'level_name'=>$r->level?->level_name??'',
                 'class_name'=>$r->schoolClass?->class_name??'',
