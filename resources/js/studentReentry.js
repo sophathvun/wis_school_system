@@ -236,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const photoMarkup = item => item.student?.photo_path
         ? `<img class="reentry-table-photo" src="/storage/${escapeHtml(item.student.photo_path)}" alt="Student photo">`
         : '<span class="reentry-table-photo d-grid place-items-center"><i class="ti ti-user"></i></span>';
-    const returnReason = item => item.return_type === 'study_gap' ? 'Study gap' : 'Withdrawn';
+    const returnReason = item => ({'study_gap':'Study gap','completed_year':'Completed previous year','withdrawn':'Withdrawn'}[item.return_type] || 'Returning student');
 
     const studentNameMarkup = item => `<div>
         <div class="school-profile-khmer text-secondary small">${escapeHtml(item.student?.full_name_kh || '-')}</div>

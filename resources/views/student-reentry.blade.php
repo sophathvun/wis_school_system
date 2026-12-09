@@ -22,7 +22,7 @@
                     <div class="flex-fill">
                         <div class="text-secondary text-uppercase small fw-bold">Return to school workflow</div>
                         <h3 class="mb-1">Students eligible for re-entry</h3>
-                        <div class="text-secondary">Includes recorded withdrawals from any regular academic year and former students who missed at least one academic year. Pending withdrawal requests do not make an active student eligible.</div>
+                        <div class="text-secondary">Includes students whose latest regular enrollment was withdrawn or completed in an earlier academic year, including the previous year. Students already enrolled in the selected year are excluded. Pending withdrawal requests do not make an active student eligible.</div>
                     </div>
                     <div>
                         <div class="text-secondary small">Eligible students</div>

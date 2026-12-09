@@ -49,12 +49,13 @@ it('lists imported historical withdrawals without creating approval history and 
 
 it('identifies a full study gap using regular enrollment rather than Summer attendance',function(){
     $gap=($this->enroll)(1,2,'completed');($this->enroll)(1,6,'completed');
-    ($this->enroll)(2,3,'completed'); // Previous year: use promotion, not gap re-entry.
+    $previous=($this->enroll)(2,3,'completed'); // A completed previous year can return without a full-year gap.
     ($this->enroll)(3,2,'withdrawn');($this->enroll)(3,4,'active');
     ($this->enroll)(4,2,'completed');($this->enroll)(4,4,'pending');
     ($this->enroll)(5,2,'graduated');
-    $this->getJson(route('student-reentry.options'))->assertOk()->assertJsonCount(1,'withdrawals')
-        ->assertJsonPath('withdrawals.0.id',$gap->id)->assertJsonPath('withdrawals.0.return_type','study_gap');
+    $this->getJson(route('student-reentry.options'))->assertOk()->assertJsonCount(2,'withdrawals');
+    $items=$this->getJson(route('student-reentry.options'))->json('withdrawals');
+    expect(collect($items)->firstWhere('id',$gap->id)['return_type'])->toBe('study_gap')->and(collect($items)->firstWhere('id',$previous->id)['return_type'])->toBe('completed_year');
     $next=$this->getJson(route('student-reentry.options',['academic_year_id'=>5]))->assertOk();
     expect(collect($next->json('withdrawals'))->pluck('student_id')->all())->toContain(2);
 });
@@ -89,7 +90,7 @@ it('creates pending enrollment for the planning year and rejects completed desti
 });
 
 it('rejects ineligible sources and returns before the previous enrollment ended',function(){
-    $recent=($this->enroll)(1,3,'completed');
+    $recent=($this->enroll)(1,4,'completed');
     $this->postJson(route('student-reentry.save'),[...$this->payload,'source_enrollment_id'=>$recent->id])->assertUnprocessable();
     $source=($this->enroll)(2,4,'withdrawn');$source->update(['ended_on'=>'2026-11-20']);
     $this->postJson(route('student-reentry.save'),[...$this->payload,'source_enrollment_id'=>$source->id])->assertUnprocessable()->assertJsonValidationErrors('effective_on');
@@ -121,3 +122,16 @@ it('rejects a withdrawal history belonging to another source enrollment',functio
         ->assertUnprocessable()->assertJsonValidationErrors('source_enrollment_id');
     expect(StudentEnrollment::where('academic_year_id',4)->count())->toBe(0);
 });
+
+it('reenters a completed previous-year student without changing the historical enrollment',function($status){
+    DB::table('tb_student')->where('id',1)->update(['student_id'=>'2216023']);
+    $source=($this->enroll)(1,3,$status);$source->update(['status'=>false,'enrolled_on'=>'2025-09-01','ended_on'=>'2026-06-30']);
+    $before=$source->fresh()->getRawOriginal();
+    $this->getJson(route('student-reentry.options',['search'=>'2216023','academic_year_id'=>4]))->assertOk()->assertJsonCount(1,'withdrawals')->assertJsonPath('withdrawals.0.return_type','completed_year');
+    $payload=[...$this->payload,'source_enrollment_id'=>$source->id,'effective_on'=>'2026-12-09'];
+    $this->postJson(route('student-reentry.save'),$payload)->assertOk()->assertJsonPath('data.student_type','old')->assertJsonPath('data.enrollment_status','active');
+    expect($source->fresh()->getRawOriginal())->toBe($before);
+    $this->assertDatabaseHas('tb_student_enrollment_history',['source_enrollment_id'=>$source->id,'reason'=>'Returned after completing the previous academic year']);
+    $this->postJson(route('student-reentry.save'),$payload)->assertUnprocessable();
+    expect(StudentEnrollment::where('student_id',1)->where('academic_year_id',4)->count())->toBe(1);
+})->with(['completed','finished']);

@@ -29,10 +29,10 @@ class StudentReentryController
             ->when($request->filled('search'), function ($query) use ($request) { $term = trim((string) $request->input('search')); $query->whereHas('student', fn ($student) => $student->where('student_id', 'like', "%{$term}%")->orWhere('student_no', 'like', "%{$term}%")->orWhere('full_name_en', 'like', "%{$term}%")->orWhere('full_name_kh', 'like', "%{$term}%")); })
             ->orderByDesc('academic_year_id')->orderByDesc('id');
         $withdrawals = $historyQuery->get(['id', 'student_id', 'academic_year_id', 'campus_id', 'grade_id', 'class_id', 'session_id', 'enrollment_status', 'ended_on']);
-        $withdrawals->each(function ($enrollment) {
+        $withdrawals->each(function ($enrollment) use ($candidates,$target) {
             $enrollment->setAttribute('source_enrollment_id', $enrollment->id);
             $enrollment->setAttribute('effective_on', $enrollment->ended_on?->format('Y-m-d'));
-            $enrollment->setAttribute('return_type', $enrollment->enrollment_status === 'withdrawn' ? 'withdrawn' : 'study_gap');
+            $enrollment->setAttribute('return_type', $candidates->returnType($enrollment,$target));
         });
 
         return response()->json([
@@ -83,7 +83,7 @@ class StudentReentryController
             $studentId = $source->student_id;
             $enrollmentStatus = $academicYear->lifecycle_status === 'started' ? 'active' : 'pending';
             $enrollment = StudentEnrollment::create(['student_id' => $studentId, 'academic_year_id' => $data['academic_year_id'], 'campus_id' => $data['campus_id'], 'grade_id' => $data['grade_id'], 'class_id' => $data['class_id'], 'session_id' => $data['session_id'], 'status' => 1, 'student_type' => 'old', 'enrollment_status' => $enrollmentStatus, 'enrolled_on' => $data['effective_on'], 'notes' => $data['notes'] ?? null]);
-            StudentEnrollmentHistory::create(['enrollment_id' => $enrollment->id, 'source_enrollment_id' => $source->id, 'source_history_id' => $history?->id, 'student_id' => $studentId, 'action_type' => 're_entry', 'campus_id' => $data['campus_id'], 'academic_year_id' => $data['academic_year_id'], 'grade_id' => $data['grade_id'], 'class_id' => $data['class_id'], 'session_id' => $data['session_id'], 'enrollment_status' => $enrollmentStatus, 'student_type' => 'old', 'effective_on' => $data['effective_on'], 'reason' => $source->enrollment_status === 'withdrawn' ? 'Returned after withdrawal' : 'Returned after a study gap', 'notes' => $data['notes'] ?? null, 'changed_by' => auth()->id()]);
+            StudentEnrollmentHistory::create(['enrollment_id' => $enrollment->id, 'source_enrollment_id' => $source->id, 'source_history_id' => $history?->id, 'student_id' => $studentId, 'action_type' => 're_entry', 'campus_id' => $data['campus_id'], 'academic_year_id' => $data['academic_year_id'], 'grade_id' => $data['grade_id'], 'class_id' => $data['class_id'], 'session_id' => $data['session_id'], 'enrollment_status' => $enrollmentStatus, 'student_type' => 'old', 'effective_on' => $data['effective_on'], 'reason' => match(app(ReentryCandidates::class)->returnType($source,$academicYear)){'withdrawn'=>'Returned after withdrawal','completed_year'=>'Returned after completing the previous academic year',default=>'Returned after a study gap'}, 'notes' => $data['notes'] ?? null, 'changed_by' => auth()->id()]);
             return $enrollment;
         });
         return response()->json(['status' => 'success', 'message' => 'Student re-entered successfully.', 'data' => $enrollment]);
