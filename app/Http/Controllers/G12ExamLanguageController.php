@@ -107,6 +107,7 @@ class G12ExamLanguageController
         $surveyForms=app(\App\Services\G12ExamSurveyForms::class);
         $surveyTypes=$records->mapWithKeys(fn($e)=>[$e->id=>$surveyForms->type($e)]);
         $surveyCount=$surveyTypes->filter()->count();$surveyUnsupported=$total-$surveyCount;
+        $surveyUnsupportedStudents=$records->filter(fn($enrollment)=>!$surveyTypes->get($enrollment->id))->values();
         $selections=G12ExamLanguageSelection::where('academic_year_id',$request->integer('academic_year_id'))->whereIn('student_id',$records->pluck('student_id'))->get()->keyBy('student_id');
         $examRepeaters=app(\App\Services\G12ExamRepeaters::class)->forEnrollments($records);
         $hasRepeaterReportRows=!empty($examRepeaters);
@@ -135,7 +136,7 @@ class G12ExamLanguageController
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
         $g9Provinces=\App\Models\Province::where('status',true)->orWhereIn('id',collect($g9Histories)->pluck('province_id')->filter())->orderBy('province_name_kh')->orderBy('id')->get();
-        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','g9Provinces','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported'));
+        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','g9Provinces','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported','surveyUnsupportedStudents'));
     }
 
     public function printSurvey(Request $request,G12ExamLanguageChoices $forms,\App\Services\G12ExamSurveyForms $surveys)

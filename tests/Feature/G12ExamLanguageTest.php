@@ -507,6 +507,31 @@ it('prints filtered cross-campus surveys without pagination or saving choices an
     if(getenv('G12_SURVEY_QA'))file_put_contents(storage_path('app/private/g12-survey-qa.html'),$html);
 });
 
+it('identifies every unsupported survey enrollment in the warning across list pages and respects campus filters',function(){
+    g12SurveyEnrollments($this);
+    DB::table('tb_student_enrollment')->whereIn('id',[1,2])->update(['academic_track_id'=>null]);
+    foreach(range(6,28) as $id){
+        DB::table('tb_student')->insert(['id'=>$id,'student_id'=>'S'.$id,'full_name_en'=>'Eligible Student '.$id]);
+        DB::table('tb_student_enrollment')->insert(['id'=>$id,'student_id'=>$id,'campus_id'=>1,'grade_id'=>1,'class_id'=>1,'academic_year_id'=>1,'academic_track_id'=>1,'session_id'=>1]);
+    }
+    $request=g12Request($this->admin,['academic_year_id'=>1,'per_page'=>25,'page'=>2]);
+    $view=$this->controller->index($request,$this->forms);
+    expect($view->getData()['records']->count())->toBe(1)
+        ->and($view->getData()['surveyUnsupportedStudents']->pluck('student_id')->sort()->values()->all())->toBe([1,2]);
+    $document=new \DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$view->render());
+    $warning=(new \DOMXPath($document))->query('//ul[@data-survey-unsupported-students]')->item(0)->textContent;
+    foreach([1,2] as $id){
+        $enrollment=StudentEnrollment::with(['student','campus'])->find($id);
+        expect($warning)->toContain($enrollment->student->student_id,$enrollment->student->full_name_en,$enrollment->student->full_name_kh,$enrollment->campus->campus_name_en);
+    }
+    expect($warning)->not->toContain('HENG SOVANNARA');
+    $filtered=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>2]),$this->forms);
+    expect($filtered->getData()['surveyUnsupportedStudents']->pluck('student_id')->all())->toBe([2]);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['academic_track_id'=>1]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['academic_track_id'=>2]);
+    expect($this->controller->index($request,$this->forms)->render())->not->toContain('data-survey-unsupported-students');
+});
+
 it('saves formatted G12 contact numbers and preserves them when an older request omits the field',function(){
     $save=fn($phone,$version)=>$this->controller->save(g12Request($this->admin,['exam_language'=>'english','exam_stream'=>'science','version'=>$version]+$phone),StudentEnrollment::find(1),$this->forms);
     expect(fn()=>$save(['phone_number'=>'invalid'],0))->toThrow(\Illuminate\Validation\ValidationException::class);

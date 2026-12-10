@@ -121,7 +121,21 @@
             </div>
         </div>
         <div class="card-body py-3 text-secondary small">Choices are saved for the selected academic year. Student Exam Records are managed separately.</div>
-        @if($surveyUnsupported)<div class="alert alert-warning mx-3 mb-3" role="status">{{ $surveyUnsupported }} student(s) need a matching enrollment Group and Track before a survey form can be printed: A/M + Science-English, or III + Science-Khmer / Social Science-Khmer.</div>@endif
+        @if($surveyUnsupported)
+        <div class="alert alert-warning mx-3 mb-3" role="status"><div class="w-100">
+            <p class="mb-2">{{ $surveyUnsupported }} student(s) need a matching enrollment Group and Track before a survey form can be printed: A/M + Science-English, or III + Science-Khmer / Social Science-Khmer.</p>
+            <ul class="list-unstyled mb-0" aria-label="Students needing enrollment corrections" data-survey-unsupported-students>
+                @foreach($surveyUnsupportedStudents as $enrollment)
+                <li class="d-flex flex-wrap align-items-center gap-2 py-1">
+                    <span>Student ID: <strong>{{ $enrollment->student->student_id }}</strong></span>
+                    <span class="school-profile-khmer">{{ $enrollment->student->full_name_kh }}</span>
+                    <span>{{ $enrollment->student->full_name_en }}</span>
+                    <span class="badge bg-orange-lt">Campus: {{ $enrollment->campus?->campus_name_en ?: $enrollment->campus?->campus_name_kh ?: '—' }}</span>
+                </li>
+                @endforeach
+            </ul>
+        </div></div>
+        @endif
         <div class="table-responsive"><table class="table table-vcenter card-table exam-language-table"><thead><tr><th>No.</th><th>Photo</th><th>Student</th><th>Grade</th><th>Parent Information</th><th>G9 National Exams</th><th>Exam Language</th><th>Action</th></tr></thead><tbody>
             @forelse($records as $enrollment)
             @php($selection = $selections->get($enrollment->student_id))
