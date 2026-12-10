@@ -14,3 +14,12 @@
 .moeys-list thead{display:table-header-group}
 .moeys-list tr{break-inside:avoid;page-break-inside:avoid}
 .moeys-footer{width:67%;margin:6mm 0 0 auto;text-align:center;line-height:1.9;page-break-inside:avoid}
+.moeys-verification .moeys-list{font-size:8pt}
+.moeys-verification h1{font-size:11pt}
+.moeys-verification .moeys-ministry{font-family:moeysheading,"Khmer OS Muol Light",serif}
+.moeys-signature-title{font-family:moeysheading,"Khmer OS Muol Light",serif}
+.moeys-verification .moeys-list th,.moeys-verification .moeys-list td{padding:1mm 0.6mm}
+.moeys-verification .moeys-list td:nth-child(6){text-align:left;white-space:nowrap;font-size:7pt}
+.moeys-verification .moeys-list th:nth-child(6){white-space:nowrap}
+.moeys-verification .moeys-list th:nth-child(7){white-space:nowrap;font-size:7pt}
+.moeys-summary{margin-top:3mm;line-height:1.8}

@@ -33,9 +33,10 @@ class G12ExamLanguageController
     }
     public function report(Request $request,string $type,string $format,G12ExamLanguageChoices $forms,\App\Services\G12ExamLanguageReports $reports)
     {
-        abort_unless(($type==='moeys-repeater-list'&&in_array($format,['print','excel'],true))||(in_array($type,['moeys-list','moeys-statistics','moeys-repeaters'],true)&&in_array($format,['print','pdf'],true))||(in_array($type,['campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||(in_array($type,['list','moeys','moeys-combined'],true)&&$format==='excel'),404);
+        abort_unless(($type==='g9-verification'&&in_array($format,['print','excel','pdf'],true))||($type==='moeys-repeater-list'&&in_array($format,['print','excel'],true))||(in_array($type,['moeys-list','moeys-statistics','moeys-repeaters'],true)&&in_array($format,['print','pdf'],true))||(in_array($type,['campus','all'],true)&&in_array($format,['print','excel','pdf'],true))||(in_array($type,['list','moeys','moeys-combined'],true)&&$format==='excel'),404);
         abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
         $this->validateFilters($request);abort_unless($request->filled('academic_year_id'),422,'Select an academic year.');
+        if($type==='g9-verification')$request->validate(['campus_id'=>'required|integer']);
         if($type==='moeys')$request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer','exam_stream'=>'required|in:science,social_science']);
         if(in_array($type,['moeys-combined','moeys-list','moeys-statistics','moeys-repeaters','moeys-repeater-list'],true)){
             $request->validate(['campus_id'=>'required|integer','exam_language'=>'required|in:english,khmer']);
@@ -48,6 +49,14 @@ class G12ExamLanguageController
             if($rows->isEmpty()||!$rows->contains(fn($row)=>isset($history[$row->id])))return redirect()->route('g12-national-exams.exam-language',$request->only(['academic_year_id','campus_id','class_id','group_id','student_id','exam_language','search']))->header('Cache-Control','private, no-store');
         }
         abort_if($rows->isEmpty(),422,'No Grade 12 students match the selected filters.');
+        if($type==='g9-verification'){
+            $report=app(\App\Services\G12G9CertificateVerification::class);
+            $pages=$report->pages($rows,$year->academic_year);
+            if($format==='print')return response()->view('g12-national-exams.moeys-list-print',['pages'=>$pages,'statistics'=>false])->header('Cache-Control','private, no-store');
+            $bytes=$format==='excel'?$report->excel($pages):app(\App\Services\G12ExamLanguageMoeysReport::class)->pdf($pages);
+            return response($bytes)->header('Content-Type',$format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                ->header('Content-Disposition','attachment; filename="g12-g9-certificate-verification-moeys.'.($format==='pdf'?'pdf':'xlsx').'"')->header('Cache-Control','private, no-store');
+        }
         if($type==='moeys-repeater-list'){
             if($format==='excel')return response(app(\App\Services\G12ExamRepeaterMoeysWorkbook::class)->export($rows,$year->academic_year,$request->input('exam_language')))
                 ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

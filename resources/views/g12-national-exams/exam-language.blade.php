@@ -87,6 +87,10 @@
                     <span class="g9-report-option-icon"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">បញ្ជីឈ្មោះសិស្ស និងស្ថិតិ (MoEYS)</span><small>{{ $combinedMoeysReady?'Student lists and statistics; includes all exam streams':'Select Campus and Exam Language first' }}</small></span>
                 @if($combinedMoeysReady)</a>@else</div>@endif
                 @endif
+                @php($verificationReady=request('academic_year_id') && request('campus_id'))
+                @if($verificationReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'g9-verification','format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti ti-certificate" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ \App\Services\G12G9CertificateVerification::TITLE }}</span><small>{{ $verificationReady?'Grade 9 certificate verification; table headers repeat on every page':'Select Academic Year and Campus first' }}</small></span>
+                @if($verificationReady)</a>@else</div>@endif
                 @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
                 @endif
                     @if(in_array($format,['print','pdf'],true))

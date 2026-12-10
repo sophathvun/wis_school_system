@@ -77,6 +77,47 @@ it('breaks down language cards by stream with percentages of the filtered langua
     expect($filtered->render())->toContain('(100.0%)');
 });
 
+it('exports G9 certificate verification in all formats with template columns and repeated headers',function(){
+    DB::table('tb_student')->where('id',1)->update(['date_of_birth'=>'2008-09-12']);
+    \App\Models\StudentG9ExamHistory::create(['student_id'=>1,'exam_center'=>'VERIFICATION CENTER','exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','version'=>1,'updated_by'=>$this->admin->id]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1];
+    $report=fn($format,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$filters),'g9-verification',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    $print=$report('print')->getContent();
+    expect($print)->toContain(\App\Services\G12G9CertificateVerification::TITLE,'VERIFICATION CENTER','007','0009','12/09/2008','04/08/2023','<thead>','table-header-group');
+    $pages=app(\App\Services\G12G9CertificateVerification::class)->pages($this->forms->rows(g12Request($this->admin,$filters)),'2026-2027');
+    expect($pages[0]['rows'])->toHaveCount(1)->and($pages[0]['rows'][0][6])->toBe('007')->and($pages[0]['rows'][0][7])->toBe('0009');
+    $excel=$report('excel');$file=tempnam(sys_get_temp_dir(),'verify-xlsx');file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;
+    try{
+        expect($zip->open($file))->toBeTrue();
+        $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->toContain('VERIFICATION CENTER','007','0009','12/09/2008','04/08/2023')->not->toContain('45145','COUNTA(');
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('!$6:$6');
+        expect($zip->getFromName('xl/sharedStrings.xml'))->toContain('uniqueCount="0"');
+    }finally{$zip->close();unlink($file);}
+    $pdf=$report('pdf');expect($pdf->getContent())->toStartWith('%PDF-');
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($report('print',$printOnly)->status())->toBe(200);
+    expect(fn()=>$report('excel',$printOnly))->toThrow(HttpException::class);
+    expect(fn()=>$this->controller->report(g12Request($this->admin,['academic_year_id'=>1]),'g9-verification','print',$this->forms,new \App\Services\G12ExamLanguageReports))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $view=$this->controller->index(g12Request($this->admin,$filters),$this->forms)->render();
+    expect(substr_count($view,'type=g9-verification')+substr_count($view,'g9-verification/'))->toBeGreaterThanOrEqual(3);
+});
+
+it('keeps blank G9 details blank and repeats verification headers on a long report',function(){
+    $service=app(\App\Services\G12G9CertificateVerification::class);
+    $pages=$service->pages($this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1])),'2026-2027');
+    expect(array_slice($pages[0]['rows'][0],4,4))->toBe(['','','','']);
+    $row=$pages[0]['rows'][0];$pages[0]['rows']=[];
+    $row[1]='សុខ ដារ៉ា';$row[3]='12/09/2008';$row[4]='04/08/2023';
+    $row[5]='វិទ្យាល័យ វេស្ទើនអន្តរជាតិ';$row[6]='007';$row[7]='0009';
+    for($i=1;$i<=80;$i++){$row[0]=$i;$pages[0]['rows'][]=$row;}
+    $pdf=app(\App\Services\G12ExamLanguageMoeysReport::class)->pdf($pages);
+    expect($pdf)->toStartWith('%PDF-');
+    file_put_contents(storage_path('app/private/g12-g9-verification-qa.pdf'),$pdf);
+    file_put_contents(storage_path('app/private/g12-g9-verification-qa.xlsx'),$service->excel($pages));
+    file_put_contents(storage_path('app/private/g12-g9-verification-qa.html'),view('g12-national-exams.moeys-list-print',['pages'=>$pages,'statistics'=>false])->render());
+});
+
 it('links Western G9 details by exact student code using the latest applicable year',function(){
     $make=fn($year,$code,$center)=>\App\Models\G9ExamCandidate::create(['academic_year_id'=>$year,'campus_id'=>2,'student_code'=>$code,'name_en'=>'G9 student','data'=>['exam_center'=>$center,'exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
     $make(2,'00123','Previous G9 center');$latest=$make(1,'00123','Western G9 center');
