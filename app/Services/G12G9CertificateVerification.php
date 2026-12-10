@@ -20,6 +20,13 @@ class G12G9CertificateVerification extends G12ExamLanguageMoeysWorkbook
     public function pages($enrollments,string $year): array
     {
         $history=app(G12G9ExamHistory::class)->forEnrollments($enrollments);
+        $enrollments=$enrollments->filter(function($enrollment)use($history){
+            $location=$history[$enrollment->id]??[];
+            $kh=trim((string)($location['province_kh']??''));$en=trim((string)($location['province_en']??''));
+            return (blank($location['province_id']??null)&&$kh===''&&$en==='')
+                || in_array($kh,['រាជធានីភ្នំពេញ','ភ្នំពេញ'],true) || strcasecmp($en,'Phnom Penh')===0;
+        });
+        abort_if($enrollments->isEmpty(),422,'No students with Phnom Penh or blank G9 Province/City match the selected filters.');
         return $enrollments->groupBy('campus_id')->map(function($rows)use($history,$year){
             $context=$rows->first();$campus=$context->campus;
             $signoff=app(ExamLanguageSignoffs::class)->get('g12',(int)$context->academic_year_id,(int)$context->campus_id);

@@ -142,6 +142,7 @@
                 <div class="alert alert-danger" role="alert" data-g9-history-error hidden></div>
                 <p class="form-hint mb-3">Enter the student's Grade 9 exam details from their previous school. Western G9 records are filled automatically.</p>
                 <div class="mb-3"><label class="form-label" for="g12G9Center">Exam Center</label><input class="form-control" id="g12G9Center" name="exam_center" maxlength="255"></div>
+                <div class="mb-3 staff-form-field"><label class="form-label" for="g12G9Province">នៅខេត្ត/ក្រុង</label><select class="form-select" id="g12G9Province" name="province_id" aria-label="នៅខេត្ត/ក្រុង"><option value="">ជ្រើសរើសខេត្ត/ក្រុង</option>@foreach($g9Provinces as $province)<option value="{{ $province->id }}" data-kh="{{ $province->province_name_kh }}">{{ $province->province_name_kh ?: 'មិនមានឈ្មោះជាភាសាខ្មែរ' }}</option>@endforeach</select></div>
                 <div class="mb-3"><label class="form-label" for="g12G9Date">សម័យប្រឡង៖</label><input class="form-control" id="g12G9Date" name="exam_date" type="date" max="{{ now('Asia/Phnom_Penh')->toDateString() }}"></div>
                 <div class="row g-3"><div class="col-6"><label class="form-label" for="g12G9Room">លេខបន្ទប់៖</label><input class="form-control" id="g12G9Room" name="room_number" maxlength="80"></div><div class="col-6"><label class="form-label" for="g12G9Seat">លេខតុ៖</label><input class="form-control" id="g12G9Seat" name="seat_number" maxlength="80"></div></div>
             </div>

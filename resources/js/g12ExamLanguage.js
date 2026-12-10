@@ -28,11 +28,18 @@ if(root){
     }
     const historyModal=root.querySelector('#g12G9HistoryModal'),historyForm=root.querySelector('[data-g9-history-form]'),historyError=root.querySelector('[data-g9-history-error]'),historySave=root.querySelector('[data-g9-history-save]');
     let historyButton=null,historyVersion=0,historySaving=false;
+    const provinceSelect=historyForm.elements.province_id;
+    const provinceOrder=new Intl.Collator('km');
+    [...provinceSelect.options].filter(option=>option.value).sort((a,b)=>provinceOrder.compare(a.textContent,b.textContent)).forEach(option=>provinceSelect.append(option));
+    const historyProvince=setupStaffLocationSelect(historyForm,provinceSelect,{labelId:'g12G9ProvinceLabel',optionsId:'g12G9ProvinceOptions',locationLabel:'នៅខេត្ត/ក្រុង'});
+    const provinceSearch=provinceSelect.parentElement.querySelector('input[type="search"]');
+    provinceSearch.placeholder='ស្វែងរកខេត្ត/ក្រុង';provinceSearch.setAttribute('aria-label','ស្វែងរកខេត្ត/ក្រុង');
     root.querySelectorAll('[data-g9-history-edit]').forEach(button=>button.addEventListener('click',()=>{
         historyButton=button;historyError.hidden=true;historyForm.reset();
         root.querySelector('[data-g9-history-student]').textContent=button.dataset.student;
         const details=JSON.parse(button.dataset.history);historyVersion=details.version;
-        ['exam_center','exam_date','room_number','seat_number'].forEach(field=>historyForm.elements[field].value=details[field]??'');
+        ['exam_center','province_id','exam_date','room_number','seat_number'].forEach(field=>historyForm.elements[field].value=details[field]??'');
+        historyProvince.sync();
         Modal.getOrCreateInstance(historyModal).show();
     }));
     historyModal.addEventListener('hide.bs.modal',event=>{if(historySaving)event.preventDefault();});

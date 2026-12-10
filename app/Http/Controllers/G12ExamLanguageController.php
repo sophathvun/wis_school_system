@@ -134,7 +134,8 @@ class G12ExamLanguageController
         \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
-        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported'));
+        $g9Provinces=\App\Models\Province::where('status',true)->orWhereIn('id',collect($g9Histories)->pluck('province_id')->filter())->orderBy('province_name_kh')->orderBy('id')->get();
+        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','g9Provinces','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported'));
     }
 
     public function printSurvey(Request $request,G12ExamLanguageChoices $forms,\App\Services\G12ExamSurveyForms $surveys)
@@ -160,7 +161,8 @@ class G12ExamLanguageController
         abort_unless($forms->base($request,'exam-language-edit')->whereKey($enrollment->id)->exists(),422,'Only eligible Grade 12 enrollments can be updated.');
         \App\Support\CampusAcademicYear::assertOperating((int)$enrollment->campus_id,(int)$enrollment->academic_year_id);
         foreach(['exam_center','exam_date','room_number','seat_number'] as $field){$value=trim((string)$request->input($field));$request->merge([$field=>$value!==''?$value:null]);}
-        $data=$request->validate(['exam_center'=>'nullable|string|max:255','exam_date'=>'nullable|date_format:Y-m-d|before_or_equal:today','room_number'=>'nullable|string|max:80','seat_number'=>'nullable|string|max:80','version'=>'required|integer|min:0']);
+        if($request->has('province_id') && blank($request->input('province_id')))$request->merge(['province_id'=>null]);
+        $data=$request->validate(['exam_center'=>'nullable|string|max:255','province_id'=>'nullable|integer|exists:tb_province,id','exam_date'=>'nullable|date_format:Y-m-d|before_or_equal:today','room_number'=>'nullable|string|max:80','seat_number'=>'nullable|string|max:80','version'=>'required|integer|min:0']);
         DB::transaction(function()use($request,$enrollment,$history,$data){
             $student=\App\Models\Student::whereKey($enrollment->student_id)->lockForUpdate()->firstOrFail();
             $enrollment->setRelation('student',$student);$enrollment->loadMissing('academicYear');

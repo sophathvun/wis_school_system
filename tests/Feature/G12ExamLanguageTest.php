@@ -17,6 +17,8 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_02_000006_add_phone_to_g12_exam_language_selection.php'))->up();
     (require database_path('migrations/2026_11_04_000002_create_g9_exam_candidates.php'))->up();
     (require database_path('migrations/2026_12_02_000002_create_student_g9_exam_histories.php'))->up();
+    \Illuminate\Support\Facades\Schema::create('tb_province',function($table){$table->id();$table->string('province_name_en');$table->string('province_name_kh')->nullable();$table->boolean('status')->default(true);});
+    (require database_path('migrations/2026_12_10_000001_add_province_to_student_g9_exam_histories.php'))->up();
     DB::table('tb_grade')->where('id',1)->update(['grade'=>'Grade 12','grade_short_name'=>'G12']);
     $this->controller=new G12ExamLanguageController;$this->forms=new G12ExamLanguageChoices;
     $this->withoutVite();$this->actingAs($this->admin);
@@ -103,6 +105,23 @@ it('exports G9 certificate verification in all formats with template columns and
     expect(substr_count($view,'type=g9-verification')+substr_count($view,'g9-verification/'))->toBeGreaterThanOrEqual(3);
 });
 
+it('includes only Phnom Penh and blank G9 provinces in certificate verification exports',function(){
+    DB::table('tb_province')->insert([
+        ['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ'],
+        ['id'=>2,'province_name_en'=>'Kandal','province_name_kh'=>'កណ្ដាល'],
+    ]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['campus_id'=>1]);
+    foreach([1=>null,2=>2] as $student=>$province)\App\Models\StudentG9ExamHistory::create(['student_id'=>$student,'province_id'=>$province,'exam_center'=>'CENTER '.$student,'updated_by'=>$this->admin->id]);
+    $service=app(\App\Services\G12G9CertificateVerification::class);
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]));
+    $pages=$service->pages($rows,'2026-2027');
+    expect($pages[0]['rows'])->toHaveCount(1)->and($pages[0]['rows'][0][5])->toBe('CENTER 1');
+    \App\Models\StudentG9ExamHistory::where('student_id',1)->update(['province_id'=>1]);
+    expect($service->pages($rows,'2026-2027')[0]['rows'])->toHaveCount(1);
+    \App\Models\StudentG9ExamHistory::where('student_id',1)->update(['province_id'=>2]);
+    foreach(['print','excel','pdf'] as $format)expect(fn()=>$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'g9-verification',$format,$this->forms,new \App\Services\G12ExamLanguageReports))->toThrow(HttpException::class);
+});
+
 it('keeps blank G9 details blank and repeats verification headers on a long report',function(){
     $service=app(\App\Services\G12G9CertificateVerification::class);
     $pages=$service->pages($this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1])),'2026-2027');
@@ -119,12 +138,13 @@ it('keeps blank G9 details blank and repeats verification headers on a long repo
 });
 
 it('links Western G9 details by exact student code using the latest applicable year',function(){
+    DB::table('tb_province')->insert(['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ','status'=>true]);
     $make=fn($year,$code,$center)=>\App\Models\G9ExamCandidate::create(['academic_year_id'=>$year,'campus_id'=>2,'student_code'=>$code,'name_en'=>'G9 student','data'=>['exam_center'=>$center,'exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
     $make(2,'00123','Previous G9 center');$latest=$make(1,'00123','Western G9 center');
     DB::table('tb_academic_year')->insert(['id'=>3,'academic_year'=>'2027-2028']);$make(3,'00123','Future record');
     $make(1,'123','Different code');
     $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
-    expect($view->getData()['g9Histories'][1])->toMatchArray(['automatic'=>true,'exam_center'=>'Western G9 center','room_number'=>'01','seat_number'=>'005']);
+    expect($view->getData()['g9Histories'][1])->toMatchArray(['automatic'=>true,'exam_center'=>'Western G9 center','room_number'=>'01','seat_number'=>'005','province_id'=>1,'province_kh'=>'រាជធានីភ្នំពេញ']);
     expect($view->render())->toContain('G9 National Exams','Western G9 center','Western G9');
     expect(fn()=>$this->controller->saveG9History(g12Request($this->admin,['exam_center'=>'Override','version'=>0]),StudentEnrollment::find(1),$this->forms,new \App\Services\G12G9ExamHistory))->toThrow(HttpException::class);
     expect($latest->fresh()->data['exam_center'])->toBe('Western G9 center');
@@ -146,6 +166,20 @@ it('records external G9 details independently of exam language and protects camp
     $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>2]),$this->forms);
     expect($view->getData()['g9Histories'][4])->toMatchArray(['automatic'=>false,'exam_center'=>'Previous School Center']);
     expect($view->render())->toContain('Previous School Center','Edit G9 Details');
+});
+
+it('saves G9 Province City from location settings and displays it below the exam center',function(){
+    DB::table('tb_province')->insert(['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ','status'=>true]);
+    $history=new \App\Services\G12G9ExamHistory;
+    $save=fn($data)=>$this->controller->saveG9History(g12Request($this->admin,$data),StudentEnrollment::find(1),$this->forms,$history);
+    $save(['exam_center'=>'Test G9 Center','province_id'=>1,'version'=>0]);
+    expect(\App\Models\StudentG9ExamHistory::first()->province_id)->toBe(1);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['g9Histories'][1])->toMatchArray(['province_id'=>1,'province_en'=>'Phnom Penh','province_kh'=>'រាជធានីភ្នំពេញ']);
+    expect($view->render())->toContain('g12G9Province','នៅខេត្ត/ក្រុង','data-kh="រាជធានីភ្នំពេញ"');
+    expect(fn()=>$save(['province_id'=>999,'version'=>1]))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $save(['exam_center'=>'Test G9 Center','province_id'=>'','version'=>1]);
+    expect(\App\Models\StudentG9ExamHistory::first()->province_id)->toBeNull();
 });
 
 function g12SurveyEnrollments($test): void
