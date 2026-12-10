@@ -110,6 +110,27 @@ it('sets G12 exam dates independently by academic year and uses them in verifica
     expect(fn()=>$save(1,'2027-08-10',2,$editor))->toThrow(HttpException::class);
 });
 
+it('loads and saves exam date settings through the popup without redirecting the list',function(){
+    $controller=new \App\Http\Controllers\G12ExamDateSettingsController;
+    $modal=$controller->edit(g12Request($this->admin,['academic_year_id'=>1,'modal'=>1]))->render();
+    expect($modal)->toContain('modal-header','data-g12-exam-date-settings','data-exam-date-year-form','Save Exam Date','Cancel','data-bs-dismiss="modal"')->not->toContain('<!doctype','<html');
+    $request=g12Request($this->admin,['academic_year_id'=>1]);$request->headers->set('Accept','application/json');
+    expect($controller->edit($request)->getData(true))->toMatchArray(['academic_year_id'=>1,'academic_year'=>'2026-2027','exam_date'=>'','version'=>0]);
+    $request=g12Request($this->admin,['academic_year_id'=>1,'exam_date'=>'2027-08-10','version'=>0]);$request->headers->set('Accept','application/json');
+    $saved=$controller->save($request);
+    expect($saved->status())->toBe(200)->and($saved->getData(true))->toMatchArray(['version'=>1,'message'=>'G12 exam date saved for this academic year.']);
+    expect($controller->edit($request)->getData(true))->toMatchArray(['exam_date'=>'2027-08-10','version'=>1]);
+    expect(fn()=>$controller->save($request))->toThrow(HttpException::class);
+    $otherYear=g12Request($this->admin,['academic_year_id'=>2]);$otherYear->headers->set('Accept','application/json');
+    expect($controller->edit($otherYear)->getData(true))->toMatchArray(['academic_year_id'=>2,'exam_date'=>'','version'=>0]);
+    $editor=g12ExamUser(['view','exam-language','exam-language-edit']);
+    $denied=g12Request($editor,['academic_year_id'=>1,'modal'=>1]);$denied->headers->set('Accept','application/json');
+    expect(fn()=>$controller->edit($denied))->toThrow(HttpException::class);
+    expect(fn()=>$controller->save($denied))->toThrow(HttpException::class);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect($view)->toContain('data-exam-date-open');
+});
+
 it('exports G9 certificate verification in all formats with template columns and repeated headers',function(){
     foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
     DB::table('tb_student')->where('id',1)->update(['date_of_birth'=>'2008-09-12']);

@@ -5,3 +5,7 @@
 [data-signoff-settings] fieldset{min-width:0}
 .signoff-modal .modal-dialog{width:calc(100% - 2rem);max-width:900px;margin-left:auto;margin-right:auto}
 .signoff-modal [data-signoff-settings]{width:100%;margin-bottom:0;border:0}
+.exam-date-modal .modal-dialog{width:calc(100% - 2rem);max-width:620px;margin-left:auto;margin-right:auto}
+.exam-date-modal .modal-content{overflow:visible}
+.exam-date-modal [data-g12-exam-date-settings]{margin:0}
+.exam-date-modal .modal-header{border-radius:var(--tblr-modal-border-radius,.5rem) var(--tblr-modal-border-radius,.5rem) 0 0}

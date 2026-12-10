@@ -2,7 +2,7 @@
 @section('title','G12 National Exams — Select Exam Language')
 @section('page-header','')
 @section('content')
-@vite(['resources/js/examLanguageSignoff.js','resources/css/pages/exam-language-signoff.css'])
+@vite(['resources/js/examLanguageSignoff.js','resources/js/g12ExamDateSettings.js','resources/css/pages/exam-language-signoff.css'])
 @vite(['resources/css/pages/g9-national-exams.css','resources/css/pages/g9-exam-language.css','resources/js/g12ExamLanguage.js'])
 <div data-exam-language data-g12-exam-language>
     <section class="card mb-3">
@@ -46,7 +46,7 @@
             <a data-signoff-open class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g12','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
             @endif
             @if(request('academic_year_id') && \App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-date-settings'))
-            <a class="btn btn-sm btn-outline-light" href="{{ route('g12-national-exams.exam-date-settings',['academic_year_id'=>request('academic_year_id')]) }}"><i class="ti ti-calendar me-1" aria-hidden="true"></i>Exam Date Settings</a>
+            <a data-exam-date-open class="btn btn-sm btn-outline-light" href="{{ route('g12-national-exams.exam-date-settings',['academic_year_id'=>request('academic_year_id')]) }}"><i class="ti ti-calendar me-1" aria-hidden="true"></i>Exam Date Settings</a>
             @endif
             </div>
             @endif
