@@ -680,9 +680,11 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/grade-a-certificate/assign-numbers',[\App\Http\Controllers\G12GradeACertificateController::class,'assignNumbers'])->name('grade-a-certificate.assign-numbers');
         Route::post('/grade-a-certificate/pdf',[\App\Http\Controllers\G12GradeACertificateController::class,'pdf'])->name('grade-a-certificate.pdf');
         Route::get('/exam-language',[\App\Http\Controllers\G12ExamLanguageController::class,'index'])->defaults('section','exam-language')->name('exam-language');
+        Route::get('/exam-date-settings',[\App\Http\Controllers\G12ExamDateSettingsController::class,'edit'])->name('exam-date-settings');
+        Route::post('/exam-date-settings',[\App\Http\Controllers\G12ExamDateSettingsController::class,'save'])->name('exam-date-settings.save');
         Route::get('/exam-language/print-survey',[\App\Http\Controllers\G12ExamLanguageController::class,'printSurvey'])->name('exam-language.print-survey');
         Route::get('/exam-language/blank-contract/{language}',[\App\Http\Controllers\G12ExamLanguageController::class,'blankContract'])->where('language','khmer|english')->name('exam-language.blank-contract');
-        Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G12ExamLanguageController::class,'report'])->where('type','campus|all|list|moeys|moeys-combined|moeys-list|moeys-statistics|moeys-repeaters|moeys-repeater-list|g9-verification')->where('format','print|excel|pdf')->name('exam-language.report');
+        Route::get('/exam-language/reports/{type}/{format}',[\App\Http\Controllers\G12ExamLanguageController::class,'report'])->where('type','campus|all|list|moeys|moeys-combined|moeys-list|moeys-statistics|moeys-repeaters|moeys-repeater-list|g9-verification|g9-verification-provinces')->where('format','print|excel|pdf')->name('exam-language.report');
         Route::post('/exam-language/{enrollment}',[\App\Http\Controllers\G12ExamLanguageController::class,'save'])->whereNumber('enrollment')->name('exam-language.save');
         Route::post('/exam-language/{enrollment}/g9-history',[\App\Http\Controllers\G12ExamLanguageController::class,'saveG9History'])->whereNumber('enrollment')->name('exam-language.g9-history.save');
         foreach(\App\Support\G12NationalExamPermissions::PATHS as $section=>$path)if($section!=='exam-language')Route::get('/'.$path,'index')->defaults('section',$section)->name($section);

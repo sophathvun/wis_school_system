@@ -40,23 +40,21 @@
     </section>
     <section class="card">
         <div class="card-header g9-header flex-wrap gap-2"><div><h3 class="card-title">Grade 12 Exam Language Choices</h3><div class="small mt-1">Record exam stream and examination language choices.</div></div><span class="exam-language-count ms-auto">{{ number_format($records->total()) }} students</span>
-            @if(request('academic_year_id') && $editCampuses)
+            @if(request('academic_year_id') && ($editCampuses || \App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-date-settings')))
+            <div class="d-flex flex-column gap-2 border border-light border-opacity-25 rounded-3 p-2" role="group" aria-label="Exam report settings">
+            @if($editCampuses)
             <a data-signoff-open class="btn btn-sm btn-outline-light" href="{{ route('exam-language-signoff.edit',['module'=>'g12','academic_year_id'=>request('academic_year_id'),'campus_id'=>in_array((int)request('campus_id'),$editCampuses,true)?request('campus_id'):$editCampuses[0]]) }}"><i class="ti ti-settings me-1" aria-hidden="true"></i>Statistics Signature Settings</a>
             @endif
-            @if(request('academic_year_id'))
-            <div class="dropdown"><button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-file me-1" aria-hidden="true"></i>Print Blank Form</button>
-                <div class="dropdown-menu dropdown-menu-end g9-report-menu">
-                    <div class="g9-report-menu-heading">Choose a blank survey form</div>
-                    @foreach(\App\Services\G12ExamSurveyForms::TYPES as $type=>$label)
-                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.print-survey',['academic_year_id'=>request('academic_year_id'),'blank_type'=>$type]) }}" target="_blank" rel="noopener"><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title">{{ $label }}</span><small>Blank student details and choices</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
-                    @endforeach
-                </div>
+            @if(request('academic_year_id') && \App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-date-settings'))
+            <a class="btn btn-sm btn-outline-light" href="{{ route('g12-national-exams.exam-date-settings',['academic_year_id'=>request('academic_year_id')]) }}"><i class="ti ti-calendar me-1" aria-hidden="true"></i>Exam Date Settings</a>
+            @endif
             </div>
             @endif
             @if(request('academic_year_id'))
+            <div class="exam-language-export-actions gap-2 border border-light border-opacity-25 rounded-3 p-2" role="group" aria-label="Report exports">
             @foreach(['print'=>['Print','ti-printer','primary'],'excel'=>['Excel','ti-file-spreadsheet','success'],'pdf'=>['PDF','ti-file-type-pdf','danger']] as $format=>[$label,$icon,$color])
             @if(\App\Support\G12NationalExamPermissions::allows(auth()->user(),'exam-language-reports-'.$format) && (in_array($format,['print','pdf'],true) || $records->total()))
-            <div class="dropdown"><button class="btn btn-sm btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1 text-{{ $color }}" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose a report</div>
+            <div class="dropdown" data-export-format="{{ $format }}"><button class="btn btn-sm exam-language-header-action dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}</button><div class="dropdown-menu dropdown-menu-end g9-report-menu"><div class="g9-report-menu-heading">Choose a report</div>
                 @if($records->total())
                 @if(in_array($format,['print','excel'],true))
                 @php($repeaterMoeysReady=request('campus_id') && in_array(request('exam_language'),['english','khmer'],true) && ($hasRepeaterReportRows??false))
@@ -88,9 +86,11 @@
                 @if($combinedMoeysReady)</a>@else</div>@endif
                 @endif
                 @php($verificationReady=request('academic_year_id') && request('campus_id'))
-                @if($verificationReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>'g9-verification','format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
-                    <span class="g9-report-option-icon"><i class="ti ti-certificate" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ \App\Services\G12G9CertificateVerification::TITLE }}</span><small>{{ $verificationReady?'Grade 9 certificate verification; table headers repeat on every page':'Select Academic Year and Campus first' }}</small></span>
+                @foreach(['g9-verification'=>\App\Services\G12G9CertificateVerification::TITLE,'g9-verification-provinces'=>\App\Services\G12G9CertificateVerification::PROVINCIAL_TITLE] as $verificationType=>$verificationTitle)
+                @if($verificationReady)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$verificationType,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif>@else<div class="dropdown-item g9-report-option disabled" aria-disabled="true">@endif
+                    <span class="g9-report-option-icon"><i class="ti ti-certificate" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $verificationTitle }}</span><small>{{ $verificationReady?($verificationType==='g9-verification-provinces'?'Grade 9 certificate verification for provinces outside Phnom Penh':'Grade 9 certificate verification; table headers repeat on every page'):'Select Academic Year and Campus first' }}</small></span>
                 @if($verificationReady)</a>@else</div>@endif
+                @endforeach
                 @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
                 @endif
                     @if(in_array($format,['print','pdf'],true))
@@ -102,10 +102,23 @@
             </div></div>
             @endif
             @endforeach
+            </div>
             @endif
+            <div class="d-flex flex-column gap-2 border border-light border-opacity-25 rounded-3 p-2" role="group" aria-label="Survey form printing">
             @if($surveyCount)
-            <a class="btn btn-sm btn-light" href="{{ route('g12-national-exams.exam-language.print-survey',request()->except(['page','per_page'])) }}" target="_blank" rel="noopener" title="Print matching survey forms across every list page"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Forms ({{ $surveyCount }})</a>
-            @else<button class="btn btn-sm btn-light" type="button" disabled title="A matching enrollment group and track are required"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Form</button>@endif
+            <a class="btn btn-sm exam-language-header-action" href="{{ route('g12-national-exams.exam-language.print-survey',request()->except(['page','per_page'])) }}" target="_blank" rel="noopener" title="Print matching survey forms across every list page"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Forms ({{ $surveyCount }})</a>
+            @else<button class="btn btn-sm exam-language-header-action" type="button" disabled title="A matching enrollment group and track are required"><i class="ti ti-printer me-1" aria-hidden="true"></i>Print Survey Form</button>@endif
+            @if(request('academic_year_id'))
+            <div class="dropdown"><button class="btn btn-sm btn-outline-light dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-file me-1" aria-hidden="true"></i>Print Blank Form</button>
+                <div class="dropdown-menu dropdown-menu-end g9-report-menu">
+                    <div class="g9-report-menu-heading">Choose a blank survey form</div>
+                    @foreach(\App\Services\G12ExamSurveyForms::TYPES as $type=>$label)
+                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.print-survey',['academic_year_id'=>request('academic_year_id'),'blank_type'=>$type]) }}" target="_blank" rel="noopener"><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title">{{ $label }}</span><small>Blank student details and choices</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+            </div>
         </div>
         <div class="card-body py-3 text-secondary small">Choices are saved for the selected academic year. Student Exam Records are managed separately.</div>
         @if($surveyUnsupported)<div class="alert alert-warning mx-3 mb-3" role="status">{{ $surveyUnsupported }} student(s) need a matching enrollment Group and Track before a survey form can be printed: A/M + Science-English, or III + Science-Khmer / Social Science-Khmer.</div>@endif

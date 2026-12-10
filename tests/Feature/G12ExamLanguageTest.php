@@ -19,6 +19,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_02_000002_create_student_g9_exam_histories.php'))->up();
     \Illuminate\Support\Facades\Schema::create('tb_province',function($table){$table->id();$table->string('province_name_en');$table->string('province_name_kh')->nullable();$table->boolean('status')->default(true);});
     (require database_path('migrations/2026_12_10_000001_add_province_to_student_g9_exam_histories.php'))->up();
+    (require database_path('migrations/2026_12_10_000002_create_g12_exam_date_settings.php'))->up();
     DB::table('tb_grade')->where('id',1)->update(['grade'=>'Grade 12','grade_short_name'=>'G12']);
     $this->controller=new G12ExamLanguageController;$this->forms=new G12ExamLanguageChoices;
     $this->withoutVite();$this->actingAs($this->admin);
@@ -79,7 +80,38 @@ it('breaks down language cards by stream with percentages of the filtered langua
     expect($filtered->render())->toContain('(100.0%)');
 });
 
+it('sets G12 exam dates independently by academic year and uses them in verification exports',function(){
+    foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
+    $settings=new \App\Http\Controllers\G12ExamDateSettingsController;
+    $save=fn($year,$date,$version=0,$user=null)=>$settings->save(g12Request($user??$this->admin,['academic_year_id'=>$year,'exam_date'=>$date,'version'=>$version]));
+    $save(1,'2027-08-10');$save(2,'2026-08-12');
+    expect(DB::table('g12_exam_date_settings')->where('academic_year_id',1)->value('exam_date'))->toBe('2027-08-10')
+        ->and(DB::table('g12_exam_date_settings')->where('academic_year_id',2)->value('exam_date'))->toBe('2026-08-12');
+    expect($settings->edit(g12Request($this->admin,['academic_year_id'=>1]))->render())->toContain('G12 Exam Date Settings','2027-08-10');
+    $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]));
+    $report=app(\App\Services\G12G9CertificateVerification::class);$pages=$report->pages($rows,'2026-2027');
+    $date=\App\Support\G9CandidateReport::khmerDate('2027-08-10');
+    expect($pages[0]['heading'][5])->toContain($date)->not->toContain(\App\Support\G9CandidateReport::khmerDate('2026-08-12'));
+    $allPages=$report->pages($this->forms->rows(g12Request($this->admin,['academic_year_id'=>1])),'2026-2027');
+    foreach($allPages as $page)expect($page['heading'][5])->toContain($date);
+    $pdf=app(\App\Services\G12ExamLanguageMoeysReport::class)->pdf($pages);
+    expect($pdf)->toStartWith('%PDF-');
+    file_put_contents(storage_path('app/private/g12-exam-date-session-qa.pdf'),$pdf);
+    $print=$this->controller->report(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1]),'g9-verification','print',$this->forms,new \App\Services\G12ExamLanguageReports);
+    expect($print->getContent())->toContain($date);
+    $path=tempnam(sys_get_temp_dir(),'exam-date');file_put_contents($path,$report->excel($pages));$zip=new \ZipArchive;$zip->open($path);
+    try{expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain($date);}finally{$zip->close();unlink($path);}
+    expect(fn()=>$save(1,'2027-09-01',0))->toThrow(HttpException::class);
+    expect(fn()=>$save(1,'bad-date',1))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $save(1,'',1);
+    expect($report->pages($rows,'2026-2027')[0]['heading'][5])->toContain('សម័យប្រឡង៖ ..........');
+    $editor=g12ExamUser(['view','exam-language','exam-language-edit']);
+    expect(fn()=>$settings->edit(g12Request($editor,['academic_year_id'=>1])))->toThrow(HttpException::class);
+    expect(fn()=>$save(1,'2027-08-10',2,$editor))->toThrow(HttpException::class);
+});
+
 it('exports G9 certificate verification in all formats with template columns and repeated headers',function(){
+    foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
     DB::table('tb_student')->where('id',1)->update(['date_of_birth'=>'2008-09-12']);
     \App\Models\StudentG9ExamHistory::create(['student_id'=>1,'exam_center'=>'VERIFICATION CENTER','exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','version'=>1,'updated_by'=>$this->admin->id]);
     $filters=['academic_year_id'=>1,'campus_id'=>1];
@@ -109,7 +141,92 @@ it('exports G9 certificate verification in all formats with template columns and
     expect(substr_count($view,'type=g9-verification')+substr_count($view,'g9-verification/'))->toBeGreaterThanOrEqual(3);
 });
 
+it('excludes Not Exam and unselected students from every certificate verification format',function(){
+    foreach([1=>'INCLUDED STUDENT',2=>'EXCLUDED STUDENT'] as $student=>$name)DB::table('tb_student')->where('id',$student)->update(['full_name_kh'=>$name]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['campus_id'=>1]);
+    foreach([1=>'english',2=>'khmer'] as $student=>$language)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>$language,'exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1];
+    $rows=$this->forms->rows(g12Request($this->admin,$filters));
+    $service=app(\App\Services\G12G9CertificateVerification::class);
+    expect($service->pages($rows,'2026-2027')[0]['rows'])->toHaveCount(2);
+    foreach(['not_exam',null] as $language){
+        G12ExamLanguageSelection::where('student_id',2)->delete();
+        if($language)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>2,'exam_language'=>$language,'version'=>1,'updated_by'=>$this->admin->id]);
+        else G12ExamLanguageSelection::create(['academic_year_id'=>2,'student_id'=>2,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
+        $pages=$service->pages($rows,'2026-2027');
+        expect($pages[0]['rows'])->toHaveCount(1)->and($pages[0]['rows'][0][1])->toBe($rows->firstWhere('student_id',1)->student->full_name_kh);
+        foreach(['print','excel','pdf'] as $format){
+            $response=$this->controller->report(g12Request($this->admin,$filters),'g9-verification',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+            expect($response->status())->toBe(200);
+            if($format==='print')expect($response->getContent())->not->toContain($rows->firstWhere('student_id',2)->student->full_name_kh);
+        }
+    }
+    G12ExamLanguageSelection::where('academic_year_id',1)->delete();
+    foreach(['print','excel','pdf'] as $format)expect(fn()=>$this->controller->report(g12Request($this->admin,$filters),'g9-verification',$format,$this->forms,new \App\Services\G12ExamLanguageReports))->toThrow(HttpException::class);
+});
+
+it('exports provincial G9 verification using the ten-column template and excludes ineligible students',function(){
+    DB::table('tb_province')->insert([
+        ['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ'],
+        ['id'=>2,'province_name_en'=>'Kandal','province_name_kh'=>'កណ្ដាល'],
+        ['id'=>3,'province_name_en'=>'Takeo','province_name_kh'=>'តាកែវ'],
+    ]);
+    foreach(range(1,8) as $student){
+        if($student>4){
+            DB::table('tb_student')->insert(['id'=>$student,'student_id'=>'S'.$student,'full_name_en'=>'Student '.$student]);
+            DB::table('tb_student_enrollment')->insert(['id'=>$student,'student_id'=>$student,'class_id'=>1]);
+        }
+        DB::table('tb_student')->where('id',$student)->update(['full_name_kh'=>'REPORT STUDENT '.$student,'date_of_birth'=>'2008-09-12','gender'=>$student===3?'Female':'Male']);
+        DB::table('tb_student_enrollment')->where('id',$student)->update(['campus_id'=>1,'grade_id'=>1,'academic_year_id'=>1]);
+        if($student!==6)G12ExamLanguageSelection::create(['academic_year_id'=>$student===8?2:1,'student_id'=>$student,'exam_language'=>$student===5?'not_exam':($student===3?'khmer':'english'),'updated_by'=>$this->admin->id]);
+        \App\Models\StudentG9ExamHistory::create(['student_id'=>$student,'province_id'=>match($student){1=>1,3=>3,4=>null,default=>2},'exam_center'=>'CENTER '.$student,'exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','updated_by'=>$this->admin->id]);
+    }
+    \App\Models\G9ExamCandidate::create(['academic_year_id'=>2,'campus_id'=>1,'student_code'=>'S7','name_en'=>'Automatic Western','data'=>['exam_center'=>'WESTERN CENTER']]);
+    DB::table('g12_exam_date_settings')->insert(['academic_year_id'=>1,'exam_date'=>'2027-08-10','version'=>1,'updated_by'=>$this->admin->id]);
+    $filters=['academic_year_id'=>1,'campus_id'=>1];
+    $service=app(\App\Services\G12G9CertificateVerification::class);
+    $rows=$this->forms->rows(g12Request($this->admin,$filters));
+    $pages=$service->pages($rows,'2026-2027',true);
+    expect($pages[0]['headers'])->toHaveCount(10)->and($pages[0]['headers'][5])->toBe('ខេត្ត');
+    expect($pages[0]['rows'])->toHaveCount(2)->and(array_column($pages[0]['rows'],1))->toBe(['REPORT STUDENT 2','REPORT STUDENT 3']);
+    expect($pages[0]['rows'][0])->toBe([1,'REPORT STUDENT 2','ប','12/09/2008','04/08/2023','កណ្ដាល','CENTER 2','007','0009','12A']);
+    expect($pages[0]['heading'][5])->toContain('(សិស្សតាមខេត្ត)',\App\Support\G9CandidateReport::khmerDate('2027-08-10'));
+    $report=fn($format,$user=null)=>$this->controller->report(g12Request($user??$this->admin,$filters),'g9-verification-provinces',$format,$this->forms,new \App\Services\G12ExamLanguageReports);
+    $print=$report('print')->getContent();
+    expect($print)->toContain(\App\Services\G12G9CertificateVerification::PROVINCIAL_TITLE,'moeys-provincial','កណ្ដាល','តាកែវ','CENTER 2','CENTER 3','REPORT STUDENT 2','REPORT STUDENT 3');
+    foreach([1,4,5,6,7,8] as $student)expect($print)->not->toContain('REPORT STUDENT '.$student);
+    $this->get(route('g12-national-exams.exam-language.report',['type'=>'g9-verification-provinces','format'=>'print',...$filters]))->assertOk();
+    $view=$this->controller->index(g12Request($this->admin,$filters),$this->forms)->render();
+    expect(substr_count($view,'g9-verification-provinces/'))->toBe(3);
+    $path=tempnam(sys_get_temp_dir(),'provincial-xlsx');file_put_contents($path,$report('excel')->getContent());$zip=new \ZipArchive;
+    try{
+        expect($zip->open($path))->toBeTrue();
+        $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->toContain('ខេត្ត','កណ្ដាល','តាកែវ','CENTER 2','CENTER 3','007','0009','04/08/2023','A1:J12')->not->toContain('COUNTA(');
+        foreach([1,4,5,6,7,8] as $student)expect($sheet)->not->toContain('REPORT STUDENT '.$student);
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('!$6:$6','!$A$1:$J$12');
+        expect($zip->locateName('xl/calcChain.xml'))->toBeFalse();
+        file_put_contents(storage_path('app/private/g12-provincial-verification-qa.xlsx'),file_get_contents($path));
+    }finally{$zip->close();unlink($path);}
+    $pdf=$report('pdf');expect($pdf->getContent())->toStartWith('%PDF-');
+    file_put_contents(storage_path('app/private/g12-provincial-verification-qa.pdf'),$pdf->getContent());
+    $long=$pages;$long[0]['rows']=[];
+    for($i=1;$i<=70;$i++){$row=$pages[0]['rows'][0];$row[0]=$i;$row[1]='សុខ ដារ៉ា';$row[6]='វិទ្យាល័យ ហ៊ុន សែន តាខ្មៅ';$long[0]['rows'][]=$row;}
+    file_put_contents(storage_path('app/private/g12-provincial-verification-long-qa.pdf'),app(\App\Services\G12ExamLanguageMoeysReport::class)->pdf($long));
+    $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
+    expect($report('print',$printOnly)->status())->toBe(200);
+    foreach(['excel','pdf'] as $format)expect(fn()=>$report($format,$printOnly))->toThrow(HttpException::class);
+    foreach(['khmer','unselected','not_exam'] as $language){
+        $filtered=g12Request($this->admin,[...$filters,'exam_language'=>$language]);
+        if($language==='khmer')expect($service->pages($this->forms->rows($filtered),'2026-2027',true)[0]['rows'])->toHaveCount(1);
+        else expect(fn()=>$service->pages($this->forms->rows($filtered),'2026-2027',true))->toThrow(HttpException::class);
+    }
+    \App\Models\StudentG9ExamHistory::whereIn('student_id',[2,3])->update(['province_id'=>1]);
+    foreach(['print','excel','pdf'] as $format)expect(fn()=>$report($format))->toThrow(HttpException::class);
+});
+
 it('uses the selected School Information branch in certificate verification headings',function(){
+    foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
     foreach(['school_name_kh','campus_name_kh'] as $column)if(!\Illuminate\Support\Facades\Schema::hasColumn('tb_school_info',$column))\Illuminate\Support\Facades\Schema::table('tb_school_info',fn($t)=>$t->string($column)->nullable());
     DB::table('tb_school_info')->where('id',1)->update(['school_name_kh'=>'សាលាវេស្ទើនអន្តរជាតិ សាខាបឹងត្របែក','campus_name_kh'=>'សាខាទួលស្វាយព្រៃ']);
     DB::table('tb_school_info')->where('id',2)->update(['school_name_kh'=>'សាលាវេស្ទើនអន្តរជាតិ','campus_name_kh'=>'សាខាបឹងត្របែក']);
@@ -126,6 +243,7 @@ it('uses the selected School Information branch in certificate verification head
 });
 
 it('includes only Phnom Penh and blank G9 provinces in certificate verification exports',function(){
+    foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
     DB::table('tb_province')->insert([
         ['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ'],
         ['id'=>2,'province_name_en'=>'Kandal','province_name_kh'=>'កណ្ដាល'],
@@ -143,6 +261,7 @@ it('includes only Phnom Penh and blank G9 provinces in certificate verification 
 });
 
 it('keeps blank G9 details blank and repeats verification headers on a long report',function(){
+    foreach([1,2] as $student)G12ExamLanguageSelection::create(['academic_year_id'=>1,'student_id'=>$student,'exam_language'=>'english','exam_stream'=>'science','version'=>1,'updated_by'=>$this->admin->id]);
     $service=app(\App\Services\G12G9CertificateVerification::class);
     $pages=$service->pages($this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>1])),'2026-2027');
     expect(array_slice($pages[0]['rows'][0],4,4))->toBe(['','','','']);

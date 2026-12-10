@@ -23,3 +23,8 @@
 .moeys-verification .moeys-list th:nth-child(6){white-space:nowrap}
 .moeys-verification .moeys-list th:nth-child(7){white-space:nowrap;font-size:7pt}
 .moeys-summary{margin-top:3mm;line-height:1.8}
+.moeys-provincial h1{font-size:8.5pt}
+.moeys-provincial .moeys-list td:nth-child(6){text-align:center;white-space:normal;font-size:8pt}
+.moeys-provincial .moeys-list td:nth-child(7){text-align:left;white-space:nowrap;font-size:7pt}
+.moeys-provincial .moeys-list th:nth-child(6){white-space:normal}
+.moeys-provincial .moeys-list th:nth-child(7),.moeys-provincial .moeys-list th:nth-child(8){white-space:nowrap;font-size:7pt}
