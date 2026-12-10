@@ -111,7 +111,7 @@ class G12G9CertificateVerification extends G12ExamLanguageMoeysWorkbook
             }
             $merges->setAttribute('count',(string)$merges->childNodes->length);
             $originalXp->query('//s:dimension')->item(0)->setAttribute('ref','A1:I'.$last);
-            foreach(iterator_to_array($originalXp->query('//s:autoFilter|//s:rowBreaks|//s:colBreaks')) as $node)$node->parentNode->removeChild($node);
+            foreach(iterator_to_array($originalXp->query('//s:autoFilter|//s:sortState|//s:rowBreaks|//s:colBreaks')) as $node)$node->parentNode->removeChild($node);
             $setup=$originalXp->query('//s:pageSetup')->item(0);$setup->setAttribute('fitToWidth','1');$setup->setAttribute('fitToHeight','0');$setup->removeAttribute('scale');
             $properties=$originalXp->query('//s:sheetPr')->item(0);
             if(!$properties){$properties=$original->createElementNS(self::NS,'sheetPr');$original->documentElement->insertBefore($properties,$original->documentElement->firstChild);}
@@ -131,6 +131,17 @@ class G12G9CertificateVerification extends G12ExamLanguageMoeysWorkbook
             $area->appendChild($workbook->createTextNode("'".str_replace("'","''",$sheetName)."'!\$A\$1:\$I\$".$last));
             $xp->query('//s:definedNames')->item(0)->appendChild($area);
             $zip->addFromString('xl/workbook.xml',$workbook->saveXML());
+            // All sample formulas have been replaced with report values. Excel
+            // repairs a calculation chain that still points to those old cells.
+            $zip->deleteName('xl/calcChain.xml');
+            foreach(['xl/_rels/workbook.xml.rels','[Content_Types].xml'] as $part){
+                [$document]=$this->xml($zip->getFromName($part));
+                foreach(iterator_to_array($document->documentElement->childNodes) as $node){
+                    if(!$node instanceof \DOMElement)continue;
+                    if(str_ends_with($node->getAttribute('Type'),'/calcChain') || $node->getAttribute('PartName')==='/xl/calcChain.xml')$node->parentNode->removeChild($node);
+                }
+                $zip->addFromString($part,$document->saveXML());
+            }
             ExcelTemplateCompatibility::clean($zip);$zip->close();$opened=false;
             return file_get_contents($path);
         }finally{if($opened)$zip->close();unlink($path);}

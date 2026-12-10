@@ -95,6 +95,10 @@ it('exports G9 certificate verification in all formats with template columns and
         expect($sheet)->toContain('VERIFICATION CENTER','007','0009','12/09/2008','04/08/2023')->not->toContain('45145','COUNTA(');
         expect($zip->getFromName('xl/workbook.xml'))->toContain('!$6:$6');
         expect($zip->getFromName('xl/sharedStrings.xml'))->toContain('uniqueCount="0"');
+        expect($zip->locateName('xl/calcChain.xml'))->toBeFalse();
+        expect($zip->getFromName('xl/_rels/workbook.xml.rels'))->not->toContain('/calcChain');
+        expect($zip->getFromName('[Content_Types].xml'))->not->toContain('/xl/calcChain.xml');
+        expect($sheet)->not->toContain('<sortState');
     }finally{$zip->close();unlink($file);}
     $pdf=$report('pdf');expect($pdf->getContent())->toStartWith('%PDF-');
     $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
