@@ -29,6 +29,12 @@ class G12G9CertificateVerification extends G12ExamLanguageMoeysWorkbook
         abort_if($enrollments->isEmpty(),422,'No students with Phnom Penh or blank G9 Province/City match the selected filters.');
         return $enrollments->groupBy('campus_id')->map(function($rows)use($history,$year){
             $context=$rows->first();$campus=$context->campus;
+            $school=trim((string)($campus?->school_name_kh?:$campus?->school_name_en));
+            $school=preg_replace('/^វិទ្យាល័យ\s*[៖:]\s*/u','',$school);
+            $school=trim(preg_replace('/\s*សាខា.*$/u','',$school));
+            $branch=trim((string)($campus?->campus_name_kh?:$campus?->campus_name_en));
+            $branch=preg_replace('/^(?:សាខា\s*)+/u','',$branch);
+            $schoolHeading='វិទ្យាល័យ៖ '.trim($school.($branch!==''?' សាខា'.$branch:''));
             $signoff=app(ExamLanguageSignoffs::class)->get('g12',(int)$context->academic_year_id,(int)$context->campus_id);
             $dates=!empty($signoff['approved_date'])?app(\App\Http\Controllers\ReportsController::class)->moeysKhmerDateLines($signoff['approved_date'],$campus):['ថ្ងៃ.......... ខែ.......... ឆ្នាំ..........','ធ្វើនៅ.......... ថ្ងៃទី.......... ខែ.......... ឆ្នាំ..........'];
             $records=$rows->sortBy(fn($e)=>trim((string)$e->student->full_name_kh),SORT_STRING)->values()->map(function($e,$i)use($history){
@@ -41,7 +47,7 @@ class G12G9CertificateVerification extends G12ExamLanguageMoeysWorkbook
             return ['report_title'=>self::TITLE,'title_font'=>'moeysheading',
                 'heading'=>['ព្រះរាជាណាចក្រកម្ពុជា','ជាតិ សាសនា ព្រះមហាក្សត្រ','ក្រសួងអប់រំ យុវជន និងកីឡា',
                     'មន្ទីរអប់រំ យុវជន និងកីឡា '.app(\App\Http\Controllers\ReportsController::class)->moeysLocation($campus),
-                    'វិទ្យាល័យ៖ សាលាវេស្ទើនអន្តរជាតិ សាខាបឹងត្របែក',
+                    $schoolHeading,
                     "បញ្ជីរាយនាមបេក្ខជនបញ្ជាក់ភាពត្រឹមត្រូវលើវិញ្ញាបនបត្របណ្ដោះអាសន្នមធ្យមសិក្សា បឋមភូមិ\nសម្រាប់ការប្រឡងសញ្ញាបត្រមធ្យមសិក្សាទុតិយភូមិ សម័យប្រឡង៖ ១០ សីហា ២០២៦"],
                 'headers'=>['ល.រ','គោត្តនាម និង នាម','ភេទ','ថ្ងៃខែឆ្នាំកំណើត','សម័យប្រឡង','មណ្ឌលប្រឡង','លេខបន្ទប់','លេខតុ','ផ្សេងៗ'],
                 'widths'=>[4,17,4,12,12,32,7,5,7],'rows'=>$records,

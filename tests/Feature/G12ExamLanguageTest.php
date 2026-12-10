@@ -109,6 +109,22 @@ it('exports G9 certificate verification in all formats with template columns and
     expect(substr_count($view,'type=g9-verification')+substr_count($view,'g9-verification/'))->toBeGreaterThanOrEqual(3);
 });
 
+it('uses the selected School Information branch in certificate verification headings',function(){
+    foreach(['school_name_kh','campus_name_kh'] as $column)if(!\Illuminate\Support\Facades\Schema::hasColumn('tb_school_info',$column))\Illuminate\Support\Facades\Schema::table('tb_school_info',fn($t)=>$t->string($column)->nullable());
+    DB::table('tb_school_info')->where('id',1)->update(['school_name_kh'=>'សាលាវេស្ទើនអន្តរជាតិ សាខាបឹងត្របែក','campus_name_kh'=>'សាខាទួលស្វាយព្រៃ']);
+    DB::table('tb_school_info')->where('id',2)->update(['school_name_kh'=>'សាលាវេស្ទើនអន្តរជាតិ','campus_name_kh'=>'សាខាបឹងត្របែក']);
+    $service=app(\App\Services\G12G9CertificateVerification::class);
+    foreach([1=>'ទួលស្វាយព្រៃ',2=>'បឹងត្របែក'] as $campus=>$branch){
+        $rows=$this->forms->rows(g12Request($this->admin,['academic_year_id'=>1,'campus_id'=>$campus]));
+        $pages=$service->pages($rows,'2026-2027');
+        $expected='វិទ្យាល័យ៖ សាលាវេស្ទើនអន្តរជាតិ សាខា'.$branch;
+        expect($pages[0]['heading'][4])->toBe($expected);
+        expect(view('g12-national-exams.moeys-list-print',['pages'=>$pages,'statistics'=>false])->render())->toContain($expected)->not->toContain('សាខាសាខា');
+        $path=tempnam(sys_get_temp_dir(),'branch-xlsx');file_put_contents($path,$service->excel($pages));$zip=new \ZipArchive;$zip->open($path);
+        try{expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain($expected)->not->toContain('សាខាសាខា');}finally{$zip->close();unlink($path);}
+    }
+});
+
 it('includes only Phnom Penh and blank G9 provinces in certificate verification exports',function(){
     DB::table('tb_province')->insert([
         ['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ'],
