@@ -4473,10 +4473,10 @@ async function fetchRows(page = 1) {
         if (!response.ok) throw new Error("Unable to load student enrollments.");
         result = await response.json();
     } catch (error) {
-        if (error.name === "AbortError") return;
+        if (error.name === "AbortError") return false;
         throw error;
     }
-    if (requestId !== enrollmentRowsRequest) return;
+    if (requestId !== enrollmentRowsRequest) return false;
     rows = result.data || [];
     renderEnrollmentMobileCards(rows);
     table.innerHTML = rows.length
@@ -4509,6 +4509,7 @@ async function fetchRows(page = 1) {
     );
     renderPageInfo(result);
     updateEnrollmentSortIcons();
+    return true;
 }
 
 document.getElementById("newEnrollment").onclick = () => { if (canEnrollment("create")) openCreate(false); };
@@ -4519,8 +4520,9 @@ setupEnrollmentSearch({
         enrollmentRowsRequest++;
         enrollmentRowsAbort?.abort(); enrollmentFilterOptionsAbort?.abort(); enrollmentStatsAbort?.abort();
     },
-    run: async () => {
-        const results = await Promise.allSettled([fetchRows(1), loadEnrollmentDependentFilterOptions(), loadEnrollmentStats()]);
+    run: () => fetchRows(1),
+    afterRun: async () => {
+        const results = await Promise.allSettled([loadEnrollmentDependentFilterOptions(), loadEnrollmentStats()]);
         results.forEach(result => { if (result.status === "rejected" && result.reason.name !== "AbortError") console.error(result.reason); });
     },
     onError: error => { if (error.name !== "AbortError") console.error(error); },

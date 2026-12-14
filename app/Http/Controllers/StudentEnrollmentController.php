@@ -198,24 +198,26 @@ class StudentEnrollmentController
             ->when($request->filled('group_id'), fn ($q) => $q->where('tb_student_enrollment.session_id', $request->integer('group_id')))
             ->when($request->filled('student_id'), fn ($q) => $q->where('tb_student_enrollment.student_id', $request->integer('student_id')))
             ->when($request->filled('enrollment_status'), fn ($q) => $q->where('tb_student_enrollment.enrollment_status', $request->string('enrollment_status')->toString()))
-            ->when($search, function ($q, $term) {
+            ->when($search !== '', function ($q) use ($search) {
+                $term = $search;
                 $q->where(function ($query) use ($term) {
-                    $query->whereHas('student', function ($studentQuery) use ($term) {
-                        $studentQuery->where('student_no', 'like', "%{$term}%")
-                            ->orWhere('student_id', 'like', "%{$term}%")
-                            ->orWhere('family_number', 'like', "%{$term}%")
-                            ->orWhere('full_name_en', 'like', "%{$term}%")
-                            ->orWhere('full_name_kh', 'like', "%{$term}%");
-                    })->orWhereHas('campus', function ($campusQuery) use ($term) {
-                        $campusQuery->where('campus_name_en', 'like', "%{$term}%")
-                            ->orWhere('campus_name_kh', 'like', "%{$term}%");
-                    });
+                    // These tables are already joined; avoid correlated relationship lookups.
+                    $query->where('tb_student.student_no', 'like', "%{$term}%")
+                        ->orWhere('tb_student.student_id', 'like', "%{$term}%")
+                        ->orWhere('tb_student.family_number', 'like', "%{$term}%")
+                        ->orWhere('tb_student.full_name_en', 'like', "%{$term}%")
+                        ->orWhere('tb_student.full_name_kh', 'like', "%{$term}%")
+                        ->orWhere(function ($campus) use ($term) {
+                            $campus->whereNull('tb_school_info.deleted_at')->where(function ($names) use ($term) {
+                                $names->where('tb_school_info.campus_name_en', 'like', "%{$term}%")
+                                    ->orWhere('tb_school_info.campus_name_kh', 'like', "%{$term}%");
+                            });
+                        });
                 });
             });
 
         $repetition = app(\App\Services\StudentGradeRepetition::class);
         $repetition->applyFilter($query, $request->query('repetition_status'));
-        $repetition->annotate($query);
         match ($sortBy) {
             'student_id' => $query->orderBy('tb_student.student_id', $sortDir),
             'student_name' => $query->orderByRaw("LOWER(NULLIF(tb_student.full_name_en, '')) {$sortDir}")
@@ -233,6 +235,18 @@ class StudentEnrollmentController
         $perPage = (int) $request->query('perPage', 10);
         if (!in_array($perPage, [10, 25, 50, 100], true)) $perPage = 10;
         $page = $query->paginate($perPage);
+        // Repetition history is display data. Compute it only for the visible page,
+        // after the count, sorting and pagination have selected the enrollment IDs.
+        if ($page->isNotEmpty()) {
+            $annotations = StudentEnrollment::query()->select('tb_student_enrollment.id')->whereKey($page->getCollection()->modelKeys());
+            $repetition->annotate($annotations);
+            $annotations = $annotations->get()->keyBy('id');
+            $page->getCollection()->each(function ($record) use ($annotations) {
+                foreach ($annotations->get($record->id)?->getAttributes() ?? [] as $key => $value) {
+                    if ($key !== 'id') $record->setAttribute($key, $value);
+                }
+            });
+        }
         $access = StudentEnrollmentPermissions::current();
         $access->loadStudents($page->getCollection()->pluck('student_id')->all());
         $page->getCollection()->each(function ($record) use ($access) {
@@ -772,7 +786,8 @@ class StudentEnrollmentController
             ->when($request->filled('group_id'), fn ($q) => $q->where('tb_student_enrollment.session_id', $request->integer('group_id')))
             ->when($request->filled('student_id'), fn ($q) => $q->where('tb_student_enrollment.student_id', $request->integer('student_id')))
             ->when($request->filled('enrollment_status'), fn ($q) => $q->where('tb_student_enrollment.enrollment_status', $request->string('enrollment_status')->toString()))
-            ->when($search, function ($q, $term) {
+            ->when($search !== '', function ($q) use ($search) {
+                $term = $search;
                 $q->where(function ($query) use ($term) {
                     $query->where('tb_student.student_no', 'like', "%{$term}%")
                         ->orWhere('tb_student.student_id', 'like', "%{$term}%")
@@ -812,14 +827,19 @@ class StudentEnrollmentController
             ")
             ->first();
 
-        $repetitionStats = [];
+        $repetitionStats = ['repeating' => ['count'=>0,'male'=>0,'female'=>0], 'possible' => ['count'=>0,'male'=>0,'female'=>0]];
         $statusSql = app(\App\Services\StudentGradeRepetition::class)->statusSql();
-        foreach (['repeating' => 'confirmed', 'possible' => 'possible'] as $key => $status) {
-            $counts = $this->filteredEnrollmentStatsQuery($request)->whereRaw("($statusSql) = ?", [$status])
-                ->selectRaw("COUNT(DISTINCT tb_student_enrollment.student_id) as count,
-                    COUNT(DISTINCT CASE WHEN LOWER(tb_student.gender) IN ('male','m') THEN tb_student_enrollment.student_id END) as male,
-                    COUNT(DISTINCT CASE WHEN LOWER(tb_student.gender) IN ('female','f') THEN tb_student_enrollment.student_id END) as female")->first();
-            $repetitionStats[$key] = ['count' => (int) $counts->count, 'male' => (int) $counts->male, 'female' => (int) $counts->female];
+        // Classify once in one grouped query instead of running the history
+        // lookup separately for each repeating/possible card and gender count.
+        $counts = $this->filteredEnrollmentStatsQuery($request)
+            ->selectRaw("($statusSql) as repetition_status, LOWER(tb_student.gender) as gender, COUNT(DISTINCT tb_student_enrollment.student_id) as count")
+            ->groupBy('repetition_status')->groupByRaw('LOWER(tb_student.gender)')->get();
+        foreach ($counts as $count) {
+            $key = ['confirmed'=>'repeating','possible'=>'possible'][$count->repetition_status] ?? null;
+            if (!$key) continue;
+            $repetitionStats[$key]['count'] += (int) $count->count;
+            $gender = in_array($count->gender, ['male','m'], true) ? 'male' : (in_array($count->gender, ['female','f'], true) ? 'female' : null);
+            if ($gender) $repetitionStats[$key][$gender] += (int) $count->count;
         }
         return [
             ...$repetitionStats,

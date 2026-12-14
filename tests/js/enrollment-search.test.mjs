@@ -37,3 +37,45 @@ test('clearing the search cancels the old term and restores the default list imm
     assert.deepEqual(page.runs, ['']);
     t.mock.timers.tick(500); await Promise.resolve(); assert.equal(page.runs.length, 1);
 });
+
+test('results finish before statistics and dependent filters start', async () => {
+    const handlers = {}, events = [];
+    let finish;
+    const rows = new Promise(resolve => { finish = resolve; });
+    const input = { value: 'ID1', addEventListener: (name, fn) => handlers[name] = fn };
+    setupEnrollmentSearch({ input, run: () => { events.push('rows'); return rows; },
+        afterRun: () => events.push('details'), cancelPending() {}, onError: error => { throw error; } });
+    handlers.keydown({ key: 'Enter', preventDefault() {} });
+    await Promise.resolve();
+    assert.deepEqual(events, ['rows']);
+    finish(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['rows', 'details']);
+});
+
+test('a stale search does not start extra server work while the user types a new term', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const handlers = {}, details = [];
+    let finish;
+    const rows = new Promise(resolve => { finish = resolve; });
+    const input = { value: 'ID1', addEventListener: (name, fn) => handlers[name] = fn };
+    setupEnrollmentSearch({ input, run: () => rows, afterRun: () => details.push(input.value), cancelPending() {}, onError: error => { throw error; } });
+    handlers.keydown({ key: 'Enter', preventDefault() {} });
+    await Promise.resolve();
+    input.value = 'ID2'; handlers.input();
+    finish(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(details, []);
+    t.mock.timers.tick(300);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(details, ['ID2']);
+});
+
+test('an aborted row request does not start statistics or filter requests', async () => {
+    const handlers = {}, details = [];
+    const input = { value: 'ID1', addEventListener: (name, fn) => handlers[name] = fn };
+    setupEnrollmentSearch({ input, run: async () => false, afterRun: () => details.push('details'), cancelPending() {}, onError: error => { throw error; } });
+    handlers.keydown({ key: 'Enter', preventDefault() {} });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(details, []);
+});

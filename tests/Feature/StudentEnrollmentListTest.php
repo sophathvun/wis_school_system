@@ -103,6 +103,40 @@ it('searches once per student using the active year then their latest academic y
     $this->getJson('/student-enrollments/fetch?student_id=2')->assertOk()->assertJsonPath('total',1)->assertJsonPath('data.0.id',10);
 });
 
+it('loads repetition display history for the visible page rather than every search match', function () {
+    foreach (range(20, 44) as $id) {
+        DB::table('tb_student')->insert(['id'=>$id,'student_id'=>'MATCH'.$id,'full_name_en'=>'MATCH STUDENT '.$id]);
+        ($this->addRow)(100+$id,$id,4);
+    }
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        $response=$this->getJson('/student-enrollments/fetch?search=MATCH&perPage=10')->assertOk()->assertJsonPath('total',27);
+        $annotationQueries=collect(DB::getQueryLog())->filter(fn($query)=>str_contains($query['query'],'repetition_previous_grade_id'))->values();
+        expect($annotationQueries)->toHaveCount(1);
+        $visibleIds=collect($response->json('data'))->pluck('id')->sort()->values()->all();
+        preg_match('/\bin\s*\(([\d,\s]+)\)/i',$annotationQueries[0]['query'],$selection);
+        $annotatedIds=collect(explode(',',$selection[1]??''))->map(fn($id)=>(int)trim($id))->sort()->values()->all();
+        expect($annotatedIds)->toBe($visibleIds)->toHaveCount(10);
+        expect($response->json('data.0'))->toHaveKeys(['repetition_status','repetition_previous_grade_id']);
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+});
+
+it('groups possible and confirmed repetition statistics with abbreviated and unknown genders', function () {
+    DB::table('tb_student')->where('id',1)->update(['gender'=>'F']);
+    DB::table('tb_student')->where('id',3)->update(['gender'=>'M']);
+    $this->postJson('/student-enrollments/12/repetition',['decision'=>'confirmed','version'=>0])->assertOk();
+    $this->getJson('/student-enrollments/stats?search=CURRENT')->assertOk()
+        ->assertJsonPath('possible.count',1)->assertJsonPath('possible.female',1)->assertJsonPath('possible.male',0)
+        ->assertJsonPath('repeating.count',1)->assertJsonPath('repeating.male',1)->assertJsonPath('repeating.female',0);
+    DB::table('tb_student')->where('id',3)->update(['gender'=>null]);
+    $this->getJson('/student-enrollments/stats?search=CURRENT')->assertOk()
+        ->assertJsonPath('repeating.count',1)->assertJsonPath('repeating.male',0)->assertJsonPath('repeating.female',0);
+});
+
 it('keeps explicit historical year filters available without repeating students', function () {
     $this->getJson('/student-enrollments/fetch?academic_year_id=1&search=MATCH')->assertOk()->assertJsonPath('total',2);
     $this->getJson('/student-enrollments/fetch?academic_year_id=4&search=ID2')->assertOk()->assertJsonPath('total',0);
