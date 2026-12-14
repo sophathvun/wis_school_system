@@ -212,7 +212,10 @@ it('defaults registered campus to the user campus while allowing an explicit Onl
     $url=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']);
     $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->campus->id);
     auth()->user()->active_campus_id=$this->otherCampus->id;
-    $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->otherCampus->id);
+    $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->campus->id);
+    $unassigned=SchoolInfo::create(['campus_name_en'=>'BCH','status'=>true]);
+    auth()->user()->active_campus_id=$unassigned->id;
+    $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->campus->id);
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
     expect(WmiRegistration::sole()->campus_registered)->toBe('Online')->and(WmiRegistration::sole()->registrar_campus_id)->toBeNull();
     // Registering a student from STD while the user works at BKK keeps both campuses distinct.

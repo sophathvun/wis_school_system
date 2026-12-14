@@ -42,9 +42,12 @@ class WmiRegistrationController
         if($request->query('tab')==='candidates' && !$request->filled('wmi_year_id'))$query->whereRaw('1 = 0');
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
         $user=$request->user();
-        $defaultCampusId=$campuses->firstWhere('id',(int)$user?->active_campus_id)?->id;
-        if(!$defaultCampusId && $user)$defaultCampusId=$user->campuses()->where('tb_school_info.status',1)
+        // Registration belongs to the user's assigned campus, even when a global
+        // user previously selected another campus while browsing the system.
+        $defaultCampusId=$user?->campuses()->where('tb_school_info.status',1)
             ->orderByPivot('is_primary','desc')->orderBy('tb_school_info.id')->value('tb_school_info.id');
+        if(!$defaultCampusId && $user?->staff_profile_id)$defaultCampusId=$campuses->firstWhere('id',(int)$user->staffProfile?->primary_campus_id)?->id;
+        if(!$defaultCampusId)$defaultCampusId=$campuses->firstWhere('id',(int)$user?->active_campus_id)?->id;
         $summary=(clone $query)->reorder()->selectRaw('COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated')->first();
         $candidateFilters=[];
         if($request->query('tab')==='candidates'){
