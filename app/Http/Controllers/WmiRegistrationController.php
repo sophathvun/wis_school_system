@@ -87,7 +87,8 @@ class WmiRegistrationController
             'studyCampusOptions'=>WmiRegistration::select('campus_study')->distinct()->orderBy('campus_study')->pluck('campus_study'),
             'registrarCampusOptions'=>WmiRegistration::select('campus_registered')->distinct()->orderBy('campus_registered')->pluck('campus_registered'),
             'registrationUsers'=>\App\Models\User::whereIn('id',WmiRegistration::select('registered_by')->whereNotNull('registered_by'))->orderBy('name')->get(['id','name']),
-            'registrationAcademicYears'=>AcademicYear::where(fn($q)=>$q->whereNull('period_type')->orWhere('period_type','regular'))->orderByDesc('academic_year')->get()];
+            'registrationAcademicYears'=>AcademicYear::where('lifecycle_status','started')
+                ->where(fn($q)=>$q->whereNull('period_type')->orWhere('period_type','regular'))->orderByDesc('academic_year')->get()];
     }
 
     public static function enrollmentData(StudentEnrollment $enrollment): array

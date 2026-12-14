@@ -22,6 +22,17 @@ it('opens the preliminary round by default',function () {
     expect($response->getTargetUrl())->toBe(route('wmi-management.section','preliminary-round'));
 });
 
+it('offers only started regular academic years in the WMI registration enrollment picker',function(){
+    foreach(['draft','pending','started','finished','archived'] as $i=>$status){
+        \App\Models\AcademicYear::create(['academic_year'=>(2024+$i).'-'.(2025+$i),'period_type'=>'regular','lifecycle_status'=>$status]);
+    }
+    \App\Models\AcademicYear::create(['academic_year'=>'Summer 2026','period_type'=>'summer','lifecycle_status'=>'started']);
+    $deleted=\App\Models\AcademicYear::create(['academic_year'=>'Deleted year','period_type'=>'regular','lifecycle_status'=>'started']);
+    $deleted->delete();
+    $data=(new \App\Http\Controllers\WmiRegistrationController)->pageData(Request::create('/wmi-management/preliminary-round','GET',['tab'=>'pre-registration']));
+    expect($data['registrationAcademicYears']->pluck('academic_year')->all())->toBe(['2026-2027']);
+});
+
 it('renders all preliminary sections in two columns with the selected tab highlighted',function () {
     foreach(WmiManagementController::SECTIONS['preliminary-round']['tabs'] as $key=>$tab){
         $view=(new WmiManagementController)->section(Request::create('/wmi-management/preliminary-round','GET',['tab'=>$key]),'preliminary-round');
