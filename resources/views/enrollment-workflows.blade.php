@@ -205,6 +205,12 @@
                                 <label class="form-label">Target Group @if (!$isPromotion)<span class="required-star">*</span>@endif</label>
                                 <select id="to_session_id" class="form-select" @if (!$isPromotion) required @endif></select>
                             </div>
+                            @if (!$isPromotion)
+                            <div class="col-12 d-none" id="to_academic_track_field">
+                                <label class="form-label">Target Track <span class="required-star">*</span></label>
+                                <select id="to_academic_track_id" class="form-select" disabled></select>
+                            </div>
+                            @endif
                             <div class="col-md-6">
                                 <label class="form-label">Effective Date <span class="required-star">*</span></label>
                                 <input type="date" id="effective_on" class="form-control" required>

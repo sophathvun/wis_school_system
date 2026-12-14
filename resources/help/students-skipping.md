@@ -59,3 +59,8 @@ Central Office staff with the **Approve** permission can finalize submitted **Hi
 For **Campus Settings**, CEN / Central Office staff with **Global** access and the **Campus Settings** permission can select any active campus. **Save Campus Committee Names** permission is required to save changes. Staff without Global Central Office access remain limited to their assigned campuses. Global access alone does not grant the view or save permissions.
 
 CEN / Central Office staff with **Submit Parent-signed Requests** permission can submit draft Historical Requests from other campuses using **Submit to Central Office**. **Central Office: Edit Draft and Submitted Requests** permission is also needed to upload or save supporting documents for another campus. After submission, staff with **Approve** permission can use **Approve Historical Request**. Submission and approval are separate steps. Historical approval does not create or change student enrollments. Regular requests retain assigned-campus submission restrictions; imported approved history cannot be submitted again.
+## Delete a test request
+
+A user with the **Super Administrator** role can choose **Delete** from the request list or detail page, enter a reason, and confirm **Delete Request**. This is available for draft, submitted, and rejected requests that have no approval or enrollment change recorded.
+
+Deleted requests disappear from lists, reports, and approval queues. The system retains the request, uploaded documents, deletion reason, deleting user, and deletion time for audit. Student enrollments remain unchanged. Approved requests cannot be deleted through this action.

@@ -332,6 +332,14 @@ class StudentSkippingGradeController
         return $this->success($request,'Draft saved. Print the request form for the parent to sign.',route('student-skipping-grade.show',$record));
     }
 
+    public function destroy(Request $request, StudentSkippingGrade $skipping)
+    {
+        abort_unless($request->user()?->isSuperAdmin(),403);
+        $data=$request->validate(['reason'=>'required|string|max:1000']);
+        $this->service->deleteRequest($request->user(),$skipping,$data['reason']);
+        return $this->success($request,'Grade skipping request deleted.',route('student-skipping-grade.index'));
+    }
+
     public function update(Request $request, StudentSkippingGrade $skipping)
     {
         $this->service->authorizeEdit($request->user(),$skipping);

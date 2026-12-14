@@ -121,6 +121,13 @@ class StudentSkippingGradePermissions
         return false;
     }
 
+    public static function canDelete(?User $user, StudentSkippingGrade $record): bool
+    {
+        return $user?->isSuperAdmin() && !$record->trashed()
+            && in_array($record->status,['draft','pending','rejected'],true)
+            && !$record->approved_at && !$record->approved_by && !$record->target_enrollment_id && !$record->reference_number;
+    }
+
     public static function canEdit(?User $user, StudentSkippingGrade $record): bool
     {
         if(!empty($record->student_snapshot['historical_import']))return false;

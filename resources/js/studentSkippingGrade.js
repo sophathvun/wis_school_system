@@ -92,6 +92,27 @@ if (root) {
         }
         return json;
     };
+    root.querySelectorAll('[data-skipping-delete]').forEach(button=>button.addEventListener('click',async()=>{
+        const result=await Swal.fire({
+            icon:'warning',title:'Delete grade skipping request?',
+            text:`${button.dataset.studentLabel}. This removes the request from lists and reports. Student enrollment will not change. An audit record is retained.`,
+            input:'textarea',inputLabel:'Reason for deletion',inputPlaceholder:'For example: Test request created by mistake',inputAttributes:{maxlength:'1000'},
+            showCancelButton:true,confirmButtonText:'Delete Request',confirmButtonColor:'#d63939',showLoaderOnConfirm:true,
+            allowOutsideClick:()=>!Swal.isLoading(),allowEscapeKey:()=>!Swal.isLoading(),
+            inputValidator:value=>!value?.trim()?'Enter a reason for deleting this request.':undefined,
+            preConfirm:async reason=>{
+                try{
+                    return await request(button.dataset.skippingDelete,{
+                        method:'DELETE',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},
+                        body:JSON.stringify({reason:reason.trim()}),
+                    });
+                }catch(error){Swal.showValidationMessage(Object.values(error.errors??{}).flat().join('\n')||error.message);return false;}
+            },
+        });
+        if(!result.isConfirmed||!result.value)return;
+        await notice('success','Request deleted',result.value.message);
+        if(root.querySelector('[data-skipping-list-filters]'))location.reload();else location.assign(result.value.redirect);
+    }));
     root.querySelectorAll('[data-skipping-form]').forEach((form) => {
         form.addEventListener('submit', async (event) => {
             if (event.defaultPrevented) return;

@@ -231,7 +231,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                         .value : selectedEnrollmentGradeId();
                 };
                 const setTargetGradeOptions = () => {
-                    if (!isPromotion) return;
+                    if (!isPromotion) { syncTargetTrack(); return; }
                     const sourceGradeId = currentPromotionSourceGradeId();
                     const nextGrade = nextPromotionGrade(sourceGradeId);
                     if (!sourceGradeId) {
@@ -254,6 +254,20 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                     field('to_grade_id').value = nextGrade.id;
                     refreshSearchableValue('to_grade_id');
                     renderSearchable('to_grade_id');
+                };
+
+                const syncTargetTrack = () => {
+                    const select=field('to_academic_track_id');
+                    if(!select)return;
+                    const grade=(options.grades||[]).find(item=>String(item.id)===field('to_grade_id').value);
+                    const visible=!!grade&&[grade.grade,grade.grade_short_name].some(value=>/(^|[^0-9])12([^0-9]|$)/.test(String(value||'')));
+                    const previous=select.value;
+                    const tracks=visible?(options.academicTracks||[]).filter(item=>!item.grade_id||String(item.grade_id)===String(grade.id)):[];
+                    select.innerHTML='<option value="">Select Track</option>'+tracks.map(item=>`<option value="${item.id}">${esc([item.name_kh,item.name_en].filter(Boolean).join(' / '))}</option>`).join('');
+                    if(tracks.some(item=>String(item.id)===previous))select.value=previous;
+                    select.required=visible;select.disabled=!visible;
+                    field('to_academic_track_field').classList.toggle('d-none',!visible);
+                    refreshSearchableValue('to_academic_track_id');renderSearchable('to_academic_track_id');
                 };
 
                 const sourceYearId = () => field('student_from_academic_year_id')?.value || options
@@ -388,7 +402,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                 const refreshSearchables = () => ['action_type', 'workflow-history-academic-year', 'workflow-history-campus',
                     'workflow-history-grade-class', 'workflow-history-status', 'student_from_academic_year_id', 'enrollment_id',
                     'from_academic_year_id', 'from_campus_id', 'from_grade_id', 'from_class_id',
-                    'to_academic_year_id', 'to_campus_id', 'to_grade_id', 'to_class_id', 'to_session_id'
+                    'to_academic_year_id', 'to_campus_id', 'to_grade_id', 'to_class_id', 'to_session_id', 'to_academic_track_id'
                 ].forEach(makeSearchable);
 
                 function refreshSearchableValues() {
@@ -419,6 +433,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                     to_grade_id: 'Target Grade',
                     to_class_id: 'Target Class',
                     to_session_id: 'Target Group',
+                    to_academic_track_id: 'Target Track',
                     effective_on: 'Effective Date',
                 };
 
@@ -448,6 +463,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                     const targetFields = isPromotion
                         ? ['to_academic_year_id', 'to_grade_id', 'to_class_id']
                         : ['to_campus_id', 'to_grade_id', 'to_class_id', 'to_session_id'];
+                    if(field('to_academic_track_id')?.required)targetFields.push('to_academic_track_id');
                     return ['action_type', ...sourceFields, ...targetFields, 'effective_on'];
                 };
 
@@ -776,6 +792,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                 };
 
                 field('action_type').addEventListener('change', applyActionMode);
+                field('to_grade_id').addEventListener('change',syncTargetTrack);
                 field('student_from_academic_year_id').addEventListener('change', async () => {
                     setNextTargetAcademicYear(field('student_from_academic_year_id').value);
                     await fillStudentEnrollments();
@@ -929,6 +946,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                             'to_session_id', 'effective_on', 'reason', 'notes'
                         ];
                     const payload = Object.fromEntries(ids.map((id) => [id, field(id).value]));
+                    if(!isPromotion)payload.to_academic_track_id=field('to_academic_track_id').disabled?null:field('to_academic_track_id').value;
                     if (!isPromotion) delete payload.to_academic_year_id;
                     if (['selected_promotion', 'selected_transfer'].includes(action)) {
                         payload.enrollment_ids = Array.from(document.querySelectorAll(

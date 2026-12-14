@@ -42,6 +42,7 @@
         <h3 class="card-title">{{ $s['name_en'] }} · {{ $s['student_id'] }}</h3>
         <span class="badge skipping-record-status skipping-status-{{ $record->status }}">{{ $record->status==='pending'?($sequential?'Pending Approval':'Submitted to Central Office'):ucfirst($record->status) }}</span>
         <div class="skipping-record-header-actions">
+            @if(\App\Support\StudentSkippingGradePermissions::canDelete(auth()->user(),$record))<button type="button" class="btn btn-outline-danger" data-skipping-delete="{{ route('student-skipping-grade.destroy',$record) }}" data-student-label="{{ $s['student_id'].' - '.$s['name_en'] }}"><i class="ti ti-trash me-1" aria-hidden="true"></i>Delete</button>@endif
             @if($canPrint && $record->status!=='rejected')
                 <a class="btn" target="_blank" href="{{ route('student-skipping-grade.print',['skipping'=>$record,'form'=>'request']) }}"><i class="ti ti-printer me-1"></i>Print Request</a>
                 @if($record->status==='approved')<a class="btn" target="_blank" href="{{ route('student-skipping-grade.print',['skipping'=>$record,'form'=>'approval']) }}"><i class="ti ti-printer me-1"></i>Print Approval</a>@endif

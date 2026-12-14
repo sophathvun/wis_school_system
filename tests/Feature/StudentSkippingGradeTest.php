@@ -61,6 +61,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_08_26_000001_add_promotion_lifecycle_to_workflows.php'))->up();
     $this->migration=require database_path('migrations/2026_10_07_000003_create_student_skipping_grade_workflow.php');
     $this->migration->up();
+    (require database_path('migrations/2026_12_14_000002_add_super_user_deletion_to_skipping_requests.php'))->up();
     (require database_path('migrations/2026_10_08_000001_add_skipping_grade_form_templates.php'))->up();
     (require database_path('migrations/2026_10_08_000002_add_requested_academic_year_to_skipping_grade.php'))->up();
     (require database_path('migrations/2026_10_08_000003_add_skipping_grade_tab_permissions.php'))->up();
@@ -142,6 +143,48 @@ it('creates submits and approves historical grade skipping without changing any 
         ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($before)
         ->and(StudentEnrollmentHistory::count())->toBe(0);
     expect(fn()=>$this->service->saveDraft($this->campus,$data))->toThrow(ValidationException::class);
+});
+
+it('lets only Super Users delete unapproved skipping requests while retaining an audit record',function($status){
+    $record=($this->draft)();$record->update(['status'=>$status]);
+    $notification=\App\Models\UserNotification::create(['user_id'=>2,'type'=>'grade-skipping-awaiting-'.$record->id.'-legacy','title'=>'Test awaiting request','message'=>'Review this test request','action_url'=>'/students/skipping-grade/'.$record->id]);
+    $path='student-skipping-grade/supporting/test-document.jpg';Storage::disk('local')->put($path,'test');
+    $record->update(['supporting_documents'=>[['path'=>$path,'name'=>'Test document.jpg']]]);
+    $enrollments=DB::table('tb_student_enrollment')->get()->toJson();
+    foreach([$this->campus,$this->central] as $user){
+        expect(\App\Support\StudentSkippingGradePermissions::canDelete($user,$record))->toBeFalse();
+        $this->actingAs($user)->deleteJson('/students/skipping-grade/'.$record->id,['reason'=>'Testing cleanup'])->assertForbidden();
+    }
+    DB::table('access_user_roles')->insert(['user_id'=>2,'role_id'=>2,'campus_id'=>null]);
+    $super=User::find(2);$this->actingAs($super);
+    expect(\App\Support\StudentSkippingGradePermissions::canDelete($super,$record))->toBeTrue();
+    $this->get('/students/skipping-grade')->assertOk()->assertSee('data-skipping-delete=',false);
+    $this->deleteJson('/students/skipping-grade/'.$record->id,['reason'=>'Test request created by mistake'])->assertOk()->assertJsonPath('message','Grade skipping request deleted.');
+    expect(StudentSkippingGrade::find($record->id))->toBeNull();
+    $deleted=StudentSkippingGrade::withTrashed()->findOrFail($record->id);
+    expect($deleted->trashed())->toBeTrue()->and($deleted->deleted_by)->toBe(2)->and($deleted->deletion_reason)->toBe('Test request created by mistake')
+        ->and(DB::table('tb_student_enrollment')->get()->toJson())->toBe($enrollments)->and(StudentEnrollmentHistory::count())->toBe(0);
+    Storage::disk('local')->assertExists($path);
+    expect($notification->fresh()->read_at)->not->toBeNull();
+    expect(app(\App\Services\SkippingGradeNotifications::class)->pendingCount($super))->toBe(0);
+    expect(app(\App\Services\StudentSkippingGradeReport::class)->query([])->count())->toBe(0);
+    $this->get('/students/skipping-grade/'.$record->id)->assertNotFound();
+    $this->deleteJson('/students/skipping-grade/'.$record->id,['reason'=>'Again'])->assertNotFound();
+    expect(($this->draft)()->id)->not->toBe($record->id);
+})->with(['draft','pending','rejected']);
+
+it('requires a deletion reason and rejects a stale deletion after approval or enrollment linkage',function(){
+    $record=($this->draft)();
+    DB::table('access_user_roles')->insert(['user_id'=>2,'role_id'=>2,'campus_id'=>null]);
+    $this->actingAs(User::find(2));
+    foreach(['','   ',str_repeat('x',1001)] as $reason)$this->deleteJson('/students/skipping-grade/'.$record->id,['reason'=>$reason])->assertUnprocessable();
+    foreach([['status'=>'approved'],['approved_at'=>now()],['approved_by'=>2],['target_enrollment_id'=>1],['reference_number'=>'2526-TEST']] as $protected){
+        $record->forceFill(['status'=>'draft','approved_at'=>null,'approved_by'=>null,'target_enrollment_id'=>null,'reference_number'=>null])->save();
+        DB::table('tb_student_skipping_grade')->where('id',$record->id)->update($protected);
+        expect(fn()=>$this->service->deleteRequest(User::find(2),$record,'Test cleanup'))->toThrow(ValidationException::class);
+        expect(StudentSkippingGrade::find($record->id))->not->toBeNull();
+        expect(\App\Support\StudentSkippingGradePermissions::canDelete(User::find(2),$record->fresh()))->toBeFalse();
+    }
 });
 
 it('restricts historical requests to finished years valid past dates and existing campus permissions',function(){

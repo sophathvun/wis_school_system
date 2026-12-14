@@ -56,6 +56,11 @@ class SkippingGradeNotifications
         ]));
     }
 
+    public function deleted(StudentSkippingGrade $record): void
+    {
+        $this->closeAlerts($record);
+    }
+
     public function completed(StudentSkippingGrade $record): void
     {
         $this->closeAlerts($record);

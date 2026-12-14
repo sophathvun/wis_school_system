@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EnrollmentWorkflowAction;
 use App\Models\AcademicYear;
+use App\Models\AcademicTrack;
 use App\Models\Grade;
 use App\Models\StudentEnrollment;
 use App\Models\StudentEnrollmentHistory;
@@ -130,6 +131,7 @@ class EnrollmentWorkflowService
                     'reason' => $data['reason'] ?? 'Selected student transfer',
                     'notes' => $data['notes'] ?? null,
                     'action_type' => 'selected_transfer',
+                    'to_academic_track_id' => $data['to_academic_track_id'] ?? null,
                 ]);
             }
 
@@ -161,6 +163,7 @@ class EnrollmentWorkflowService
                     'reason' => $data['reason'] ?? 'Class transfer',
                     'notes' => $data['notes'] ?? null,
                     'action_type' => 'class_transfer',
+                    'to_academic_track_id' => $data['to_academic_track_id'] ?? null,
                 ]);
             }
 
@@ -335,12 +338,22 @@ class EnrollmentWorkflowService
     public function transfer(StudentEnrollment $source, array $data): StudentEnrollment
     {
         return DB::transaction(function () use ($source, $data) {
-            $before = $source->only(['campus_id', 'academic_year_id', 'grade_id', 'class_id', 'session_id']);
+            $before = $source->only(['campus_id', 'academic_year_id', 'grade_id', 'class_id', 'session_id','academic_track_id']);
             $targetAcademicYearId = $data['to_academic_year_id'] ?? $source->academic_year_id;
             $targetCampusId = $data['to_campus_id'] ?? $source->campus_id;
             $targetGradeId = $data['to_grade_id'] ?? $source->grade_id;
             $targetClassId = $data['to_class_id'] ?? $source->class_id;
             $targetSessionId = $data['to_session_id'] ?? $source->session_id;
+            $grade=Grade::findOrFail($targetGradeId);
+            $isGrade12=collect([$grade->grade,$grade->grade_short_name])->contains(fn($label)=>preg_match('/(^|[^0-9])12([^0-9]|$)/',(string)$label));
+            $trackId=null;
+            if($isGrade12){
+                $trackId=$data['to_academic_track_id']??null;
+                $track=$trackId?AcademicTrack::where('status',1)->whereKey($trackId)->first():null;
+                if(!$track||($track->grade_id&&(int)$track->grade_id!==(int)$targetGradeId)){
+                    throw ValidationException::withMessages(['to_academic_track_id'=>'Select an active Science or Social Science track for the target Grade 12.']);
+                }
+            }
 
             $source->update([
                 'academic_year_id' => $targetAcademicYearId,
@@ -348,6 +361,7 @@ class EnrollmentWorkflowService
                 'grade_id' => $targetGradeId,
                 'class_id' => $targetClassId,
                 'session_id' => $targetSessionId,
+                'academic_track_id' => $trackId,
                 'status' => 1,
                 'enrollment_status' => 'active',
                 'ended_on' => null,
@@ -379,7 +393,9 @@ class EnrollmentWorkflowService
                 throw ValidationException::withMessages(['workflow' => 'The transferred enrollment no longer exists.']);
             }
 
+            $trackAssignment=$workflow->academic_track_snapshot!==null?['academic_track_id'=>$workflow->academic_track_snapshot['from']]:[];
             $enrollment->update([
+                ...$trackAssignment,
                 'academic_year_id' => $workflow->from_academic_year_id ?: $enrollment->academic_year_id,
                 'campus_id' => $workflow->from_campus_id ?: $enrollment->campus_id,
                 'grade_id' => $workflow->from_grade_id ?: $enrollment->grade_id,
@@ -406,7 +422,9 @@ class EnrollmentWorkflowService
     private function record(StudentEnrollment $source, StudentEnrollment $target, string $action, array $data, array $before = []): void
     {
         $to = $target->only(['campus_id', 'academic_year_id', 'grade_id', 'class_id', 'session_id']);
+        $trackSnapshot=in_array($action,self::TRANSFER_ACTIONS,true)?['academic_track_snapshot'=>['from'=>$before['academic_track_id']??null,'to'=>$target->academic_track_id]]:[];
         EnrollmentWorkflowAction::create([
+            ...$trackSnapshot,
             'student_id' => $source->student_id,
             'source_enrollment_id' => $source->id,
             'target_enrollment_id' => $target->id,
@@ -443,6 +461,7 @@ class EnrollmentWorkflowService
             'grade_id' => $target->grade_id,
             'class_id' => $target->class_id,
             'session_id' => $target->session_id,
+            'academic_track_id' => $target->academic_track_id,
             'enrollment_status' => $target->enrollment_status,
             'student_type' => $target->student_type,
             'effective_on' => $effectiveOn,

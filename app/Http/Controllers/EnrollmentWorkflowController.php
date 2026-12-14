@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\AcademicTrack;
 use App\Models\EnrollmentWorkflowAction;
 use App\Models\Grade;
 use App\Models\SchoolClass;
@@ -57,7 +58,8 @@ class EnrollmentWorkflowController
             'currentAcademicYearId' => $currentAcademicYear?->id,
             'nextAcademicYearId' => $nextAcademicYear?->id,
             'campuses' => SchoolInfo::where('status', 1)->orderBy('campus_name_en')->get(['id', 'campus_name_en']),
-            'grades' => Grade::where('status', 1)->orderByRaw('CAST(grade_order AS UNSIGNED)')->get(['id', 'grade', 'grade_order']),
+            'grades' => Grade::where('status', 1)->orderByRaw('CAST(grade_order AS UNSIGNED)')->get(['id', 'grade', 'grade_short_name', 'grade_order']),
+            'academicTracks' => $mode==='transfer'?AcademicTrack::where('status',1)->orderBy('stream_type')->orderBy('language')->get(['id','grade_id','name_en','name_kh','stream_type','language']):[],
             'classes' => SchoolClass::where('status', 1)->orderBy('class_name')->get(['id', 'class_name', 'grade_id']),
             'sourceClassFilters' => StudentEnrollment::query()
                 ->join('tb_academic_year', 'tb_academic_year.id', '=', 'tb_student_enrollment.academic_year_id')
@@ -365,6 +367,7 @@ class EnrollmentWorkflowController
             'to_grade_id' => ['required', 'exists:tb_grade,id'],
             'to_class_id' => ['required', 'exists:tb_class,id'],
             'to_session_id' => ['required', 'exists:tb_session,id'],
+            'to_academic_track_id' => ['nullable', 'integer', 'exists:tb_academic_track,id'],
             'effective_on' => ['required', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -386,6 +389,7 @@ class EnrollmentWorkflowController
             'to_grade_id' => ['required', 'exists:tb_grade,id'],
             'to_class_id' => ['required', 'exists:tb_class,id'],
             'to_session_id' => ['required', 'exists:tb_session,id'],
+            'to_academic_track_id' => ['nullable', 'integer', 'exists:tb_academic_track,id'],
             'effective_on' => ['required', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -403,6 +407,7 @@ class EnrollmentWorkflowController
             'to_grade_id' => ['required', 'exists:tb_grade,id'],
             'to_class_id' => ['required', 'exists:tb_class,id'],
             'to_session_id' => [$promotion ? 'nullable' : 'required', 'exists:tb_session,id'],
+            'to_academic_track_id' => ['nullable', 'integer', 'exists:tb_academic_track,id'],
             'effective_on' => ['required', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],

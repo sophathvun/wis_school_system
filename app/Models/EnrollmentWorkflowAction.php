@@ -12,10 +12,10 @@ class EnrollmentWorkflowAction extends Model
         'student_id', 'source_enrollment_id', 'target_enrollment_id', 'parent_workflow_id', 'action_type', 'status',
         'from_campus_id', 'to_campus_id', 'from_academic_year_id', 'to_academic_year_id',
         'from_grade_id', 'to_grade_id', 'from_class_id', 'to_class_id',
-        'from_session_id', 'to_session_id', 'effective_on', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'reason', 'notes', 'changed_by',
+        'from_session_id', 'to_session_id', 'academic_track_snapshot', 'effective_on', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'reason', 'notes', 'changed_by',
     ];
 
-    protected $casts = ['effective_on' => 'date', 'cancelled_at' => 'datetime'];
+    protected $casts = ['effective_on' => 'date', 'cancelled_at' => 'datetime', 'academic_track_snapshot'=>'array'];
 
     public function student() { return $this->belongsTo(Student::class); }
     public function targetEnrollment() { return $this->belongsTo(StudentEnrollment::class, 'target_enrollment_id'); }

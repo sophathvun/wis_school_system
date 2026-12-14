@@ -60,6 +60,22 @@ class StudentSkippingGradeService
             });
     }
 
+    public function deleteRequest(User $user, StudentSkippingGrade $record, string $reason): void
+    {
+        abort_unless($user->isSuperAdmin(),403);
+        $reason=trim($reason);
+        if($reason===''||mb_strlen($reason)>1000)$this->invalid('reason','Enter a deletion reason using up to 1,000 characters.');
+        DB::transaction(function()use($user,$record,$reason){
+            $record=StudentSkippingGrade::whereKey($record->id)->lockForUpdate()->firstOrFail();
+            if(!StudentSkippingGradePermissions::canDelete($user,$record)){
+                $this->invalid('request','This request cannot be deleted because it has been approved or is linked to an enrollment change.');
+            }
+            $record->forceFill(['deleted_by'=>$user->id,'deletion_reason'=>$reason,'updated_by'=>$user->id])->save();
+            $record->delete();
+            app(SkippingGradeNotifications::class)->deleted($record);
+        });
+    }
+
     public function saveDraft(User $user, array $data, ?StudentSkippingGrade $record = null): StudentSkippingGrade
     {
         if ($record) $this->authorizeEdit($user,$record);

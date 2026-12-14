@@ -440,6 +440,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/', 'store')->name('store');
         Route::get('/{skipping}/edit', 'edit')->name('edit');
         Route::post('/{skipping}/update', 'update')->name('update');
+        Route::delete('/{skipping}', 'destroy')->name('destroy');
         Route::post('/{skipping}/submit', 'submit')->name('submit');
         Route::post('/{skipping}/approve', 'approve')->name('approve');
         Route::post('/{skipping}/approval-flow', 'updateDraftFlow')->name('flow.update');

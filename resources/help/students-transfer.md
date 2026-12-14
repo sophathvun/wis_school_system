@@ -10,6 +10,7 @@ Use Transfer for the supported campus or class changes. Use Promotion for normal
 2. Select the source scope and intended student or students.
 3. Verify current campus, class, year, and session.
 4. Choose the destination campus/class and other required placement fields.
+   When the target is **Grade 12**, select the required **Target Track** (Science or Social Science, including its language). Choices come from active WIS academic tracks. Other grades do not require a track.
 5. Review the effective date and every selected student.
 6. Confirm using the available action.
 
