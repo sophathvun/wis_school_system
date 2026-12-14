@@ -14,7 +14,7 @@
                     <td><span class="wmi-year-number">{{ $years->firstItem()+$loop->index }}</span></td>
                     <td><strong>WMI {{ $year->year }}</strong>@if($linked)<span class="badge bg-secondary-lt ms-2">Linked to data</span>@endif</td>
                     <td><div class="d-flex flex-wrap justify-content-end gap-2">
-                        <button class="btn btn-sm btn-outline-primary" type="button" @disabled(!\App\Support\WmiPermissions::current('settings.academic-year.update')) data-wmi-year-edit data-id="{{ $year->id }}" data-year="{{ $year->year }}" aria-label="Edit WMI {{ $year->year }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit</button>
+                        <button class="btn btn-sm btn-outline-primary" type="button" @disabled(!\App\Support\WmiPermissions::current('settings.academic-year.update')) data-wmi-year-edit data-id="{{ $year->id }}" data-year="{{ $year->year }}" data-grade-zero-from="{{ $year->grade_zero_birth_from?->format('Y-m-d') }}" aria-label="Edit WMI {{ $year->year }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit</button>
                         <span @if($linked) title="This WMI year is linked to data and cannot be deleted." @endif><button class="btn btn-sm btn-outline-danger" type="button" data-wmi-year-delete data-id="{{ $year->id }}" data-year="{{ $year->year }}" @disabled($linked || !\App\Support\WmiPermissions::current('settings.academic-year.delete')) aria-label="Delete WMI year {{ $year->year }}"><i class="ti ti-trash me-1" aria-hidden="true"></i>Delete</button></span>
                     </div></td>
                 </tr>

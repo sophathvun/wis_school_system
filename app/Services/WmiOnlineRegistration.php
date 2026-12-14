@@ -64,6 +64,7 @@ class WmiOnlineRegistration
             }
             $data['student_code']=null;$data['campus_id']=null;$data['campus_study']='OTHER';
         }
+        app(WmiContestEligibility::class)->validate(WmiYear::findOrFail($year),$data);
         return $data;
     }
 

@@ -55,7 +55,12 @@
 .wmi-year-modal { border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgb(15 23 42 / 20%); }
 .wmi-year-modal .modal-header { background: var(--tblr-bg-surface-secondary); }
 .wmi-year-modal .modal-body { padding: 16px; }
-#wmiYearModal .modal-dialog { width: calc(100% - 2rem); max-width: 360px; margin-inline: auto; }
+#wmiYearModal .modal-dialog { width: calc(100% - 2rem); max-width: 760px; margin-inline: auto; }
+#wmiYearModal .modal-body { padding: 24px; }
+#wmiYearModal .date-picker { position: relative; }
+#wmiYearModal .date-picker > .form-control { padding-right: 54px; }
+#wmiYearModal .date-picker > .date-picker-trigger { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; }
+#wmiYearModal table th, #wmiYearModal table td { white-space: nowrap; }
 .wmi-year-modal .modal-header, .wmi-year-modal .modal-footer { padding: 12px 16px; }
 .wmi-year-modal .modal-header .wmi-content-icon { width: 32px; height: 32px; font-size: 20px; }
 .wmi-year-field label { display: block; color: var(--tblr-primary); font-weight: 600; margin-bottom: 8px; }
@@ -301,6 +306,7 @@
     #wmiRegistrationModal .wmi-registration-card-body > .wmi-form-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
     #wmiRegistrationModal .wmi-registration-card-body > .wmi-lookup-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
     #wmiRegistrationModal .wmi-registration-card-body > .wmi-registration-details-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    #wmiRegistrationModal .wmi-registration-details-grid > .wmi-registration-remark { grid-column: span 3; }
 }
 @media(max-width:1199.98px) {
     .wmi-registration-layout { grid-template-columns: 210px minmax(0,1fr); gap: 18px; }

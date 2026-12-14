@@ -12,7 +12,10 @@ class WmiYearController
 {
     private function validated(Request $request, ?WmiYear $year=null): array
     {
-        return $request->validate(['year'=>['required','integer','digits:4',Rule::unique('wmi_years','year')->ignore($year?->id)]]);
+        $data=$request->validate(['year'=>['required','integer','digits:4',Rule::unique('wmi_years','year')->ignore($year?->id)],
+            'grade_zero_birth_from'=>['sometimes','nullable','date_format:Y-m-d','after_or_equal:1900-09-01','before_or_equal:2100-09-01']]);
+        if(!empty($data['grade_zero_birth_from'])&&substr($data['grade_zero_birth_from'],5)!=='09-01')throw \Illuminate\Validation\ValidationException::withMessages(['grade_zero_birth_from'=>'The WMI date-of-birth table must start on 1 September.']);
+        return $data;
     }
 
     public function store(Request $request)

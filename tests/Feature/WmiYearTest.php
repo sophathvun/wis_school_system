@@ -7,9 +7,11 @@ use Illuminate\Support\Facades\{DB,Schema};
 beforeEach(function () {
     $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturn(true);
     $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $this->withoutMiddleware(\App\Http\Middleware\ResolveProgramWorkspace::class);
     $this->withoutVite();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
     (require database_path('migrations/2026_11_18_000002_create_wmi_years.php'))->up();
+    (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
     $this->actingAs(new User(['id'=>1,'name'=>'WMI Administrator']));
 });
 
@@ -20,6 +22,15 @@ it('creates and edits a unique four digit WMI year',function () {
     $this->putJson(route('wmi-management.years.update',$year),['year'=>'2027'])->assertOk();
     expect($year->fresh()->year)->toBe(2027);
     $this->putJson(route('wmi-management.years.update',$year),['year'=>'2027'])->assertOk();
+});
+
+it('saves the DOB table separately for each WMI year and requires a September boundary',function(){
+    $this->postJson(route('wmi-management.years.store'),['year'=>2027,'grade_zero_birth_from'=>'2020-09-01'])->assertCreated();
+    $year=WmiYear::sole();
+    expect($year->grade_zero_birth_from->format('Y-m-d'))->toBe('2020-09-01');
+    $this->putJson(route('wmi-management.years.update',$year),['year'=>2027,'grade_zero_birth_from'=>'2020-08-31'])->assertUnprocessable();
+    expect($year->fresh()->grade_zero_birth_from->format('Y-m-d'))->toBe('2020-09-01');
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'academic-year']))->assertOk()->assertSee('Grade 0 / K')->assertSee('data-grade-zero-from="2020-09-01"',false);
 });
 
 it('rejects missing malformed and duplicate years without modifying records',function () {

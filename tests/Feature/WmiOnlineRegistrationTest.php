@@ -13,7 +13,7 @@ beforeEach(function(){
     Storage::fake('local');
     (require database_path('migrations/2026_07_31_000001_create_location_tables.php'))->up();
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
-    Schema::table('tb_academic_year',fn(Blueprint $t)=>$t->string('lifecycle_status')->default('pending'));
+    if(!Schema::hasColumn('tb_academic_year','lifecycle_status'))Schema::table('tb_academic_year',fn(Blueprint $t)=>$t->string('lifecycle_status')->default('pending'));
     Schema::create('access_permissions',function(Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
     Schema::table('tb_student_enrollment',fn(Blueprint $t)=>$t->string('enrollment_status')->default('active'));
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
@@ -61,6 +61,21 @@ it('accepts public applications privately and only creates a candidate after pay
         ->and($application->fresh()->confirmed_by)->toBe($this->actor->id)->and($application->fresh()->payment_verified_by)->toBe($this->actor->id);
     $this->post($url,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
     expect(WmiRegistration::count())->toBe(1)->and($application->events()->count())->toBe(3);
+});
+
+it('applies the WMI 2027 eligible range to online applications and exposes the configured table to the form',function(){
+    (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
+    $this->get(route('wmi-public.form',$this->setting->public_token))->assertOk()->assertSee('data-grade-zero-from="2020-09-01"',false)->assertSee('K (Grade 0)');
+    foreach(['2','6'] as $contest)($this->submit)(['date_of_birth'=>'2017-10-15','current_grade'=>'Grade 5','grade_contest'=>$contest])->assertSessionHasErrors('grade_contest');
+    expect(WmiOnlineApplication::count())->toBe(0);
+    ($this->submit)(['date_of_birth'=>'2017-10-15','current_grade'=>'Grade 5','grade_contest'=>'4'])->assertRedirect(route('wmi-public.status',$this->token));
+    expect(WmiOnlineApplication::sole()->information['grade_contest'])->toBe('4');
+});
+
+it('allows a higher DOB recommendation than the current school grade online',function(){
+    (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
+    ($this->submit)(['date_of_birth'=>'2015-10-15','current_grade'=>'Grade 3','grade_contest'=>'5'])->assertRedirect(route('wmi-public.status',$this->token));
+    expect(WmiOnlineApplication::sole()->information['grade_contest'])->toBe('5');
 });
 
 it('separates payment and IR permissions and protects receipts',function(){

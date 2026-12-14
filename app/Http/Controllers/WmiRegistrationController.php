@@ -172,6 +172,7 @@ class WmiRegistrationController
             $data['student_name']=trim($data['student_name']);
             if($data['student_name']==='')throw ValidationException::withMessages(['student_name'=>'Enter the student name.']);
         }
+        app(\App\Services\WmiContestEligibility::class)->validate(WmiYear::findOrFail($data['wmi_year_id']),$data);
         if($data['registration_channel']==='online'){$data['registrar_campus_id']=null;$data['campus_registered']='Online';}
         else $data['campus_registered']=SchoolInfo::findOrFail($data['registrar_campus_id'])->campus_name_en;
         unset($data['registration_channel']);

@@ -2,6 +2,7 @@ import {showConfirm,showError,showSuccess} from './sweet-alert2.js';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
 import {setupWmiRegistrationFilters} from './wmiRegistrationFilters.js';
 import {setupWmiBirthDate} from './wmiBirthDate.js';
+import {setupWmiContestEligibility} from './wmiContestEligibility.js';
 
 export function setupWmiRegistrations() {
     const root=document.querySelector('[data-wmi-registrations]');if(!root)return;
@@ -79,12 +80,18 @@ export function setupWmiRegistrations() {
         syncExamCenter();
     };
     examAt.addEventListener('change',syncExamCenter);
-    form.elements.wmi_year_id.addEventListener('change',yearChanged);
+    form.elements.wmi_year_id.addEventListener('change',()=>{yearChanged();eligibility.reset();eligibility.refresh({notify:true});});
     const registrar=document.getElementById('wmiRegRegistrar');
+    const eligibility=setupWmiContestEligibility({form,select:form.elements.grade_contest,birth:form.elements.date_of_birth,current:form.elements.current_grade,
+        anchor:()=>form.elements.wmi_year_id.selectedOptions[0]?.dataset.gradeZeroFrom,
+        contextMessage:()=>form.elements.wmi_year_id.value?'':'Select a WMI year to load the contest-grade requirements.',
+        sync:()=>{const picker=pickers.get(form.elements.grade_contest);picker.sync();picker.refresh();},
+        focus:()=>pickers.get(form.elements.grade_contest).trigger.click()});
     const snapshot=(data)=>{
         ['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','email_address'].forEach(key=>{form.elements[key].value=data[key]??'';});
         birthDate.sync(true);
         syncTelegram();sync();
+        eligibility.reset();eligibility.refresh({notify:true});
     };
     const search=async()=>{
         const q=studentSearch.value.trim();searchController?.abort();const version=++searchVersion;
@@ -134,17 +141,21 @@ export function setupWmiRegistrations() {
     }));
     form.querySelectorAll('[name="student_source"]').forEach(radio=>radio.addEventListener('change',()=>{
         resetSearch();samePhone.checked=false;['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','telegram_number','email_address','wmi_school_id'].forEach(key=>{form.elements[key].value='';});sourceState();
+        eligibility.reset();eligibility.refresh();
     }));
     const open=(record=null)=>{
         if(busy)return;form.reset();resetSearch();loadClasses();editing=record?.id||null;error.hidden=true;
         fields.forEach(key=>{if(key!=='student_source')form.elements[key].value=record?.[key]??'';});
         samePhone.checked=Boolean(phone.value&&phone.value===telegram.value);
         form.querySelector(`[name="student_source"][value="${record?.student_source||'western'}"]`).checked=true;
-        if(!record)form.elements.wmi_year_id.value=filterYear.value;
+        if(!record){
+            const years=Array.from(form.elements.wmi_year_id.options).filter(option=>option.value&&!option.disabled);
+            form.elements.wmi_year_id.value=years.find(option=>option.value===filterYear.value)?.value||years[0]?.value||'';
+        }
         form.elements.wmi_year_id.disabled=!!record;
         registrar.value=record?(record.registration_channel==='online'?'online':String(record.registrar_campus_id)):(registrar.dataset.defaultCampus||'online');
         if(record?.student_source==='western'&&record.enrollment_id){studentSelect.append(new Option(`${record.student_name} · ${record.student_code||''}`,record.enrollment_id));studentSelect.value=String(record.enrollment_id);}
-        yearChanged();sourceState();sync();element.querySelector('.modal-title').textContent=editing?'Edit WMI Registration':'Register WMI Student';save.querySelector('span').textContent=editing?'Update Registration':'Register Candidate';modal.show();
+        yearChanged();sourceState();eligibility.reset();eligibility.refresh({preserve:!!record});sync();element.querySelector('.modal-title').textContent=editing?'Edit WMI Registration':'Register WMI Student';save.querySelector('span').textContent=editing?'Update Registration':'Register Candidate';modal.show();
     };
     root.querySelector('[data-wmi-registration-new]')?.addEventListener('click',()=>open());
     root.querySelectorAll('[data-wmi-registration-edit]').forEach(button=>button.addEventListener('click',()=>open(JSON.parse(button.dataset.registration))));

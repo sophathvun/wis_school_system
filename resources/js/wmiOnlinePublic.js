@@ -1,4 +1,5 @@
 import Swal from 'sweetalert2';
+import {setupWmiContestEligibility} from './helpers/wmiContestEligibility.js';
 const form=document.querySelector('[data-online-form]');
 if(form){
     const birthDisplay=form.querySelector('#birth-date');
@@ -38,7 +39,7 @@ if(form){
         if(search){search.type='search';search.placeholder='Search school name...';search.className='online-select-search';search.setAttribute('aria-label','Search school name');menu.append(search);}
         const filter=()=>{
             const term=(search?.value||'').trim().toLocaleLowerCase();
-            for(const item of options)item.button.hidden=!allowed(item.option)||Boolean(term&&!item.option.hasAttribute('data-other-school-option')&&!`${item.option.textContent} ${item.option.dataset.schoolKh||''}`.toLocaleLowerCase().includes(term));
+            for(const item of options)item.button.hidden=item.option.disabled||item.option.hidden||!allowed(item.option)||Boolean(term&&!item.option.hasAttribute('data-other-school-option')&&!`${item.option.textContent} ${item.option.dataset.schoolKh||''}`.toLocaleLowerCase().includes(term));
             empty.hidden=options.some(item=>!item.button.hidden);
         };
         search?.addEventListener('input',filter);
@@ -46,7 +47,7 @@ if(form){
             const selected=select.selectedOptions[0];
             toggle.innerHTML=`<span class="online-category-icon">${icon(select.value)}</span><span class="online-category-label"></span><svg class="online-category-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>`;
             toggle.querySelector('.online-category-label').textContent=selected?.textContent||`Select ${label}`;
-            for(const item of options){const active=item.value===select.value;item.button.setAttribute('aria-selected',String(active));item.button.classList.toggle('is-selected',active);}
+            for(const item of options){const active=item.value===select.value;item.button.setAttribute('aria-selected',String(active));item.button.classList.toggle('is-selected',active);item.button.querySelector('strong').textContent=item.option.dataset.centerName||item.option.textContent;}
         };
         const close=()=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false');};
         const open=()=>{if(search)search.value='';filter();menu.hidden=false;toggle.setAttribute('aria-expanded','true');if(search)search.focus();else (options.find(item=>!item.button.hidden&&item.value===select.value)||options.find(item=>!item.button.hidden))?.button.focus();};
@@ -78,7 +79,7 @@ if(form){
     setupPremiumSelect(source,'Student Category',categoryIcon,option=>option.value==='western'?'Find your details using your WIS Student ID':'Register with your school and student details');
     const locationIcon=()=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
     setupPremiumSelect(form.querySelector('#exam-center'),'Exam At / Exam Center',locationIcon,option=>option.dataset.location||'');
-    setupPremiumSelect(form.querySelector('#contest-grade'),'Contest Grade',()=>categoryIcon('western'),option=>option.value==='K'?'Kindergarten':'Contest Grade '+option.value);
+    setupPremiumSelect(form.querySelector('#contest-grade'),'Contest Grade',()=>categoryIcon('western'),option=>option.value==='K'?'Kindergarten / Grade 0':'Contest Grade '+option.value);
     setupPremiumSelect(form.querySelector('#campus-id'),'Campus Study',locationIcon,()=> 'Western International School');
     setupPremiumSelect(form.querySelector('#school-type'),'School Type',()=>categoryIcon('other'),option=>option.value==='Private'?'Private school':'Public school');
     const schoolType=form.querySelector('#school-type'),schoolName=form.querySelector('#school-name');
@@ -106,6 +107,11 @@ if(form){
 
     const personIcon=()=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
     setupPremiumSelect(form.querySelector('#gender'),'Gender',personIcon,()=> '');
+    const eligibility=setupWmiContestEligibility({form,select:form.elements.grade_contest,birth:birthValue,current:form.elements.current_grade,
+        anchor:()=>form.dataset.gradeZeroFrom,sync:()=>form.elements.grade_contest.dispatchEvent(new Event('premium-select-sync')),
+        focus:()=>premiumSelects.get(form.elements.grade_contest).click(),preserveInitial:true});
+    birthDisplay.addEventListener('change',()=>eligibility.refresh({notify:true}));
+    birthCalendar.addEventListener('change',()=>eligibility.refresh({notify:true}));
 
     const code=form.querySelector('#student-code');
     const message=form.querySelector('#student-lookup-message');
@@ -139,6 +145,7 @@ if(form){
     const clearProfile=()=>{
         verifiedCode='';summary.hidden=true;photo.removeAttribute('src');
         for(const name of profileFields){form.elements[name].value='';form.elements[name].dispatchEvent(new Event('premium-select-sync'));}renderBirth();
+        eligibility.reset();eligibility.refresh();
     };
     const lookup=async()=>{
         clearTimeout(timer);request?.abort();const current=++version;
@@ -157,7 +164,7 @@ if(form){
                 notify(response.status===429?'Too many lookups. Please wait one minute and try again.':response.status===422?'No matching student found. Please check your Student ID or contact the WMI team.':result.message||'Unable to look up this student. Please try again.','error');return;
             }
             for(const name of profileFields){form.elements[name].value=result.student[name]??'';form.elements[name].dispatchEvent(new Event('premium-select-sync'));}
-            renderBirth();showSummary(result.student);refreshFieldErrors();verifiedCode=code.value;notify('Student found. Your information has been filled automatically.','success');
+            renderBirth();showSummary(result.student);eligibility.reset();eligibility.refresh({notify:true});refreshFieldErrors();verifiedCode=code.value;notify('Student found. Your information has been filled automatically.','success');
         }catch(error){if(error.name!=='AbortError'&&current===version)notify('Unable to look up this student. Please check your connection and try again.','error');}
     };
     const sync=()=>{

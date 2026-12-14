@@ -1,0 +1,25 @@
+.wmi-grade-guidance { margin-top: 10px; padding: 10px 12px; border: 1px solid #dce6f5; border-radius: 10px; color: #31567f; background: #f3f7fd; font-size: .8rem; line-height: 1.55; }
+.wmi-grade-guidance[hidden] { display: none; }
+.wmi-grade-guidance[data-state="warning"] { color: #895617; background: #fff8eb; border-color: #f4dfba; }
+.wmi-eligibility-popup { border-radius: 22px; padding: 0 0 24px; overflow: hidden; }
+.wmi-eligibility-title { padding: 24px !important; margin: 0; background: #233b60; color: #fff !important; font-size: 1.3rem !important; }
+.wmi-eligibility-content { text-align: left; font-size: .95rem; }
+.wmi-eligibility-intro { margin: 0 0 20px; line-height: 1.65; }
+.wmi-eligibility-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.wmi-eligibility-card { border: 1px solid #dce4ef; background: #f8fafc; border-radius: 14px; padding: 16px 12px; color: #334155; }
+.wmi-eligibility-card span { display: block; font-size: .74rem; line-height: 1.5; margin-bottom: 8px; }
+.wmi-eligibility-card strong { display: block; font-size: 1rem; }
+.wmi-eligibility-card.is-recommended { background: #edf4ff; border-color: #a8c2eb; color: #28568e; }
+.wmi-eligibility-explanation { line-height: 1.65; margin: 20px 0 14px; }
+.wmi-eligibility-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wmi-eligibility-chip { padding: 6px 10px; border-radius: 9px; background: #eef2f7; color: #475569; font-size: .8rem; }
+.wmi-eligibility-chip.is-recommended { background: #dfebff; color: #234f91; font-weight: 600; }
+.wmi-eligibility-actions { gap: 8px; padding: 0 20px; }
+.wmi-eligibility-actions button { border-radius: 10px !important; font-size: .88rem !important; }
+[data-bs-theme="dark"] .wmi-grade-guidance { background: #203047; color: #b6cbed; border-color: #38506f; }
+[data-bs-theme="dark"] .wmi-grade-guidance[data-state="warning"] { color: #f4d194; background: #3b3020; border-color: #6a502c; }
+[data-bs-theme="dark"] .wmi-eligibility-card { background: #223147; color: #e2e8f0; border-color: #40516b; }
+[data-bs-theme="dark"] .wmi-eligibility-card.is-recommended { background: #243c60; border-color: #567db0; }
+[data-bs-theme="dark"] .wmi-eligibility-chip { background: #304158; color: #dce7f5; }
+[data-bs-theme="dark"] .wmi-eligibility-chip.is-recommended { background: #2b4e81; color: #e4edff; }
+@media(max-width:540px) { .wmi-eligibility-cards { grid-template-columns: minmax(0,1fr); } .wmi-eligibility-card { padding: 12px 14px; } .wmi-eligibility-card span { margin-bottom: 4px; } }
