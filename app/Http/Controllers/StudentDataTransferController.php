@@ -18,6 +18,7 @@ class StudentDataTransferController
 {
     private ?EnrollmentCsvValues $enrollmentCsv = null;
     private ?\App\Support\StudentAddressResolver $addressResolver = null;
+    private array $locationImportCatalogs = [];
     private const STUDENT_COLUMNS = ['student_id', 'student_no', 'family_number', 'full_name_en', 'full_name_kh', 'gender', 'gender_kh', 'date_of_birth', 'nationality_country_id', 'home_phone', 'email', 'birth_country_id', 'birth_province_id', 'birth_district_id', 'birth_commune_id', 'birth_village_id', 'address_country_id', 'address_province_id', 'address_district_id', 'address_commune_id', 'address_village_id', 'address_house_no_en', 'address_house_no_kh', 'address_street_en', 'address_street_kh', 'current_address_en', 'current_address_kh', 'previous_school', 'experienced_english', 'test_result', 'tested_by', 'remarks', 'photo_path', 'status'];
     private const ENROLLMENT_COLUMNS = ['student_id', 'academic_year_id', 'campus_id', 'grade_id', 'class_id', 'academic_track_id', 'session_id', 'group_id', 'student_type', 'enrollment_status', 'enrolled_on', 'ended_on', 'exit_reason', 'notes', 'status', 'enrollment_origin', 'external_student_id', 'previous_school', 'continue_at_western', 'summer_remarks'];
     private const FAMILY_COLUMNS = ['family_number', 'student_id', 'relationship_type', 'full_name_en', 'full_name_kh', 'phone', 'email', 'occupation_id', 'nationality_country_id', 'workplace', 'is_primary_contact', 'has_pickup_authorization', 'has_portal_access', 'status'];
@@ -190,16 +191,26 @@ class StudentDataTransferController
         if ($type === 'students') {
             $values = collect($data)->only(self::STUDENT_COLUMNS)->except(['student_id', 'full_name_en', 'full_name_kh', 'status'])->map(fn ($value) => $value === '' ? null : $value)->all();
             foreach (['nationality_country_id', 'birth_country_id', 'address_country_id'] as $field) $values[$field] = $this->lookupId($values[$field] ?? null, 'tb_country', ['country_name_en', 'country_name_kh', 'nationality_name_en', 'nationality_name_kh']);
-            foreach (['birth_province_id', 'address_province_id'] as $field) $values[$field] = $this->lookupId($values[$field] ?? null, 'tb_province', ['province_name_en', 'province_name_kh']);
-            foreach (['birth_district_id', 'address_district_id'] as $field) $values[$field] = $this->lookupId($values[$field] ?? null, 'tb_district', ['district_name_en', 'district_name_kh']);
-            foreach (['birth_commune_id', 'address_commune_id'] as $field) $values[$field] = $this->lookupId($values[$field] ?? null, 'tb_commune', ['commune_name_en', 'commune_name_kh']);
-            foreach (['birth_village_id', 'address_village_id'] as $field) $values[$field] = $this->lookupId($values[$field] ?? null, 'tb_village', ['village_name_en', 'village_name_kh']);
+            foreach (['birth', 'address'] as $prefix) {
+                $parent = 'country';
+                foreach (['province', 'district', 'commune', 'village'] as $level) {
+                    $field = $prefix.'_'.$level.'_id';
+                    $values[$field] = $this->locationImportId($values[$field] ?? null, $level, $parent, $values[$prefix.'_'.$parent.'_id'] ?? null);
+                    $parent = $level;
+                }
+            }
             $values['full_name_en'] = trim((string) ($data['full_name_en'] ?? ''));
             $values['full_name_kh'] = ($data['full_name_kh'] ?? '') === '' ? null : $data['full_name_kh'];
             $values['status'] = $this->boolean($data['status'] ?? '1');
-            $student = Student::updateOrCreate(['student_id' => trim($data['student_id'])], $values);
+            $student = Student::where('student_id', trim($data['student_id']))->lockForUpdate()->first()
+                ?? new Student(['student_id' => trim($data['student_id'])]);
+            // MySQL requires student_no on INSERT. Use the same locked allocator
+            // as enrollment, rather than trying to assign a number after saving.
+            if (blank($values['student_no'] ?? null)) {
+                $values['student_no'] = $student->student_no ?: app(\App\Services\StudentNumberAllocator::class)->allocate();
+            }
+            $student->fill($values)->save();
             $student->fill(($this->addressResolver ??= new \App\Support\StudentAddressResolver())->changes($student,$data))->saveQuietly();
-            if (!$student->student_no) $student->update(['student_no' => 'S'.str_pad((string) $student->id, 6, '0', STR_PAD_LEFT)]);
             $student->ensureIdCardQrCode();
             return;
         }
@@ -337,6 +348,33 @@ class StudentDataTransferController
     }
 
     private function boolean($value): int { return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes', 'active'], true) ? 1 : 0; }
+
+    private function locationImportId($value, string $level, string $parent, ?int $parentId): ?int
+    {
+        if (blank($value)) return null;
+        $records = $this->locationImportCatalogs[$level] ??= DB::table('tb_'.$level)->get();
+        $scope = $parentId ? $records->where($parent.'_id', $parentId) : $records;
+        $normalize = static function ($name) use ($level) {
+            $name = mb_strtolower(trim((string) $name));
+            $prefix = match ($level) {
+                'province' => 'province|capital|រាជធានី|ខេត្ត',
+                'district' => 'district|khan|srok|ខណ្ឌ|ស្រុក|ក្រុង',
+                'commune' => 'commune|sangkat|khum|សង្កាត់|ឃុំ',
+                default => 'village|phum|ភូមិ',
+            };
+            $name = preg_replace('/^(?:'.$prefix.')\s*/u', '', $name);
+            $name = preg_replace('/[\s\p{P}\x{200B}\x{FEFF}]+/u', '', $name);
+            if ($level === 'district' && in_array($name, ['saensokh', 'sensok'], true)) return 'សែនសុខ';
+            return $name;
+        };
+        if (ctype_digit(trim((string) $value))) $matches = $scope->where('id', (int) $value);
+        else {
+            $needle = $normalize($value);
+            $matches = $scope->filter(fn ($record) => $normalize($record->{$level.'_name_en'}) === $needle || $normalize($record->{$level.'_name_kh'}) === $needle);
+        }
+        if ($matches->count() !== 1) throw new \RuntimeException("Location '{$value}' must match exactly one {$level} within its parent; found ".$matches->count().'. Use the exact English/Khmer name or correct live ID.');
+        return (int) $matches->first()->id;
+    }
 
     private function lookupId($value, string $table, array $columns): ?int
     {

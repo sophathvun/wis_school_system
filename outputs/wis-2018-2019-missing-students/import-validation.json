@@ -1,0 +1,9 @@
+{
+    "validation": "passed",
+    "database": "isolated SQLite memory only",
+    "production_csv_reader_and_importer": true,
+    "students": 562,
+    "family_contacts": 1027,
+    "student_family_links": 1027,
+    "live_database_accessed": false
+}

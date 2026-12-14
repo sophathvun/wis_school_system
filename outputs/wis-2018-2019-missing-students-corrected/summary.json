@@ -1,0 +1,14 @@
+{
+  "failed_enrollment_rows": 563,
+  "unique_students": 562,
+  "matched_students": 562,
+  "family_contact_rows": 1027,
+  "families_with_contacts": 523,
+  "duplicate_enrollment_ids": [
+    "16100012"
+  ],
+  "birth_province_mapped": 514,
+  "address_province_mapped": 531,
+  "review_items": 1615,
+  "missing_dob": 3
+}
