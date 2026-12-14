@@ -38,6 +38,21 @@ it('previews without changing the historical or current enrollment', function ()
     expect(DB::table('tb_student_enrollment')->get()->all())->toEqual($before)->and(DB::table('tb_student_enrollment_history')->count())->toBe(0);
 });
 
+it('accepts the K1 trailing separator used by kindergarten grade abbreviations', function () {
+    DB::table('tb_grade')->where('id',3)->update(['grade_short_name'=>'K1-']);
+    $this->artisan('students:correct-2423321-grade')->expectsOutputToContain('Preview only. No data changed.')->assertSuccessful();
+    $this->artisan('students:correct-2423321-grade --apply --by=staff@example.test')->assertSuccessful();
+    expect(DB::table('tb_student_enrollment')->find(48837)->grade_id)->toBe(3)
+        ->and(DB::table('tb_student_enrollment')->find(48837)->class_id)->toBe(2);
+});
+
+it('refuses multiple K1 grades even when their abbreviations use different separators', function () {
+    DB::table('tb_grade')->insert(['id'=>4,'grade'=>'Kindergarten 1 duplicate','grade_short_name'=>'K1-']);
+    $this->artisan('students:correct-2423321-grade --apply --by=staff@example.test')->expectsOutputToContain('Expected exactly one K1 grade; found 2')->assertFailed();
+    expect(DB::table('tb_student_enrollment')->find(48837)->grade_id)->toBe(2)
+        ->and(DB::table('tb_student_enrollment_history')->count())->toBe(0);
+});
+
 it('corrects only the reviewed grade and class with full original history and no duplicate correction on rerun', function () {
     $before=(array)DB::table('tb_student_enrollment')->find(48837);
     $current=(array)DB::table('tb_student_enrollment')->find(108358);

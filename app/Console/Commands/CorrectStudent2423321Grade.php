@@ -28,8 +28,9 @@ class CorrectStudent2423321Grade extends Command
                     throw new RuntimeException('Expected reviewed completed enrollment 48837. Nothing changed.');
                 }
                 // Historical settings may be OFF; deleted settings must not be reused.
-                $grade = $this->unique(DB::table('tb_grade')->whereNull('deleted_at')
-                    ->whereRaw('UPPER(TRIM(grade_short_name)) = ?', ['K1'])->get(), 'K1 grade');
+                // Kindergarten abbreviations also use a trailing separator (K1-), rendered as K1-E.
+                $grade = $this->unique(DB::table('tb_grade')->whereNull('deleted_at')->get()
+                    ->filter(fn ($grade) => strtoupper(rtrim(trim($grade->grade_short_name ?? ''), '- ')) === 'K1'), 'K1 grade');
                 $class = $this->unique(DB::table('tb_class')->whereNull('deleted_at')->whereRaw('UPPER(TRIM(class_name)) = ?', ['E'])
                     ->where(fn ($q) => $q->whereNull('grade_id')->orWhere('grade_id', $grade->id))
                     ->where(fn ($q) => $q->whereNull('academic_year_id')->orWhere('academic_year_id', $year->id))
