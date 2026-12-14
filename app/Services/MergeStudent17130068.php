@@ -25,7 +25,22 @@ final class MergeStudent17130068
             if($enrollments->where('student_id',$source->id)->pluck('id')->sort()->values()->all()!==[53944,62095,68937,77598,113766])throw new RuntimeException('Historical enrollment records differ from the audit. Nothing changed.');
             if($enrollments->where('student_id',$target->id)->pluck('id')->sort()->values()->all()!==[104682])throw new RuntimeException('Retained enrollment records differ from the audit. Nothing changed.');
             if($enrollments->where('student_id',$source->id)->pluck('academic_year_id')->intersect($enrollments->where('student_id',$target->id)->pluck('academic_year_id'))->isNotEmpty())throw new RuntimeException('Overlapping academic years require review. Nothing changed.');
-            $schema=Schema::getCurrentSchemaName();$plans=[];$snapshots=[];$g9=[];
+            $schema=Schema::getCurrentSchemaName();$plans=[];$snapshots=[];$g9=[];$skipping=[];
+            if(Schema::hasTable('tb_student_skipping_grade')){
+                foreach(DB::table('tb_student_skipping_grade')->where('student_id',$source->id)->lockForUpdate()->get() as $request){
+                    $data=json_decode($request->student_snapshot??'null',true,512,JSON_THROW_ON_ERROR);
+                    if(!is_array($data))throw new RuntimeException('Grade-skipping student snapshot requires review. Nothing changed.');
+                    if(isset($data['student_id'])&&!in_array((string)$data['student_id'],[self::OLD,self::CORRECT],true))throw new RuntimeException('Grade-skipping snapshot links to a third student. Nothing changed.');
+                    if(isset($data['student_id']))$data['student_id']=self::CORRECT;
+                    if(isset($data['existing_promotion']['target']['student_id'])){
+                        $key=(string)$data['existing_promotion']['target']['student_id'];
+                        if(!in_array($key,[(string)$source->id,(string)$target->id],true))throw new RuntimeException('Grade-skipping promotion links to a third student. Nothing changed.');
+                        // promotionContext stores enrollment values as strings; preserve that contract.
+                        $data['existing_promotion']['target']['student_id']=(string)$target->id;
+                    }
+                    $skipping[$request->id]=$data;
+                }
+            }
             $unconstrained=['attendance_daily_marks','tb_g9_exam_language_selection','tb_g12_exam_language_selection','student_g9_exam_histories'];
             foreach(Schema::getTableListing($schema,false) as $table){
                 // This table preserves original import names/IDs, rather than a live student identity.
@@ -42,12 +57,15 @@ final class MergeStudent17130068
                         if(in_array($prefix.'_type',$columnNames,true)&&in_array($prefix.'_id',$columnNames,true)&&DB::table($table)->where($prefix.'_id',$source->id)->whereIn($prefix.'_type',['student','App\\Models\\Student',\App\Models\Student::class])->exists())throw new RuntimeException('Polymorphic student link requires review: '.$table);
                     }
                     foreach($columns as $jsonColumn){
-                        if(!in_array($jsonColumn['name'],['data','information','metadata','payload','properties'],true)&&strtolower($jsonColumn['type_name'])!=='json')continue;
+                        if(!in_array($jsonColumn['name'],['data','information','metadata','payload','properties','student_snapshot','approval_snapshot'],true)&&strtolower($jsonColumn['type_name'])!=='json')continue;
                         if($jsonColumn['name']==='legacy_data')continue;
                         $name=$jsonColumn['name'];
                         $candidates=DB::table($table)->where(fn($q)=>$q->where($name,'like','%'.self::OLD.'%')->orWhere($name,'like','%'.$source->id.'%'))->get();
                         foreach($candidates as $candidate){
+                            // Approval snapshots are immutable history. Only reviewed live student snapshots are rewritten.
+                            if($table==='tb_student_skipping_grade'&&$name==='approval_snapshot')continue;
                             $data=json_decode($candidate->$name??'',true);
+                            if($table==='tb_student_skipping_grade'&&$name==='student_snapshot'&&isset($skipping[$candidate->id]))$data=$skipping[$candidate->id];
                             if(!is_array($data))continue;
                             $check=function(array $values)use(&$check,$table,$source,$name){
                                 foreach($values as $key=>$value){
@@ -102,6 +120,11 @@ final class MergeStudent17130068
             foreach($plans as $plan){
                 $count=DB::table($plan['table'])->where($plan['column'],$plan['from'])->update([$plan['column']=>$plan['to']]);
                 if($count!==$plan['count'])throw new RuntimeException('Concurrent change detected. Merge rolled back.');
+            }
+            foreach($skipping as $id=>$data){
+                DB::table('tb_student_skipping_grade')->where('id',$id)->where('student_id',$target->id)->update([
+                    'student_snapshot'=>json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                ]);
             }
             foreach($g9 as $candidate){
                 $data=json_decode($candidate->data,true,512,JSON_THROW_ON_ERROR);

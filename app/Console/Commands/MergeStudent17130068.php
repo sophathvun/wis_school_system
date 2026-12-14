@@ -24,6 +24,7 @@ class MergeStudent17130068 extends Command
             $this->line('Current database: '.$result['schema']);
             $this->table(['Table','Column','From','To','Rows'],array_map(fn($p)=>[$p['table'],$p['column'],$p['from'],$p['to'],$p['count']],$result['rows']));
             $this->line('Keep Student ID 2607076 and date of birth 19-Jan-2014. Preserve all distinct family links, exam dates of birth, certificates, exam history and uploaded files.');
+            $this->line('Relink grade-skipping requests and their live student identity; retain original approval snapshots and decisions.');
             if(!$this->option('apply'))$this->info('Preview only. No data changed. Apply with --apply --by="your-staff-login-email".');
             else{$this->info('Merge committed. Duplicate profile archived and removed.');$this->line('Private recovery backup: '.\Illuminate\Support\Facades\Storage::disk('local')->path($result['backup']));}
             return self::SUCCESS;
