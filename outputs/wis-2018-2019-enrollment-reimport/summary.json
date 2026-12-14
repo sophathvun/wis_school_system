@@ -1,0 +1,12 @@
+{
+  "source_failed_rows": 563,
+  "ready_rows": 561,
+  "ready_unique_students": 561,
+  "review_rows": 2,
+  "review_student": "16100012",
+  "leading_zero_ids": 87,
+  "status_counts": {
+    "completed": 478,
+    "withdrawn": 83
+  }
+}

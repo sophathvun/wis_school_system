@@ -1,0 +1,6 @@
+Import 01-enrollments-2018-2019-561-ready.csv in WIS > Import / Export Data > Student Enrollment.
+First confirm the corresponding Student Information profiles were imported successfully.
+561 enrollment rows are prepared. Dates are YYYY-MM-DD. Leading zeros in IDs are preserved. Campus, grade, class, track, group, status and original notes are retained from the failed sheet.
+Upload the CSV directly. Avoid opening and saving through Excel, which can remove leading zeros.
+02-enrollment-16100012-review-only.csv is for review, not import. It contains both original enrollments: withdrawn on 2018-10-01 and enrolled again on 2019-01-18, completed on 2019-06-30. The current importer updates one record per student/year and would overwrite the first row with the second.
+The files were checked against the source workbook and importer column format. Live campus, grade and class settings have not been accessed or verified. No local or live enrollment data was changed.
