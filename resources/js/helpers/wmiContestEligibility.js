@@ -16,6 +16,8 @@ export function setupWmiContestEligibility({form,select,birth,current,anchor,syn
         lastPopup=signature;
         const content=document.createElement('div');content.className='wmi-eligibility-content';
         const subtitle=document.createElement('p');subtitle.className='wmi-eligibility-intro';subtitle.textContent='We checked the student’s date of birth against the WMI contest grade table.';
+        const khmerParagraph=text=>{const paragraph=document.createElement('p');paragraph.className='wmi-eligibility-khmer';paragraph.lang='km';paragraph.textContent=text;return paragraph;};
+        const subtitleKhmer=khmerParagraph('ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ថ្ងៃខែឆ្នាំកំណើតរបស់សិស្ស ដោយយោងតាមតារាងកំណត់កម្រិតថ្នាក់ប្រឡងរបស់កម្មវិធី WMI។');
         const cards=document.createElement('div');cards.className='wmi-eligibility-cards';
         const dobLabel=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${dob}T00:00:00Z`));
         for(const [label,value,primary] of [['Date of Birth',dobLabel,false],['Current School Grade',result.current===null?'Enter current grade':contestGradeLabel(result.current),false],['Recommended Contest Grade',contestGradeLabel(result.recommended),true]]){
@@ -24,9 +26,14 @@ export function setupWmiContestEligibility({form,select,birth,current,anchor,syn
         }
         const explanation=document.createElement('p');explanation.className='wmi-eligibility-explanation';
         explanation.textContent=result.current===null?'The recommendation has been selected. Enter the current school grade to see the complete eligible range.':`You may choose any contest grade from ${contestGradeLabel(result.allowed[0])} to ${contestGradeLabel(result.allowed.at(-1))}. The date-of-birth recommendation has been selected for you.`;
+        const khmerGrade=grade=>'ថ្នាក់ទី'+(grade==='K'?'០ (K)':String(grade).replace(/\d/g,digit=>'០១២៣៤៥៦៧៨៩'[Number(digit)]));
+        const explanationKhmer=khmerParagraph(result.current===null
+            ?'ប្រព័ន្ធបានជ្រើសរើសកម្រិតថ្នាក់ប្រឡងដែលបានណែនាំដោយស្វ័យប្រវត្តិ ដោយផ្អែកលើថ្ងៃខែឆ្នាំកំណើតរបស់សិស្ស។ សូមបញ្ចូលថ្នាក់កំពុងសិក្សា ដើម្បីមើលកម្រិតថ្នាក់ប្រឡងដែលអាចជ្រើសរើសបាន។'
+            :`អ្នកអាចជ្រើសរើសកម្រិតថ្នាក់ប្រឡងចាប់ពី${khmerGrade(result.allowed[0])} ដល់${khmerGrade(result.allowed.at(-1))}។ ប្រព័ន្ធបានជ្រើសរើសកម្រិតថ្នាក់ប្រឡងដែលបានណែនាំដោយស្វ័យប្រវត្តិ ដោយផ្អែកលើថ្ងៃខែឆ្នាំកំណើតរបស់សិស្ស។`);
+        explanationKhmer.classList.add('wmi-eligibility-range-khmer');
         const choices=document.createElement('div');choices.className='wmi-eligibility-chips';
         for(const grade of result.allowed){const chip=document.createElement('span');chip.className=`wmi-eligibility-chip${grade===result.recommended?' is-recommended':''}`;chip.textContent=contestGradeLabel(grade)+(grade===result.recommended?' · Recommended':'');choices.append(chip);}
-        content.append(subtitle,cards,explanation,choices);
+        content.append(subtitleKhmer,subtitle,cards,explanationKhmer,explanation,choices);
         const dark=document.documentElement.getAttribute('data-bs-theme')==='dark';
         let chooseAnother=false;
         const answer=await Swal.fire({title:'Your Recommended Contest Grade',html:content,width:650,

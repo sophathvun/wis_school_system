@@ -1,16 +1,20 @@
+@font-face { font-family: 'WMI Khmer OS Siemreap'; src: url('../../../public/fonts/khmer/KhmerOSsiemreap.ttf') format('truetype'); font-style: normal; font-weight: 400; font-display: swap; }
 .wmi-grade-guidance { margin-top: 10px; padding: 10px 12px; border: 1px solid #dce6f5; border-radius: 10px; color: #31567f; background: #f3f7fd; font-size: .8rem; line-height: 1.55; }
 .wmi-grade-guidance[hidden] { display: none; }
 .wmi-grade-guidance[data-state="warning"] { color: #895617; background: #fff8eb; border-color: #f4dfba; }
 .wmi-eligibility-popup { border-radius: 22px; padding: 0 0 24px; overflow: hidden; }
 .wmi-eligibility-title { padding: 24px !important; margin: 0; background: #233b60; color: #fff !important; font-size: 1.3rem !important; }
 .wmi-eligibility-content { text-align: left; font-size: .95rem; }
-.wmi-eligibility-intro { margin: 0 0 20px; line-height: 1.65; }
+.wmi-eligibility-intro { margin: 0 0 20px; font-size: .82rem; line-height: 1.65; }
+.wmi-eligibility-khmer { font-family: 'WMI Khmer OS Siemreap', sans-serif; font-size: .88rem; font-weight: 400; line-height: 1.9; margin: 0 0 8px; }
+.wmi-eligibility-range-khmer { margin-top: 20px; }
+.wmi-eligibility-range-khmer + .wmi-eligibility-explanation { margin-top: 0; }
 .wmi-eligibility-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
 .wmi-eligibility-card { border: 1px solid #dce4ef; background: #f8fafc; border-radius: 14px; padding: 16px 12px; color: #334155; }
 .wmi-eligibility-card span { display: block; font-size: .74rem; line-height: 1.5; margin-bottom: 8px; }
 .wmi-eligibility-card strong { display: block; font-size: 1rem; }
 .wmi-eligibility-card.is-recommended { background: #edf4ff; border-color: #a8c2eb; color: #28568e; }
-.wmi-eligibility-explanation { line-height: 1.65; margin: 20px 0 14px; }
+.wmi-eligibility-explanation { font-size: .82rem; line-height: 1.65; margin: 20px 0 14px; }
 .wmi-eligibility-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .wmi-eligibility-chip { padding: 6px 10px; border-radius: 9px; background: #eef2f7; color: #475569; font-size: .8rem; }
 .wmi-eligibility-chip.is-recommended { background: #dfebff; color: #234f91; font-weight: 600; }
