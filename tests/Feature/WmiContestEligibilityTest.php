@@ -27,10 +27,12 @@ it('uses inclusive September to August boundaries for every grade including corr
         ->and($this->rules->range('2008-08-31','12A','2020-09-01')['recommended'])->toBeNull();
 });
 
-it('allows every intermediate grade in either direction and treats kindergarten as Grade 0',function(){
+it('uses the DOB grade as a minimum and allows intermediate grades up to a higher school grade',function(){
     expect($this->rules->range('2017-10-15','5A','2020-09-01'))->toBe(['recommended'=>'3','current'=>'5','allowed'=>['3','4','5']])
-        ->and($this->rules->range('2015-10-15','Grade 3','2020-09-01'))->toBe(['recommended'=>'5','current'=>'3','allowed'=>['3','4','5']])
-        ->and($this->rules->range('2018-10-15','K2-E','2020-09-01')['allowed'])->toBe(['K','1','2']);
+        ->and($this->rules->range('2015-10-15','Grade 3','2020-09-01'))->toBe(['recommended'=>'5','current'=>'3','allowed'=>['5']])
+        ->and($this->rules->range('2018-10-15','K2-E','2020-09-01')['allowed'])->toBe(['2']);
+    foreach(['6','7','8'] as $current)expect($this->rules->range('2012-10-15',$current,'2020-09-01')['allowed'])->toBe(['8']);
+    expect($this->rules->range('2012-10-15','10','2020-09-01')['allowed'])->toBe(['8','9','10']);
 });
 
 it('rejects out of range choices and missing or unrecognized inputs for configured years',function(){
@@ -38,6 +40,8 @@ it('rejects out of range choices and missing or unrecognized inputs for configur
     foreach(['3','4','5'] as $grade)$this->rules->validate($year,['date_of_birth'=>'2017-10-15','current_grade'=>'5A','grade_contest'=>$grade]);
     foreach([
         ['date_of_birth'=>'2017-10-15','current_grade'=>'5A','grade_contest'=>'2'],
+        ['date_of_birth'=>'2012-10-15','current_grade'=>'Grade 6','grade_contest'=>'6'],
+        ['date_of_birth'=>'2012-10-15','current_grade'=>'Grade 7','grade_contest'=>'7'],
         ['date_of_birth'=>'','current_grade'=>'5A','grade_contest'=>'5'],
         ['date_of_birth'=>'2017-10-15','current_grade'=>'Grade 13','grade_contest'=>'5'],
         ['date_of_birth'=>'2008-08-31','current_grade'=>'12A','grade_contest'=>'12'],

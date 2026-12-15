@@ -24,7 +24,7 @@ class WmiContestEligibility
         $recommended=null;
         for($grade=0;$grade<=12;$grade++)if($birth->greaterThanOrEqualTo($zero->subYears($grade))){$recommended=$grade;break;}
         $current=self::grade($currentGrade);
-        $allowed=$recommended!==null&&$current!==null?array_map(self::code(...),range(min($recommended,$current),max($recommended,$current))):[];
+        $allowed=$recommended!==null&&$current!==null?array_map(self::code(...),range($recommended,max($recommended,$current))):[];
         return ['recommended'=>$recommended===null?null:self::code($recommended),'current'=>$current===null?null:self::code($current),'allowed'=>$allowed];
     }
 

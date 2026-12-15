@@ -74,6 +74,8 @@ it('applies the WMI 2027 eligible range to online applications and exposes the c
 
 it('allows a higher DOB recommendation than the current school grade online',function(){
     (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
+    foreach(['3','4'] as $contest)($this->submit)(['date_of_birth'=>'2015-10-15','current_grade'=>'Grade 3','grade_contest'=>$contest])->assertSessionHasErrors('grade_contest');
+    expect(WmiOnlineApplication::count())->toBe(0);
     ($this->submit)(['date_of_birth'=>'2015-10-15','current_grade'=>'Grade 3','grade_contest'=>'5'])->assertRedirect(route('wmi-public.status',$this->token));
     expect(WmiOnlineApplication::sole()->information['grade_contest'])->toBe('5');
 });

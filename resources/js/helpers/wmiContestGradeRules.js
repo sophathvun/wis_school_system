@@ -23,6 +23,6 @@ export function contestGradeRange(birthDate,currentGrade,gradeZeroFrom) {
     }
     const current=schoolGrade(currentGrade);
     const code=grade=>grade===0?'K':String(grade);
-    const allowed=recommended===null?[]:current===null?[code(recommended)]:Array.from({length:Math.abs(current-recommended)+1},(_,i)=>code(Math.min(current,recommended)+i));
+    const allowed=recommended===null?[]:Array.from({length:Math.max(recommended,current??recommended)-recommended+1},(_,i)=>code(recommended+i));
     return {recommended:recommended===null?null:code(recommended),current:current===null?null:code(current),allowed};
 }

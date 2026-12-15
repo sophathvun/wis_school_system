@@ -10,10 +10,12 @@ test('every September–August boundary matches the supplied WMI 2027 DOB table'
     assert.equal(contestGradeRange('2008-08-31','12','2020-09-01').recommended,null);
 });
 
-test('range includes every grade in either direction and uses DOB as the recommendation',()=>{
+test('DOB grade is the minimum and a higher school grade extends the eligible range',()=>{
     assert.deepEqual(contestGradeRange('2017-10-15','5A','2020-09-01'),{recommended:'3',current:'5',allowed:['3','4','5']});
-    assert.deepEqual(contestGradeRange('2015-10-15','Grade 3','2020-09-01'),{recommended:'5',current:'3',allowed:['3','4','5']});
-    assert.deepEqual(contestGradeRange('2018-10-15','K3-A','2020-09-01').allowed,['K','1','2']);
+    assert.deepEqual(contestGradeRange('2015-10-15','Grade 3','2020-09-01'),{recommended:'5',current:'3',allowed:['5']});
+    assert.deepEqual(contestGradeRange('2018-10-15','K3-A','2020-09-01').allowed,['2']);
+    for(const current of ['6','7','8'])assert.deepEqual(contestGradeRange('2012-10-15',current,'2020-09-01').allowed,['8']);
+    assert.deepEqual(contestGradeRange('2012-10-15','10','2020-09-01').allowed,['8','9','10']);
 });
 
 test('school grades map Kindergarten and nursery to K without treating K3 as Grade 3',()=>{

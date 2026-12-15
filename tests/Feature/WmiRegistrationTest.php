@@ -133,14 +133,16 @@ it('registers external students without changing enrollment and allows any regis
         ->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
 });
 
-it('allows each grade between current school grade and DOB recommendation in staff registration',function(string $birth,string $school,string $contest){
+it('allows grades from the DOB minimum through a higher school grade in staff registration',function(string $birth,string $school,string $contest){
     $this->year->update(['year'=>2027]);
     (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>$birth,'current_grade'=>$school,'grade_contest'=>$contest]))->assertCreated();
     expect(WmiRegistration::sole()->grade_contest)->toBe($contest);
 })->with([
     ['2017-10-15','5A','3'],['2017-10-15','5A','4'],['2017-10-15','5A','5'],
-    ['2015-10-15','Grade 3','3'],['2015-10-15','Grade 3','4'],['2015-10-15','Grade 3','5'],
+    ['2015-10-15','Grade 3','5'],
+    ['2012-10-15','Grade 6','8'],['2012-10-15','Grade 7','8'],
+    ['2012-10-15','Grade 10','8'],['2012-10-15','Grade 10','9'],['2012-10-15','Grade 10','10'],
     ['2020-09-01','K3-A','K'],
 ]);
 
@@ -148,6 +150,7 @@ it('rejects staff contest grades outside the DOB and school-grade range and chec
     $this->year->update(['year'=>2027]);
     (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
     foreach(['2','6'] as $contest)$this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>'2017-10-15','current_grade'=>'5A','grade_contest'=>$contest]))->assertUnprocessable()->assertJsonValidationErrors('grade_contest');
+    foreach(['6','7'] as $contest)$this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>'2012-10-15','current_grade'=>'Grade 6','grade_contest'=>$contest]))->assertUnprocessable()->assertJsonValidationErrors('grade_contest');
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_source'=>'western','enrollment_id'=>$this->enrollment->id,'date_of_birth'=>'2017-10-15','current_grade'=>'Grade 3','grade_contest'=>'3']))->assertUnprocessable()->assertJsonValidationErrors('grade_contest');
     expect(WmiRegistration::count())->toBe(0);
 });
