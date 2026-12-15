@@ -6,6 +6,7 @@ use App\Models\WmiExamCenter;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\{Rule,ValidationException};
 
 class WmiExamCenterController
@@ -13,7 +14,11 @@ class WmiExamCenterController
     private function validated(Request $request, ?WmiExamCenter $center=null): array
     {
         $data=$request->validate(['wmi_year_id'=>['required','integer','exists:wmi_years,id'],
-            'name'=>['required','string','max:255'],'location'=>['required','string','max:255']]);
+            'name'=>['required','string','max:255'],'location'=>['required','string','max:255'],
+            'map_url'=>['sometimes','nullable','url:http,https','max:2000'],
+            'map_image'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120','dimensions:max_width=6000,max_height=6000'],
+            'remove_map'=>['sometimes','boolean']]);
+        unset($data['map_image'],$data['remove_map']);
         $data['name']=preg_replace('/\s+/u',' ',trim($data['name']));
         $data['location']=trim($data['location']);
         if ($data['name']==='' || $data['location']==='') throw ValidationException::withMessages(['name'=>'Enter an exam center and location.']);
@@ -25,18 +30,24 @@ class WmiExamCenterController
 
     public function store(Request $request)
     {
-        WmiExamCenter::create($this->validated($request));
+        $data=$this->validated($request);
+        $path=$request->hasFile('map_image')?app(\App\Services\WmiExamCenterMap::class)->store($request->file('map_image')):null;
+        if($path)$data['map_image_path']=$path;
+        try{WmiExamCenter::create($data);}catch(\Throwable $e){if($path)Storage::disk('public')->delete($path);throw $e;}
         return response()->json(['message'=>'Exam center assigned successfully.'],201);
     }
 
     public function update(Request $request, WmiExamCenter $center)
     {
         $data=$this->validated($request,$center);
-        DB::transaction(function () use ($center,$data) {
+        $path=$request->hasFile('map_image')?app(\App\Services\WmiExamCenterMap::class)->store($request->file('map_image')):null;
+        if($path)$data['map_image_path']=$path;
+        elseif($request->boolean('remove_map'))$data['map_image_path']=null;
+        try{DB::transaction(function () use ($center,$data) {
             $record=WmiExamCenter::whereKey($center->id)->lockForUpdate()->firstOrFail();
             abort_if($record->wmi_year_id!==(int)$data['wmi_year_id'] && WmiExamCenter::linkedIds([$record->id])!==[],409,'This exam center is linked to data. Its WMI year cannot be changed.');
             $record->update($data);
-        });
+        });}catch(\Throwable $e){if($path)Storage::disk('public')->delete($path);throw $e;}
         return response()->json(['message'=>'Exam center updated successfully.']);
     }
 

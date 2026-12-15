@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 
 class WmiExamCenter extends Model
 {
-    protected $fillable=['wmi_year_id','name','name_key','location'];
+    protected $fillable=['wmi_year_id','name','name_key','location','map_image_path','map_url'];
     protected $casts=['wmi_year_id'=>'integer'];
 
     public function wmiYear() { return $this->belongsTo(WmiYear::class); }

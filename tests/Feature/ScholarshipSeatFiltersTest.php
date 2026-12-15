@@ -11,6 +11,33 @@ require_once __DIR__.'/../Fixtures/ScholarshipSchema.php';
 require_once __DIR__.'/../Fixtures/ScholarshipSeatReports.php';
 beforeEach(fn()=>createScholarshipSchema());
 
+it('exports historical candidate and attendance records without confirming or changing original seats',function($document,$format){
+    $exam=scholarshipSeatReportExam(2);
+    $exam->forceFill(['seats_locked_at'=>null,'historical_imported_at'=>now()])->save();
+    $exam->candidates()->where('exam_center_id',1)->update(['room_number'=>37]);
+    $first=$exam->candidates()->where('exam_center_id',1)->first();$first->update(['room_seat'=>88]);
+    $before=$exam->candidates()->get()->map->getAttributes()->all();
+    $controller=app(ScholarshipController::class);
+    $request=seatFiltersRequest(['tab'=>'seat-plan','exam_id'=>$exam->id,'report_center'=>1,'report_scope'=>'all-rooms']);
+    $data=$controller->index($request)->getData();
+    expect($data['exam']->hasRecordedSeatPlan())->toBeTrue()->and($data['examPermissions']['export'])->toBeTrue()->and($data['examPermissions']['seat-plan'])->toBeFalse();
+    expect(view('western-scholarship._seat-exports',$data)->render())->toContain('List of Candidates','Attendance List','Print','Excel','PDF');
+    $response=$controller->seatReport($request,$exam,$document,$format);
+    if($format==='print')expect(collect($response->getData()['pages'])->pluck('room')->unique()->all())->toBe([37]);
+    else expect($response->getContent())->toStartWith($format==='pdf'?'%PDF-':'PK');
+    expect($exam->fresh()->seats_locked_at)->toBeNull()->and($exam->candidates()->get()->map->getAttributes()->all())->toBe($before);
+})->with(['candidates','attendance'])->with(['print','xlsx','pdf']);
+
+it('still requires confirmation for an unconfirmed current exam and enforces historical export permissions',function(){
+    $exam=scholarshipSeatReportExam(1);$exam->update(['seats_locked_at'=>null]);
+    $controller=app(ScholarshipController::class);$params=['report_center'=>1,'report_scope'=>'all-rooms'];
+    expect(fn()=>$controller->seatReport(seatFiltersRequest($params),$exam,'candidates','print'))->toThrow(ValidationException::class);
+    $exam->update(['historical_imported_at'=>now()]);
+    // A separate request has a fresh workflow permission cache.
+    $controller=new ScholarshipController(new ScholarshipWorkflow());
+    expect(fn()=>$controller->seatReport(seatFiltersRequest($params,false,['western-scholarship.export-seats']),$exam,'candidates','print'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
 function seatFiltersRequest(array $params=[],bool $super=true,array $denied=[]): Request
 {
     $user=Mockery::mock(User::class)->makePartial();$user->id=1;$user->active_campus_id=1;$user->setRelation('roles',collect());

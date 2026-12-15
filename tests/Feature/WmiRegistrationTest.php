@@ -40,13 +40,24 @@ it('exports native candidate workbooks with count formulas safe names and print 
         expect($zip->open($path))->toBeTrue();
         for($i=0;$i<$zip->numFiles;$i++) { $name=$zip->getNameIndex($i); if(str_ends_with($name,'.xml')||str_ends_with($name,'.rels')) expect((new DOMDocument)->loadXML($zip->getFromIndex($i)))->toBeTrue(); }
         $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
-        expect($sheet)->toContain('<f>COUNT(A8:A8)</f>')->toContain('t="inlineStr"')->toContain('=HYPERLINK(&quot;bad&quot;)');
+        expect($sheet)->toContain('<f>COUNT(A8:A8)&amp;&quot; students in room&quot;</f>')->toContain('t="inlineStr"')->toContain('=HYPERLINK(&quot;bad&quot;)');
+        expect($sheet)->toContain('ref="C2:G2"')->toContain('ref="F7:G7"')->toContain('ref="G9:H9"')->toContain('ref="G10:H10"')
+            ->toContain('WMI Organizing Committee')->toContain('Date: January 21, 2026')->not->toContain('Candidates on this page')->not->toContain('|     WMI Organizing Committee');
+        $doc=new DOMDocument;$doc->loadXML($sheet);$xp=new DOMXPath($doc);$xp->registerNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        expect($xp->evaluate('string(//s:c[@r="A6"]/s:is/s:t)'))->toBe('Room: 1')
+            ->and($xp->evaluate('string(//s:pageSetup/@paperSize)'))->toBe('9')
+            ->and($xp->evaluate('string(//s:pageSetup/@fitToHeight)'))->toBe('1');
+        foreach([7,8] as $row){
+            expect($xp->query('//s:c[@r="G'.$row.'"]')->length)->toBe(1)
+                ->and($xp->evaluate('string(//s:c[@r="G'.$row.'"]/@s)'))->toBe($xp->evaluate('string(//s:c[@r="F'.$row.'"]/@s)'));
+        }
         expect($zip->getFromName('xl/workbook.xml'))->toContain('_xlnm.Print_Area');
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('<sheet name="ROOM 1"')->toContain('&apos;ROOM 1&apos;!$A$1:$H$10');
         expect($zip->getFromName('xl/media/wmi.png'))->not->toBeFalse();
     } finally { $zip->close();unlink($path); }
 });
 
-it('renders the five report types as downloadable PDFs', function (string $type) {
+it('renders all report types as downloadable PDFs', function (string $type) {
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['room_no'=>1,'seat_no'=>1]))->assertCreated();
     $first=WmiRegistration::first();
@@ -54,8 +65,37 @@ it('renders the five report types as downloadable PDFs', function (string $type)
     $response=$this->get(route('wmi-management.candidate-reports',['format'=>'pdf','report'=>$type]));
     $response->assertOk()->assertHeader('Content-Type','application/pdf');
     expect($response->getContent())->toStartWith('%PDF-');
-    expect(preg_match_all('~/Type\s*/Page\b~',$response->getContent()))->toBe(1);
+    if($type==='attendance'){
+        $data=app(\App\Support\WmiCandidateReport::class)->data(WmiRegistration::with(['year','center','school'])->get(),'attendance');
+        $html=view('wmi.candidate-report-print',$data)->render();
+        expect(substr_count($html,'class="attendance-signature-row"'))->toBe(4)
+            ->and($html)->toContain('NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE');
+    }
+    expect(preg_match_all('~/Type\s*/Page\b~',$response->getContent()))->toBe($type==='exam-card'?7:1);
 })->with(array_keys(\App\Support\WmiCandidateReport::TYPES));
+
+it('exports four exam cards per A4 page with valid image workbooks and an empty state',function(){
+    for($i=1;$i<=5;$i++){
+        $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_name'=>'CARD '.$i,'room_no'=>1,'seat_no'=>$i]))->assertCreated();
+    }
+    $print=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'exam-card']));
+    $print->assertOk()->assertSee('CARD 1')->assertSee('CARD 5');
+    expect(array_map(fn($page)=>$page['students']->count(),$print->viewData('pages')))->toBe([4,1]);
+    $pages=$print->viewData('pages');
+    expect($pages[0]['contestDate'])->toBe('February 07, 2026');
+    $bytes=app(\App\Support\WmiExamCards::class)->pageBytes($pages[0]);
+    expect(getimagesizefromstring($bytes)[0])->toBe(2800)->and(getimagesizefromstring($bytes)[1])->toBe(1933);
+    $response=$this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'exam-card']))->assertOk();
+    $path=tempnam(sys_get_temp_dir(),'card-test-');file_put_contents($path,$response->getContent());$zip=new ZipArchive;
+    try{
+        expect($zip->open($path))->toBeTrue();
+        for($i=0;$i<$zip->numFiles;$i++){ $name=$zip->getNameIndex($i);if(str_ends_with($name,'.xml')||str_ends_with($name,'.rels'))expect((new DOMDocument)->loadXML($zip->getFromIndex($i)))->toBeTrue(); }
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('EXAM CARDS 1','EXAM CARDS 2')->not->toContain('EXAM CARDS 3');
+        expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('paperSize="9"','orientation="landscape"','fitToHeight="1"');
+        expect($zip->getFromName('xl/media/cards2.png'))->not->toBeFalse();
+    }finally{$zip->close();unlink($path);}
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'exam-card','q'=>'NO MATCH']))->assertOk()->assertSee('No candidates found');
+});
 
 it('requires format permissions and rejects invalid report types',function(){
     $this->getJson(route('wmi-management.candidate-reports',['format'=>'print','report'=>'unknown']))->assertUnprocessable();
@@ -67,14 +107,15 @@ it('matches the portrait attendance and envelope samples using saved year settin
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['room_no'=>1,'seat_no'=>1]))->assertCreated();
     $attendance=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'attendance']));
-    $attendance->assertOk()->assertSee('SIGNATURE')->assertDontSee('>School</th>',false)->assertDontSee('>Campus</th>',false)->assertDontSee('>Remark</th>',false);
+    $attendance->assertOk()->assertSee('SIGNATURE')->assertDontSee('>School</th>',false)->assertDontSee('>Campus</th>',false)->assertDontSee('>Remark</th>',false)
+        ->assertDontSee('WMI ORGANIZING COMMITTEE')->assertDontSee('class="report-footer"',false);
     expect($attendance->viewData('orientation'))->toBe('portrait');
     $envelope=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>'envelope','exam_start'=>'09:00','exam_end'=>'10:20']));
     $envelope->assertOk()->assertSee('09:00 AM - 10:20 AM')->assertSee('For central exam committee')->assertSee('Number of exam papers received:')->assertSee('Contact Number');
     expect($envelope->viewData('orientation'))->toBe('portrait');
     $response=$this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'attendance']));
     $path=tempnam(sys_get_temp_dir(),'wmi-attendance-');file_put_contents($path,$response->getContent());$zip=new ZipArchive;
-    try{$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('orientation="portrait"')->toContain('Signature')->not->toContain('>School<')->not->toContain('>Campus<')->not->toContain('>Remark<');}
+    try{$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('orientation="portrait"')->toContain('SIGNATURE')->not->toContain('>SCHOOL<')->not->toContain('>CAMPUS<')->not->toContain('>REMARK<');}
     finally{$zip->close();unlink($path);}
 });
 
@@ -476,12 +517,12 @@ it('provides six searchable candidate filters with dependent options and matchin
     $this->getJson(route('wmi-management.section',[...$scope,'seat_no'=>'invalid']))->assertUnprocessable();
 });
 
-it('places all five export choices under each candidates header button and keeps registration on pre registration',function(){
+it('places all export choices under each candidates header button and keeps registration on pre registration',function(){
     $response=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates','room_no'=>1,'seat_no'=>2,'campus_study'=>'STD']))->assertOk()->assertDontSee('data-wmi-registration-new',false)->assertDontSee('data-wmi-report-form',false);
     $dom=new DOMDocument;@$dom->loadHTML($response->getContent());$xp=new DOMXPath($dom);
     expect($xp->query('//section[contains(@class,"wmi-registration-list")]/div[contains(@class,"card-header")]//button[@data-bs-toggle="dropdown"]')->length)->toBe(3);
     foreach(['print','excel','pdf'] as $format){
-        $links=$xp->query('//div[@aria-labelledby="wmiCandidateExport-'.$format.'"]/a');expect($links->length)->toBe(5);$reports=[];
+        $links=$xp->query('//div[@aria-labelledby="wmiCandidateExport-'.$format.'"]/a');expect($links->length)->toBe(count(\App\Support\WmiCandidateReport::TYPES));$reports=[];
         foreach($links as $link){$url=parse_url($link->getAttribute('href'));parse_str($url['query'],$params);expect($url['path'])->toEndWith('/candidate-reports/'.$format);expect($params['room_no'])->toBe('1')->and($params['seat_no'])->toBe('2')->and($params['campus_study'])->toBe('STD');$reports[]=$params['report'];}
         expect($reports)->toBe(array_keys(\App\Support\WmiCandidateReport::TYPES));
     }

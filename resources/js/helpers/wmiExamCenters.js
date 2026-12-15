@@ -13,7 +13,8 @@ export function setupWmiExamCenters() {
     const token=document.querySelector('meta[name="csrf-token"]')?.content;
     let editing=null,busy=false,linked=false;
     const request=async(url,method,payload)=>{
-        const response=await fetch(url,{method,headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},...(payload?{body:JSON.stringify(payload)}:{})});
+        const multipart=payload instanceof FormData;
+        const response=await fetch(url,{method:multipart?'POST':method,headers:{Accept:'application/json',...(!multipart?{'Content-Type':'application/json'}:{}),'X-CSRF-TOKEN':token},...(payload?{body:multipart?payload:JSON.stringify(payload)}:{})});
         const data=await response.json().catch(()=>({message:`Request failed (${response.status}). Please refresh and retry.`}));
         if(!response.ok)throw Error(Object.values(data.errors||{}).flat()[0]||data.message);return data;
     };
@@ -21,6 +22,7 @@ export function setupWmiExamCenters() {
         if(busy)return;form.reset();editing=center?.id||null;linked=!!center?.linked;error.hidden=true;
         year.value=center?.wmi_year_id||document.getElementById('wmiCenterYearFilter')?.value||'';
         name.value=center?.name||'';location.value=center?.location||'';
+        form.elements.map_url.value=center?.map_url||'';form.querySelector('[data-wmi-center-map-status]').hidden=!center?.has_map;
         year.disabled=linked;yearPicker.sync();form.querySelector('[data-wmi-center-year-hint]').hidden=!linked;
         document.getElementById('wmiCenterModalTitle').textContent=editing?'Edit Exam Center':'Add Exam Center';
         save.querySelector('span').textContent=editing?'Update Exam Center':'Save Exam Center';modal.show();
@@ -31,7 +33,8 @@ export function setupWmiExamCenters() {
     element.addEventListener('hide.bs.modal',event=>{if(busy)event.preventDefault();});
     form.addEventListener('submit',async event=>{
         event.preventDefault();if(busy||!form.reportValidity())return;
-        const payload={wmi_year_id:year.value,name:name.value.trim(),location:location.value.trim()};
+        const payload=new FormData(form);payload.set('wmi_year_id',year.value);payload.set('name',name.value.trim());payload.set('location',location.value.trim());
+        payload.set('remove_map',form.elements.remove_map.checked?'1':'0');if(editing)payload.set('_method','PUT');
         busy=true;save.disabled=true;year.disabled=true;name.disabled=true;location.disabled=true;error.hidden=true;
         yearPicker.sync();
         try{const result=await request(root.dataset.saveUrl+(editing?`/${editing}`:''),editing?'PUT':'POST',payload);busy=false;modal.hide();await showSuccess(result.message);window.location.reload();}

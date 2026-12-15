@@ -13,6 +13,7 @@ class WmiCandidateWorkbook
 
     public function xlsx(array $data): string
     {
+        if($data['type']==='exam-card')return app(WmiExamCards::class)->xlsx($data);
         $path = tempnam(sys_get_temp_dir(), 'wmi-report-');
         file_put_contents($path, app(AttendanceRecordExport::class)->tableXlsx('', '', [''], [], [10], $data['schoolLogo']));
         $zip = new ZipArchive;
@@ -32,10 +33,10 @@ class WmiCandidateWorkbook
             $drawingRels = str_replace('</Relationships>', '<Relationship Id="rIdWmi" Type="'.self::REL.'/image" Target="../media/wmi.png"/></Relationships>', $drawingRels);
             $workbook = '<workbook xmlns="'.self::NS.'" xmlns:r="'.self::REL.'"><sheets>';
             $rels = '<Relationships xmlns="'.self::PKG.'">'; $names = ''; $used = [];
-            $styles = new \DOMDocument; $styles->loadXML($this->styles()); $frameStyles = [];
+            $styles = new \DOMDocument; $styles->loadXML($this->styles($data['type']==='candidates')); $frameStyles = [];
             $pages = $data['pages'] ?: [['year'=>'','center'=>'','room'=>'','grades'=>'','students'=>collect(),'offset'=>0,'total'=>0,'part'=>1,'parts'=>1,'contestDate'=>'________________','issueDate'=>'________________','examTime'=>'________________']];
             foreach ($pages as $index => $page) {
-                $id = $index + 1; $name = mb_substr('Room '.$page['room'].' '.$page['center'], 0, 26);
+                $id = $index + 1; $name = $data['type']==='candidates'?'ROOM '.$page['room']:mb_substr('Room '.$page['room'].' '.$page['center'], 0, 26);
                 $name = str_replace(['\\','/',':','?','*','[',']'], '-', $name); $base = $name;
                 for ($n=2; in_array(strtolower($name), $used, true); $n++) $name = $base.' '.$n;
                 $used[] = strtolower($name);
@@ -46,8 +47,11 @@ class WmiCandidateWorkbook
                 $names .= '<definedName name="_xlnm.Print_Area" localSheetId="'.$index.'">'.$this->xml("'".str_replace("'","''",$name)."'!\$A\$1:\$".$last.'$'.$lastRow).'</definedName>';
                 $zip->addFromString('xl/worksheets/sheet'.$id.'.xml', $sheet);
                 $zip->addFromString('xl/worksheets/_rels/sheet'.$id.'.xml.rels', '<Relationships xmlns="'.self::PKG.'"><Relationship Id="rId1" Type="'.self::REL.'/drawing" Target="../drawings/drawing'.$id.'.xml"/></Relationships>');
-                $anchor = '<xdr:oneCellAnchor><xdr:from><xdr:col>'.$anchorColumn.'</xdr:col><xdr:colOff>'.(int)($anchorOffset*9525).'</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx="838200" cy="838200"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="WMI Logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdWmi"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="838200" cy="838200"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
-                $zip->addFromString('xl/drawings/drawing'.$id.'.xml', str_replace('</xdr:wsDr>', $anchor.'</xdr:wsDr>', $drawingBase));
+                $drawing=$data['type']==='candidates'?$this->candidateLogo($drawingBase):$drawingBase;
+                $logoSize=$data['type']==='candidates'?1008000:838200;
+                $logoTop=$data['type']==='candidates'?0:38100;
+                $anchor = '<xdr:oneCellAnchor><xdr:from><xdr:col>'.$anchorColumn.'</xdr:col><xdr:colOff>'.(int)($anchorOffset*9525).'</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>'.$logoTop.'</xdr:rowOff></xdr:from><xdr:ext cx="'.$logoSize.'" cy="'.$logoSize.'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="WMI Logo"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdWmi"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'.$logoSize.'" cy="'.$logoSize.'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+                $zip->addFromString('xl/drawings/drawing'.$id.'.xml', str_replace('</xdr:wsDr>', $anchor.'</xdr:wsDr>', $drawing));
                 $zip->addFromString('xl/drawings/_rels/drawing'.$id.'.xml.rels', $drawingRels);
                 $addType('/xl/worksheets/sheet'.$id.'.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
                 $addType('/xl/drawings/drawing'.$id.'.xml','application/vnd.openxmlformats-officedocument.drawing+xml');
@@ -62,6 +66,7 @@ class WmiCandidateWorkbook
 
     private function sheet(array $data, array $page): array
     {
+        if($data['type']==='candidates')return $this->candidateSheet($data,$page);
         $list = in_array($data['type'], ['candidates','attendance'], true); $attendance = $data['type'] === 'attendance';
         $widths = $attendance ? [5,9,38,10,10,22] : ($list ? [6,9,34,9,12,52,10] : array_fill(0,8,$data['type']==='envelope'?12:16));
         $last = $this->col(count($widths)); $rows = []; $merges = [];
@@ -69,16 +74,16 @@ class WmiCandidateWorkbook
             $rows[] = ['height'=>$height,'cells'=>[['value'=>$text,'style'=>$style]]];
             $r=count($rows); $merges[]='A'.$r.':'.$last.$r;
         };
-        $add('',0,72);
+        $add('',0,$attendance?94.7:72);
         if ($attendance) { $add('WMI '.$page['year'].' - PRELIMINARY ROUND - CAMBODIA',10,30); $add('ATTENDANCE LIST',0,24); }
         elseif ($list) { $add('WMI '.$page['year'].' - Preliminary Round - Cambodia',1,36); $add($data['title'].' of WMI '.$page['year'],2,30); }
         elseif ($data['type'] === 'attendance-cover') { $add('WMI '.$page['year'],1,48); $add('Attendance List',1,48); }
         elseif ($data['type'] === 'envelope') { $add('WMI '.$page['year'],1,42); $add('Preliminary Round - Cambodia',10,36); }
         else { $add('WMI '.$page['year'],7,85); $add('Preliminary Round - Cambodia',9,42); }
-        $add('Contest Date: '.$page['contestDate'],0,26); $add('Exam Center: '.$page['center'],0,26);
+        $add('Contest Date: '.$page['contestDate'],0,26); $add('Exam Center: '.$page['center'],0,$attendance?16:26);
         if ($list) {
-            $add('Room: '.$page['room'].'     |     Grade: '.$page['grades'].($page['parts']>1?'     |     Part '.$page['part'].' / '.$page['parts']:''),2,28);
-            $headers = $attendance ? ['No.','Seat No.','Name','Gender','Grade Contest','Signature'] : ['No.','Seat No.','Name','Gender','Campus','School','Grade Contest'];
+            $add('Room: '.$page['room'].($attendance?'     |     Grade: '.$page['grades']:'').($page['parts']>1?'     |     Part '.$page['part'].' / '.$page['parts']:''),2,$attendance?22:28);
+            $headers = $attendance ? ['NO.','SEAT NO.','NAME','GENDER','GRADE CONTEST','SIGNATURE'] : ['NO.','SEAT NO.','NAME','GENDER','CAMPUS','SCHOOL','GRADE CONTEST'];
             $rows[]=['height'=>30,'cells'=>array_map(fn($v)=>['value'=>$v,'style'=>3],$headers)]; $start=count($rows)+1;
             foreach ($page['students'] as $i=>$student) {
                 $values=$attendance ? [$page['offset']+$i+1,$student->seat_no??'',$student->student_name,$student->gender,$student->grade_contest,''] :
@@ -88,9 +93,16 @@ class WmiCandidateWorkbook
                     'cells'=>array_map(fn($v,$c)=>['value'=>$v,'style'=>$c===2?5:4],$values,array_keys($values))];
             }
             $end=count($rows);
-            $rows[]=['height'=>26,'cells'=>[['value'=>'Candidates on this page','style'=>6],null,['formula'=>$end>=$start?'COUNT(A'.$start.':A'.$end.')':'0','cached'=>$page['students']->count(),'style'=>6]]];
-            $r=count($rows); $merges[]='A'.$r.':B'.$r;
-            $add($attendance?'WMI ORGANIZING COMMITTEE':'Date: '.$page['issueDate'].'     |     WMI Organizing Committee',0,28);
+            if($attendance)foreach(['NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE'] as $label){
+                $cells=[];foreach(range(0,4) as $column)$cells[$column]=['value'=>$column===0?$label:'','style'=>21];
+                $cells[5]=['value'=>'','style'=>4];$rows[]=['height'=>19.84,'cells'=>$cells];
+                $r=count($rows);$merges[]='A'.$r.':E'.$r;
+            }
+            if(!$attendance){
+                $rows[]=['height'=>26,'cells'=>[['value'=>'Candidates on this page','style'=>6],null,['formula'=>$end>=$start?'COUNT(A'.$start.':A'.$end.')':'0','cached'=>$page['students']->count(),'style'=>6]]];
+                $r=count($rows); $merges[]='A'.$r.':B'.$r;
+                $add('Date: '.$page['issueDate'].'     |     WMI Organizing Committee',0,28);
+            }
         } elseif (!$data['pages']) {
             $add('No candidates found for the selected filters.',2,60);
         } elseif ($data['type']==='room-label') {
@@ -110,27 +122,91 @@ class WmiCandidateWorkbook
             $add('Meaning of the Bell Ringing',2,36);
             foreach (['1. First Ring: The bell will ring in 5 minutes. Allow students to enter the room.','2. Second Ring: The bell rings 3 times. Start the exam.','3. Third Ring: The bell rings 1 time. Only 15 minutes remain.','4. Fourth Ring: The bell rings 3 times. Time is up; submit your papers.'] as $line) $add($line,8,30);
         }
+        return $this->worksheet($widths,$rows,$merges,$data['orientation']);
+    }
+
+    private function worksheet(array $widths,array $rows,array $merges,string $orientation,float $logoWidth=100,float $margin=0.3): array
+    {
+        $last=$this->col(count($widths));
         $xml='<worksheet xmlns="'.self::NS.'" xmlns:r="'.self::REL.'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'.$last.count($rows).'"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><cols>';
         foreach($widths as $i=>$w)$xml.='<col min="'.($i+1).'" max="'.($i+1).'" width="'.$w.'" customWidth="1"/>';
         $xml.='</cols><sheetData>';
         foreach($rows as $i=>$row){$r=$i+1;$xml.='<row r="'.$r.'" ht="'.$row['height'].'" customHeight="1">';
             foreach($row['cells'] as $c=>$cell){if($cell===null)continue;$xml.='<c r="'.$this->col($c+1).$r.'" s="'.$cell['style'].'"';
-                if(isset($cell['formula']))$xml.='><f>'.$this->xml($cell['formula']).'</f><v>'.$cell['cached'].'</v>';
+                if(isset($cell['formula']))$xml.=(is_string($cell['cached'])?' t="str"':'').'><f>'.$this->xml($cell['formula']).'</f><v>'.$this->xml((string)$cell['cached']).'</v>';
                 elseif(is_int($cell['value']))$xml.='><v>'.$cell['value'].'</v>';
                 else $xml.=' t="inlineStr"><is><t xml:space="preserve">'.$this->xml((string)$cell['value']).'</t></is>';
                 $xml.='</c>';
             }$xml.='</row>';
         }
         $xml.='</sheetData><mergeCells count="'.count($merges).'">';foreach($merges as $merge)$xml.='<mergeCell ref="'.$merge.'"/>';
-        $xml.='</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0" footer="0"/><pageSetup paperSize="9" orientation="'.$data['orientation'].'" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
-        return [$xml,$last,count($rows),count($widths)-2,max(0,array_sum(array_slice($widths,-2))*7+10-100)];
+        $xml.='</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="'.$margin.'" right="'.$margin.'" top="'.$margin.'" bottom="'.$margin.'" header="0" footer="0"/><pageSetup paperSize="9" orientation="'.$orientation.'" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
+        return [$xml,$last,count($rows),count($widths)-2,max(0,array_sum(array_slice($widths,-2))*7+10-$logoWidth)];
     }
 
-    private function styles(): string
+    /** Split the School column so the footer can occupy the rightmost 35%, as in A4. */
+    private function candidateSheet(array $data,array $page): array
     {
-        $fonts=''; foreach([[11,false,'1E3B6D'],[22,true,'1E3B6D'],[16,false,'1E3B6D'],[11,true,'1E3B6D'],[64,true,'1E3B6D'],[22,true,'E32323'],[14,true,'1E3B6D']] as [$size,$bold,$color]) $fonts.='<font>'.($bold?'<b/>':'').'<sz val="'.$size.'"/><color rgb="FF'.$color.'"/><name val="Arial"/></font>';
-        $xfs='';foreach([[0,0,0,'center'],[1,0,0,'center'],[2,0,0,'center'],[3,2,1,'center'],[0,0,1,'center'],[0,0,1,'left'],[3,2,1,'center'],[4,0,0,'center'],[0,0,0,'left'],[5,0,0,'center'],[6,0,0,'center']] as [$font,$fill,$border,$align])$xfs.='<xf numFmtId="0" fontId="'.$font.'" fillId="'.$fill.'" borderId="'.$border.'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'.$align.'" vertical="center" wrapText="1"/></xf>';
-        return '<styleSheet xmlns="'.self::NS.'"><fonts count="7">'.$fonts.'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCE5F1"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">'.$xfs.'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+        $widths=[6,9,37.5,10.5,12,22.5,40.5,12];$rows=[];$merges=[];
+        $heading=function(string $text,int $style,float $height)use(&$rows,&$merges){
+            $rows[]=['height'=>$height,'cells'=>[2=>['value'=>$text,'style'=>$style]]];$r=count($rows);$merges[]="C$r:G$r";
+        };
+        $rows[]=['height'=>22.68,'cells'=>[]];
+        $heading('WMI '.$page['year'].' - Preliminary Round - Cambodia',1,26.84);
+        $heading($data['title'].' of WMI '.$page['year'],2,19.52);
+        $heading('Contest Date: '.$page['contestDate'],11,18.3);
+        $heading('Exam Center: '.$page['center'],11,18.3);
+        $rows[]=['height'=>20.5,'cells'=>[['value'=>'Room: '.$page['room'],'style'=>12]]];$merges[]='A6:F6';
+        if($page['parts']>1){$rows[5]['cells'][6]=['value'=>'Part '.$page['part'].' / '.$page['parts'],'style'=>16];$merges[]='G6:H6';}
+        $headers=['NO.','SEAT NO.','NAME','GENDER','CAMPUS','SCHOOL',"GRADE\nCONTEST"];
+        $columns=[0,1,2,3,4,5,7];$cells=[];foreach($headers as $i=>$value){
+            $cells[$columns[$i]]=['value'=>$value,'style'=>13];
+            if($columns[$i]===5)$cells[6]=['value'=>'','style'=>13];
+        }
+        $rows[]=['height'=>22.68,'cells'=>$cells];$merges[]='F7:G7';$start=8;
+        foreach($page['students'] as $i=>$student){
+            $school=$student->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$student->school?->name_en;
+            $values=[$page['offset']+$i+1,$student->seat_no??'',$student->student_name,$student->gender,$student->campus_study,$school,$student->grade_contest];
+            $cells=[];foreach($values as $c=>$value){
+                $style=$c===2?($i%2?20:15):($i%2?19:14);
+                $cells[$columns[$c]]=['value'=>$value,'style'=>$style];
+                // Excel needs styled cells on both edges of the merged School column.
+                if($columns[$c]===5)$cells[6]=['value'=>'','style'=>$style];
+            }
+            $lines=max(1,(int)ceil(mb_strlen($student->student_name)/32),(int)ceil(mb_strlen($school??'')/60));
+            $rows[]=['height'=>max(11.91,10.08*$lines+1.2),'cells'=>$cells];$r=count($rows);$merges[]="F$r:G$r";
+        }
+        $end=count($rows);$count=$end>=$start?'COUNT(A'.$start.':A'.$end.')':'0';
+        $suffix=$page['parts']>1?' students in room ('.$page['students']->count().' on this page)':' students in room';
+        $formula=$page['parts']>1?$page['total'].'&" students in room ("&'.$count.'&" on this page)"':$count.'&" students in room"';
+        $rows[]=['height'=>18,'cells'=>[0=>['formula'=>$formula,'cached'=>($page['parts']>1?$page['total']:$page['students']->count()).$suffix,'style'=>17],6=>['value'=>'Date: '.$page['issueDate'],'style'=>16]]];
+        $r=count($rows);$merges[]="A$r:F$r";$merges[]="G$r:H$r";
+        $rows[]=['height'=>16,'cells'=>[6=>['value'=>'WMI Organizing Committee','style'=>18]]];$r=count($rows);$merges[]="G$r:H$r";
+        return $this->worksheet($widths,$rows,$merges,'landscape',1008000/9525,0.31496);
+    }
+
+    private function candidateLogo(string $drawing): string
+    {
+        $doc=new \DOMDocument;$doc->loadXML($drawing);$xp=new \DOMXPath($doc);
+        $xp->registerNamespace('xdr','http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing');$xp->registerNamespace('a','http://schemas.openxmlformats.org/drawingml/2006/main');
+        $ext=$xp->query('//xdr:oneCellAnchor/xdr:ext')->item(0);
+        if($ext){
+            $width=(int)$ext->getAttribute('cx');$height=(int)$ext->getAttribute('cy');$scale=min(1152000/max(1,$width),1044000/max(1,$height));
+            foreach($xp->query('//xdr:ext|//a:xfrm/a:ext') as $node){$node->setAttribute('cx',(int)round($width*$scale));$node->setAttribute('cy',(int)round($height*$scale));}
+            foreach($xp->query('//xdr:from/xdr:colOff|//xdr:from/xdr:rowOff') as $node)$node->nodeValue='0';
+        }
+        return $doc->saveXML();
+    }
+
+    private function styles(bool $candidate=false): string
+    {
+        $fontDefinitions=[[11,false,'1E3B6D'],[22,true,'1E3B6D'],[16,false,'1E3B6D'],[11,true,'1E3B6D'],[64,true,'1E3B6D'],[22,true,'E32323'],[14,true,'1E3B6D'],[15,false,'1E3B6D'],[15,true,'1E3B6D'],[9,false,'111111'],[10,false,'1E3B6D'],[10,false,'111111'],[10,true,'1E3B6D']];
+        if($candidate)$fontDefinitions[0]=[9,false,'111111'];
+        $fonts=''; foreach($fontDefinitions as [$size,$bold,$color]) $fonts.='<font>'.($bold?'<b/>':'').'<sz val="'.$size.'"/><color rgb="FF'.$color.'"/><name val="Arial"/></font>';
+        $styleDefinitions=[[0,0,0,'center'],[1,0,0,'center'],[2,0,0,'center'],[3,2,1,'center'],[0,0,1,'center'],[0,0,1,'left'],[3,2,1,'center'],[4,0,0,'center'],[0,0,0,'left'],[5,0,0,'center'],[6,0,0,'center'],[7,0,0,'center'],[8,0,0,'left'],[9,2,1,'center'],[9,0,1,'center'],[9,0,1,'left'],[10,0,0,'center'],[11,0,0,'left'],[12,0,0,'center'],[9,3,1,'center'],[9,3,1,'left']];
+        $styleDefinitions[]=[9,2,1,'right'];
+        $xfs='';foreach($styleDefinitions as [$font,$fill,$border,$align])$xfs.='<xf numFmtId="0" fontId="'.$font.'" fillId="'.$fill.'" borderId="'.$border.'" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'.$align.'" vertical="center" wrapText="1"/></xf>';
+        return '<styleSheet xmlns="'.self::NS.'"><fonts count="'.count($fontDefinitions).'">'.$fonts.'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCE5F1"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'.count($styleDefinitions).'">'.$xfs.'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
     }
 
     private function invigilators(array &$rows,array &$merges): void

@@ -13,10 +13,12 @@ class WmiCandidateReport
         'attendance-cover' => 'Cover Attendance List',
         'envelope' => 'Cover Exam Envelop',
         'room-label' => 'Exam Room Label',
+        'exam-card' => 'Exam Card',
     ];
 
     public function data(Collection $records, string $type): array
     {
+        if($type==='exam-card')return app(WmiExamCards::class)->data($records);
         $pages = [];
         $groups = $records->groupBy(fn ($r) => $r->wmi_year_id.':'.$r->wmi_exam_center_id.':'.($r->room_no ?? 'unassigned'))
             ->sort(function ($a, $b) {
@@ -53,7 +55,7 @@ class WmiCandidateReport
         }
         return ['type' => $type, 'title' => self::TYPES[$type], 'pages' => $pages,
             'orientation' => in_array($type, ['attendance','attendance-cover','envelope'], true) ? 'portrait' : 'landscape',
-            'schoolLogo' => app(ScholarshipExport::class)->reportLogo(1),
+            'schoolLogo' => app(ScholarshipExport::class)->reportLogo(2),
             'wmiLogo' => 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/wmi_logo.png')))];
     }
 
@@ -65,6 +67,15 @@ class WmiCandidateReport
             'tempDir' => $temp, 'margin_left' => 8, 'margin_right' => 8, 'margin_top' => 8, 'margin_bottom' => 8,
             'default_font' => 'dejavusans', 'default_font_size' => 10]);
         $pdf->SetTitle('WMI - '.$data['title']);
+        if ($data['type'] === 'exam-card' && count($data['pages'])) {
+            foreach ($data['pages'] as $index => $page) {
+                $pdf->AddPage();
+                $name = 'examCardPage'.$index;
+                $pdf->imageVars[$name] = app(WmiExamCards::class)->pageBytes($page);
+                $pdf->Image('var:'.$name, 8, 8, 281, 194, 'png');
+            }
+            return $pdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+        }
         $pdf->WriteHTML(file_get_contents(resource_path('css/pages/wmi-candidate-report.css')), \Mpdf\HTMLParserMode::HEADER_CSS);
         $pdf->WriteHTML(view('wmi.candidate-report-print', $data + ['pdfExport' => true])->render());
         return $pdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);

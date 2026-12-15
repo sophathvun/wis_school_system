@@ -670,7 +670,7 @@ class ScholarshipController
         $request->validate(['exam_id'=>['required','integer']]);
         $exam=ScholarshipExam::with('academicYear','centers')->findOrFail($request->integer('exam_id'));
         abort_unless($this->workflow->canView($request->user(),$exam) && $this->workflow->central($request->user(),$exam,'export-seats'),403);
-        if(!$exam->seats_locked_at)throw ValidationException::withMessages(['exam'=>'Confirm the seat plan before setting report signers.']);
+        if(!$exam->hasRecordedSeatPlan())throw ValidationException::withMessages(['exam'=>'Confirm the seat plan before setting report signers.']);
         $request->validate(['exam_center_id'=>['nullable','integer',Rule::in($exam->centers->pluck('id')->all())]]);
         $center=$exam->centers->firstWhere('id',$request->integer('exam_center_id'))??$exam->centers->sortBy('position')->first();
         if(!$center)throw ValidationException::withMessages(['exam_center_id'=>'Configure an exam center first.']);
@@ -725,7 +725,7 @@ class ScholarshipController
         abort_unless(isset(\App\Support\ScholarshipSeatReports::DOCUMENTS[$document]) && in_array($format,['print','xlsx','pdf'],true),404);
         abort_unless(ScholarshipPermissions::allows($request->user(),ScholarshipPermissions::TABS['seat-plan']),403);
         abort_unless($this->workflow->canView($request->user(),$exam) && $this->workflow->central($request->user(),$exam,'export-seats'),403);
-        if(!$exam->seats_locked_at)throw ValidationException::withMessages(['exam'=>'Confirm the seat plan before printing or exporting assignments.']);
+        if(!$exam->hasRecordedSeatPlan())throw ValidationException::withMessages(['exam'=>'Confirm the seat plan before printing or exporting assignments.']);
         $candidates=$this->workflow->orderedSeats($exam,$this->workflow->candidates($request->user(),$exam)->with('student')->get());
         $export=app(\App\Support\ScholarshipSeatReports::class);
         $candidates=app(\App\Support\ScholarshipSeatFilters::class)->report($request,$candidates);

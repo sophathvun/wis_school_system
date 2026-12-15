@@ -11,6 +11,7 @@ class ScholarshipExam extends Model
     public function examinationTitle(): string { return trim((string)$this->examination_type) ?: 'WIS Scholarship Exams'; }
     protected function casts(): array { return ['subject_orders'=>'array','subject_schedule_overrides'=>'array']; }
     public function isHistorical(): bool { return $this->historical_imported_at !== null; }
+    public function hasRecordedSeatPlan(): bool { return $this->seats_locked_at !== null || $this->isHistorical(); }
     public function awards() { return $this->hasMany(ScholarshipAward::class, 'exam_id'); }
     public function getNameAttribute($value): string { return $this->academicYear?->academic_year ?? (string)$value; }
     public function awardScheme(): array { return array_replace(['total_1'=>100,'total_2'=>75,'total_3'=>50,'subject'=>25], $this->award_scheme ?? []); }

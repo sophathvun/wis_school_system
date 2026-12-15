@@ -26,7 +26,7 @@
                 <h3 class="card-title"><i class="ti {{ $tabs[$tab][1] }} me-2" aria-hidden="true"></i>{{ $tabs[$tab][0] }}</h3>
                 @if($tab==='seat-plan')@include('western-scholarship._seat-summary')@endif
                 @if($tab==='assign-rank')<button type="button" class="btn btn-icon btn-outline-primary scholarship-filter-toggle ms-auto" data-rank-filters-toggle aria-expanded="true" aria-controls="scholarshipRankFilters" aria-label="Collapse rank filters"><i class="ti ti-chevron-up" aria-hidden="true"></i></button>
-                @elseif($tab==='seat-plan' && ($exam?->seats_locked_at) && $examPermissions['export'])@include('western-scholarship._seat-exports')
+                @elseif($tab==='seat-plan' && ($exam?->hasRecordedSeatPlan()) && $examPermissions['export'])@include('western-scholarship._seat-exports')
                 @elseif($tab==='scoring')
                     <div class="d-flex flex-wrap gap-2 ms-auto" role="group" aria-label="Scoring actions">
                         @if($exam && ($canExportScores??false))
@@ -89,7 +89,7 @@
     </main>
     @if(in_array($tab,['assign-rank','seat-plan','scoring','result'],true))@include('western-scholarship._photo-viewer')@endif
     @if($tab === 'assign-rank')@include('western-scholarship._print-settings')@endif
-    @if($tab==='seat-plan' && ($exam?->seats_locked_at) && $examPermissions['export'])
+    @if($tab==='seat-plan' && ($exam?->hasRecordedSeatPlan()) && $examPermissions['export'])
         @include('western-scholarship._seat-report-scope')
         @include('western-scholarship._print-settings',['seatReportSettings'=>true])
     @endif
