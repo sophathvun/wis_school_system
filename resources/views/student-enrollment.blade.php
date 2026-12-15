@@ -127,14 +127,9 @@
                                     data-sort="student_type">Type <span data-sort-icon="student_type"></span></button></th>
                             <th><button type="button" class="enrollment-table-sort" data-sort="academic_year">Academic Year <span
                                         data-sort-icon="academic_year"></span></button></th>
-                            <th><button type="button" class="enrollment-table-sort" data-sort="campus">Campus <span
-                                        data-sort-icon="campus"></span></button></th>
                             <th><button type="button" class="enrollment-table-sort" data-sort="grade">Grade <span
                                         data-sort-icon="grade"></span></button></th>
-                            <th><button type="button" class="enrollment-table-sort" data-sort="academic_track">Track <span
-                                        data-sort-icon="academic_track"></span></button></th>
-                            <th><button type="button" class="enrollment-table-sort" data-sort="group">Group <span
-                                        data-sort-icon="group"></span></button></th>
+                            <th>Remark</th>
                             <th><button type="button" class="enrollment-table-sort" data-sort="status">Status <span
                                         data-sort-icon="status"></span></button></th>
                             <th>Actions</th>

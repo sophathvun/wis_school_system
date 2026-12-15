@@ -600,6 +600,11 @@ const enrollmentListGradeClass = (item = {}) => {
     const label = plainGradeClassLabel(item.grade, item.school_class);
     return label ? escapeHtml(label) : "-";
 };
+const enrollmentListPlacement = (item = {}) => escapeHtml([
+    item.campus?.campus_name_en || "-",
+    plainGradeClassLabel(item.grade, item.school_class) || "-",
+    item.session?.session_short_name || "-",
+].map(value => String(value).trim()).join("-"));
 const plainGradeClassLabel = (grade = {}, schoolClass = {}) => {
     let shortGrade = String(grade?.grade || grade?.grade_short_name || "")
         .replace(/^grade\s*/i, "")
@@ -691,10 +696,8 @@ const enrollmentMobileCard = (item = {}, index = 0) => {
             </div>
             <div class="enrollment-mobile-details">
                 <div class="enrollment-mobile-detail"><span>Academic Year</span><strong>${escapeHtml(item.academic_year?.academic_year ?? "-")}</strong></div>
-                <div class="enrollment-mobile-detail"><span>Campus</span><strong>${escapeHtml(item.campus?.campus_name_en ?? "-")}</strong></div>
-                <div class="enrollment-mobile-detail"><span>Grade</span><strong>${enrollmentListGradeClass(item)}</strong></div>
-                <div class="enrollment-mobile-detail"><span>Group</span><strong>${escapeHtml(item.session?.session_short_name ?? "-")}</strong></div>
-                <div class="enrollment-mobile-detail"><span>Track</span><strong>${escapeHtml(item.academic_track?.name_en ?? "-")}</strong></div>
+                <div class="enrollment-mobile-detail"><span>Campus / Grade / Group</span><strong>${enrollmentListPlacement(item)}${item.academic_track?.name_en ? `<small class="enrollment-list-track d-block text-secondary fw-normal mt-1">${escapeHtml(item.academic_track.name_en)}</small>` : ""}</strong></div>
+                <div class="enrollment-mobile-detail"><span>Remark</span><div>${item.student?.remarks ? `<span class="badge bg-blue-lt enrollment-list-remark">${escapeHtml(item.student.remarks)}</span>` : "-"}</div></div>
                 <div class="enrollment-mobile-detail"><span>Status</span><strong>${escapeHtml(statusLabel)}</strong>${withdrawnNote}</div>
             </div>
             <div class="enrollment-mobile-actions">
@@ -967,7 +970,7 @@ const enrollmentExpandedMarkup = (item = {}) => {
     const addressEn = student.current_address_en || "-";
     return `
         <tr class="enrollment-expanded-row">
-            <td colspan="11">
+            <td colspan="9">
                 <div class="enrollment-expanded-card">
                     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
                         <div>
@@ -1012,7 +1015,7 @@ const enrollmentAcademicYearsMarkup = (item = {}) => {
           : `<div class="table-responsive"><table class="table table-vcenter mb-0"><thead><tr><th>Academic Year</th><th>Campus</th><th>Grade</th><th>Track</th><th>Group</th><th>Type</th><th>Status</th><th>Enrolled On</th><th>Ended On</th></tr></thead><tbody>${records.length ? records.map((record) => `<tr><td class="fw-bold">${escapeHtml(record.academic_year?.academic_year || "-")}</td><td>${escapeHtml(record.campus?.campus_name_en || "-")}</td><td>${enrollmentListGradeClass(record)}</td><td>${escapeHtml(record.academic_track?.name_en || "-")}</td><td>${escapeHtml(record.session?.session_short_name || "-")}</td><td><span class="badge bg-${record.student_type === "old" ? "blue" : "green"}-lt">${record.student_type === "old" ? "Old" : "New"}</span></td><td><span class="badge bg-${record.enrollment_status === "graduated" ? "blue" : record.enrollment_status === "pending" ? "warning" : record.enrollment_status === "active" ? "success" : "secondary"}-lt">${escapeHtml(record.enrollment_status || "-")}</span></td><td>${formatListDate(record.enrolled_on)}</td><td>${formatListDate(record.ended_on)}</td></tr>`).join("") : `<tr><td colspan="9" class="text-center text-secondary py-4">No academic year enrollment records found.</td></tr>`}</tbody></table></div>`;
     return `
         <tr class="enrollment-expanded-row">
-            <td colspan="11">
+            <td colspan="9">
                 <div class="enrollment-expanded-card">
                     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
                         <div>
@@ -4490,17 +4493,15 @@ async function fetchRows(page = 1) {
             <td>${enrollmentListStudentName(item.student, item.id)} ${repetitionBadge(item)}</td>
             <td><span class="badge bg-${item.student_type === "old" ? "blue" : "green"}-lt">${item.student_type === "old" ? "Old" : "New"}</span></td>
             <td>${escapeHtml(item.academic_year?.academic_year ?? "-")}</td>
-            <td>${escapeHtml(item.campus?.campus_name_en ?? "-")}</td>
-            <td>${enrollmentListGradeClass(item)}</td>
-            <td>${escapeHtml(item.academic_track?.name_en ?? "-")}</td>
-            <td>${escapeHtml(item.session?.session_short_name ?? "-")}</td>
+            <td><div class="text-nowrap">${enrollmentListPlacement(item)}</div>${item.academic_track?.name_en ? `<div class="enrollment-list-track text-secondary mt-1">${escapeHtml(item.academic_track.name_en)}</div>` : ""}</td>
+            <td>${item.student?.remarks ? `<span class="badge bg-blue-lt enrollment-list-remark">${escapeHtml(item.student.remarks)}</span>` : "-"}</td>
             <td><span class="badge bg-${item.enrollment_status === "graduated" ? "blue" : item.enrollment_status === "withdrawn" ? "danger" : item.enrollment_status === "pending" ? "warning" : item.enrollment_status === "active" ? "success" : "secondary"}-lt">${escapeHtml(item.enrollment_status || (item.status ? "active" : "inactive"))}</span>${item.enrollment_status === "withdrawn" && item.ended_on ? `<div class="text-danger small mt-1">${formatWithdrawalDate(item.ended_on)}</div>` : ""}</td>
             <td class="enrollment-actions-cell">${enrollmentActionButtons(item)}</td>
         </tr>${expandedEnrollmentIds.has(Number(item.id)) ? enrollmentAcademicYearsMarkup(item) : ""}`;
                   },
               )
               .join("")
-        : `<tr><td colspan="11" class="text-center">No enrollments found.</td></tr>`;
+        : `<tr><td colspan="9" class="text-center">No enrollments found.</td></tr>`;
     renderPagination(
         result,
         "enrollments-pagination-container",
