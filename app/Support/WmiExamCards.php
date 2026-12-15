@@ -61,7 +61,7 @@ class WmiExamCards
     private function card(\GdImage $image,int $x,int $y,$student,array $page): void
     {
         $blue=0x4576c4;$navy=0x23538f;$line=0xabb8cb;$center=$page['center'];$w=1384;$h=950;
-        imagerectangle($image,$x,$y,$x+$w,$y+$h,$line);imageline($image,$x+680,$y,$x+680,$y+$h,$line);
+        imagerectangle($image,$x,$y,$x+$w,$y+$h,$line);imageline($image,$x+intdiv($w,2),$y,$x+intdiv($w,2),$y+$h,$line);
         $map=$this->mapPath($center->map_image_path);
         if($map)$this->picture($image,$map,$x+20,$y+90,640,560);
         else{
