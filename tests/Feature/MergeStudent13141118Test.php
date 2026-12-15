@@ -11,7 +11,7 @@ beforeEach(function(){
     Schema::create('tb_g9_exam_candidate',function(Blueprint $t){$t->id();$t->integer('academic_year_id');$t->string('student_code');$t->json('data');$t->integer('version')->default(1);$t->integer('updated_by')->nullable();$t->timestamps();$t->unique(['academic_year_id','student_code']);});
     Schema::create('tb_g9_exam_event',function(Blueprint $t){$t->id();$t->integer('candidate_id');$t->integer('user_id');$t->string('action');$t->json('details');$t->timestamps();});
     DB::table('tb_student')->insert([['id'=>55876,'student_id'=>'13141118','full_name_en'=>'OEUNG KHAN THARO','date_of_birth'=>'2008-07-26'],['id'=>64322,'student_id'=>'2523822','full_name_en'=>'OEUNG Khun Tharo','date_of_birth'=>'2008-07-26']]);
-    DB::table('tb_student_enrollment')->insert([['id'=>75625,'student_id'=>55876,'academic_year_id'=>5],['id'=>81927,'student_id'=>55876,'academic_year_id'=>4],['id'=>100008,'student_id'=>64322,'academic_year_id'=>2],['id'=>110376,'student_id'=>64322,'academic_year_id'=>1],['id'=>52823,'student_id'=>55876,'academic_year_id'=>8],['id'=>59958,'student_id'=>55876,'academic_year_id'=>7],['id'=>63868,'student_id'=>55876,'academic_year_id'=>6],['id'=>114485,'student_id'=>55876,'academic_year_id'=>20]]);
+    DB::table('tb_student_enrollment')->insert([['id'=>75625,'student_id'=>55876,'academic_year_id'=>5],['id'=>81927,'student_id'=>55876,'academic_year_id'=>4],['id'=>100008,'student_id'=>64322,'academic_year_id'=>2],['id'=>110376,'student_id'=>64322,'academic_year_id'=>1],['id'=>52823,'student_id'=>55876,'academic_year_id'=>8],['id'=>59958,'student_id'=>55876,'academic_year_id'=>7],['id'=>63868,'student_id'=>55876,'academic_year_id'=>6],['id'=>114485,'student_id'=>55876,'academic_year_id'=>20],['id'=>122826,'student_id'=>55876,'academic_year_id'=>9]]);
     DB::table('tb_family_student')->insert([['student_id'=>55876,'family_id'=>25988],['student_id'=>64322,'family_id'=>25891]]);
     DB::table('tb_g9_exam_candidate')->insert(['id'=>1,'academic_year_id'=>5,'student_code'=>'13141118','data'=>json_encode(['sis_student_id'=>55876,'date_of_birth'=>'2008-07-26'])]);
 });
@@ -21,17 +21,17 @@ it('previews without writes and merges atomically while preserving history and r
     expect($preview['rows'])->toHaveCount(3)->and(DB::table('tb_student')->count())->toBe(2)->and(Storage::disk('local')->allFiles())->toBeEmpty();
     $result=$service->run(true,7);
     expect(DB::table('tb_student')->count())->toBe(1)->and(DB::table('tb_student')->value('date_of_birth'))->toBe('2008-07-26');
-    expect(DB::table('tb_student_enrollment')->where('student_id',64322)->count())->toBe(8)->and(DB::table('tb_family_student')->where('student_id',64322)->count())->toBe(2);
+    expect(DB::table('tb_student_enrollment')->where('student_id',64322)->count())->toBe(9)->and(DB::table('tb_family_student')->where('student_id',64322)->count())->toBe(2);
     $candidate=DB::table('tb_g9_exam_candidate')->first();$data=json_decode($candidate->data,true);
     expect($candidate->student_code)->toBe('2523822')->and($candidate->version)->toBe(2)->and($data['sis_student_id'])->toBe(64322)->and($data['date_of_birth'])->toBe('2008-07-26')->and(DB::table('tb_g9_exam_event')->count())->toBe(1);
     Storage::disk('local')->assertExists($result['backup']);$backup=json_decode(Storage::disk('local')->get($result['backup']),true);
-    expect($backup['source_profile']['student_id'])->toBe('13141118')->and($backup['before']['tb_student_enrollment.student_id'])->toHaveCount(6);
+    expect($backup['source_profile']['student_id'])->toBe('13141118')->and($backup['before']['tb_student_enrollment.student_id'])->toHaveCount(7);
     expect($service->run(true,7)['already_done'])->toBeTrue();
 });
 it('refuses conflicting family links without changing any records',function(){
     DB::table('tb_family_student')->insert(['student_id'=>64322,'family_id'=>25988]);
     expect(fn()=>app(MergeStudent13141118::class)->run(true,7))->toThrow(RuntimeException::class,'Conflicting unique');
-    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(6)->and(Storage::disk('local')->allFiles())->toBeEmpty();
+    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(7)->and(Storage::disk('local')->allFiles())->toBeEmpty();
 });
 it('refuses unknown live references and embedded identities',function(){
     Schema::create('unexpected',function(Blueprint $t){$t->id();$t->string('student_code');});DB::table('unexpected')->insert(['student_code'=>'13141118']);
@@ -43,7 +43,7 @@ it('refuses unknown live references and embedded identities',function(){
 it('rolls back all changes if recording the G9 audit event fails',function(){
     Schema::drop('tb_g9_exam_event');
     expect(fn()=>app(MergeStudent13141118::class)->run(true,7))->toThrow(\Illuminate\Database\QueryException::class);
-    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(6)->and(DB::table('tb_g9_exam_candidate')->value('student_code'))->toBe('13141118');
+    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(7)->and(DB::table('tb_g9_exam_candidate')->value('student_code'))->toBe('13141118');
 });
 it('rejects unexpected birth dates and overlapping enrollment years',function(){
     DB::table('tb_student')->where('id',64322)->update(['date_of_birth'=>'2008-07-27']);
@@ -90,7 +90,7 @@ it('refuses a G12 duplicate exam in the same year without partial writes',functi
     Schema::create('tb_g12_exam_record',function(Blueprint $t){$t->id();$t->integer('student_id');$t->string('student_code');$t->string('academic_year');$t->json('data');$t->unique(['academic_year','student_code']);});
     foreach([[55876,'13141118'],[64322,'2523822']] as [$id,$code])DB::table('tb_g12_exam_record')->insert(['student_id'=>$id,'student_code'=>$code,'academic_year'=>'2025-2026','data'=>'{}']);
     expect(fn()=>app(MergeStudent13141118::class)->run(true,7))->toThrow(RuntimeException::class,'Conflicting unique');
-    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(6);
+    expect(DB::table('tb_student')->count())->toBe(2)->and(DB::table('tb_student_enrollment')->where('student_id',55876)->count())->toBe(7);
 });
 
 it('requires a responsible actor and rejects changed student identity',function(){
@@ -106,4 +106,12 @@ it('links a G12 import that only has the duplicate displayed Student ID',functio
     app(MergeStudent13141118::class)->run(true,7);
     expect(DB::table('tb_g12_exam_record')->value('student_id'))->toBe(64322)
         ->and(DB::table('tb_g12_exam_record')->value('student_code'))->toBe('2523822');
+});
+
+it('requires the seventh live enrollment and refuses a changed academic year',function(){
+    DB::table('tb_student_enrollment')->where('id',122826)->delete();
+    expect(fn()=>app(MergeStudent13141118::class)->run(true,7))->toThrow(RuntimeException::class,'Historical enrollment records differ');
+    DB::table('tb_student_enrollment')->insert(['id'=>122826,'student_id'=>55876,'academic_year_id'=>10]);
+    expect(fn()=>app(MergeStudent13141118::class)->run(true,7))->toThrow(RuntimeException::class,'Historical enrollment records differ');
+    expect(DB::table('tb_student')->count())->toBe(2)->and(Storage::disk('local')->allFiles())->toBeEmpty();
 });

@@ -22,7 +22,10 @@ final class MergeStudent13141118
             if(strtoupper(preg_replace('/\s+/',' ',trim($source->full_name_en)))!=='OEUNG KHAN THARO'||strtoupper(preg_replace('/\s+/',' ',trim($target->full_name_en)))!=='OEUNG KHUN THARO')throw new RuntimeException('Student names differ from the reviewed audit. Nothing changed.');
             if(strtolower(trim((string)$source->gender))!=='male'||strtolower(trim((string)$target->gender))!=='male')throw new RuntimeException('Student genders differ from the reviewed audit. Nothing changed.');
             $enrollments=DB::table('tb_student_enrollment')->whereIn('student_id',[$source->id,$target->id])->lockForUpdate()->get();
-            if($enrollments->where('student_id',$source->id)->pluck('id')->sort()->values()->all()!==[52823,59958,63868,75625,81927,114485])throw new RuntimeException('Historical enrollment records differ from the audit. Nothing changed.');
+            // Reviewed live audit includes enrollment 122826 (academic year key 9).
+            $reviewedHistory=[52823=>8,59958=>7,63868=>6,75625=>5,81927=>4,114485=>20,122826=>9];
+            $history=$enrollments->where('student_id',$source->id)->sortBy('id')->mapWithKeys(fn($row)=>[(int)$row->id=>(int)$row->academic_year_id])->all();
+            if($history!==$reviewedHistory)throw new RuntimeException('Historical enrollment records differ from the reviewed live audit. Nothing changed.');
             if($enrollments->where('student_id',$target->id)->pluck('id')->sort()->values()->all()!==[100008,110376])throw new RuntimeException('Retained enrollment records differ from the audit. Nothing changed.');
             if($enrollments->where('student_id',$source->id)->pluck('academic_year_id')->intersect($enrollments->where('student_id',$target->id)->pluck('academic_year_id'))->isNotEmpty())throw new RuntimeException('Overlapping academic years require review. Nothing changed.');
             $schema=Schema::getCurrentSchemaName();$plans=[];$snapshots=[];$g9=[];$embedded=[];
