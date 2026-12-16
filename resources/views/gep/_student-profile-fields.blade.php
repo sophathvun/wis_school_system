@@ -33,7 +33,7 @@
                 @foreach(['house_no'=>'House No.','street'=>'Street'] as $field=>$label)
                     <div class="gep-field"><input id="gep-form-address_{{ $field }}_{{ $lang }}" name="address_{{ $field }}_{{ $lang }}" class="form-control" placeholder=" " maxlength="{{ $field==='street'?150:100 }}" data-profile-field><label for="gep-form-address_{{ $field }}_{{ $lang }}">{{ $label }} ({{ $language }})</label></div>
                 @endforeach
-                <div class="gep-field"><textarea id="gep-form-current_address_{{ $lang }}" name="current_address_{{ $lang }}" class="form-control" placeholder=" " maxlength="2000" data-profile-field></textarea><label for="gep-form-current_address_{{ $lang }}">Current Address ({{ $language }})</label></div>
+                <div class="gep-field"><textarea id="gep-form-current_address_{{ $lang }}" name="current_address_{{ $lang }}" class="form-control {{ $lang === 'kh' ? 'school-profile-khmer' : '' }}" placeholder=" " maxlength="2000" data-profile-field></textarea><label for="gep-form-current_address_{{ $lang }}">Current Address ({{ $language }})</label></div>
             </div>
         @endforeach
     @endif

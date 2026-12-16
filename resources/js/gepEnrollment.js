@@ -13,6 +13,7 @@ import intlTelInput from 'intl-tel-input';
 import 'intl-tel-input/styles';
 import { formatGepCambodiaPhone, gepPhoneValue } from './helpers/gepEnrollmentPhone.js';
 import {gepEnrollmentFilterChain,gepEnrollmentFilterChoices} from './helpers/gepEnrollmentFilters.js';
+import {formatGepEnrollmentAddress} from './helpers/gepEnrollmentAddress.js';
 import '../css/pages/gep-enrollment.css';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -40,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const setOptions = (select, items, label, value = '') => {
         select.innerHTML = `<option value="">${select.hasAttribute('data-filter') ? esc(`All ${label}`) : ''}</option>` + items.map(item => `<option value="${esc(item.value)}"${item.flag?` data-flag="${esc(item.flag)}"`:''}${item.primary?` data-primary-label="${esc(item.primary)}" data-secondary-label="${esc(item.secondary)}"`:''}>${esc(item.label)}</option>`).join('');
+        for(const [index,item] of items.entries())for(const language of ['en','kh'])if(item[language]!=null)select.options[index+1].dataset[language]=item[language];
         select.value = String(value ?? ''); sync(select);
     };
     const assignments = (year, forForm) => options.assignments.filter(a => (!year || String(a.academic_year_id) === String(year)) && (!forForm || (a.lifecycle_status !== 'finished' && a.academic_year?.status && a.term?.status) || a.id === editing?.term_assignment_id));
@@ -53,8 +55,8 @@ document.addEventListener('DOMContentLoaded', () => {
         setOptions(get(`${prefix}term_assignment_id`),termOptions(assignments('',forForm)),'Terms');
         const campuses = forForm ? (editing ? options.editCampuses : options.createCampuses) : options.campuses;
         setOptions(get(`${prefix}campus_id`),campuses.map(c => ({value:c.id,label:c.campus_name_en})),'Campuses');
-        for (const [field,[list,label]] of Object.entries(courseOptions)) setOptions(get(`${prefix}${field}`), options[list].filter(v => !forForm || v.status || v.id === editing?.[field]).map(v => ({value:v.id,label:field==='group_id'?`${v.session_name} · ${v.group_code}`:v[label]})), field==='group_id'?'Groups':field==='class_type_id'?'Class Types':field==='level_id'?'Levels':'Classes');
-        setOptions(get(`${prefix}enrollment_status`),statusOptions(forForm?['active','pending']:['active','pending','completed','withdrawn','graduated']),'Statuses');
+        for (const [field,[list,label]] of Object.entries(courseOptions)) setOptions(get(`${prefix}${field}`), options[list].filter(v => !forForm || v.status || v.id === editing?.[field]).map(v => ({value:v.id,label:field==='group_id'?`${v.session_name} · ${v.group_code}`:(field==='level_id'&&!forForm?(v.short_name?.trim()||v[label]):v[label])})), field==='group_id'?'Groups':field==='class_type_id'?'Class Types':field==='level_id'?'Levels':'Classes');
+        setOptions(get(`${prefix}enrollment_status`),statusOptions(forForm?['active','pending']:['active','pending','completed','withdrawn','graduated']),'Statuses',forForm?'active':'');
         setOptions(get(`${prefix}payment_status`),[{value:'paid',label:'Paid'},{value:'unpaid',label:'Unpaid'},{value:'not_recorded',label:'Not Recorded'}],'Payment Statuses',forForm?'unpaid':'');
     };
     const syncFilters=()=>{
@@ -65,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setOptions(get('gep-filter-campus_id'),permitted('campus_id',options.campuses).map(c=>({value:c.id,label:c.campus_name_en})),'Campuses',values.campus_id);
         for(const field of ['level_id','class_id','class_type_id','group_id']){
             const [list,label]=courseOptions[field];
-            setOptions(get(`gep-filter-${field}`),permitted(field,options[list]).map(item=>({value:item.id,label:field==='group_id'?`${item.session_name} · ${item.group_code}`:item[label]})),{level_id:'Levels',class_id:'Classes',class_type_id:'Class Types',group_id:'Groups'}[field],values[field]);
+            setOptions(get(`gep-filter-${field}`),permitted(field,options[list]).map(item=>({value:item.id,label:field==='group_id'?`${item.session_name} · ${item.group_code}`:(field==='level_id'?(item.short_name?.trim()||item[label]):item[label])})),{level_id:'Levels',class_id:'Classes',class_type_id:'Class Types',group_id:'Groups'}[field],values[field]);
         }
         return gepEnrollmentFilterChain.some(field=>(selections[field]||'')!==(values[field]||''));
     };
@@ -88,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     fillLookupClasses();
     const cambodia=options.countries.find(c=>String(c.country_name_en).trim().toLowerCase()==='cambodia');
-    root.querySelectorAll('[data-country-select]').forEach(select=>setOptions(select,options.countries.map(c=>({value:c.id,flag:c.flag_path||(c.id===cambodia?.id?'/flags/cambodia.svg':''),primary:select.dataset.countrySelect==='nationality'?(c.nationality_name_en||c.country_name_en):'',secondary:c.nationality_name_kh||'',label:select.dataset.countrySelect==='nationality'?`${c.nationality_name_kh||''} / ${c.nationality_name_en||c.country_name_en}`:`${c.country_name_en} / ${c.country_name_kh||''}`})),'Countries'));
+    root.querySelectorAll('[data-country-select]').forEach(select=>setOptions(select,options.countries.map(c=>({value:c.id,en:c.country_name_en,kh:c.country_name_kh,flag:c.flag_path||(c.id===cambodia?.id?'/flags/cambodia.svg':''),primary:select.dataset.countrySelect==='nationality'?(c.nationality_name_en||c.country_name_en):'',secondary:c.nationality_name_kh||'',label:select.dataset.countrySelect==='nationality'?`${c.nationality_name_kh||''} / ${c.nationality_name_en||c.country_name_en}`:`${c.country_name_en} / ${c.country_name_kh||''}`})),'Countries'));
     root.querySelectorAll('[data-occupation-select]').forEach(select=>setOptions(select,options.occupations.map(o=>({value:o.id,label:`${o.occupation_name_kh||''} / ${o.occupation_name_en}`})),'Occupations'));
     setOptions(get('gep-form-existing_family_id'),options.families.map(f=>({value:f.id,label:f.label})),'GEP Families');
     root.querySelectorAll('.gep-field select').forEach(select => { pickers.set(select,setupWmiYearPicker(select,select.getAttribute('aria-label') || select.name || 'options','ti-chevron-right')); sync(select); });
@@ -167,18 +169,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 const parentId=profile[`${prefix}_${parent}_id`],control=get(`gep-form-${prefix}_${type}_id`);
                 const result=parentId?await request(`/locations?${new URLSearchParams({type,parent_id:parentId})}`,'GET',undefined,profileRequest.signal):{data:[]};
                 if(version!==profileVersion)return;
-                setOptions(control,result.data.map(v=>({value:v.id,label:`${v.name_kh||''} / ${v.name_en}`})),type,profile[`${prefix}_${type}_id`]||'');
+                setOptions(control,result.data.map(v=>({value:v.id,en:v.name_en,kh:v.name_kh,label:`${v.name_kh||''} / ${v.name_en}`})),type,profile[`${prefix}_${type}_id`]||'');
             }
         }
     };
     get('gep-form-date_of_birth').addEventListener('change',dobKhmer);
+    const updateHomeAddress=()=>{
+        const locations=Object.fromEntries(['country','province','district','commune','village'].map(type=>{
+            const select=get(`gep-form-address_${type}_id`),option=select.selectedOptions[0];
+            return [type,select.value?{en:option?.dataset.en||'',kh:option?.dataset.kh||''}:{}];
+        }));
+        const details=Object.fromEntries(['house_no_en','street_en','house_no_kh','street_kh'].map(name=>[name,get(`gep-form-address_${name}`).value]));
+        const address=formatGepEnrollmentAddress(locations,details);
+        for(const language of ['en','kh']){const field=get(`gep-form-current_address_${language}`);field.value=address[language];sync(field);field.style.height='auto';field.style.height=`${Math.max(60,field.scrollHeight)}px`;}
+    };
+    for(const name of ['house_no_en','street_en','house_no_kh','street_kh'])get(`gep-form-address_${name}`).addEventListener('input',updateHomeAddress);
+    get('gep-form-address_village_id').addEventListener('change',updateHomeAddress);
     for(const prefix of ['birth','address']){
         const types=['country','province','district','commune','village'];let locationVersion=0;
         types.slice(0,-1).forEach((type,index)=>get(`gep-form-${prefix}_${type}_id`).addEventListener('change',async()=>{
             const version=++locationVersion,profileAtRequest=profileVersion;const parentId=get(`gep-form-${prefix}_${type}_id`).value;
             types.slice(index+1).forEach(child=>{const control=get(`gep-form-${prefix}_${child}_id`);delete control.dataset.importedName;setOptions(control,[],child);});
+            if(prefix==='address')updateHomeAddress();
             if(!parentId)return;
-            try{const result=await request(`/locations?${new URLSearchParams({type:types[index+1],parent_id:parentId})}`);if(version!==locationVersion||profileAtRequest!==profileVersion)return;setOptions(get(`gep-form-${prefix}_${types[index+1]}_id`),result.data.map(v=>({value:v.id,label:`${v.name_kh||''} / ${v.name_en}`})),types[index+1]);}catch(error){showError('gep-form-error',error);}
+            try{const result=await request(`/locations?${new URLSearchParams({type:types[index+1],parent_id:parentId})}`);if(version!==locationVersion||profileAtRequest!==profileVersion)return;setOptions(get(`gep-form-${prefix}_${types[index+1]}_id`),result.data.map(v=>({value:v.id,en:v.name_en,kh:v.name_kh,label:`${v.name_kh||''} / ${v.name_en}`})),types[index+1]);}catch(error){showError('gep-form-error',error);}
         }));
     }
     get('gep-form-existing_family_id').addEventListener('change',async()=>{
@@ -225,6 +239,11 @@ document.addEventListener('DOMContentLoaded', () => {
     collapse(window.matchMedia('(max-width: 767px)').matches);
     filterToggle.addEventListener('click',() => collapse(!filterBody.hidden));
     const setSource = value => {
+        if(!editing){
+            for(const [name,status] of [['enrollment_status','active'],['payment_status','unpaid']]){
+                const control=get(`gep-form-${name}`);control.value=status;sync(control);
+            }
+        }
         photoEditor.resetPreview();
         resetProfile();get('gep-selected-gep-student-id').value='';
         clearTimeout(searchTimer);
