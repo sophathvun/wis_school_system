@@ -444,3 +444,32 @@
 .wmi-registration-modal .wmi-field-invalid .wmi-picker-trigger,
 .wmi-registration-modal .wmi-field-invalid .wmi-reference-drop{border-color:#d63939!important;box-shadow:0 0 0 2px rgb(214 57 57 / 12%)!important;}
 .wmi-registration-modal .wmi-field-error{color:#d63939;font-size:12px;line-height:1.4;margin-top:6px;width:100%;}
+
+.wmi-online-application-filters .wmi-online-filter-field.premium-form-field > .form-label {
+    top: 5px;
+    left: 20px;
+    max-width: calc(100% - 48px);
+    font-size: .62rem;
+    line-height: 1.2;
+    color: var(--tblr-primary);
+    background: transparent;
+}
+.wmi-online-application-filters .wmi-online-filter-field.premium-form-field > .form-select,
+.wmi-online-application-filters .wmi-online-filter-field.premium-form-field .wmi-picker-trigger,
+.wmi-online-application-filters .wmi-online-filter-field.premium-form-field > .input-icon > .form-control {
+    height: 44px;
+    min-height: 44px;
+    padding-top: 18px;
+    padding-bottom: 4px;
+    font-size: .78rem;
+    line-height: 1.3;
+    color: var(--tblr-body-color);
+    background-color: var(--tblr-bg-surface);
+}
+.wmi-online-application-filters .wmi-online-search-field.premium-form-field > .form-label { left: 48px; }
+.wmi-online-application-filters .wmi-online-search-field > .input-icon > .form-control { padding-left: 40px; }
+.wmi-online-application-filters .input-icon-addon { width: 40px; pointer-events: none; }
+.wmi-online-application-filters .wmi-picker-search { min-height: 34px; height: 34px; font-size: .78rem; }
+.wmi-online-application-filters .wmi-picker-option { padding: 8px 10px; font-size: .78rem; font-weight: 400; }
+.wmi-online-application-filters .wmi-picker-option > .ti:first-child { font-size: 16px; }
+.wmi-online-application-filters > div > .btn { min-height: 44px; height: 44px; font-size: .8rem; }

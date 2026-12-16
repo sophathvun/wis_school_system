@@ -16,6 +16,9 @@ setupWmiSchools();
 setupWmiRegistrations();
 setupWmiRegistrationTools();
 setupWmiOnlineSchedule();
+document.querySelectorAll('.wmi-online-application-filters select').forEach(select=>{
+    setupWmiYearPicker(select,select.id==='application-year'?'WMI Year':'Status',select.id==='application-year'?'ti-calendar':'ti-filter');
+});
 const scheduleYear=document.querySelector('[data-wmi-schedule-year]');
 if(scheduleYear){
     setupWmiYearPicker(scheduleYear,'WMI Year','ti-calendar');
