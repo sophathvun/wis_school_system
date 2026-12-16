@@ -9,14 +9,31 @@
         @if($receiptPdf)<i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>View PDF payment slip</span>@else<img src="{{ $receiptPreview }}" alt="Uploaded payment slip"><span><i class="ti ti-zoom-in" aria-hidden="true"></i> Click to view</span>@endif
     </button>
     <a class="btn btn-outline-primary btn-sm w-100 mt-2" href="{{ $receiptDownload }}"><i class="ti ti-download me-1" aria-hidden="true"></i>{{ $receiptPdf?'Download PDF':'Download JPG' }}</a>
+    @if(!empty($application->information['reference_documents']))
+    <div class="wmi-review-documents mt-3 pt-3 border-top"><h2>Attached Documents</h2>
+        @foreach($application->information['reference_documents'] as $index=>$document)
+            @php
+                $documentPdf=strtolower(pathinfo($document['path'],PATHINFO_EXTENSION))==='pdf';
+                $documentPreview=route('wmi-management.online.reference-document',[$application,$index,'preview'=>1]);
+                $documentDownload=route('wmi-management.online.reference-document',[$application,$index,...($documentPdf?[]:['format'=>'jpg'])]);
+            @endphp
+            <div class="mb-3">
+                <button type="button" class="wmi-review-slip-preview" data-bs-toggle="modal" data-bs-target="#wmiReferenceDocument{{ $index }}" aria-label="Preview {{ $document['name'] }}">
+                    @if($documentPdf)<i class="ti ti-file-type-pdf" aria-hidden="true"></i>@else<img src="{{ $documentPreview }}" alt="{{ $document['name'] }}" loading="lazy">@endif
+                    <span>{{ $document['name'] }}</span>
+                </button>
+                <a class="btn btn-outline-primary btn-sm w-100 mt-2" href="{{ $documentDownload }}"><i class="ti ti-download me-1" aria-hidden="true"></i>{{ $documentPdf?'Download PDF':'Download JPG' }}</a>
+            </div>
+        @endforeach
+    </div>
+    @endif
 </aside>
-<div class="modal fade" id="wmiPaymentSlipModal" tabindex="-1" aria-labelledby="wmiPaymentSlipTitle" aria-hidden="true" data-wmi-receipt-viewer>
-    <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h2 class="modal-title" id="wmiPaymentSlipTitle">Payment Slip</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="wmi-receipt-toolbar">
-            @unless($receiptPdf)<div class="btn-group" role="group" aria-label="Image zoom"><button class="btn btn-outline-secondary" type="button" data-receipt-zoom="out" aria-label="Zoom out"><i class="ti ti-minus"></i></button><button class="btn btn-outline-secondary" type="button" data-receipt-zoom="reset" aria-label="Fit payment slip"><span data-receipt-scale>100%</span></button><button class="btn btn-outline-secondary" type="button" data-receipt-zoom="in" aria-label="Zoom in"><i class="ti ti-plus"></i></button></div>@endunless
-            <a class="btn btn-primary ms-auto" href="{{ $receiptDownload }}"><i class="ti ti-download me-1" aria-hidden="true"></i>{{ $receiptPdf?'Download PDF':'Download JPG' }}</a>
-        </div>
-        <div class="wmi-receipt-stage" data-receipt-stage>@if($receiptPdf)<iframe src="{{ $receiptPreview }}" title="Payment slip PDF"></iframe>@else<img src="{{ $receiptPreview }}" alt="Payment slip enlarged" data-receipt-image>@endif</div>
-    </div></div>
-</div>
+@include('wmi._review-file-modal',['viewerId'=>'wmiPaymentSlipModal','viewerTitle'=>'Payment Slip'])
+@foreach($application->information['reference_documents']??[] as $index=>$document)
+    @include('wmi._review-file-modal',[
+        'viewerId'=>'wmiReferenceDocument'.$index,'viewerTitle'=>$document['name'],
+        'receiptPdf'=>strtolower(pathinfo($document['path'],PATHINFO_EXTENSION))==='pdf',
+        'receiptPreview'=>route('wmi-management.online.reference-document',[$application,$index,'preview'=>1]),
+        'receiptDownload'=>route('wmi-management.online.reference-document',[$application,$index,...(strtolower(pathinfo($document['path'],PATHINFO_EXTENSION))==='pdf'?[]:['format'=>'jpg'])]),
+    ])
+@endforeach

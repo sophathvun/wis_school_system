@@ -169,24 +169,28 @@ class WmiOnlineController
     {
         abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
         abort_unless(Storage::disk('local')->exists($application->receipt_path),404);
+        return $this->reviewFile($request,$application->receipt_path,'payment-slip');
+    }
+    private function reviewFile(Request $request,string $storedPath,string $filename)
+    {
         $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'];
         if($request->input('format')==='jpg'){
-            $path=Storage::disk('local')->path($application->receipt_path);$size=@getimagesize($path);
+            $path=Storage::disk('local')->path($storedPath);$size=@getimagesize($path);
             abort_unless($size&&$size[0]*$size[1]<=24000000,422,'This payment slip cannot be converted to JPG. Download the original file instead.');
             $image=@imagecreatefromstring(file_get_contents($path));abort_unless($image,422,'The payment slip image could not be read.');
             $jpg=imagecreatetruecolor($size[0],$size[1]);imagefill($jpg,0,0,imagecolorallocate($jpg,255,255,255));imagecopy($jpg,$image,0,0,0,0,$size[0],$size[1]);
             ob_start();imagejpeg($jpg,null,92);$bytes=ob_get_clean();imagedestroy($jpg);imagedestroy($image);
-            return response($bytes)->withHeaders($headers+['Content-Type'=>'image/jpeg','Content-Disposition'=>'attachment; filename="payment-slip.jpg"']);
+            return response($bytes)->withHeaders($headers+['Content-Type'=>'image/jpeg','Content-Disposition'=>'attachment; filename="'.$filename.'.jpg"']);
         }
-        if($request->boolean('preview'))return response()->file(Storage::disk('local')->path($application->receipt_path),$headers)->setPrivate();
-        return Storage::disk('local')->download($application->receipt_path,'payment-slip.'.pathinfo($application->receipt_path,PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+        if($request->boolean('preview'))return response()->file(Storage::disk('local')->path($storedPath),$headers)->setPrivate();
+        return Storage::disk('local')->download($storedPath,$filename.'.'.pathinfo($storedPath,PATHINFO_EXTENSION),$headers);
     }
-    public function referenceDocument(WmiOnlineApplication $application,int $index)
+    public function referenceDocument(Request $request,WmiOnlineApplication $application,int $index)
     {
         abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
         $document=$application->information['reference_documents'][$index]??null;
         abort_unless($document&&Storage::disk('local')->exists($document['path']),404);
-        return Storage::disk('local')->download($document['path'],'reference-document-'.($index+1).'.'.pathinfo($document['path'],PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+        return $this->reviewFile($request,$document['path'],'reference-document-'.($index+1));
     }
     public function review(Request $request,WmiOnlineApplication $application,WmiOnlineRegistration $service)
     {

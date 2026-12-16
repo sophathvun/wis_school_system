@@ -22,6 +22,24 @@ it('previews private receipt images inline and downloads real JPG bytes with rev
     $this->get($preview)->assertForbidden();
 });
 
+it('previews reference documents after the payment slip and downloads images as JPG',function(){
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
+    Storage::disk('local')->put('wmi-online-reference-documents/id.webp',UploadedFile::fake()->image('id.png',400,600)->getContent());
+    Storage::disk('local')->put('wmi-online-reference-documents/proof.pdf',"%PDF-1.4\nProof");
+    $application->update(['information'=>array_replace($application->information,['reference_documents'=>[
+        ['path'=>'wmi-online-reference-documents/id.webp','name'=>'Student ID'],['path'=>'wmi-online-reference-documents/proof.pdf','name'=>'Proof PDF'],
+    ]])]);
+    $url=route('wmi-management.online.reference-document',[$application,0,'format'=>'jpg']);
+    $this->get($url)->assertRedirect();$this->actingAs($this->actor);
+    $jpg=$this->get($url)->assertOk()->assertDownload('reference-document-1.jpg')->assertHeader('Content-Type','image/jpeg');
+    expect(getimagesizefromstring($jpg->getContent())['mime'])->toBe('image/jpeg');
+    $this->get(route('wmi-management.online.reference-document',[$application,0,'preview'=>1]))->assertOk()->assertHeader('Cache-Control','no-store, private');
+    $this->get(route('wmi-management.online.reference-document',[$application,1]))->assertOk()->assertDownload('reference-document-2.pdf');
+    $this->get(route('wmi-management.online.reference-document',[$application,99,'preview'=>1]))->assertNotFound();
+    $this->get(route('wmi-management.online.show',$application))->assertOk()->assertSeeInOrder(['Payment Slip','Attached Documents','Student ID','Proof PDF'])->assertSee('wmiReferenceDocument0')->assertSee('wmiReferenceDocument1');
+    $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturn(false);$this->get($url)->assertForbidden();
+});
+
 beforeEach(function(){
     $this->withoutMiddleware([\App\Http\Middleware\TrackUserPresence::class,\App\Http\Middleware\ResolveProgramWorkspace::class]);$this->withoutVite();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));

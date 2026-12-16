@@ -1,5 +1,5 @@
 export function setupWmiReceiptViewer(){
-    const modal=document.querySelector('[data-wmi-receipt-viewer]');if(!modal)return;
+    document.querySelectorAll('[data-wmi-receipt-viewer]').forEach(modal=>{
     const image=modal.querySelector('[data-receipt-image]');if(!image)return;
     const stage=modal.querySelector('[data-receipt-stage]'),label=modal.querySelector('[data-receipt-scale]');let zoom=1;
     const render=()=>{
@@ -14,4 +14,5 @@ export function setupWmiReceiptViewer(){
     }));
     modal.addEventListener('shown.bs.modal',()=>{zoom=1;render();stage.scrollTo(0,0);});image.addEventListener('load',render);
     window.addEventListener('resize',()=>{if(modal.classList.contains('show'))render();});
+    });
 }
