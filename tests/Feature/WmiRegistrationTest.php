@@ -150,6 +150,8 @@ beforeEach(function () {
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
+    (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
+    \Illuminate\Support\Facades\Schema::table('wmi_registrations',fn(\Illuminate\Database\Schema\Blueprint $table)=>$table->string('registration_channel',20)->default('staff'));
     $this->actingAs((new User(['name'=>'Registrar']))->forceFill(['id'=>1]));
     $this->year=WmiYear::create(['year'=>2026,'contest_date'=>'2026-02-07','candidates_list_date'=>'2026-01-21','exam_start'=>'09:00','exam_end'=>'10:20']);
     $this->center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Stadium','name_key'=>'stadium','location'=>'Phnom Penh']);
@@ -161,17 +163,119 @@ beforeEach(function () {
     $this->student=Student::create(['student_id'=>'001234','full_name_en'=>'WESTERN STUDENT','date_of_birth'=>'2015-01-02','gender'=>'Female','home_phone'=>'012345678']);
     $this->enrollment=StudentEnrollment::create(['student_id'=>$this->student->id,'academic_year_id'=>$this->academicYear->id,'campus_id'=>$this->campus->id,'grade_id'=>$this->grade->id,'class_id'=>$this->class->id]);
     $this->data=['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','wmi_school_id'=>$this->school->id,
-        'student_name'=>'OTHER STUDENT','date_of_birth'=>'2015-03-04','gender'=>'M','current_grade'=>'Grade 5','grade_contest'=>'5','registration_channel'=>'online'];
+        'student_name'=>'OTHER STUDENT','date_of_birth'=>'2015-03-04','gender'=>'M','current_grade'=>'Grade 5','grade_contest'=>'5','registration_channel'=>'online','phone_number'=>'012345678','telegram_number'=>'012345678',
+        'reference_documents'=>[UploadedFile::fake()->createWithContent('birth.pdf',"%PDF-1.4\nBirth certificate\n%%EOF")]];
+    \Illuminate\Support\Facades\Storage::fake('local');
 });
 
-it('registers external students without changing enrollment and allows any registrar campus or online',function () {
+it('registers an unlisted English school and reuses it when entered again',function () {
+    $data=array_replace($this->data,['wmi_school_id'=>'__other__','school_type'=>'Public','school_name_other'=>'  New   English School  ']);
+    $this->postJson(route('wmi-management.registrations.store'),$data)->assertCreated();
+    $school=WmiSchool::where('name_en','NEW ENGLISH SCHOOL')->sole();
+    expect($school->school_type)->toBe('Public')->and(WmiRegistration::sole()->wmi_school_id)->toBe($school->id);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($data,['school_name_other'=>'new english school']))->assertCreated();
+    expect(WmiSchool::count())->toBe(2)->and(WmiRegistration::where('wmi_school_id',$school->id)->count())->toBe(2);
+});
+
+it('validates unlisted schools and rolls back their creation when registration fails',function () {
+    $data=array_replace($this->data,['wmi_school_id'=>'__other__','school_type'=>'Public','school_name_other'=>'']);
+    $this->postJson(route('wmi-management.registrations.store'),$data)->assertUnprocessable()->assertJsonValidationErrors('school_name_other');
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($data,['school_name_other'=>'123']))->assertUnprocessable()->assertJsonValidationErrors('school_name_other');
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($data,['school_name_other'=>$this->school->name_en]))->assertUnprocessable()->assertJsonValidationErrors('school_type');
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($data,['school_name_other'=>'New School','student_name'=>'   ']))->assertUnprocessable();
+    expect(WmiSchool::count())->toBe(1)->and(WmiRegistration::count())->toBe(0);
+});
+
+it('registers external students without changing enrollment and preserves the registered campus on edits',function () {
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();$record=WmiRegistration::sole();
     expect($record->campus_study)->toBe('Other')->and($record->campus_registered)->toBe('Online')->and($record->wmi_id_number)->toBeNull()->and($record->enrollment_id)->toBeNull();
     $this->putJson(route('wmi-management.registrations.update',$record),array_replace($this->data,['registration_channel'=>'campus','registrar_campus_id'=>$this->otherCampus->id,'room_no'=>1,'seat_no'=>1]))->assertOk();
-    expect($record->fresh()->campus_registered)->toBe('BKK')->and(StudentEnrollment::count())->toBe(1);
+    expect($record->fresh()->campus_registered)->toBe('Online')->and($record->fresh()->registrar_campus_id)->toBeNull()->and(StudentEnrollment::count())->toBe(1);
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
         ->assertSee('OTHER STUDENT')->assertSee('Register Candidate')->assertSee('Exam At:')->assertSee('Phnom Penh')
         ->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
+});
+
+it('opens pre-registration on the latest WMI year while respecting an explicit year or all years',function(){
+    $latest=WmiYear::create(['year'=>2028]);
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    $url=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']);
+    $response=$this->get($url)->assertOk()->assertViewHas('registrations',fn($rows)=>$rows->total()===0);
+    $dom=new DOMDocument;@$dom->loadHTML($response->getContent());$xpath=new DOMXPath($dom);
+    expect($xpath->evaluate('string(//select[@id="wmiRegistrationYearFilter"]/option[@selected]/@value)'))->toBe((string)$latest->id);
+    $this->get($url.'&wmi_year_id='.$this->year->id)->assertOk()->assertViewHas('registrations',fn($rows)=>$rows->total()===1);
+    $this->get($url.'&wmi_year_id=')->assertOk()->assertViewHas('registrations',fn($rows)=>$rows->total()===1);
+    $this->get(route('wmi-management.section','preliminary-round'))->assertOk()->assertViewHas('registrations',fn($rows)=>$rows->total()===0);
+});
+
+it('requires phone and Telegram numbers for both student sources',function(){
+    foreach(['other','western'] as $source){
+        $data=array_replace($this->data,['student_source'=>$source,'enrollment_id'=>$source==='western'?$this->enrollment->id:null,'phone_number'=>'','telegram_number'=>'']);
+        $this->postJson(route('wmi-management.registrations.store'),$data)->assertUnprocessable()->assertJsonValidationErrors(['phone_number','telegram_number']);
+    }
+    expect(WmiRegistration::count())->toBe(0);
+});
+
+it('requires a document for Other School registration and accepts saved documents on edit',function(){
+    unset($this->data['reference_documents']);
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertUnprocessable()->assertJsonValidationErrors('reference_documents');
+    $this->postJson(route('wmi-management.registrations.store'),$this->data+['reference_documents'=>[]])->assertUnprocessable()->assertJsonValidationErrors('reference_documents');
+    expect(WmiRegistration::count())->toBe(0);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_source'=>'western','enrollment_id'=>$this->enrollment->id]))->assertCreated();
+    expect(WmiRegistration::sole()->reference_documents)->toBeNull();
+});
+
+it('uploads private Other School reference documents and downloads them with permission',function(){
+    unset($this->data['reference_documents']);
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $pdf="%PDF-1.4\nStudent birth certificate\n%%EOF";
+    $this->post(route('wmi-management.registrations.store'),$this->data+['school_type'=>'Private','reference_documents'=>[
+        UploadedFile::fake()->image('student-id.jpg',640,480),UploadedFile::fake()->createWithContent('birth.pdf',$pdf),
+    ]])->assertCreated();
+    $record=WmiRegistration::sole();$documents=$record->reference_documents;
+    expect($documents)->toHaveCount(2)->and($record->toArray())->not->toHaveKey('reference_documents');
+    $image=\Illuminate\Support\Facades\Storage::disk('local')->get($documents[0]['path']);
+    expect(getimagesizefromstring($image)['mime'])->toBe('image/webp')->and(strlen($image))->toBeLessThan(50000)
+        ->and(\Illuminate\Support\Facades\Storage::disk('local')->get($documents[1]['path']))->toBe($pdf);
+    $url=route('wmi-management.registrations.document',['registration'=>$record,'index'=>1]);
+    $this->get($url)->assertOk()->assertDownload('reference-document-2.pdf');
+    $this->get(route('wmi-management.registrations.document',['registration'=>$record,'index'=>99]))->assertNotFound();
+    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
+        ->assertSee('student-id.webp')->assertSee('Attached Documents')->assertDontSee($documents[0]['path']);
+    $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturn(false);
+    $this->get($url)->assertForbidden();
+});
+
+it('keeps saved documents on edit and accepts replacement files through multipart updates',function(){
+    unset($this->data['reference_documents']);
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $this->post(route('wmi-management.registrations.store'),$this->data+['reference_documents'=>[UploadedFile::fake()->image('old.png')]])->assertCreated();
+    $record=WmiRegistration::sole();$saved=$record->reference_documents;
+    $this->putJson(route('wmi-management.registrations.update',$record),$this->data+['remark'=>'Keep documents'])->assertOk();
+    expect($record->fresh()->reference_documents)->toBe($saved);
+    $this->post(route('wmi-management.registrations.update',$record),$this->data+['_method'=>'PUT','reference_documents'=>[UploadedFile::fake()->image('new.png')]])->assertOk();
+    expect($record->fresh()->reference_documents[0]['path'])->not->toBe($saved[0]['path']);
+});
+
+it('rejects a school type mismatch and invalid reference documents before storing anything',function(){
+    unset($this->data['reference_documents']);
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $this->postJson(route('wmi-management.registrations.store'),$this->data+['school_type'=>'Public','reference_documents'=>[UploadedFile::fake()->createWithContent('birth.pdf',"%PDF-1.4\nBirth certificate\n%%EOF")]])->assertUnprocessable()->assertJsonValidationErrors('wmi_school_id');
+    foreach([
+        [UploadedFile::fake()->create('bad.txt',1,'text/plain')],
+        [UploadedFile::fake()->create('large.pdf',10241,'application/pdf')],
+        array_map(fn()=>UploadedFile::fake()->image('id.png'),range(1,6)),
+    ] as $files)$this->postJson(route('wmi-management.registrations.store'),$this->data+['reference_documents'=>$files])->assertUnprocessable();
+    expect(WmiRegistration::count())->toBe(0)->and(\Illuminate\Support\Facades\Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('removes new uploaded files when saving a registration fails',function(){
+    unset($this->data['reference_documents']);
+    \Illuminate\Support\Facades\Storage::fake('local');
+    DB::statement("CREATE TRIGGER reject_registration BEFORE INSERT ON wmi_registrations BEGIN SELECT RAISE(ABORT, 'test rollback'); END");
+    $this->withoutExceptionHandling();
+    expect(fn()=>$this->post(route('wmi-management.registrations.store'),$this->data+['reference_documents'=>[UploadedFile::fake()->image('id.png')]]))->toThrow(\Illuminate\Database\QueryException::class);
+    expect(WmiRegistration::count())->toBe(0)->and(\Illuminate\Support\Facades\Storage::disk('local')->allFiles())->toBe([]);
 });
 
 it('allows grades from the DOB minimum through a higher school grade in staff registration',function(string $birth,string $school,string $contest){
@@ -248,7 +352,7 @@ it('sorts Western student choices by name A to Z before limiting search results'
     expect(collect($response->json('data'))->pluck('student_name')->all())->not->toContain('SORT ZOE');
 });
 
-it('defaults registered campus to the user campus while allowing an explicit Online registration',function(){
+it('locks registered campus to the user campus despite submitted campus or Online overrides',function(){
     DB::table('access_user_campuses')->insert([
         ['user_id'=>1,'campus_id'=>$this->campus->id,'is_primary'=>true],
         ['user_id'=>1,'campus_id'=>$this->otherCampus->id,'is_primary'=>false],
@@ -261,15 +365,18 @@ it('defaults registered campus to the user campus while allowing an explicit Onl
     auth()->user()->active_campus_id=$unassigned->id;
     $this->get($url)->assertOk()->assertViewHas('registrationDefaultCampusId',$this->campus->id);
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
-    expect(WmiRegistration::sole()->campus_registered)->toBe('Online')->and(WmiRegistration::sole()->registrar_campus_id)->toBeNull();
-    // Registering a student from STD while the user works at BKK keeps both campuses distinct.
+    $record=WmiRegistration::sole();
+    expect($record->campus_registered)->toBe('STD')->and($record->registrar_campus_id)->toBe($this->campus->id);
+    $this->putJson(route('wmi-management.registrations.update',$record),[...$this->data,'registration_channel'=>'campus','registrar_campus_id'=>$this->otherCampus->id])->assertOk();
+    expect($record->fresh()->campus_registered)->toBe('STD')->and($record->fresh()->registrar_campus_id)->toBe($this->campus->id);
+    // A submitted BKK campus cannot override the user's assigned STD campus.
     $this->postJson(route('wmi-management.registrations.store'),[...$this->data,
         'student_source'=>'western','enrollment_id'=>$this->enrollment->id,
         'registration_channel'=>'campus','registrar_campus_id'=>$this->otherCampus->id,
         'campus_study'=>'BKK',
     ])->assertCreated();
     $western=WmiRegistration::where('student_source','western')->sole();
-    expect($western->campus_registered)->toBe('BKK')->and($western->registrar_campus_id)->toBe($this->otherCampus->id)
+    expect($western->campus_registered)->toBe('STD')->and($western->registrar_campus_id)->toBe($this->campus->id)
         ->and($western->campus_study)->toBe('STD')->and($western->registered_by)->toBe(1);
 });
 

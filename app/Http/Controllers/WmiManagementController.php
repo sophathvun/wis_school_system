@@ -75,6 +75,10 @@ class WmiManagementController
             $schools=$query->paginate($pageSize==='all'?max(1,(clone $query)->count()):(int)$pageSize,['*'],'page',$pageSize==='all'?1:null)->withQueryString();
             $linkedSchoolIds=\App\Models\WmiSchool::linkedIds($schools->modelKeys());
         }
+        if($section==='preliminary-round' && $tab==='pre-registration' && !$request->query->has('wmi_year_id')){
+            $latestYearId=\App\Models\WmiYear::orderByDesc('year')->value('id');
+            if($latestYearId)$request->query->set('wmi_year_id',(string)$latestYearId);
+        }
         $registrationData=$section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true)?app(WmiRegistrationController::class)->pageData($request):[];
         if(($section==='settings'&&$tab==='online-registration')||($section==='preliminary-round'&&$tab==='online-applications'))
             $registrationData=app(WmiOnlineController::class)->pageData($request,$tab);

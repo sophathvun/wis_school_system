@@ -147,6 +147,7 @@ class WmiOnlineRegistration
                 $registration=WmiRegistration::create(collect($data)->only(['student_source','student_code','student_name','student_name_kh','date_of_birth','gender','current_grade','grade_contest','campus_study','phone_number','telegram_number','email_address','enrollment_id'])->all()+[
                     'wmi_year_id'=>$record->wmi_year_id,'wmi_exam_center_id'=>$center->id,'wmi_school_id'=>$school->id,'reference'=>'WMI-'.Str::upper((string)Str::uuid()),
                     'campus_registered'=>'Online','registrar_campus_id'=>null,'registered_by'=>null,'registration_channel'=>'online',
+                    'reference_documents'=>$data['student_source']==='other'?($data['reference_documents']??null):null,
                 ]);
                 $record->fill(['status'=>'confirmed','wmi_registration_id'=>$registration->id,'confirmed_by'=>$user->id,'confirmed_at'=>now(),'review_note'=>$note]);
             }else throw ValidationException::withMessages(['action'=>'Unknown review action.']);

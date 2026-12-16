@@ -19,6 +19,7 @@ beforeEach(function(){
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
+    (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     (require database_path('migrations/2026_12_08_000023_add_wmi_online_payment_qr.php'))->up();
     $this->receiptResult=['status'=>'receipt_like','manual_review_required'=>false,'reason'=>'receipt_text_found','sha256'=>str_repeat('f',64)];
     $this->mock(\App\Services\WmiReceiptCheck::class)->shouldReceive('inspect')->andReturnUsing(fn()=>$this->receiptResult);
@@ -58,6 +59,7 @@ it('accepts public applications privately and only creates a candidate after pay
     $this->post($url,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
     $record=WmiRegistration::sole();
     expect($record->campus_registered)->toBe('Online')->and($record->registered_by)->toBeNull()->and($record->registered_by_label)->toBe('Online Applicant')
+        ->and($record->reference_documents)->toBe($application->information['reference_documents'])
         ->and($application->fresh()->confirmed_by)->toBe($this->actor->id)->and($application->fresh()->payment_verified_by)->toBe($this->actor->id);
     $this->post($url,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
     expect(WmiRegistration::count())->toBe(1)->and($application->events()->count())->toBe(3);

@@ -718,6 +718,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::post('/wmi-management/registrations/import-ids', [\App\Http\Controllers\WmiRegistrationController::class,'importIds'])->name('wmi-management.registrations.import-ids');
     Route::post('/wmi-management/registrations/allocate', [\App\Http\Controllers\WmiRegistrationController::class,'allocate'])->name('wmi-management.registrations.allocate');
     Route::post('/wmi-management/registrations', [\App\Http\Controllers\WmiRegistrationController::class,'store'])->name('wmi-management.registrations.store');
+    Route::get('/wmi-management/registrations/{registration}/documents/{index}', [\App\Http\Controllers\WmiRegistrationController::class,'document'])->whereNumber('registration')->whereNumber('index')->name('wmi-management.registrations.document');
     Route::put('/wmi-management/registrations/{registration}', [\App\Http\Controllers\WmiRegistrationController::class,'update'])->whereNumber('registration')->name('wmi-management.registrations.update');
     Route::delete('/wmi-management/registrations/{registration}', [\App\Http\Controllers\WmiRegistrationController::class,'destroy'])->whereNumber('registration')->name('wmi-management.registrations.destroy');
     Route::post('/wmi-management/schools', [\App\Http\Controllers\WmiSchoolController::class,'store'])->name('wmi-management.schools.store');

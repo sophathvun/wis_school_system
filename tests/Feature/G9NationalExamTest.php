@@ -13,6 +13,8 @@ require_once __DIR__.'/../Fixtures/G12NationalExam.php';
 
 beforeEach(function(){
     createG12NationalSchema();Storage::fake('public');
+    Schema::create('tb_country',function(Blueprint $t){$t->id();$t->string('country_name_en');$t->string('country_name_kh')->nullable();$t->string('nationality_name_en')->nullable();$t->string('nationality_name_kh')->nullable();$t->boolean('status')->default(true);$t->timestamps();});
+    Schema::create('tb_province',function(Blueprint $t){$t->id();$t->unsignedBigInteger('country_id');$t->string('province_name_en');$t->string('province_name_kh')->nullable();$t->boolean('status')->default(true);$t->timestamps();});
     Schema::table('tb_student',function(Blueprint $t){$t->text('current_address_kh')->nullable();});
     Schema::create('tb_student_enrollment',function(Blueprint $t){$t->id();$t->unsignedBigInteger('student_id');$t->unsignedBigInteger('academic_year_id');$t->unsignedBigInteger('campus_id');});
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->softDeletes();});
@@ -36,6 +38,68 @@ beforeEach(function(){
         'room_number'=>'01','seat_number'=>'005','school_name'=>'Western International School','grade'=>'9A',
         'phone_number'=>'012345678','exam_language'=>'Khmer','semester_1'=>'89.500','semester_2'=>'90.500','eoy_average'=>'90.000'];
     foreach(G9ExamFields::GROUPS['National Examination Scores'] as $key=>$label)$this->input[$key]='42.500';
+});
+
+it('accepts multipart string versions when editing birthplace and still rejects stale edits',function(){
+    $admin=User::find(1);$id=$this->controller->save(g12Request($admin,$this->input))->getData(true)['id'];
+    $this->controller->save(g12Request($admin,array_replace($this->input,['version'=>'1','place_of_birth'=>'Kandal'])),$id);
+    expect(G9ExamCandidate::find($id)->data['place_of_birth'])->toBe('Kandal')->and(G9ExamCandidate::find($id)->version)->toBe(2);
+    try{$this->controller->save(g12Request($admin,array_replace($this->input,['version'=>'1','place_of_birth'=>'Old value'])),$id);test()->fail('Expected stale edit conflict.');}
+    catch(HttpException $error){expect($error->getStatusCode())->toBe(409);}
+    expect(G9ExamCandidate::find($id)->data['place_of_birth'])->toBe('Kandal');
+});
+
+it('provides active nationalities and birth provinces from Locations to the candidate editor',function(){
+    $country=\App\Models\Country::create(['country_name_en'=>'Cambodia','nationality_name_en'=>'Cambodian','status'=>true]);
+    \App\Models\Country::create(['country_name_en'=>'Inactive country','status'=>false]);
+    $province=\App\Models\Province::create(['country_id'=>$country->id,'province_name_en'=>'Kandal','status'=>true]);
+    \App\Models\Province::create(['country_id'=>$country->id,'province_name_en'=>'Inactive province','status'=>false]);
+    $data=$this->controller->index(g12Request(User::find(1)))->getData();
+    expect($data['nationalities']->modelKeys())->toBe([$country->id])->and($data['birthPlaces']->modelKeys())->toBe([$province->id]);
+    $html=view('g9-national-exams.candidates',$data)->render();
+    $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
+    expect($xpath->query('//select[@name="nationality"]/option[@value="Cambodian"]')->length)->toBe(1)
+        ->and($xpath->query('//select[@name="place_of_birth"]/option[@value="Kandal"]')->length)->toBe(1);
+});
+
+it('saves the selected Khmer birthplace text instead of its province ID on update',function(){
+    $country=\App\Models\Country::create(['country_name_en'=>'Cambodia','status'=>true]);
+    $province=\App\Models\Province::create(['country_id'=>$country->id,'province_name_en'=>'Battambang','province_name_kh'=>'បាត់ដំបង','status'=>true]);
+    $admin=User::find(1);
+    $html=$this->controller->index(g12Request($admin))->render();
+    $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($dom);
+    $value=$xpath->evaluate('string(//select[@name="place_of_birth"]/option[@data-en="Battambang"]/@value)');
+    expect($value)->toBe('ខេត្ត បាត់ដំបង')->not->toBe((string)$province->id);
+    $id=$this->controller->save(g12Request($admin,$this->input))->getData(true)['id'];
+    $this->controller->save(g12Request($admin,array_replace($this->input,['version'=>'1','place_of_birth'=>$value])),$id);
+    $stored=json_decode(DB::table('tb_g9_exam_candidate')->where('id',$id)->value('data'),true);
+    expect($stored['place_of_birth'])->toBe('ខេត្ត បាត់ដំបង')->not->toBe((string)$province->id);
+});
+
+it('saves the selected Khmer nationality text instead of its country ID on update',function(){
+    $country=\App\Models\Country::create(['country_name_en'=>'Cambodia','country_name_kh'=>'កម្ពុជា','nationality_name_en'=>'Cambodian','nationality_name_kh'=>'ខ្មែរ','status'=>true]);
+    $admin=User::find(1);
+    $html=$this->controller->index(g12Request($admin))->render();
+    $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($dom);
+    $value=$xpath->evaluate('string(//select[@name="nationality"]/option[@data-en="Cambodian"]/@value)');
+    expect($value)->toBe('ខ្មែរ')->not->toBe((string)$country->id);
+    $id=$this->controller->save(g12Request($admin,$this->input))->getData(true)['id'];
+    $this->controller->save(g12Request($admin,array_replace($this->input,['version'=>'1','nationality'=>$value])),$id);
+    $stored=json_decode(DB::table('tb_g9_exam_candidate')->where('id',$id)->value('data'),true);
+    expect($stored['nationality'])->toBe('ខ្មែរ')->not->toBe((string)$country->id);
+});
+
+it('formats Cambodian birth provinces with Khmer province and capital prefixes',function(){
+    $country=new \App\Models\Country(['country_name_en'=>'Cambodia']);
+    foreach([
+        ['Battambang','បាត់ដំបង','ខេត្ត បាត់ដំបង'],
+        ['Battambang','ខេត្តបាត់ដំបង','ខេត្ត បាត់ដំបង'],
+        ['Phnom Penh','ភ្នំពេញ','រាជធានី ភ្នំពេញ'],
+        ['Phnom Penh','រាជធានីភ្នំពេញ','រាជធានី ភ្នំពេញ'],
+    ] as [$en,$kh,$expected]){
+        $province=(new \App\Models\Province(['province_name_en'=>$en,'province_name_kh'=>$kh]))->setRelation('country',$country);
+        expect(G9ExamFields::birthplaceLabel($province))->toBe($expected);
+    }
 });
 
 it('marks exam attendance independently and preserves it when editing candidate details',function(){

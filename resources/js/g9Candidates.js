@@ -198,7 +198,7 @@ function initCandidates(root, filters, combos, syncFilters) {
         editor.querySelectorAll('.premium-form-field').forEach(field => {const input = field.querySelector('select,input:not([type=hidden])'); field.classList.toggle('has-value', input.tagName === 'SELECT' ? Boolean(input.selectedOptions[0]?.textContent) : Boolean(input.value));});
     };
     editor.querySelectorAll('select').forEach(select => {
-        [...select.options].forEach(option => option.dataset.en = option.textContent);
+        [...select.options].forEach(option => {if(!option.dataset.en)option.dataset.en = option.textContent;});
         editorCombos.set(select, setupStaffLocationSelect(editor, select, {labelId: select.id + 'Label', optionsId: select.id + 'Options', locationLabel: select.parentElement.querySelector('label').textContent}));
     });
     editor.querySelectorAll('input[type=date]').forEach(input => {const label = input.parentElement.querySelector('label'); const picker = enhanceSubjectTemporal(input, {onChange: syncEditor}); picker.element.querySelector('.date-picker-popup').classList.add('g9-calendar-popup'); label.htmlFor = picker.input.id; dates.set(input.name, picker);});
@@ -245,8 +245,14 @@ function initCandidates(root, filters, combos, syncFilters) {
             Object.entries(values).forEach(([name, value]) => {
                 const input = editor.elements[name];
                 if (!input || name === 'photo' || name === 'data') return;
-                if (input.tagName === 'SELECT' && ['gender','exam_language'].includes(name) && value && ![...input.options].some(option => option.value === value)) {
+                if (input.tagName === 'SELECT' && ['nationality','place_of_birth'].includes(name)) {
+                    input.querySelectorAll('[data-legacy-value]').forEach(option=>option.remove());
+                    const match=[...input.options].find(option=>[option.value,option.dataset.en,option.dataset.kh,option.dataset.locationName].some(label=>label&&label.trim().toLocaleLowerCase()===String(value||'').trim().toLocaleLowerCase()));
+                    if(match){input.value=match.value;return;}
+                }
+                if (input.tagName === 'SELECT' && ['gender','exam_language','nationality','place_of_birth'].includes(name) && value && ![...input.options].some(option => option.value === value)) {
                     const option = new Option(value, value); option.dataset.en = value; input.add(option);
+                    if(['nationality','place_of_birth'].includes(name))option.dataset.legacyValue='';
                 }
                 input.value = value ?? '';
             });

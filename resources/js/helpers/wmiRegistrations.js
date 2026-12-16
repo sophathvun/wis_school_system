@@ -3,14 +3,51 @@ import {setupWmiYearPicker} from './wmiYearPicker.js';
 import {setupWmiRegistrationFilters} from './wmiRegistrationFilters.js';
 import {setupWmiBirthDate} from './wmiBirthDate.js';
 import {setupWmiContestEligibility} from './wmiContestEligibility.js';
+import {setupWmiRegistrationDocuments} from './wmiRegistrationDocuments.js';
+import Swal from 'sweetalert2';
 
 export function setupWmiRegistrations() {
     const root=document.querySelector('[data-wmi-registrations]');if(!root)return;
     const element=document.getElementById('wmiRegistrationModal'),form=element.querySelector('form'),modal=bootstrap.Modal.getOrCreateInstance(element);
     const error=form.querySelector('[data-registration-error]'),save=form.querySelector('[data-registration-save]');
     const token=document.querySelector('meta[name="csrf-token"]')?.content;
+    form.noValidate=true;
+    let validationShown=false;
+    const clearFieldErrors=()=>{
+        form.querySelectorAll('[data-registration-field-error]').forEach(message=>message.remove());
+        form.querySelectorAll('.wmi-field-invalid').forEach(field=>field.classList.remove('wmi-field-invalid'));
+        form.querySelectorAll('[data-registration-invalid]').forEach(input=>{input.removeAttribute('aria-invalid');input.removeAttribute('data-registration-invalid');});
+    };
+    const fieldError=(input,message)=>{
+        if(!input)return;
+        const field=input.closest('.wmi-modal-field')||input.closest('[data-registration-documents]')?.querySelector('.wmi-registration-card-body');
+        if(!field)return;
+        field.classList.add('wmi-field-invalid');input.setAttribute('aria-invalid','true');input.dataset.registrationInvalid='';
+        const hint=document.createElement('div');hint.className='wmi-field-error';hint.dataset.registrationFieldError='';hint.setAttribute('role','alert');hint.textContent=message;field.append(hint);
+    };
+    const validateFields=()=>{
+        clearFieldErrors();const invalid=[];
+        for(const input of form.elements){
+            if(!input.willValidate||input.validity.valid)continue;
+            const label=(input.labels?.[0]?.textContent||input.getAttribute('aria-label')||input.name||'This field').replace(/\*/g,'').trim();
+            const message=input.validity.valueMissing?`${label} is required.`:input.validationMessage;
+            fieldError(input,message);invalid.push(input);
+        }
+        if(form.elements.student_source.value==='western'&&!form.elements.enrollment_id.value){
+            const input=document.getElementById('wmiRegStudent');fieldError(input,'Select a Western student.');invalid.push(input);
+        }
+        return invalid;
+    };
+    const showValidation=async(invalid)=>{
+        await Swal.fire({icon:'warning',title:'Please complete the required information',text:'Check the fields marked in red and attach the required documents.',confirmButtonText:'Review Fields'});
+        const first=invalid[0],field=first?.closest('.wmi-modal-field')||first?.closest('[data-registration-documents]');
+        field?.scrollIntoView({block:'center',behavior:'smooth'});
+        const focus=field?.querySelector('.wmi-picker-trigger:not(:disabled),input:not([type="hidden"]):not(.visually-hidden):not(:disabled),[data-registration-document-drop]');focus?.focus({preventScroll:true});
+    };
+    ['input','change','wmi-documents-updated'].forEach(type=>form.addEventListener(type,()=>{if(validationShown)validateFields();}));
     const fields=['wmi_year_id','wmi_exam_center_id','student_source','enrollment_id','wmi_school_id','student_name','student_name_kh','date_of_birth','gender','current_grade','grade_contest','campus_study','phone_number','telegram_number','email_address','remark'];
     const birthDate=setupWmiBirthDate(form);
+    const documents=setupWmiRegistrationDocuments(form);
     const pickers=new Map();
     document.querySelectorAll('.wmi-registration-modal [data-registration-picker]').forEach(select=>pickers.set(select,setupWmiYearPicker(select,select.dataset.registrationPicker)));
     const studentSelect=document.getElementById('wmiRegStudent');
@@ -25,14 +62,34 @@ export function setupWmiRegistrations() {
     const syncTelegram=()=>{if(samePhone.checked)telegram.value=phone.value;telegram.readOnly=samePhone.checked;sync();};
     samePhone.addEventListener('change',syncTelegram);
     phone.addEventListener('input',syncTelegram);phone.addEventListener('change',syncTelegram);
-    const syncSchoolType=()=>{document.getElementById('wmiRegSchoolType').value=form.elements.wmi_school_id.selectedOptions[0]?.dataset.schoolType||'';sync();};
-    form.elements.wmi_school_id.addEventListener('change',syncSchoolType);
+    const schoolType=form.elements.school_type,schoolSelect=form.elements.wmi_school_id;
+    const otherSchoolName=form.elements.school_name_other;
+    otherSchoolName.addEventListener('input',()=>{
+        const start=otherSchoolName.selectionStart,end=otherSchoolName.selectionEnd;
+        otherSchoolName.value=otherSchoolName.value.toUpperCase();
+        otherSchoolName.setSelectionRange(start,end);
+    });
+    const syncOtherSchool=()=>{
+        const other=form.elements.student_source.value==='other'&&schoolSelect.value==='__other__';
+        otherSchoolName.closest('[data-school-name-other]').hidden=!other;
+        otherSchoolName.disabled=!other;otherSchoolName.required=other;
+    };
+    schoolSelect.addEventListener('change',syncOtherSchool);
+    const defaultSchoolType=()=>schoolType.options[0]?.value||'';
+    const filterSchools=()=>{
+        for(const option of schoolSelect.options){const hidden=!!option.value&&option.value!=='__other__'&&option.dataset.schoolType!==schoolType.value;option.hidden=hidden;option.disabled=hidden;}
+        if(schoolSelect.selectedOptions[0]?.disabled)schoolSelect.value='';
+        syncOtherSchool();
+        pickers.get(schoolSelect).sync();pickers.get(schoolSelect).refresh();sync();
+    };
+    schoolType.addEventListener('change',filterSchools);
     document.querySelectorAll('.wmi-registration-modal').forEach(modal=>{modal.addEventListener('input',sync);modal.addEventListener('change',sync);modal.addEventListener('shown.bs.modal',sync);});
     const request=async(url,method,payload)=>{
         const multipart=payload instanceof FormData;
-        const response=await fetch(url,{method,headers:{Accept:'application/json','X-CSRF-TOKEN':token,...(multipart?{}:{'Content-Type':'application/json'})},body:multipart?payload:JSON.stringify(payload)});
+        if(multipart&&method==='PUT')payload.set('_method','PUT');
+        const response=await fetch(url,{method:multipart?'POST':method,headers:{Accept:'application/json','X-CSRF-TOKEN':token,...(multipart?{}:{'Content-Type':'application/json'})},body:multipart?payload:JSON.stringify(payload)});
         const data=await response.json().catch(()=>({message:'Request failed. Refresh the page and try again.'}));
-        if(!response.ok)throw Error(Object.values(data.errors||{}).flat().join('\n')||data.message);return data;
+        if(!response.ok){const error=Error(Object.values(data.errors||{}).flat().join('\n')||data.message);error.fields=data.errors;throw error;}return data;
     };
     const filterYear=setupWmiRegistrationFilters(root);
     let editing=null,busy=false,searchController=null,searchTimer=null,searchVersion=0;
@@ -55,7 +112,8 @@ export function setupWmiRegistrations() {
         form.elements.gender.disabled=western;form.elements.wmi_school_id.disabled=western;form.elements.wmi_school_id.required=!western;
         form.elements.student_name.required=!western;form.elements.current_grade.required=!western;form.elements.gender.required=!western;
         birthDate.sync(western);
-        if(!western)form.elements.campus_study.value='Other';syncSchoolType();syncTelegram();sync();
+        schoolType.disabled=western;schoolType.required=!western;documents.setSource(!western);
+        if(!western)form.elements.campus_study.value='Other';filterSchools();syncTelegram();sync();
     };
     const examAt=document.getElementById('wmiRegExamAt'),centerSelect=form.elements.wmi_exam_center_id;
     const centerDisplay=document.getElementById('wmiRegCenterDisplay');
@@ -140,12 +198,15 @@ export function setupWmiRegistrations() {
         await loadClasses();search();
     }));
     form.querySelectorAll('[name="student_source"]').forEach(radio=>radio.addEventListener('change',()=>{
+        documents.reset();schoolType.value=defaultSchoolType();otherSchoolName.value='';
         resetSearch();samePhone.checked=false;['enrollment_id','student_name','student_name_kh','date_of_birth','gender','current_grade','campus_study','phone_number','telegram_number','email_address','wmi_school_id'].forEach(key=>{form.elements[key].value='';});sourceState();
         eligibility.reset();eligibility.refresh();
     }));
     const open=(record=null)=>{
-        if(busy)return;form.reset();resetSearch();loadClasses();editing=record?.id||null;error.hidden=true;
+        if(busy)return;validationShown=false;clearFieldErrors();form.reset();resetSearch();loadClasses();editing=record?.id||null;error.hidden=true;
         fields.forEach(key=>{if(key!=='student_source')form.elements[key].value=record?.[key]??'';});
+        schoolType.value=schoolSelect.selectedOptions[0]?.dataset.schoolType||defaultSchoolType();
+        documents.reset(record?.reference_documents||[]);
         samePhone.checked=Boolean(phone.value&&phone.value===telegram.value);
         form.querySelector(`[name="student_source"][value="${record?.student_source||'western'}"]`).checked=true;
         if(!record){
@@ -170,13 +231,22 @@ export function setupWmiRegistrations() {
     }));
     element.addEventListener('hide.bs.modal',event=>{if(busy)event.preventDefault();else resetSearch();});
     form.addEventListener('submit',async event=>{
-        event.preventDefault();if(busy||!form.reportValidity())return;
+        event.preventDefault();if(busy)return;
+        validationShown=true;const invalid=validateFields();if(invalid.length){await showValidation(invalid);return;}
         if(source()==='western'&&!form.elements.enrollment_id.value){error.textContent='Select a student from Student Enrollments.';error.hidden=false;return;}
-        const payload=Object.fromEntries(fields.map(key=>[key,form.elements[key].value||null]));
-        payload.registration_channel=registrar.value==='online'?'online':'campus';payload.registrar_campus_id=registrar.value==='online'?null:registrar.value;
+        const payload=new FormData();fields.forEach(key=>payload.set(key,form.elements[key].value||''));
+        payload.set('registration_channel',registrar.value==='online'?'online':'campus');payload.set('registrar_campus_id',registrar.value==='online'?'':registrar.value);
+        if(source()==='other')payload.set('school_type',schoolType.value);
+        if(source()==='other'&&schoolSelect.value==='__other__')payload.set('school_name_other',otherSchoolName.value);
+        documents.files().forEach(file=>payload.append('reference_documents[]',file));
         busy=true;save.disabled=true;error.hidden=true;
         try{const result=await request(root.dataset.saveUrl+(editing?`/${editing}`:''),editing?'PUT':'POST',payload);busy=false;modal.hide();await showSuccess(result.message);window.location.reload();}
-        catch(problem){error.textContent=problem.message;error.hidden=false;error.scrollIntoView({block:'nearest'});}finally{busy=false;save.disabled=false;}
+        catch(problem){
+            error.textContent=problem.message;error.hidden=false;
+            if(problem.fields){clearFieldErrors();const invalid=[];for(const [name,messages] of Object.entries(problem.fields)){const input=form.elements.namedItem(name.split('.')[0])||form.elements.namedItem(`${name.split('.')[0]}[]`);if(input){fieldError(input,messages.join(' '));invalid.push(input);}}await showValidation(invalid);}
+            else{await showError('Registration could not be saved',problem.message);error.scrollIntoView({block:'nearest'});}
+        }finally{busy=false;save.disabled=false;}
     });
     sync();
+    element.addEventListener('hidden.bs.modal',()=>documents.reset());
 }

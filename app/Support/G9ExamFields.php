@@ -4,6 +4,16 @@ namespace App\Support;
 
 class G9ExamFields
 {
+    public static function birthplaceLabel(\App\Models\Province $province): string
+    {
+        $kh=trim((string)$province->province_name_kh);
+        if($kh==='')return $province->province_name_en;
+        if(preg_match('/^(រាជធានី|ខេត្ត)[\s\x{200B}\x{FEFF}]*[:៖]?[\s\x{200B}\x{FEFF}]*(.+)$/u',$kh,$parts))return $parts[1].' '.trim($parts[2]);
+        if(strcasecmp(trim((string)$province->province_name_en),'Phnom Penh')===0||$kh==='ភ្នំពេញ')return 'រាជធានី '.$kh;
+        if(strcasecmp(trim((string)$province->country?->country_name_en),'Cambodia')===0||str_contains((string)$province->country?->country_name_kh,'កម្ពុជា'))return 'ខេត្ត '.$kh;
+        return $kh;
+    }
+
     public const GROUPS = [
         'Student Information' => [
             'academic_year_id'=>'Academic Year', 'student_code'=>'Student ID', 'name_kh'=>'Student Name Khmer',

@@ -93,15 +93,24 @@
                         <fieldset class="g9-editor-section"><legend>{{ $section }}</legend><div class="g9-editor-grid">
                             @foreach($items as $name => $label)
                                 @php($required = in_array($name, ['academic_year_id','campus_id','student_code','name_en']))
-                                <div class="premium-form-field {{ in_array($name,['academic_year_id','campus_id','gender','exam_language']) ? 'staff-form-field' : '' }}">
+                                <div class="premium-form-field {{ in_array($name,['academic_year_id','campus_id','gender','exam_language','nationality','place_of_birth']) ? 'staff-form-field' : '' }}">
                                     <label class="form-label" for="g9Field-{{ $name }}">{{ $label }}{{ $required ? ' *' : '' }}</label>
-                                    @if(in_array($name,['academic_year_id','campus_id','gender','exam_language']))
+                                    @if(in_array($name,['academic_year_id','campus_id','gender','exam_language','nationality','place_of_birth']))
                                         <select class="form-select" id="g9Field-{{ $name }}" name="{{ $name }}" @required($required)>
                                             <option value="">Select {{ strtolower($label) }}</option>
                                             @if($name === 'academic_year_id')
                                                 @foreach($years as $year)<option value="{{ $year->id }}">{{ $year->academic_year }}</option>@endforeach
                                             @elseif($name === 'campus_id')
                                                 @foreach($campuses as $campus)<option value="{{ $campus->id }}">{{ $campus->campus_name_en }}</option>@endforeach
+                                            @elseif($name === 'nationality')
+                                                @foreach($nationalities as $country)
+                                                    <option value="{{ $country->nationality_name_kh ?: ($country->nationality_name_en ?: $country->country_name_en) }}" data-en="{{ $country->nationality_name_en ?: $country->country_name_en }}" data-kh="{{ $country->nationality_name_kh ?: $country->country_name_kh }}">{{ $country->nationality_name_kh ?: $country->country_name_kh }} / {{ $country->nationality_name_en ?: $country->country_name_en }}</option>
+                                                @endforeach
+                                            @elseif($name === 'place_of_birth')
+                                                @foreach($birthPlaces as $province)
+                                                    @php($birthplaceLabel = \App\Support\G9ExamFields::birthplaceLabel($province))
+                                                    <option value="{{ $birthplaceLabel }}" data-en="{{ $province->province_name_en }}" data-kh="{{ $birthplaceLabel }}" data-location-name="{{ $province->province_name_kh }}">{{ $birthplaceLabel }} / {{ $province->province_name_en }} ({{ $province->country?->country_name_en }})</option>
+                                                @endforeach
                                             @else
                                                 @foreach($name === 'gender' ? ['Male','Female'] : ['Khmer','English'] as $option)<option>{{ $option }}</option>@endforeach
                                             @endif

@@ -23,6 +23,8 @@ class G9NationalExamController
         return view('g9-national-exams.candidates',['years'=>AcademicYear::orderByDesc('academic_year')->get(),
             'filterYears'=>AcademicYear::whereIn('id',G9ExamCandidate::whereIn('campus_id',$this->campuses($request))->select('academic_year_id'))->orderByDesc('academic_year')->get(),
             'campuses'=>SchoolInfo::whereIn('id',$this->campuses($request))->orderBy('campus_name_en')->get(),
+            'nationalities'=>\App\Models\Country::where('status',1)->orderBy('nationality_name_en')->get(),
+            'birthPlaces'=>\App\Models\Province::where('status',1)->with('country')->orderBy('province_name_en')->get(),
             'fields'=>G9ExamFields::GROUPS,
             'reportFormats'=>collect(['print','excel','pdf'])->filter(fn($format)=>G9NationalExamPermissions::allows($request->user(),$format))->values()->all(),
             'reportTypes'=>collect(G9NationalExamPermissions::REPORTS)->filter(fn($type)=>G9NationalExamPermissions::allows($request->user(),'report-'.$type))->values()->all(),
@@ -132,7 +134,7 @@ class G9NationalExamController
             $result=DB::transaction(function()use($request,$candidate,$input,$photo,$action){
                 DB::table('tb_academic_year')->where('id',$input['academic_year_id'])->lockForUpdate()->first();
                 $record=$candidate?G9ExamCandidate::lockForUpdate()->findOrFail($candidate):new G9ExamCandidate();
-                if($candidate){abort_unless(in_array($record->campus_id,$this->campuses($request,'edit'),true),403);abort_if($record->version!==($input['version']??0),409,'This record changed. Reopen it before saving.');}
+                if($candidate){abort_unless(in_array($record->campus_id,$this->campuses($request,'edit'),true),403);abort_if($record->version!==(int)($input['version']??0),409,'This record changed. Reopen it before saving.');}
                 if(G9ExamCandidate::where('academic_year_id',$input['academic_year_id'])->where('student_code',$input['student_code'])->when($candidate,fn($q)=>$q->where('id','!=',$candidate))->exists())throw ValidationException::withMessages(['student_code'=>'This student already has a G9 record for the academic year.']);
                 $before=$record->exists?$record->toArray():null;$details=$input;
                 foreach(['academic_year_id','campus_id','student_code','name_kh','name_en','version','photo'] as $key)unset($details[$key]);

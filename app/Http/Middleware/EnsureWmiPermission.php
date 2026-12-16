@@ -15,6 +15,7 @@ class EnsureWmiPermission
             'registrations.store'=>'preliminary-round.pre-registration.create',
             'registrations.update'=>'preliminary-round.pre-registration.update',
             'registrations.destroy'=>'preliminary-round.pre-registration.delete',
+            'registrations.document'=>'preliminary-round.pre-registration',
             'registrations.export'=>'import-export.export-candidates','registrations.import-ids'=>'import-export.import-ids',
             'students.import','students.template'=>'import-export.import-students',
             'students.export'=>'import-export.export-students',

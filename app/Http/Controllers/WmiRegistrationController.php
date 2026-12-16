@@ -13,6 +13,16 @@ class WmiRegistrationController
 {
     public const GRADES=['K','1','2','3','4','5','6','7','8','9','10','11','12'];
 
+    private function registrationCampusId(Request $request): ?int
+    {
+        $user=$request->user();
+        $id=$user?->campuses()->where('tb_school_info.status',1)
+            ->orderByPivot('is_primary','desc')->orderBy('tb_school_info.id')->value('tb_school_info.id');
+        if(!$id && $user?->staff_profile_id)$id=SchoolInfo::where('status',1)->whereKey($user->staffProfile?->primary_campus_id)->value('id');
+        if(!$id)$id=SchoolInfo::where('status',1)->whereKey($user?->active_campus_id)->value('id');
+        return $id?(int)$id:null;
+    }
+
     public function query(Request $request)
     {
         $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id'],'wmi_exam_center_id'=>['nullable','integer','exists:wmi_exam_centers,id'],
@@ -41,13 +51,9 @@ class WmiRegistrationController
         $query=$this->query($request);$size=(string)($request->query('per_page')??'15');
         if($request->query('tab')==='candidates' && !$request->filled('wmi_year_id'))$query->whereRaw('1 = 0');
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
-        $user=$request->user();
         // Registration belongs to the user's assigned campus, even when a global
         // user previously selected another campus while browsing the system.
-        $defaultCampusId=$user?->campuses()->where('tb_school_info.status',1)
-            ->orderByPivot('is_primary','desc')->orderBy('tb_school_info.id')->value('tb_school_info.id');
-        if(!$defaultCampusId && $user?->staff_profile_id)$defaultCampusId=$campuses->firstWhere('id',(int)$user->staffProfile?->primary_campus_id)?->id;
-        if(!$defaultCampusId)$defaultCampusId=$campuses->firstWhere('id',(int)$user?->active_campus_id)?->id;
+        $defaultCampusId=$this->registrationCampusId($request);
         $summary=(clone $query)->reorder()->selectRaw('COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated')->first();
         $candidateFilters=[];
         if($request->query('tab')==='candidates'){
@@ -143,19 +149,38 @@ class WmiRegistrationController
 
     private function validated(Request $request,?WmiRegistration $record=null): array
     {
+        $campusId=$record?$record->registrar_campus_id:$this->registrationCampusId($request);
+        $request->merge(['registration_channel'=>$campusId?'campus':'online','registrar_campus_id'=>$campusId]);
+        $otherSchool=$request->input('student_source')==='other'&&$request->input('wmi_school_id')==='__other__';
         $data=$request->validate([
             'wmi_year_id'=>['required','integer','exists:wmi_years,id'],
             'wmi_exam_center_id'=>['required','integer',Rule::exists('wmi_exam_centers','id')->where('wmi_year_id',$request->input('wmi_year_id'))],
             'student_source'=>['required','in:western,other'],'enrollment_id'=>['nullable','required_if:student_source,western','integer','exists:tb_student_enrollment,id'],
-            'wmi_school_id'=>['nullable','required_if:student_source,other','integer','exists:wmi_schools,id'],
+            'wmi_school_id'=>['nullable','required_if:student_source,other',...($otherSchool?['in:__other__']:['integer','exists:wmi_schools,id'])],
+            'school_name_other'=>['exclude_unless:wmi_school_id,__other__','required','string','max:255'],
+            'school_type'=>[$otherSchool?'required':'sometimes','nullable',Rule::in(['Private','Public'])],
+            'reference_documents'=>['exclude_unless:student_source,other',($record?->reference_documents?'nullable':'required'),'array','min:1','max:5'],
+            'reference_documents.*'=>['file','mimes:jpg,jpeg,png,webp,pdf','max:10240'],
             'student_name'=>['nullable','required_if:student_source,other','string','max:255'],'student_name_kh'=>['nullable','string','max:255'],
             'date_of_birth'=>['nullable','date_format:Y-m-d',Rule::when($request->input('student_source')==='other', 'before_or_equal:'.now('Asia/Phnom_Penh')->subYearsNoOverflow(3)->format('Y-m-d'), 'before_or_equal:today')],'gender'=>['nullable','required_if:student_source,other','in:M,F'],
             'current_grade'=>['nullable','required_if:student_source,other','string','max:100'],'grade_contest'=>['required',Rule::in(self::GRADES)],
             'registration_channel'=>['required','in:campus,online'],'registrar_campus_id'=>['nullable','required_if:registration_channel,campus','integer','exists:tb_school_info,id'],
-            'phone_number'=>['nullable','string','max:40'],'telegram_number'=>['nullable','string','max:40'],'email_address'=>['nullable','email','max:255'],
+            'phone_number'=>['required','string','max:40'],'telegram_number'=>['required','string','max:40'],'email_address'=>['nullable','email','max:255'],
             'room_no'=>['nullable','required_with:seat_no','integer','min:1','max:9999'],'seat_no'=>['nullable','required_with:room_no','integer','min:1','max:9999'],
             'remark'=>['nullable','string','max:2000'],
         ], ['date_of_birth.before_or_equal'=>$request->input('student_source')==='other'?'The student must be at least 3 years old.':'The date of birth cannot be in the future.']);
+        if($otherSchool){
+            $name=preg_replace('/\s+/u',' ',trim($data['school_name_other']));
+            if(!preg_match("/^[A-Za-z0-9 .,\x{2019}'&()\/#:+\x{2013}\x{2014}-]+$/u",$name)||!preg_match('/[A-Za-z]/',$name))
+                throw ValidationException::withMessages(['school_name_other'=>'Enter the school name in English letters.']);
+            $name=strtoupper($name);
+            $school=WmiSchool::whereRaw('UPPER(TRIM(name_en)) = ?',[$name])->first();
+            if($school&&$school->school_type!==$data['school_type'])throw ValidationException::withMessages(['school_type'=>'This school is already assigned under a different School Type. Please select the matching type.']);
+            $school??=WmiSchool::firstOrCreate(['name_key'=>hash('sha256',mb_strtolower($name))],['name_en'=>$name,'school_type'=>$data['school_type']]);
+            $data['wmi_school_id']=$school->id;
+        }
+        if($data['student_source']==='other'&&!empty($data['school_type'])&&!WmiSchool::whereKey($data['wmi_school_id'])->where('school_type',$data['school_type'])->exists())throw ValidationException::withMessages(['wmi_school_id'=>'Choose a school matching the selected School Type.']);
+        unset($data['school_type'],$data['school_name_other'],$data['reference_documents']);
         if($record && (int)$data['wmi_year_id']!==(int)$record->wmi_year_id) throw ValidationException::withMessages(['wmi_year_id'=>'The registration year cannot be changed. Create a separate registration for another WMI year.']);
         if($request->filled('room_no')||$request->filled('seat_no')||($record&&($record->room_no||$record->seat_no)&&($request->has('room_no')||$request->has('seat_no'))))
             abort_unless(\App\Support\WmiPermissions::current('settings.room-seats.assign'),403,'Room and seat changes require Assign Rooms and Seats permission.');
@@ -178,6 +203,7 @@ class WmiRegistrationController
         app(\App\Services\WmiContestEligibility::class)->validate(WmiYear::findOrFail($data['wmi_year_id']),$data);
         if($data['registration_channel']==='online'){$data['registrar_campus_id']=null;$data['campus_registered']='Online';}
         else $data['campus_registered']=SchoolInfo::findOrFail($data['registrar_campus_id'])->campus_name_en;
+        if($record)$data['campus_registered']=$record->campus_registered;
         unset($data['registration_channel']);
         if(!empty($data['room_no'])) validator($data,['seat_no'=>[Rule::unique('wmi_registrations')->where('wmi_exam_center_id',$data['wmi_exam_center_id'])->where('room_no',$data['room_no'])->ignore($record?->id)]],['seat_no.unique'=>'This room and seat are already assigned at the selected exam center.'])->validate();
         return $data;
@@ -185,13 +211,38 @@ class WmiRegistrationController
 
     public function store(Request $request)
     {
-        DB::transaction(function() use($request){$data=$this->validated($request);WmiRegistration::create($data+['reference'=>'WMI-'.Str::upper((string)Str::uuid()),'registered_by'=>$request->user()->id]);});
+        $documents=[];
+        try{DB::transaction(function() use($request,&$documents){
+            $data=$this->validated($request);
+            if($data['student_source']==='other'&&$request->hasFile('reference_documents')){
+                $documents=app(\App\Services\WmiRegistrationDocuments::class)->store($request->file('reference_documents'));
+                $data['reference_documents']=$documents;
+            }
+            WmiRegistration::create($data+['reference'=>'WMI-'.Str::upper((string)Str::uuid()),'registered_by'=>$request->user()->id]);
+        });}catch(\Throwable $error){\Illuminate\Support\Facades\Storage::disk('local')->delete(array_column($documents,'path'));throw $error;}
         return response()->json(['message'=>'Candidate registered successfully.'],201);
     }
     public function update(Request $request,WmiRegistration $registration)
     {
-        DB::transaction(function() use($request,$registration){$record=WmiRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();$record->update($this->validated($request,$record));});
+        $documents=[];
+        try{DB::transaction(function() use($request,$registration,&$documents){
+            $record=WmiRegistration::whereKey($registration->id)->lockForUpdate()->firstOrFail();$data=$this->validated($request,$record);
+            if($data['student_source']==='other'&&$request->hasFile('reference_documents')){
+                $documents=app(\App\Services\WmiRegistrationDocuments::class)->store($request->file('reference_documents'));
+                $data['reference_documents']=$documents;
+            }
+            $record->update($data);
+        });}catch(\Throwable $error){\Illuminate\Support\Facades\Storage::disk('local')->delete(array_column($documents,'path'));throw $error;}
         return response()->json(['message'=>'Registration updated successfully.']);
+    }
+
+    public function document(WmiRegistration $registration,int $index)
+    {
+        $document=$registration->reference_documents[$index]??null;
+        abort_unless($document&&isset($document['path']),404);
+        $path=$document['path'];
+        abort_unless(preg_match('~^(?:wmi-registration-reference-documents|wmi-online-reference-documents)/[a-f0-9-]+\.(?:pdf|webp)$~D',$path)&&\Illuminate\Support\Facades\Storage::disk('local')->exists($path),404);
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($path,'reference-document-'.($index+1).'.'.pathinfo($path,PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
 
     public function destroy(WmiRegistration $registration)

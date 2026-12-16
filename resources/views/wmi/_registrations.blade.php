@@ -24,6 +24,7 @@
         <div class="table-responsive wmi-registration-table-wrap"><table class="table table-vcenter mb-0 wmi-registration-table"><thead><tr><th class="wmi-list-number">No.</th><th>Student Name</th><th>Contact Info</th><th>Study Information</th><th>Registration</th><th class="wmi-list-action">Action</th></tr></thead><tbody>
             @forelse($registrations as $record)
                 @php($payload=array_merge($record->only(['id','wmi_year_id','wmi_exam_center_id','student_source','enrollment_id','student_code','student_name','student_name_kh','gender','current_grade','grade_contest','campus_study','registrar_campus_id','wmi_school_id','phone_number','telegram_number','email_address','room_no','seat_no','remark']),['date_of_birth'=>$record->date_of_birth?->format('Y-m-d'),'registration_channel'=>$record->registrar_campus_id?'campus':'online']))
+                @php($payload['reference_documents']=$record->referenceDocumentLinks())
                 <tr>
                     <td data-label="No."><span class="wmi-year-number">{{ $registrations->firstItem()+$loop->index }}</span></td>
                     <td data-label="Student Name">
@@ -40,6 +41,7 @@
                     <td data-label="Study Information">
                         <strong>{{ $record->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$record->school?->name_en }}</strong>
                         <div class="wmi-list-line"><span class="wmi-list-label">School Type:</span> {{ $record->school?->school_type??'Private' }}</div>
+                        @foreach($payload['reference_documents'] as $document)<div class="wmi-list-line"><a href="{{ $document['url'] }}" target="_blank" rel="noopener"><i class="ti ti-paperclip" aria-hidden="true"></i> {{ $document['name'] }}</a></div>@endforeach
                         <div class="wmi-list-inline"><span><span class="wmi-list-label">Campus:</span> {{ $record->campus_study }}</span><span><span class="wmi-list-label">Grade:</span> {{ $record->current_grade }}</span></div>
                     </td>
                     <td data-label="Registration">
