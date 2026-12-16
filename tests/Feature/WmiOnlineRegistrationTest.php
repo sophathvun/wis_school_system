@@ -40,6 +40,22 @@ it('previews reference documents after the payment slip and downloads images as 
     $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturn(false);$this->get($url)->assertForbidden();
 });
 
+it('clears pending receipt warnings after payment verification and labels confirmed applications View',function(){
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
+    $application->update(['information'=>array_replace($application->information,['receipt_check'=>['manual_review_requested'=>true]])]);
+    $this->actingAs($this->actor);
+    $list=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]);
+    $detail=route('wmi-management.online.show',$application);$review=route('wmi-management.online.review',$application);
+    $this->get($list)->assertOk()->assertSee('Receipt needs review')->assertSee('>Review</a>',false);
+    $this->get($detail)->assertOk()->assertSee('Receipt Requires Manual Review');
+    $this->post($review,['stage'=>'accountant','action'=>'verify'])->assertRedirect();
+    $this->get($list)->assertOk()->assertDontSee('Receipt needs review')->assertSee('>Review</a>',false);
+    $this->post($review,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
+    $this->get($list)->assertOk()->assertSee('Confirmed')->assertDontSee('Receipt needs review')->assertSee('>View</a>',false)->assertDontSee('>Review</a>',false);
+    $this->get($detail)->assertOk()->assertDontSee('Receipt Requires Manual Review')->assertSee('Payment verified.')->assertSee('Registration confirmed.');
+    expect($application->fresh()->information['receipt_check']['manual_review_requested'])->toBeTrue();
+});
+
 beforeEach(function(){
     $this->withoutMiddleware([\App\Http\Middleware\TrackUserPresence::class,\App\Http\Middleware\ResolveProgramWorkspace::class]);$this->withoutVite();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));

@@ -5,9 +5,9 @@
 <div class="container-xl py-3">
     <a href="{{ route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]) }}" class="btn btn-outline-secondary mb-3">Back to Online Applications</a>
     @include('wmi._online-alerts')
-    @if(data_get($application->information,'receipt_check.manual_review_requested'))
+    @if($application->status==='pending_review' && data_get($application->information,'receipt_check.manual_review_requested'))
     <section class="alert alert-warning" role="alert"><h2 class="h4">Receipt Requires Manual Review</h2><p class="mb-0">Automatic checks could not recognize a bank transfer receipt. The applicant chose accountant review. Check the uploaded file and actual bank transaction before verifying payment.</p></section>
-    @elseif(data_get($application->information,'receipt_check.status')==='receipt_like')
+    @elseif($application->status==='pending_review' && data_get($application->information,'receipt_check.status')==='receipt_like')
     <div class="alert alert-info">Receipt text was detected automatically. This does not verify the payment. Check the actual bank transaction before approval.</div>
     @endif
 
@@ -29,7 +29,7 @@
         @if($permission==='payment')<p class="text-secondary">Verified by: {{ $application->verifier?->name??'—' }}<br>{{ $application->payment_verified_at?->format('d-M-Y H:i') }}</p>@else<p class="text-secondary">Confirmed by: {{ $application->confirmer?->name??'—' }}<br>{{ $application->confirmed_at?->format('d-M-Y H:i') }}</p>@endif
         @if(\App\Support\WmiPermissions::current('preliminary-round.online-applications.'.$permission)&&$application->status===($permission==='payment'?'pending_review':'payment_verified'))
         <form method="post" action="{{ route('wmi-management.online.review',$application) }}">@csrf<input type="hidden" name="stage" value="{{ $permission==='payment'?'accountant':'ir' }}"><label class="form-label" for="review-note-{{ $permission }}">Review note / correction reason (visible to applicant)</label><textarea class="form-control mb-3" id="review-note-{{ $permission }}" name="note" rows="3" maxlength="2000">{{ old('note') }}</textarea><div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" name="action" value="{{ $permission==='payment'?'verify':'confirm' }}">{{ $permission==='payment'?'Verify Payment':'Confirm Registration' }}</button><button class="btn btn-outline-warning" name="action" value="correction">Request Correction</button><button class="btn btn-outline-danger" name="action" value="reject">Reject</button></div></form>
-        @else<p class="text-secondary mb-0">{{ $permission==='confirm'&&$application->status==='pending_review'?'Waiting for payment verification.':'No review action is available at this stage.' }}</p>@endif
+        @else<p class="text-secondary mb-0">{{ $permission==='payment'&&$application->payment_verified_at?'Payment verified.':($permission==='confirm'&&$application->status==='confirmed'?'Registration confirmed.':($permission==='confirm'&&$application->status==='pending_review'?'Waiting for payment verification.':'No review action is available at this stage.')) }}</p>@endif
     </div></section></div>@endforeach</div>
     <section class="card"><div class="card-header"><h2 class="card-title">Application Activity History</h2></div><div class="table-responsive"><table class="table"><thead><tr><th>Action</th><th>Date / Time</th><th>User</th><th>Note</th></tr></thead><tbody>@foreach($application->events->sortByDesc('id') as $event)<tr><td>{{ ucfirst($event->action) }}</td><td>{{ $event->created_at->format('d-M-Y H:i:s') }}</td><td>{{ $event->user?->name??'Online Applicant' }}</td><td>{{ $event->note??'—' }}</td></tr>@endforeach</tbody></table></div></section>
 </div>
