@@ -76,3 +76,49 @@ it('rolls back the reset if history recording fails',function(){
     expect(DB::table('tb_gep_enrollment')->where('campus_id',5)->whereNull('deleted_at')->count())->toBe(2)
         ->and(DB::table('tb_gep_enrollment_history')->count())->toBe(1);
 });
+
+it('explicitly clears paid BCH enrollments and attendance with a recovery snapshot',function(){
+    Schema::create('tb_gep_attendance',function(Blueprint $t){$t->id();$t->foreignId('enrollment_id')->constrained('tb_gep_enrollment');$t->string('status');});
+    DB::table('tb_gep_attendance')->insert([['id'=>1,'enrollment_id'=>1,'status'=>'P'],['id'=>2,'enrollment_id'=>3,'status'=>'A']]);
+    DB::table('tb_gep_enrollment')->where('id',1)->update(['payment_status'=>'paid']);
+    $service=app(ResetGepBchEnrollments::class);
+    $preview=$service->run(false,null,null,true);
+    expect($preview['blockers'])->toBe([])->and(DB::table('tb_gep_attendance')->count())->toBe(2)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+    expect(fn()=>$service->run(true,9,3,true))->toThrow(RuntimeException::class,'count differs');
+    $result=$service->run(true,9,2,true);
+    $backup=json_decode(Storage::disk('local')->get($result['backup']),true);
+    expect($backup['attendance_before'])->toBe([['id'=>1,'enrollment_id'=>1,'status'=>'P']])
+        ->and($backup['before'][0]['payment_status'])->toBe('paid')
+        ->and($backup['clear_paid_attendance'])->toBeTrue()
+        ->and(DB::table('tb_gep_attendance')->pluck('id')->all())->toBe([2])
+        ->and(DB::table('tb_gep_enrollment')->where('campus_id',5)->whereNull('deleted_at')->count())->toBe(0)
+        ->and(DB::table('tb_gep_enrollment')->where('id',3)->value('deleted_at'))->toBeNull()
+        ->and(DB::table('tb_gep_enrollment')->where('id',3)->value('payment_status'))->toBe('paid')
+        ->and(DB::table('tb_gep_student')->count())->toBe(2);
+});
+
+it('rolls back attendance removal when enrollment archiving fails',function(){
+    Schema::create('tb_gep_attendance',function(Blueprint $t){$t->id();$t->foreignId('enrollment_id')->constrained('tb_gep_enrollment');});
+    DB::table('tb_gep_attendance')->insert(['id'=>1,'enrollment_id'=>1]);
+    DB::statement("CREATE TRIGGER reject_reset_history BEFORE INSERT ON tb_gep_enrollment_history WHEN NEW.action = 'campus_reset' BEGIN SELECT RAISE(ABORT, 'test rollback'); END");
+    expect(fn()=>app(ResetGepBchEnrollments::class)->run(true,9,2,true))->toThrow(\Illuminate\Database\QueryException::class);
+    expect(DB::table('tb_gep_attendance')->count())->toBe(1)
+        ->and(DB::table('tb_gep_enrollment')->where('campus_id',5)->whereNull('deleted_at')->count())->toBe(2);
+});
+
+it('does not bypass unknown dependencies with the paid attendance option',function(){
+    Schema::create('unknown_dependency',function(Blueprint $t){$t->id();$t->foreignId('enrollment_id')->constrained('tb_gep_enrollment');});
+    DB::table('unknown_dependency')->insert(['enrollment_id'=>1]);
+    expect(fn()=>app(ResetGepBchEnrollments::class)->run(true,9,2,true))->toThrow(RuntimeException::class,'Reset blocked');
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('blocks attendance deletion when another table references it',function(){
+    Schema::create('tb_gep_attendance',function(Blueprint $t){$t->id();$t->foreignId('enrollment_id')->constrained('tb_gep_enrollment');});
+    Schema::create('attendance_dependency',function(Blueprint $t){$t->id();$t->foreignId('attendance_id')->constrained('tb_gep_attendance')->cascadeOnDelete();});
+    DB::table('tb_gep_attendance')->insert(['id'=>1,'enrollment_id'=>1]);
+    DB::table('attendance_dependency')->insert(['attendance_id'=>1]);
+    expect(fn()=>app(ResetGepBchEnrollments::class)->run(true,9,2,true))->toThrow(RuntimeException::class,'linked attendance records require review');
+    expect(DB::table('tb_gep_attendance')->count())->toBe(1)->and(DB::table('attendance_dependency')->count())->toBe(1);
+});
