@@ -48,6 +48,12 @@
     @if (session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>
     @endif
+    @if ($errors->any())
+        <div class="alert alert-danger" role="alert" data-profile-validation-errors>
+            <div class="fw-semibold">Your profile could not be saved. Please correct the following:</div>
+            <ul class="mb-0 mt-2">@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul>
+        </div>
+    @endif
     @if (session('warning') || auth()->user()->must_change_password)
         <div class="alert alert-warning">{{ session('warning', 'Please change your temporary password before continuing.') }}
         </div>
@@ -332,9 +338,10 @@
                                 src="{{ auth()->user()->photo_path ? asset('storage/' . auth()->user()->photo_path) : '#' }}"
                                 alt="Profile photo preview"
                                 class="profile-photo-preview-image">
-                        </div><input class="d-none" type="file" name="photo" id="profile_photo"
-                            accept="image/jpeg,image/png,image/webp">
-                    </div><small class="form-hint">JPG, PNG, or WEBP. Maximum size: 10 MB. Square photo, saved as WebP up to 40 KB.</small>
+                        </div><input class="profile-photo-file-input" type="file" name="photo" id="profile_photo"
+                            accept="image/jpeg,image/png,image/webp" aria-label="Choose profile photo">
+                    </div><small class="form-hint">JPG, PNG, or WEBP. Maximum size: 10 MB. Square photo, saved as WebP up to 40 KB. Click Use Photo in the editor, then Save changes below.</small>
+                    @error('photo')<div class="text-danger mt-2" role="alert">{{ $message }}</div>@enderror
                     <button type="button" class="btn btn-sm btn-outline-primary mt-2 d-none" id="profilePhotoEdit"><i class="ti ti-photo-edit me-1"></i>Edit Photo</button>
                 </div>
                 <div class="row g-3 profile-edit-layout">

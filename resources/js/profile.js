@@ -36,7 +36,7 @@ document.addEventListener("DOMContentLoaded", () => {
             window.history.replaceState(null, "", `#${panelName}`);
         });
     });
-    activateProfilePanel(window.location.hash.replace("#", ""));
+    activateProfilePanel(document.querySelector('[data-profile-validation-errors]')?'profile-edit':window.location.hash.replace("#", ""));
 
     const workspace = document.querySelector("[data-profile-workspace]");
     const profileTabsToggle = workspace?.querySelector(".profile-tabs-toggle");

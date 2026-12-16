@@ -33,12 +33,27 @@
 }
 
 .profile-photo-dropzone {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 1.25rem;
     min-height: 176px;
     padding: 1rem 1rem 1rem 1.5rem;
+}
+
+.profile-photo-dropzone > .profile-photo-file-input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.profile-photo-dropzone:focus-within {
+    outline: 2px solid var(--tblr-primary, #206bc4);
+    outline-offset: 3px;
 }
 
 .profile-photo-dropzone-copy {
