@@ -54,7 +54,24 @@ class WmiRegistrationController
         // Registration belongs to the user's assigned campus, even when a global
         // user previously selected another campus while browsing the system.
         $defaultCampusId=$this->registrationCampusId($request);
-        $summary=(clone $query)->reorder()->selectRaw('COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated')->first();
+        $summary=(clone $query)->reorder()->selectRaw("COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated,
+            SUM(CASE WHEN LOWER(TRIM(gender)) IN ('m','male') THEN 1 ELSE 0 END) as male,
+            SUM(CASE WHEN LOWER(TRIM(gender)) IN ('f','female') THEN 1 ELSE 0 END) as female,
+            SUM(CASE WHEN registration_channel = 'online' THEN 1 ELSE 0 END) as online_total,
+            SUM(CASE WHEN registration_channel = 'online' AND LOWER(TRIM(gender)) IN ('m','male') THEN 1 ELSE 0 END) as online_male,
+            SUM(CASE WHEN registration_channel = 'online' AND LOWER(TRIM(gender)) IN ('f','female') THEN 1 ELSE 0 END) as online_female")->first();
+        $registrationSchoolMetrics=['total'=>0,'private'=>0,'public'=>0];
+        if($request->query('tab')!=='candidates'){
+            $schools=[];
+            foreach((clone $query)->reorder()->select(['student_source','wmi_school_id'])->distinct()->get() as $row){
+                $western=$row->student_source==='western';
+                $name=$western?'WESTERN INTERNATIONAL SCHOOL':trim((string)$row->school?->name_en);
+                if($name==='')continue;
+                $key=mb_strtolower(preg_replace('/\s+/u',' ',$name));
+                $schools[$key]=$western||$key==='western international school'?'Private':($row->school?->school_type??'Unspecified');
+            }
+            $registrationSchoolMetrics=['total'=>count($schools),'private'=>count(array_filter($schools,fn($type)=>$type==='Private')),'public'=>count(array_filter($schools,fn($type)=>$type==='Public'))];
+        }
         $candidateFilters=[];
         if($request->query('tab')==='candidates'){
             $locations=['Phnom Penh'=>0,'Sihanouk Ville'=>0];
@@ -90,7 +107,7 @@ class WmiRegistrationController
                 'candidateStudents'=>$scope->when($request->filled('campus_study'),fn($q)=>$q->where('campus_study',$request->query('campus_study')))->orderBy('student_name')->orderBy('id')->get(['id','student_name','student_code','reference','room_no','seat_no'])];
         }
         return $candidateFilters+['registrations'=>$query->paginate($size==='all'?max(1,(clone $query)->count()):(int)$size,['*'],'page',$size==='all'?1:null)->withQueryString(),
-            'registrationSummary'=>$summary,'registrationYears'=>WmiYear::orderByDesc('year')->get(),
+            'registrationSummary'=>$summary,'registrationSchoolMetrics'=>$registrationSchoolMetrics,'registrationYears'=>WmiYear::orderByDesc('year')->get(),
             'registrationCenters'=>WmiExamCenter::orderBy('name')->get(),'registrationSchools'=>WmiSchool::orderBy('name_en')->get(),
             'registrationCampuses'=>$campuses,'registrationDefaultCampusId'=>$defaultCampusId,
             'studyCampusOptions'=>WmiRegistration::select('campus_study')->distinct()->orderBy('campus_study')->pluck('campus_study'),

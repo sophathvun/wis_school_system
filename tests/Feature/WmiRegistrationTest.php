@@ -196,6 +196,25 @@ it('registers external students without changing enrollment and preserves the re
         ->assertDontSee('data-bs-target="#wmiIdImportModal"',false)->assertDontSee('data-bs-target="#wmiSeatModal"',false)->assertSee('wmiRegistrationModal');
 });
 
+it('summarizes registration gender online registrations and distinct school types within filters',function(){
+    $public=WmiSchool::create(['name_en'=>'Public School','name_key'=>'public school','school_type'=>'Public']);
+    foreach([
+        ['reference'=>'STAFF-M','gender'=>'M','registration_channel'=>'staff','wmi_school_id'=>$this->school->id],
+        ['reference'=>'ONLINE-F','gender'=>'F','registration_channel'=>'online','wmi_school_id'=>$this->school->id],
+        ['reference'=>'ONLINE-M','gender'=>'Male','registration_channel'=>'online','wmi_school_id'=>$public->id],
+    ] as $row)WmiRegistration::create($row+['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','student_name'=>$row['reference'],'current_grade'=>'5','grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online']);
+    $url=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration','wmi_year_id'=>$this->year->id]);
+    $response=$this->get($url)->assertOk()->assertSee('Online Registration')->assertSee('Private')->assertSee('Public')->assertSee('(50%)');
+    $summary=$response->viewData('registrationSummary');
+    expect((int)$summary->total)->toBe(3)->and((int)$summary->male)->toBe(2)->and((int)$summary->female)->toBe(1)
+        ->and((int)$summary->online_total)->toBe(2)->and((int)$summary->online_male)->toBe(1)->and((int)$summary->online_female)->toBe(1)
+        ->and($response->viewData('registrationSchoolMetrics'))->toBe(['total'=>2,'private'=>1,'public'=>1]);
+    $filtered=$this->get($url.'&q=ONLINE-F')->assertOk();
+    expect((int)$filtered->viewData('registrationSummary')->total)->toBe(1)
+        ->and($filtered->viewData('registrationSchoolMetrics'))->toBe(['total'=>1,'private'=>1,'public'=>0]);
+    $this->get($url.'&q=NO-MATCH')->assertOk()->assertSee('(0%)')->assertDontSee('NaN');
+});
+
 it('opens pre-registration on the latest WMI year while respecting an explicit year or all years',function(){
     $latest=WmiYear::create(['year'=>2028]);
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();

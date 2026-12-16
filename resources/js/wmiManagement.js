@@ -16,8 +16,20 @@ setupWmiSchools();
 setupWmiRegistrations();
 setupWmiRegistrationTools();
 setupWmiOnlineSchedule();
-document.querySelectorAll('.wmi-online-application-filters select').forEach(select=>{
-    setupWmiYearPicker(select,select.id==='application-year'?'WMI Year':'Status',select.id==='application-year'?'ti-calendar':'ti-filter');
+document.querySelectorAll('.wmi-online-application-filters').forEach(form=>{
+    let timer,composing=false;
+    const apply=()=>{clearTimeout(timer);form.requestSubmit();};
+    form.addEventListener('submit',()=>clearTimeout(timer));
+    form.querySelectorAll('select').forEach(select=>{
+        setupWmiYearPicker(select,select.id==='application-year'?'WMI Year':'Status',select.id==='application-year'?'ti-calendar':'ti-filter');
+        select.addEventListener('change',apply);
+    });
+    const search=form.querySelector('#application-search');
+    const queue=()=>{clearTimeout(timer);if(!composing)timer=setTimeout(apply,500);};
+    search.addEventListener('input',event=>{if(!event.isComposing)queue();});
+    search.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);});
+    search.addEventListener('compositionend',()=>{composing=false;queue();});
+    search.addEventListener('search',apply);
 });
 const scheduleYear=document.querySelector('[data-wmi-schedule-year]');
 if(scheduleYear){

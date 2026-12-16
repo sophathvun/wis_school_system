@@ -3,10 +3,23 @@
     @if($tab==='candidates')
         @include('wmi._candidate-summary')
     @else
-    <div class="wmi-registration-summary mb-3">
-        @foreach([['Registered Candidates',$registrationSummary->total,'ti-users'],['Committee IDs Assigned',$registrationSummary->assigned_ids,'ti-id'],['Rooms & Seats Assigned',$registrationSummary->seated,'ti-armchair']] as [$label,$value,$icon])
-            <div class="card"><div class="card-body d-flex align-items-center gap-3"><span class="wmi-content-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span><div><div class="text-secondary small">{{ $label }}</div><strong class="h2 mb-0">{{ number_format($value) }}</strong></div></div></div>
+    <div class="wmi-registration-summary wmi-prereg-summary mb-3" aria-label="Registration summary for selected filters">
+        @foreach([['Registration','ti-users','blue','total','male','female'],['Online Registration','ti-world','teal','online_total','online_male','online_female']] as [$label,$icon,$tone,$total,$male,$female])
+            <article class="card wmi-prereg-metric wmi-prereg-metric-{{ $tone }}"><div class="card-body">
+                <div class="wmi-prereg-metric-heading"><h3>{{ $label }}</h3><span class="wmi-prereg-metric-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span></div>
+                <div class="wmi-prereg-metric-total"><span>Total</span><strong>{{ number_format($registrationSummary->$total ?? 0) }}</strong></div>
+                <div class="wmi-prereg-metric-genders"><span><abbr title="Male">M:</abbr> <strong>{{ number_format($registrationSummary->$male ?? 0) }}</strong></span><span aria-hidden="true">|</span><span><abbr title="Female">F:</abbr> <strong>{{ number_format($registrationSummary->$female ?? 0) }}</strong></span></div>
+            </div></article>
         @endforeach
+        @php
+            $schoolTotal=$registrationSchoolMetrics['total'];
+            $schoolPercent=fn($count)=>$schoolTotal?round($count/$schoolTotal*100,1):0;
+        @endphp
+        <article class="card wmi-prereg-metric wmi-prereg-metric-violet"><div class="card-body">
+            <div class="wmi-prereg-metric-heading"><h3>Schools</h3><span class="wmi-prereg-metric-icon"><i class="ti ti-school" aria-hidden="true"></i></span></div>
+            <div class="wmi-prereg-metric-total"><span>Total</span><strong>{{ number_format($schoolTotal) }}</strong></div>
+            <div class="wmi-prereg-school-split">@foreach(['private'=>'Private','public'=>'Public'] as $key=>$label)<div><span>{{ $label }}</span><strong>{{ number_format($registrationSchoolMetrics[$key]) }} <small>({{ $schoolPercent($registrationSchoolMetrics[$key]) }}%)</small></strong></div>@endforeach</div>
+        </div></article>
     </div>
     @endif
     <section class="card wmi-years-card wmi-registration-list">
