@@ -936,7 +936,7 @@
                 <th>Mother's Phone</th>
                 <th>Father's Phone</th>
             @else
-                <th>No.</th><th>Campus</th>
+                <th>Campus</th>
                 <th>Grade</th>
                 <th>Group</th>
             @endif

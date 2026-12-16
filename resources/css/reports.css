@@ -1250,7 +1250,8 @@
     background: var(--tblr-bg-surface-secondary) !important;
     color: var(--tblr-body-color) !important;
 }
-[data-bs-theme="dark"] .reports-workspace :is(.report-summary-number, #report_print_date_trigger) {
+[data-bs-theme="dark"] .reports-workspace .report-summary-number,
+[data-bs-theme="dark"] .reports-workspace #report_print_date_trigger {
     color: var(--tblr-primary-text-emphasis) !important;
 }
 [data-bs-theme="dark"] .reports-workspace :is(.selected-column-order, .selected-column-order-item) {
@@ -1630,4 +1631,41 @@
     .reports-workspace-student-id-books-moeys .report-preview-header{display:flex!important;flex-direction:column!important;align-items:stretch!important;}
     .reports-workspace-student-id-books-moeys .report-preview-header .report-id-book-code-range{width:100%!important;min-width:0!important;}
     .reports-workspace-student-id-books-moeys .report-preview-header .report-preview-actions{width:100%!important;justify-content:stretch!important;flex-wrap:wrap!important;}
+}
+
+/* Preview controls share the header surface in light and night themes. */
+.report-preview-header.report-header-dark-blue .report-summary-card {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+.report-preview-header.report-header-dark-blue .report-summary-item {
+    background: rgb(255 255 255 / 7%);
+    border-color: rgb(255 255 255 / 28%);
+    color: #fff;
+    box-shadow: none;
+}
+.report-preview-header.report-header-dark-blue :is(.report-summary-label, .report-summary-number) {
+    color: #fff !important;
+}
+.report-preview-header.report-header-dark-blue .report-preview-actions > .btn,
+.report-preview-header.report-header-dark-blue .report-preview-actions > .dropdown > .btn {
+    --tblr-btn-bg: transparent;
+    --tblr-btn-color: #fff;
+    --tblr-btn-border-color: rgb(255 255 255 / 45%);
+    --tblr-btn-hover-bg: rgb(255 255 255 / 14%);
+    --tblr-btn-hover-color: #fff;
+    --tblr-btn-hover-border-color: rgb(255 255 255 / 80%);
+    --tblr-btn-active-bg: rgb(255 255 255 / 22%);
+    --tblr-btn-active-color: #fff;
+    --tblr-btn-active-border-color: #fff;
+    box-shadow: none;
+}
+.report-preview-header .report-preview-actions .btn:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+:is([data-bs-theme="dark"], body.dark-mode) .report-preview-header.report-header-dark-blue {
+    background-color: #192b47;
+    border-color: #192b47;
 }
