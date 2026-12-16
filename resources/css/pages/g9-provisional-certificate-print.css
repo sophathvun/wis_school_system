@@ -22,7 +22,7 @@ h1{font-family:certificate-heading,serif;font-size:17pt;line-height:1.7;font-wei
 .certificate-student-details{min-width:0;font-size:11pt;line-height:1.8}
 .certificate-identity-row,.certificate-birth-row,.certificate-parent-row{display:grid;grid-template-columns:27mm minmax(0,1fr) 61mm;gap:1mm;align-items:baseline;text-align:left}
 .certificate-inline-detail>span{white-space:nowrap}
-.certificate-name-row strong{font-family:certificate-heading,serif;font-size:15pt;font-weight:400;color:#ed2024;overflow-wrap:anywhere}
+.certificate-name-row strong{font-family:certificate-heading,serif;font-size:14pt;font-weight:400;color:#ed2024;overflow-wrap:anywhere}
 .certificate-birth-row>span,.certificate-parent-row>span{overflow-wrap:anywhere}
 .certificate-result{font-family:certificate-heading,serif;font-weight:400;font-size:12pt;text-align:center;margin:2mm 0 0}
 .certificate-exam-date{text-align:left;margin-top:.5mm;white-space:nowrap;width:100%;font-size:11pt}

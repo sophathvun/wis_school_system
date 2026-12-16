@@ -1313,9 +1313,10 @@ class ReportsController
         foreach ($enrollments as $index => $row) {
             $cells = [['A', (string) ($index + 1), 5]];
             foreach ($columns as $columnIndex => $column) {
-                $cells[] = [$this->xlsxColumnName($columnIndex + 2), $this->getStudentListColumnValue($row, (string) ($column['key'] ?? '')), 5];
+                $value=$this->getStudentListColumnValue($row, (string) ($column['key'] ?? ''));
+                $cells[] = [$this->xlsxColumnName($columnIndex + 2), $value, preg_match('/[\x{1780}-\x{17FF}\x{19E0}-\x{19FF}]/u',$value)?11:5];
             }
-            $rows[] = $this->xlsxRow($index + 5, $cells, 22);
+            $rows[] = $this->xlsxRow($index + 5, $cells, 28);
         }
 
         if ($enrollments->isEmpty()) {
