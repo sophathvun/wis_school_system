@@ -1,7 +1,13 @@
 /* Extracted from resources/views/auth/login.blade.php. Keep page-specific styles in this file. */
 
 .auth-flip-page.auth-christmas{background:radial-gradient(ellipse at 12% 20%,#c8e3d5 0,transparent 50%),radial-gradient(ellipse at 90% 90%,#f1dfc1 0,transparent 45%),#f5f7f1}
-.auth-christmas-snow{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#fff 1.5px,transparent 2px),radial-gradient(circle,#fff9 1px,transparent 2px);background-size:83px 97px,137px 151px;background-position:15px 20px,48px 60px}
+.auth-christmas-snow{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none}
+.auth-christmas-snow::before,.auth-christmas-snow::after{content:"";position:absolute;inset:-211px -233px 0;pointer-events:none;background-repeat:repeat;will-change:transform;filter:drop-shadow(0 1px 1px #31526b26)}
+.auth-christmas-snow::before{background-image:radial-gradient(circle at 6px 10px,#fff 2px,transparent 2.8px),radial-gradient(circle at 34px 38px,#fffd 1.5px,transparent 2.3px),radial-gradient(circle at 62px 21px,#fff 2.5px,transparent 3.2px);background-size:73.68px 66.724px;animation:auth-snow-fall 8s linear infinite}
+.auth-christmas-snow::after{background-image:radial-gradient(circle at 12px 19px,#fffb 1px,transparent 1.8px),radial-gradient(circle at 33px 42px,#fff9 1.4px,transparent 2px);background-size:43.322px 47.752px;animation:auth-snow-fall-far 12s linear infinite;animation-delay:-6s}
+@keyframes auth-snow-fall{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(12px,100.086px,0)}100%{transform:translate3d(0,200.172px,0)}}
+@keyframes auth-snow-fall-far{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(-8px,71.628px,0)}100%{transform:translate3d(0,143.256px,0)}}
+@media(prefers-reduced-motion:reduce){.auth-christmas-snow::before,.auth-christmas-snow::after{animation:none;will-change:auto}}
 .auth-christmas .auth-flip-card{border-color:#bdcfc3;box-shadow:0 24px 80px #163d3029}
 .auth-season-greeting{display:flex;justify-content:center;align-items:center;gap:.35rem;flex-wrap:wrap;margin:0 0 .8rem;color:#8e3044;font-size:.78rem;font-weight:700;letter-spacing:.02em}
 .auth-season-greeting span{font-weight:400;color:var(--tblr-secondary-color)}
