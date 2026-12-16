@@ -8,6 +8,7 @@ import {setupWmiYearPicker} from './helpers/wmiYearPicker.js';
 import {initPremiumDatePicker} from './premiumDatePicker.js';
 import {setupWmiTimePickers} from './helpers/wmiTimePicker.js';
 import {setupWmiOnlineSchedule} from './helpers/wmiOnlineSchedule.js';
+import {setupWmiReceiptViewer} from './helpers/wmiReceiptViewer.js';
 const workspace=document.querySelector('[data-wmi-workspace]');
 if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'));
 setupWmiYears();
@@ -16,6 +17,7 @@ setupWmiSchools();
 setupWmiRegistrations();
 setupWmiRegistrationTools();
 setupWmiOnlineSchedule();
+setupWmiReceiptViewer();
 document.querySelectorAll('.wmi-online-application-filters').forEach(form=>{
     let timer,composing=false;
     const apply=()=>{clearTimeout(timer);form.requestSubmit();};

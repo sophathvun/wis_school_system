@@ -7,6 +7,21 @@ use Illuminate\Support\Facades\{DB,Schema,Storage};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 
+it('previews private receipt images inline and downloads real JPG bytes with review permission',function(){
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
+    $png=UploadedFile::fake()->image('payment.png',500,900);
+    Storage::disk('local')->put('wmi-online-receipts/test.png',$png->getContent());$application->update(['receipt_path'=>'wmi-online-receipts/test.png']);
+    $preview=route('wmi-management.online.receipt',[$application,'preview'=>1]);
+    $this->get($preview)->assertRedirect();
+    $this->actingAs($this->actor);
+    $this->get($preview)->assertOk()->assertHeader('Content-Type','image/png')->assertHeader('Cache-Control','no-store, private');
+    $response=$this->get(route('wmi-management.online.receipt',[$application,'format'=>'jpg']))->assertOk()->assertDownload('payment-slip.jpg')->assertHeader('Content-Type','image/jpeg');
+    expect(getimagesizefromstring($response->getContent())['mime'])->toBe('image/jpeg');
+    $this->get(route('wmi-management.online.show',$application))->assertOk()->assertSee('wmiPaymentSlipModal')->assertSee('Download JPG')->assertSee('data-receipt-zoom',false);
+    $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturn(false);
+    $this->get($preview)->assertForbidden();
+});
+
 beforeEach(function(){
     $this->withoutMiddleware([\App\Http\Middleware\TrackUserPresence::class,\App\Http\Middleware\ResolveProgramWorkspace::class]);$this->withoutVite();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));

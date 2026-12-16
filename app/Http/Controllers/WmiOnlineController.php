@@ -165,10 +165,20 @@ class WmiOnlineController
             'duplicateMatches'=>\App\Support\WmiOnlineDuplicateReview::matches(collect([$application]))[$application->id]??[],
             'center'=>WmiExamCenter::find($application->information['wmi_exam_center_id'])])->header('Cache-Control','private, no-store');
     }
-    public function receipt(WmiOnlineApplication $application)
+    public function receipt(Request $request,WmiOnlineApplication $application)
     {
         abort_unless(WmiPermissions::current('preliminary-round.online-applications'),403);
         abort_unless(Storage::disk('local')->exists($application->receipt_path),404);
+        $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'];
+        if($request->input('format')==='jpg'){
+            $path=Storage::disk('local')->path($application->receipt_path);$size=@getimagesize($path);
+            abort_unless($size&&$size[0]*$size[1]<=24000000,422,'This payment slip cannot be converted to JPG. Download the original file instead.');
+            $image=@imagecreatefromstring(file_get_contents($path));abort_unless($image,422,'The payment slip image could not be read.');
+            $jpg=imagecreatetruecolor($size[0],$size[1]);imagefill($jpg,0,0,imagecolorallocate($jpg,255,255,255));imagecopy($jpg,$image,0,0,0,0,$size[0],$size[1]);
+            ob_start();imagejpeg($jpg,null,92);$bytes=ob_get_clean();imagedestroy($jpg);imagedestroy($image);
+            return response($bytes)->withHeaders($headers+['Content-Type'=>'image/jpeg','Content-Disposition'=>'attachment; filename="payment-slip.jpg"']);
+        }
+        if($request->boolean('preview'))return response()->file(Storage::disk('local')->path($application->receipt_path),$headers)->setPrivate();
         return Storage::disk('local')->download($application->receipt_path,'payment-slip.'.pathinfo($application->receipt_path,PATHINFO_EXTENSION),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
     public function referenceDocument(WmiOnlineApplication $application,int $index)

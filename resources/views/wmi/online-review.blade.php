@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','Review WMI Online Application')
 @section('content')
+@vite(['resources/css/pages/wmi-management.css','resources/js/wmiManagement.js'])
 <div class="container-xl py-3">
     <a href="{{ route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]) }}" class="btn btn-outline-secondary mb-3">Back to Online Applications</a>
     @include('wmi._online-alerts')
@@ -19,11 +20,11 @@
         </li>@endforeach</ul>
     </section>
     @endif
-    <div class="card mb-3"><div class="card-header"><div><div class="page-pretitle">WMI {{ $application->year->year }}</div><h1 class="card-title">{{ $application->information['student_name'] }}</h1><span class="text-secondary">{{ $application->reference }}</span></div><span class="badge bg-azure-lt ms-auto">{{ $statuses[$application->status] }}</span></div><div class="card-body"><div class="row g-3">
+    <div class="card mb-3"><div class="card-header"><div><div class="page-pretitle">WMI {{ $application->year->year }}</div><h1 class="card-title">{{ $application->information['student_name'] }}</h1><span class="text-secondary">{{ $application->reference }}</span></div><span class="badge bg-azure-lt ms-auto">{{ $statuses[$application->status] }}</span></div><div class="card-body"><div class="wmi-review-information"><div class="row g-3">
         @foreach(['student_source'=>'Student Source','student_code'=>'Western Student ID','student_name'=>'English Name','student_name_kh'=>'Khmer Name','gender'=>'Gender','date_of_birth'=>'Date of Birth','current_grade'=>'Current Grade / Class','grade_contest'=>'Contest Grade','school_name'=>'School','school_type'=>'School Type','campus_study'=>'Campus Study','phone_number'=>'Phone','telegram_number'=>'Telegram','email_address'=>'Email'] as $field=>$label)<div class="col-md-4"><div class="text-secondary small">{{ $label }}</div><strong>{{ $application->information[$field]??'—' }}</strong></div>@endforeach
         <div class="col-md-4"><div class="text-secondary small">Exam At / Center</div><strong>{{ $center?->location }} / {{ $center?->name }}</strong></div>
-        <div class="col-md-4"><div class="text-secondary small">Payment Reference</div><strong>{{ $application->payment_reference }}</strong></div><div class="col-md-4"><a class="btn btn-outline-primary" href="{{ route('wmi-management.online.receipt',$application) }}">Download Payment Slip</a></div>
-    </div></div></div>
+        <div class="col-md-4"><div class="text-secondary small">Payment Reference</div><strong>{{ $application->payment_reference }}</strong></div>
+    </div>@include('wmi._payment-slip')</div></div></div>
     @if(!empty($application->information['reference_documents']))<section class="card mb-3"><div class="card-header"><h2 class="card-title">Reference Documents</h2></div><div class="card-body d-flex flex-wrap gap-2">@foreach($application->information['reference_documents'] as $index=>$document)<a class="btn btn-outline-primary" href="{{ route('wmi-management.online.reference-document',[$application,$index]) }}">{{ $document['name'] }}</a>@endforeach</div></section>@endif
     <div class="row g-3 mb-3">@foreach(['payment'=>'Accountant Payment Review','confirm'=>'IR Student Confirmation'] as $permission=>$label)<div class="col-md-6"><section class="card h-100"><div class="card-header"><h2 class="card-title">{{ $label }}</h2></div><div class="card-body">
         @if($permission==='payment')<p class="text-secondary">Verified by: {{ $application->verifier?->name??'—' }}<br>{{ $application->payment_verified_at?->format('d-M-Y H:i') }}</p>@else<p class="text-secondary">Confirmed by: {{ $application->confirmer?->name??'—' }}<br>{{ $application->confirmed_at?->format('d-M-Y H:i') }}</p>@endif
