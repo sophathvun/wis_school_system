@@ -21,6 +21,7 @@ class EnsureWmiPermission
             'students.export'=>'import-export.export-students',
             'registrations.allocate'=>'settings.room-seats.assign',
             'candidate-reports'=>'preliminary-round.candidates.'.(string)$request->route('format'),
+            'registration-reports'=>'preliminary-round.pre-registration',
             'date-time.update'=>'settings.date-time.update',
             'online.settings'=>'settings.online-registration.update',
             'online.qr'=>'settings.online-registration',

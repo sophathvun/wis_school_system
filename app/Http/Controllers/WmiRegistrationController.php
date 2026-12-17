@@ -57,9 +57,9 @@ class WmiRegistrationController
         $summary=(clone $query)->reorder()->selectRaw("COUNT(*) as total, COUNT(wmi_id_number) as assigned_ids, COUNT(seat_no) as seated,
             SUM(CASE WHEN LOWER(TRIM(gender)) IN ('m','male') THEN 1 ELSE 0 END) as male,
             SUM(CASE WHEN LOWER(TRIM(gender)) IN ('f','female') THEN 1 ELSE 0 END) as female,
-            SUM(CASE WHEN registration_channel = 'online' THEN 1 ELSE 0 END) as online_total,
-            SUM(CASE WHEN registration_channel = 'online' AND LOWER(TRIM(gender)) IN ('m','male') THEN 1 ELSE 0 END) as online_male,
-            SUM(CASE WHEN registration_channel = 'online' AND LOWER(TRIM(gender)) IN ('f','female') THEN 1 ELSE 0 END) as online_female")->first();
+            SUM(CASE WHEN LOWER(TRIM(registration_channel)) = 'online' OR LOWER(TRIM(campus_registered)) = 'online' THEN 1 ELSE 0 END) as online_total,
+            SUM(CASE WHEN (LOWER(TRIM(registration_channel)) = 'online' OR LOWER(TRIM(campus_registered)) = 'online') AND LOWER(TRIM(gender)) IN ('m','male') THEN 1 ELSE 0 END) as online_male,
+            SUM(CASE WHEN (LOWER(TRIM(registration_channel)) = 'online' OR LOWER(TRIM(campus_registered)) = 'online') AND LOWER(TRIM(gender)) IN ('f','female') THEN 1 ELSE 0 END) as online_female")->first();
         $registrationSchoolMetrics=['total'=>0,'private'=>0,'public'=>0];
         if($request->query('tab')!=='candidates'){
             $schools=[];

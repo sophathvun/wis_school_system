@@ -27,7 +27,7 @@
             @if($tab==='candidates')
                 @include('wmi._candidate-export-menu')
             @else
-                <button type="button" class="btn btn-primary ms-auto" data-wmi-registration-new @disabled($registrationYears->isEmpty()||$registrationCenters->isEmpty()||!\App\Support\WmiPermissions::current('preliminary-round.pre-registration.create'))><i class="ti ti-plus me-2" aria-hidden="true"></i>Register Candidate</button>
+                @include('wmi._registration-export-menu')
             @endif
         </div>
         @if($registrationYears->isEmpty()||$registrationCenters->isEmpty())<div class="card-body border-bottom"><div class="alert alert-info mb-0">Create a WMI Year and assign an exam center in Settings to start registration.</div></div>@endif

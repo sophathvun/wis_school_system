@@ -4,6 +4,108 @@ use App\Models\{User,WmiYear,WmiExamCenter,WmiSchool,WmiRegistration,AcademicYea
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
+it('exports registration statistics with accurate grade location school and campus totals',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    $shv=\App\Models\WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'SHV Center','name_key'=>'shv center','location'=>'Sihanouk Ville']);
+    $public=\App\Models\WmiSchool::create(['name_en'=>'Public School','name_key'=>'public school','school_type'=>'Public']);
+    foreach([
+        ['western','BCH','K',$this->center->id,null],['western','BCH','1',$this->center->id,null],
+        ['western','STD','12',$shv->id,null],['other','Other','K',$shv->id,$this->school->id],
+        ['other','Other','5',$this->center->id,$public->id],
+    ] as $i=>[$source,$campus,$grade,$center,$school])WmiRegistration::create(['reference'=>'STATS-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$center,
+        'student_source'=>$source,'wmi_school_id'=>$school,'student_name'=>'STUDENT '.$i,'gender'=>'F','current_grade'=>'5','grade_contest'=>$grade,'campus_study'=>$campus,'campus_registered'=>'Online']);
+    foreach(['statistics-centers','statistics-detail','statistics-summary'] as $type){
+        $response=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>$type,'wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('Total Candidates: 5')->assertSee('Grand Total');
+        $data=$response->original->getData();$rows=collect($data['pages'])->flatMap(fn($page)=>$page['rows']);
+        $grand=$rows->firstWhere('kind','grand');expect($grand['total'])->toBe(5)->and($grand['counts'])->toBe([2,1,0,0,0,1,0,0,0,0,0,0,1]);
+        expect($rows->where('kind','data')->sum('total'))->toBe(5);
+        if($type==='statistics-centers')expect($rows->where('kind','group')->pluck('label')->all())->toBe(['Phnom Penh','Sihanouk Ville']);
+        if($type==='statistics-detail')expect($rows->where('kind','data')->pluck('label')->all())->toBe(['BCH','STD','Other School','Public School']);
+        if($type==='statistics-summary')expect($rows->where('kind','data')->pluck('label')->all())->toBe(['BCH','STD','Other']);
+        $excel=$this->get(route('wmi-management.registration-reports',['format'=>'excel','report'=>$type,'wmi_year_id'=>$this->year->id]))->assertOk();
+        $file=tempnam(sys_get_temp_dir(),'wmi-stats-test-');
+        try{
+            file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');$dom=new \DOMDocument;
+            expect($dom->loadXML($xml))->toBeTrue()->and($xml)->toContain('Grand Total','G12',"Registrar&apos;s Office")
+                ->and($zip->getFromName('xl/workbook.xml'))->toContain('WMI Statistics');$zip->close();
+        }finally{unlink($file);}
+        $pdf=$this->get(route('wmi-management.registration-reports',['format'=>'pdf','report'=>$type,'wmi_year_id'=>$this->year->id]))->assertOk();
+        preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$matches);expect($matches[0])->toHaveCount(count($data['pages']));
+        if(getenv('WMI_STATISTICS_QA')){
+            file_put_contents(storage_path('app/private/wmi-'.$type.'.html'),$response->getContent());
+            file_put_contents(storage_path('app/private/wmi-'.$type.'.pdf'),$pdf->getContent());
+            file_put_contents(storage_path('app/private/wmi-'.$type.'.xlsx'),$excel->getContent());
+        }
+    }
+    $filtered=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>'statistics-summary','wmi_exam_center_id'=>$shv->id]))->assertOk();
+    expect($filtered->viewData('pages')[0]['total'])->toBe(2);
+});
+
+it('paginates large detailed statistics without losing schools or duplicating totals',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    for($i=1;$i<=55;$i++){
+        $school=WmiSchool::create(['name_en'=>sprintf('SCHOOL %02d',$i),'name_key'=>'school '.$i,'school_type'=>'Private']);
+        WmiRegistration::create(['reference'=>'MANY-STATS-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+            'student_source'=>'other','wmi_school_id'=>$school->id,'student_name'=>'STUDENT '.$i,'gender'=>'M','current_grade'=>'5','grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online']);
+    }
+    $response=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>'statistics-detail']))->assertOk();
+    $data=$response->original->getData();$rows=collect($data['pages'])->flatMap(fn($page)=>$page['rows']);
+    expect(count($data['pages']))->toBeGreaterThan(1)->and($rows->where('kind','data')->count())->toBe(55)
+        ->and($rows->where('kind','data')->sum('total'))->toBe(55)->and($rows->where('kind','grand')->count())->toBe(1)
+        ->and($rows->where('kind','subtotal')->count())->toBe(1)->and($data['pages'][array_key_last($data['pages'])]['last'])->toBeTrue();
+    $pdf=$this->get(route('wmi-management.registration-reports',['format'=>'pdf','report'=>'statistics-detail']))->assertOk();
+    preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$matches);expect($matches[0])->toHaveCount(count($data['pages']));
+    if(getenv('WMI_STATISTICS_QA'))file_put_contents(storage_path('app/private/wmi-statistics-many.pdf'),$pdf->getContent());
+});
+
+it('fills registration continuation pages with eight candidates below column headers',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    for($i=1;$i<=14;$i++)WmiRegistration::create(['reference'=>'FULL-PAGE-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'western','student_name'=>sprintf('STUDENT %02d',$i),'gender'=>'F','current_grade'=>'5A','grade_contest'=>'5','campus_study'=>'STD','campus_registered'=>'STD']);
+    $url=fn($format)=>route('wmi-management.registration-reports',['format'=>$format,'report'=>'all']);
+    $response=$this->get($url('print'))->assertOk();$pages=$response->viewData('pages');
+    expect($pages)->toHaveCount(2)->and($pages[0]['students'])->toHaveCount(6)->and($pages[1]['students'])->toHaveCount(8);
+    $pdf=$this->get($url('pdf'))->assertOk();preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$matches);expect($matches[0])->toHaveCount(2);
+    if(getenv('WMI_REG_REPORT_QA')){
+        file_put_contents(storage_path('app/private/wmi-registration-full.html'),$response->getContent());
+        file_put_contents(storage_path('app/private/wmi-registration-full.pdf'),$pdf->getContent());
+    }
+});
+
+it('exports filtered registration reports grouped by grade or registrar and date',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    for($i=1;$i<=8;$i++)WmiRegistration::create(['reference'=>'REG-REPORT-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'other','wmi_school_id'=>$this->school->id,'student_name'=>sprintf('STUDENT %02d',9-$i),'gender'=>'M','current_grade'=>'K3',
+        'grade_contest'=>'K','campus_study'=>'Other','campus_registered'=>'Online','registration_channel'=>'online','created_at'=>'2026-01-19 10:00:00',
+        'phone_number'=>'001234567','email_address'=>'=literal@example.com']);
+    $url=fn($format,$type)=>route('wmi-management.registration-reports',['format'=>$format,'report'=>$type,'wmi_year_id'=>$this->year->id,'per_page'=>15]);
+    $response=$this->get($url('print','all'))->assertOk()->assertSeeInOrder(['STUDENT 01','STUDENT 08'])->assertSee('Total Candidates: 8')->assertSee('Page 2 of 2');
+    expect($response->viewData('pages'))->toHaveCount(2)->and($response->viewData('pages')[0]['students'])->toHaveCount(6);
+    $dom=new \DOMDocument;@$dom->loadHTML($response->getContent());$xpath=new \DOMXPath($dom);
+    expect($xpath->query('//table[@class="report-heading"]'))->toHaveCount(1)
+        ->and($xpath->query('//table[@class="registration-report-table"]/thead'))->toHaveCount(2);
+    $by=$this->get($url('print','by-register'))->assertOk()->assertSee('19-Jan-2026')->assertSee('Registered by: Online Applicant');
+    expect($by->viewData('pages')[0]['students'])->toHaveCount(5);
+    $excel=$this->get($url('excel','all'))->assertOk();
+    $path=tempnam(sys_get_temp_dir(),'wmi-reg-test-');
+    try{
+        file_put_contents($path,$excel->getContent());$zip=new \ZipArchive;$zip->open($path);
+        $xml=$zip->getFromName('xl/worksheets/sheet1.xml');$doc=new \DOMDocument;
+        expect($doc->loadXML($xml))->toBeTrue()->and($xml)->toContain('001234567','=literal@example.com','rowBreaks','STUDENT 08')
+            ->and($xml)->not->toContain('<f>')->and($zip->getFromName('xl/workbook.xml'))->toContain('Registration List');
+        $zip->close();
+    }finally{unlink($path);}
+    $pdf=$this->get($url('pdf','all'))->assertOk();expect($pdf->getContent())->toStartWith('%PDF-');
+    preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$pdfPages);expect($pdfPages[0])->toHaveCount(2);
+    if(getenv('WMI_REG_REPORT_QA')){
+        file_put_contents(storage_path('app/private/wmi-registration-qa.html'),$response->getContent());
+        file_put_contents(storage_path('app/private/wmi-registration-qa.pdf'),$pdf->getContent());
+        file_put_contents(storage_path('app/private/wmi-registration-qa.xlsx'),$excel->getContent());
+    }
+    $this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>'invalid']))->assertSessionHasErrors('report');
+    $this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>'all','q'=>'NOT FOUND']))->assertOk()->assertSee('No registrations match');
+});
+
 it('prints every filtered candidate in alphabetical room pages rather than the table pagination', function () {
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
     for ($i=1;$i<=26;$i++) WmiRegistration::create(['reference'=>'REPORT-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
@@ -199,7 +301,7 @@ it('registers external students without changing enrollment and preserves the re
 it('summarizes registration gender online registrations and distinct school types within filters',function(){
     $public=WmiSchool::create(['name_en'=>'Public School','name_key'=>'public school','school_type'=>'Public']);
     foreach([
-        ['reference'=>'STAFF-M','gender'=>'M','registration_channel'=>'staff','wmi_school_id'=>$this->school->id],
+        ['reference'=>'STAFF-M','gender'=>'M','registration_channel'=>'staff','campus_registered'=>'STD','wmi_school_id'=>$this->school->id],
         ['reference'=>'ONLINE-F','gender'=>'F','registration_channel'=>'online','wmi_school_id'=>$this->school->id],
         ['reference'=>'ONLINE-M','gender'=>'Male','registration_channel'=>'online','wmi_school_id'=>$public->id],
     ] as $row)WmiRegistration::create($row+['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','student_name'=>$row['reference'],'current_grade'=>'5','grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online']);
@@ -213,6 +315,24 @@ it('summarizes registration gender online registrations and distinct school type
     expect((int)$filtered->viewData('registrationSummary')->total)->toBe(1)
         ->and($filtered->viewData('registrationSchoolMetrics'))->toBe(['total'=>1,'private'=>1,'public'=>0]);
     $this->get($url.'&q=NO-MATCH')->assertOk()->assertSee('(0%)')->assertDontSee('NaN');
+});
+
+it('includes historical online campus registrations in the online card without counting them twice',function(){
+    foreach([
+        ['reference'=>'LEGACY-M','gender'=>'Male','registration_channel'=>'staff','campus_registered'=>'Online'],
+        ['reference'=>'LEGACY-F','gender'=>'F','registration_channel'=>'staff','campus_registered'=>' online '],
+        ['reference'=>'BOTH-F','gender'=>'Female','registration_channel'=>'online','campus_registered'=>'Online'],
+        ['reference'=>'CHANNEL-M','gender'=>'M','registration_channel'=>'online','campus_registered'=>'STD'],
+        ['reference'=>'CAMPUS-M','gender'=>'M','registration_channel'=>'staff','campus_registered'=>'STD'],
+    ] as $row)WmiRegistration::create($row+['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','student_name'=>$row['reference'],'current_grade'=>'5','grade_contest'=>'5','campus_study'=>'Other']);
+    $url=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration','wmi_year_id'=>$this->year->id]);
+    $summary=$this->get($url)->assertOk()->viewData('registrationSummary');
+    expect((int)$summary->total)->toBe(5)->and((int)$summary->online_total)->toBe(4)
+        ->and((int)$summary->online_male)->toBe(2)->and((int)$summary->online_female)->toBe(2);
+    $filtered=$this->get($url.'&q=LEGACY')->assertOk()->viewData('registrationSummary');
+    expect((int)$filtered->online_total)->toBe(2)->and((int)$filtered->online_male)->toBe(1)->and((int)$filtered->online_female)->toBe(1);
+    $empty=$this->get($url.'&q=NO-MATCH')->assertOk()->viewData('registrationSummary');
+    expect((int)$empty->online_total)->toBe(0);
 });
 
 it('opens pre-registration on the latest WMI year while respecting an explicit year or all years',function(){

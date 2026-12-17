@@ -1,3 +1,4 @@
+@import './wmi-registration-exports.css';
 .wmi-heading, .wmi-workspace .card { border-radius: 16px; box-shadow: 0 4px 20px rgb(15 23 42 / 4%); }
 .wmi-heading img { object-fit: contain; }
 .wmi-online-settings .premium-form-field { min-width: 0; }

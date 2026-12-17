@@ -1,0 +1,15 @@
+body{font-family:dejavusans;font-size:9pt;color:#193c70}
+.statistics-heading{width:100%;border-collapse:collapse;text-align:center}.statistics-heading td{vertical-align:middle}.statistics-logo{width:29mm}.statistics-logo img{width:26mm}.statistics-heading h1{font-size:20pt;margin:0}.statistics-heading td div{font-size:14pt}
+h2{font-size:13pt;margin:2mm 0}
+.statistics-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt;color:#18395e;line-height:1.15}
+.statistics-table td,.statistics-table th{border:.2mm solid #111;padding:.65mm .5mm;vertical-align:middle}
+.statistics-table thead th{background:#dae4f2;color:#000;font-weight:normal;height:9mm;text-align:center}
+.statistics-table th.grade{font-weight:bold;font-size:11pt}
+.statistics-table th.total-heading{background:#4676c7;color:white;font-weight:bold;font-size:12pt}
+.number,.count,.row-total{text-align:center}.row-label{font-size:8pt}.row-total{background:#dae4f2;font-weight:bold}
+.is-even td{background:#f1f1f1}.is-even td.row-total{background:#dae4f2}
+.statistics-section td{background:#fff2cc;font-size:11pt;padding:1.4mm 2mm;color:#333}
+.statistics-table .statistics-subtotal td{background:#fff2cc;font-weight:bold}.subtotal-label{text-align:right;padding-right:2mm}
+.statistics-table .statistics-grand td{background:#deebf7;font-weight:bold;font-size:11pt;height:9mm}.statistics-table .statistics-grand .row-total{background:#4676c7;color:#fff;font-size:12pt}
+.statistics-signature{width:84mm;border-collapse:collapse;margin-top:2.5mm;text-align:center;font-size:12pt}.statistics-signature th{background:#4676c7;color:#fff;font-weight:normal;padding:2.5mm}.statistics-signature td{background:#deebf7;border:.2mm solid #4676c7;padding:2.5mm}
+.statistics-footer{width:100%;font-size:8pt;margin-top:3mm}.statistics-footer td{width:33.33%}.statistics-footer td:nth-child(2){text-align:center}.statistics-footer td:last-child{text-align:right}

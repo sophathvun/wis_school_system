@@ -1,0 +1,5 @@
+.wmi-prereg-export-actions .wmi-candidate-export-button{background:#ffffff0d;border-color:#ffffff50;color:#fff;font-weight:500;box-shadow:inset 0 1px 0 #ffffff08}
+.wmi-prereg-export-actions .wmi-candidate-export-button:hover,.wmi-prereg-export-actions .wmi-candidate-export-button:focus,.wmi-prereg-export-actions .wmi-candidate-export-button.show{background:#ffffff20;color:#fff;border-color:#ffffffa0}
+.wmi-prereg-export-actions .wmi-candidate-export-button:disabled{opacity:.45}
+[data-bs-theme=dark] .wmi-prereg-export-actions .dropdown-menu{background:var(--tblr-bg-surface,#1e293b);color:var(--tblr-body-color,#e4eaf3)}
+[data-bs-theme=dark] .wmi-prereg-export-actions .dropdown-item:hover,[data-bs-theme=dark] .wmi-prereg-export-actions .dropdown-item:focus{background:#7ba9ef20;color:#b9d4ff}

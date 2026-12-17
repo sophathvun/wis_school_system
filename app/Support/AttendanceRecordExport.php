@@ -10,6 +10,11 @@ use ZipArchive;
 
 class AttendanceRecordExport
 {
+    /** Build editable report pages using the shared workbook styles and image handling. */
+    public function structuredXlsx(array $rows,array $merges,array $widths,array $images): string
+    {
+        return $this->workbook($rows,$merges,$widths,$images,0,'landscape');
+    }
     /** Shared styled workbook layout for GEP reports; values remain literal cells. */
     public function tableXlsx(string $title,string $subtitle,array $headers,array $data,array $widths,?string $logo=null,string $orientation='landscape'): string
     {
