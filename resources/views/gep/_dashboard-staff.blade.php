@@ -27,7 +27,7 @@
                 <tbody>
                     @forelse($staffRows as $person)
                         <tr>
-                            <td>{{ $loop->iteration }}</td>
+                            <td><span class="gep-dash-staff-number">{{ $loop->iteration }}</span></td>
                             <td>@if($person['photo_url'])<button type="button" class="gep-dash-staff-photo-trigger" data-staff-directory-photo="{{ $person['photo_url'] }}" data-staff-photo-title="{{ $person['name_en'] ?: $person['staff_code'] }}" title="Click to view photo" aria-label="View photo of {{ $person['name_en'] ?: $person['staff_code'] }}"><img class="gep-dash-staff-photo" src="{{ $person['photo_url'] }}" alt="Photo of {{ $person['name_en'] }}" loading="lazy"><span class="gep-dash-staff-photo-hint" aria-hidden="true"><i class="ti ti-zoom-in"></i></span></button>@else<span class="gep-dash-staff-photo is-placeholder"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No photo</span></span>@endif</td>
                             <td><div class="gep-dash-staff-code">{{ $person['staff_code'] ?: '—' }}</div><div class="school-profile-khmer gep-dash-staff-khmer" lang="km">{{ $person['name_kh'] ?: '—' }}</div><div>{{ $person['name_en'] ?: '—' }}</div></td>
                             <td><strong class="gep-dash-staff-position">{{ $person['position'] ?: '—' }}</strong><div class="gep-dash-staff-secondary">{{ $person['department'] ?: '—' }}</div><div class="gep-dash-staff-campus"><i class="ti ti-building" aria-hidden="true"></i>{{ $person['campus'] ?: '—' }}</div></td>
