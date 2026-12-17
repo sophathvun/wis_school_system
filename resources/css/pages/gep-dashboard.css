@@ -1,5 +1,6 @@
 @import './gep-statistics-summary.css';
 @import './gep-dashboard-staff.css';
+@import './gep-dashboard-metric-cards.css';
 @import './gep-dashboard-distribution-responsive.css';
 @import './gep-dashboard-summary-responsive.css';
 .gep-dashboard{--dash-blue:#3e76dc;--dash-green:#239d86;--dash-violet:#8260d9;--dash-rose:#dd6b83;--dash-gray:#abb6c7;display:grid;gap:1.25rem;padding-bottom:1rem}
