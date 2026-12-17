@@ -55,3 +55,9 @@
 [data-bs-theme=dark] .gep-dash-staff-table .gep-dash-staff-code,[data-bs-theme=dark] .gep-dash-staff-contact i{color:#9bc0f4}
 @media(max-width:575px){.gep-dash-staff-panel>.gep-dash-heading{padding:1.1rem;gap:.7rem}.gep-dash-staff-panel .gep-dash-staff-table thead th,.gep-dash-staff-panel .gep-dash-staff-table tbody td{padding:.85rem .7rem}}
 @media(prefers-reduced-motion:reduce){.gep-dash-staff-panel .gep-dash-staff-table tbody td{transition:none}}
+@media(min-width:768px){
+    .gep-dash-staff{align-items:stretch}
+    .gep-dash-staff .gep-dash-staff-panel{display:flex;flex-direction:column;height:0;min-height:100%}
+    .gep-dash-staff-panel>.gep-dash-heading{flex-shrink:0}
+    .gep-dash-staff-panel .gep-dash-staff-scroll{flex:1;min-height:0;max-height:none}
+}
