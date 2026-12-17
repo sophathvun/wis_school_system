@@ -686,15 +686,50 @@ it('remembers a manual photo filename match for later uploads and rejects expire
     $user=g12ExamUser(['view','photos','photos-upload']);expect(fn()=>$files->process($user,$retry,0,$record->id,true))->toThrow(HttpException::class);
     $retry->update(['expires_at'=>now()->subMinute()]);expect(fn()=>$files->process($admin,$retry,0,$record->id,true))->toThrow(ValidationException::class,'expired');
 });
-it('allows record viewing across campuses while keeping private documents and other reports scoped',function(){
+it('allows record and permitted certificate document viewing across campuses while keeping other reports scoped',function(){
     $admin=User::find(1);$service=app(G12NationalExams::class);$first=$service->save($admin,g12ExamData());$other=$service->save($admin,g12ExamData(['student_id'=>'other','campus_id'=>2]));
     $file=app(G12NationalExamFiles::class)->store($admin,$other,'soft_certificate',g12PhotoBytes(),'certificate.jpg');
     $user=g12ExamUser(['view','records','reports','export','certificates','documents-view']);$controller=app(G12NationalExamController::class);
     expect(Access::allows($user,'records',1))->toBeTrue()->and(Access::allows($user,'records'))->toBeTrue();
     $list=$controller->list(g12Request($user,['tab'=>'records','per_page'=>'15','page'=>99]))->getData(true);expect($list['total'])->toBe(2)->and($list['current_page'])->toBe(1);
     expect($controller->show(g12Request($user),$other)->getData(true)['can_edit'])->toBeFalse();
-    expect(fn()=>$controller->file(g12Request($user),$file))->toThrow(HttpException::class);
+    expect($controller->file(g12Request($user),$file)->getStatusCode())->toBe(200);
     $report=$controller->report(g12Request($user,['format'=>'print']));expect($report->getData()['records']->modelKeys())->toBe([$first->id]);
+});
+
+it('shows and serves uploaded certificate copies and receipts across campuses without granting mutations',function(string $source){
+    $admin=User::find(1);$service=app(G12NationalExams::class);$files=app(G12NationalExamFiles::class);
+    $remote=$service->save($admin,g12ExamData(['student_id'=>'REMOTE-DOCUMENTS','campus_id'=>2]));
+    $copy=$files->store($admin,$remote,'soft_certificate',g12PhotoBytes(),'certificate.jpg');
+    $receipt=$files->store($admin,$remote,'soft_certificate_received',g12PhotoBytes(220),'receipt.jpg');
+    $user=g12ExamUser(['view','certificates','documents-view','documents-upload','collection'],$source);
+    $controller=app(G12NationalExamController::class);
+    $list=$controller->list(g12Request($user,['tab'=>'certificates','campus_id'=>2]))->getData(true);
+    $row=$list['data'][0];
+    expect($row['can_view_documents'])->toBeTrue()
+        ->and($row['documents']['soft_certificate']['id'])->toBe($copy->id)
+        ->and($row['documents']['soft_certificate_received']['id'])->toBe($receipt->id)
+        ->and($row['can_upload_documents'])->toBeFalse()->and($row['can_manage_collection'])->toBeFalse();
+    $shown=$controller->show(g12Request($user),$remote)->getData(true);
+    expect($shown['files'])->toHaveCount(2)->and($shown['permissions']['documents-view'])->toBeTrue();
+    foreach([$copy,$receipt] as $file){
+        expect($controller->file(g12Request($user),$file)->getStatusCode())->toBe(200)
+            ->and($controller->file(g12Request($user,['variant'=>'thumbnail']),$file)->getStatusCode())->toBe(200)
+            ->and($controller->file(g12Request($user,['format'=>'jpg','download'=>1]),$file)->headers->get('Content-Type'))->toBe('image/jpeg');
+    }
+    expect(fn()=>$files->store($user,$remote,'soft_certificate',g12PhotoBytes(),'replacement.jpg'))->toThrow(HttpException::class)
+        ->and(fn()=>$files->collection($user,$remote,'soft',['status'=>'available','version'=>1]))->toThrow(HttpException::class);
+})->with(['role','department','user']);
+
+it('keeps uploaded certificates private when document viewing permission is absent',function(){
+    $admin=User::find(1);$record=app(G12NationalExams::class)->save($admin,g12ExamData(['campus_id'=>2]));
+    $file=app(G12NationalExamFiles::class)->store($admin,$record,'soft_certificate',g12PhotoBytes(),'certificate.jpg');
+    $user=g12ExamUser(['view','certificates']);$controller=app(G12NationalExamController::class);
+    $row=$controller->list(g12Request($user,['tab'=>'certificates']))->getData(true)['data'][0];
+    expect($row['documents'])->toBe([])->and($row['can_view_documents'])->toBeFalse();
+    expect(fn()=>$controller->file(g12Request($user),$file))->toThrow(HttpException::class);
+    DB::table('tb_school_info')->where('id',2)->update(['status'=>false]);
+    expect(Access::allows($admin,'documents-view',2))->toBeFalse();
 });
 it('lists distinct academic years from student exam records within photo upload campus access',function(){
     $admin=User::find(1);$service=app(G12NationalExams::class);

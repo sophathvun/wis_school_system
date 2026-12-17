@@ -27,6 +27,10 @@ class G12NationalExamPermissions {
     }
     public static function allows(?User $user,string $action,?int $campus=null): bool {
         if(!$user||!isset(self::catalog()[$action]))return false;
+        // Document reads follow the all-campus Certificate Tracking view.
+        // Evaluate the permission chain in the user's own scope; mutations
+        // continue to require access to the record's campus below.
+        if($action==='documents-view'&&$campus!==null)return in_array($campus,self::reportCampuses($user,'certificates'),true)&&self::allows($user,'documents-view');
         if($campus!==null&&!$user->canAccessCampus($campus))return false;
         if($user->isSuperAdmin())return true;
         $ids=$campus!==null?[$campus]:$user->accessibleCampuses()->pluck('tb_school_info.id')->all();

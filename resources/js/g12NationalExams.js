@@ -136,7 +136,8 @@ if(root){
         <td class="g12-action-cell" data-label="Actions"><div class="d-flex gap-2"><button class="btn btn-sm btn-outline-primary" data-g12-view="${r.id}"><i class="ti ti-eye me-1"></i>View</button>${r.can_edit?`<button class="btn btn-sm btn-outline-primary" data-g12-edit="${r.id}" aria-label="Edit student"><i class="ti ti-edit me-1"></i><span class="g12-action-label">Edit</span></button>`:''}</div></td>
     </tr>`).join('')||'<tr><td colspan="8" class="text-center py-4">No student exam records match these filters.</td></tr>';
     const fileSize=value=>{const bytes=Number(value??0);if(!bytes)return '0 KB';return bytes>=1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(bytes/1024))} KB`;};
-    const certificateDocument=(file,label)=>{
+    const certificateDocument=(file,label,canView=true)=>{
+        if(!canView)return `<div class="g12-certificate-document is-empty"><span class="g12-certificate-document-icon"><i class="ti ti-lock" aria-hidden="true"></i></span><div><strong>${escape(label)}</strong><small>Document access restricted</small></div></div>`;
         if(!file)return `<div class="g12-certificate-document is-empty"><span class="g12-certificate-document-icon"><i class="ti ti-file-off" aria-hidden="true"></i></span><div><strong>${escape(label)}</strong><small>Not uploaded</small></div></div>`;
         const title=`${label} · ${file.original_name}`;
         const preview=file.is_image
@@ -149,7 +150,7 @@ if(root){
         const label=type==='soft'?'Provisional Certificate':'Diploma';
         if(!record.certificate_eligible)return `<td class="g12-certificate-cell" data-label="${label}"><div class="g12-certificate-group is-not-issued"><div class="g12-certificate-group-header">${badge('not_applicable')}</div><p class="g12-certificate-remark">${escape(certificate?.remark||'Certificate not issued — Failed National Examination')}</p></div></td>`;
         const manage=record.can_upload_documents||record.can_manage_collection?`<button type="button" class="btn btn-sm btn-outline-primary g12-certificate-manage" data-g12-certificate-manage="${record.id}" data-certificate-type="${type}"><i class="ti ti-folder-open me-1" aria-hidden="true"></i>Manage</button>`:'';
-        return `<td class="g12-certificate-cell" data-label="${label}"><div class="g12-certificate-group"><div class="g12-certificate-group-header">${badge(certificate?.status??'awaiting')}${manage}</div>${certificateDocument(source,'MoEYS Copy')}${certificateDocument(receipt,'Signed Receipt')}</div></td>`;
+        return `<td class="g12-certificate-cell" data-label="${label}"><div class="g12-certificate-group"><div class="g12-certificate-group-header">${badge(certificate?.status??'awaiting')}${manage}</div>${certificateDocument(source,'MoEYS Copy',record.can_view_documents)}${certificateDocument(receipt,'Signed Receipt',record.can_view_documents)}</div></td>`;
     };
     const trackingRows=res=>res.data.map((r,i)=>`<tr>
         <td class="text-center g12-tracking-number-cell" data-label="No."><span class="badge g12-tracking-number-badge">${res.from+i}</span></td>
