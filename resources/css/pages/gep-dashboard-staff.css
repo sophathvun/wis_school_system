@@ -1,0 +1,16 @@
+.gep-dash-staff{display:grid;grid-template-columns:minmax(180px,.28fr) minmax(0,1fr);gap:1.25rem;align-items:start}
+.gep-dash-staff-total{background:linear-gradient(145deg,var(--tblr-bg-surface,#fff),color-mix(in srgb,var(--dash-violet) 7%,var(--tblr-bg-surface,#fff)))}
+.gep-dash-staff-total-label{display:block;margin-top:1rem;font-size:.7rem;color:var(--tblr-secondary-color,#6c7a91)}
+.gep-dash-staff-total>strong{font-size:2rem;line-height:1.35;margin-bottom:.35rem}
+.gep-dash-staff-panel{min-width:0}.gep-dash-staff-scroll{max-height:420px;overflow:auto;border-radius:.5rem}
+.gep-dash-staff-scroll:focus-visible{outline:2px solid var(--dash-blue);outline-offset:3px}
+.gep-dash-staff-table{width:100%;min-width:660px}.gep-dash-staff-table thead th{position:sticky;top:0;z-index:1;background:var(--tblr-bg-surface,#fff)}
+.gep-dash-staff-table td{overflow-wrap:anywhere}.gep-dash-staff-table td:first-child{width:3rem;color:var(--tblr-secondary-color,#6c7a91)}
+.gep-dash-staff-table td:nth-child(2){width:4rem}.gep-dash-staff-table td:nth-child(3){width:30%}
+.gep-dash-staff-contact{display:grid;gap:.5rem;min-width:150px;font-size:.72rem}.gep-dash-staff-contact>div{display:flex;align-items:baseline;gap:.5rem}.gep-dash-staff-contact i{flex-shrink:0;color:var(--tblr-secondary-color,#6c7a91)}.gep-dash-staff-contact a{color:var(--tblr-body-color,#182b47);text-decoration:none;overflow-wrap:anywhere}.gep-dash-staff-contact a:hover{text-decoration:underline;color:var(--dash-blue)}
+.gep-dash-staff-photo{display:block;width:44px;height:56px;object-fit:cover;border-radius:.6rem;border:1px solid var(--tblr-border-color,#e4e9f1)}
+.gep-dash-staff-photo.is-placeholder{display:grid;place-items:center;background:var(--tblr-bg-surface-secondary,#f4f6fa);color:var(--tblr-secondary-color,#6c7a91);font-size:1.25rem}
+.gep-dash-staff-code{font-size:.7rem;color:var(--dash-blue);font-weight:600}.gep-dash-staff-khmer{font-size:.85rem;line-height:1.8;margin:.2rem 0}
+.gep-dash-staff-position{font-size:.76rem;font-weight:600}.gep-dash-staff-secondary,.gep-dash-staff-campus{font-size:.7rem;color:var(--tblr-secondary-color,#6c7a91);margin-top:.3rem}
+.gep-dash-staff-campus{display:flex;align-items:baseline;gap:.3rem}.gep-dash-staff .gep-dash-heading{flex-wrap:wrap}
+@media(max-width:767px){.gep-dash-staff{grid-template-columns:minmax(0,1fr)}.gep-dash-staff-total-label{margin-top:.5rem}.gep-dash-staff-total>strong{font-size:1.75rem}}

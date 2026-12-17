@@ -1,0 +1,29 @@
+<section class="gep-dash-staff" aria-labelledby="gepDashboardStaffTitle">
+    <div class="gep-dash-metric gep-dash-staff-total" style="--metric-color:var(--dash-violet)">
+        <div class="gep-dash-metric-top"><span>GEP Staff</span><i class="ti ti-id-badge-2" aria-hidden="true"></i></div>
+        <span class="gep-dash-staff-total-label">Total</span>
+        <strong>{{ number_format($staffMetrics['total']) }}</strong>
+        <div class="gep-dash-genders">M: <b>{{ number_format($staffMetrics['male']) }}</b><span>|</span> F: <b>{{ number_format($staffMetrics['female']) }}</b></div>
+    </div>
+    <div class="gep-dash-panel gep-dash-staff-panel">
+        <div class="gep-dash-heading"><div><span class="gep-dash-kicker">OUR TEAM</span><h2 id="gepDashboardStaffTitle">GEP Staff List</h2></div><span class="gep-dash-tag">{{ $campusLabel }}</span></div>
+        <div class="gep-dash-staff-scroll" role="region" aria-label="GEP staff list" tabindex="0">
+            <table class="table gep-dash-table gep-dash-staff-table">
+                <thead><tr><th scope="col">No.</th><th scope="col">Photo</th><th scope="col">Staff</th><th scope="col">Position</th><th scope="col">Contact Number</th></tr></thead>
+                <tbody>
+                    @forelse($staffRows as $person)
+                        <tr>
+                            <td>{{ $loop->iteration }}</td>
+                            <td>@if($person['photo_url'])<img class="gep-dash-staff-photo" src="{{ $person['photo_url'] }}" alt="Photo of {{ $person['name_en'] }}" loading="lazy">@else<span class="gep-dash-staff-photo is-placeholder"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No photo</span></span>@endif</td>
+                            <td><div class="gep-dash-staff-code">{{ $person['staff_code'] ?: '—' }}</div><div class="school-profile-khmer gep-dash-staff-khmer" lang="km">{{ $person['name_kh'] ?: '—' }}</div><div>{{ $person['name_en'] ?: '—' }}</div></td>
+                            <td><strong class="gep-dash-staff-position">{{ $person['position'] ?: '—' }}</strong><div class="gep-dash-staff-secondary">{{ $person['department'] ?: '—' }}</div><div class="gep-dash-staff-campus"><i class="ti ti-building" aria-hidden="true"></i>{{ $person['campus'] ?: '—' }}</div></td>
+                            <td><div class="gep-dash-staff-contact"><div><i class="ti ti-phone" aria-hidden="true"></i><span class="visually-hidden">Phone:</span>@if($person['phone'])<a href="tel:{{ $person['phone'] }}">{{ $person['phone'] }}</a>@else<span>—</span>@endif</div><div><i class="ti ti-mail" aria-hidden="true"></i><span class="visually-hidden">Email:</span>@if($person['email'])<a href="mailto:{{ $person['email'] }}">{{ $person['email'] }}</a>@else<span>—</span>@endif</div></div></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5"><div class="gep-dash-empty"><i class="ti ti-users" aria-hidden="true"></i>No GEP staff for this campus selection.</div></td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
