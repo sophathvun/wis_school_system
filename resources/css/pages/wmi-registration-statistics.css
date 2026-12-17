@@ -1,4 +1,5 @@
 @import './wmi-registration-statistics-pdf.css';
+@import './wmi-report-summary.css';
 @page{size:A4 landscape;margin:5mm}
 *{box-sizing:border-box}body{margin:0;background:#edf1f6;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .statistics-toolbar{display:flex;align-items:center;justify-content:space-between;padding:15px 25px;background:#273954;color:#fff}.statistics-toolbar button{padding:10px 20px;margin-left:8px;border:0;border-radius:8px;cursor:pointer}

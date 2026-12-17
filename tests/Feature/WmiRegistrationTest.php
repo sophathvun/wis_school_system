@@ -15,9 +15,10 @@ it('exports registration statistics with accurate grade location school and camp
     ] as $i=>[$source,$campus,$grade,$center,$school])WmiRegistration::create(['reference'=>'STATS-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$center,
         'student_source'=>$source,'wmi_school_id'=>$school,'student_name'=>'STUDENT '.$i,'gender'=>'F','current_grade'=>'5','grade_contest'=>$grade,'campus_study'=>$campus,'campus_registered'=>'Online']);
     foreach(['statistics-centers','statistics-detail','statistics-summary'] as $type){
-        $response=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>$type,'wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('Total Candidates: 5')->assertSee('Grand Total');
+        $response=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>$type,'wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('Candidates')->assertSee('Registration')->assertSee('Schools')->assertSee('Grand Total');
         $data=$response->original->getData();$rows=collect($data['pages'])->flatMap(fn($page)=>$page['rows']);
         $grand=$rows->firstWhere('kind','grand');expect($grand['total'])->toBe(5)->and($grand['counts'])->toBe([2,1,0,0,0,1,0,0,0,0,0,0,1]);
+        expect($data['pages'][0]['summary'])->toMatchArray(['total'=>5,'male'=>0,'female'=>5,'online'=>5,'onlinePercent'=>100,'onsite'=>0,'schools'=>3,'private'=>2,'public'=>1]);
         expect($rows->where('kind','data')->sum('total'))->toBe(5);
         if($type==='statistics-centers')expect($rows->where('kind','group')->pluck('label')->all())->toBe(['Phnom Penh','Sihanouk Ville']);
         if($type==='statistics-detail')expect($rows->where('kind','data')->pluck('label')->all())->toBe(['BCH','STD','Other School','Public School']);
@@ -53,9 +54,45 @@ it('paginates large detailed statistics without losing schools or duplicating to
     expect(count($data['pages']))->toBeGreaterThan(1)->and($rows->where('kind','data')->count())->toBe(55)
         ->and($rows->where('kind','data')->sum('total'))->toBe(55)->and($rows->where('kind','grand')->count())->toBe(1)
         ->and($rows->where('kind','subtotal')->count())->toBe(1)->and($data['pages'][array_key_last($data['pages'])]['last'])->toBeTrue();
+    expect(collect($data['pages'][1]['rows'])->where('kind','data')->count())
+        ->toBeGreaterThan(collect($data['pages'][0]['rows'])->where('kind','data')->count());
+    $dom=new \DOMDocument;@$dom->loadHTML($response->getContent());$xpath=new \DOMXPath($dom);
+    expect($xpath->query('//table[@class="statistics-heading"]'))->toHaveCount(1)
+        ->and($xpath->query('//table[@class="statistics-table"]/thead'))->toHaveCount(count($data['pages']));
     $pdf=$this->get(route('wmi-management.registration-reports',['format'=>'pdf','report'=>'statistics-detail']))->assertOk();
     preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$matches);expect($matches[0])->toHaveCount(count($data['pages']));
-    if(getenv('WMI_STATISTICS_QA'))file_put_contents(storage_path('app/private/wmi-statistics-many.pdf'),$pdf->getContent());
+    $excel=$this->get(route('wmi-management.registration-reports',['format'=>'excel','report'=>'statistics-detail']))->assertOk();
+    $file=tempnam(sys_get_temp_dir(),'wmi-stats-breaks-');
+    try{
+        file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;$zip->open($file);
+        $xml=$zip->getFromName('xl/worksheets/sheet1.xml');$zip->close();
+        expect($xml)->toContain('<rowBreaks','<drawing');
+        expect(strpos($xml,'<rowBreaks'))->toBeLessThan(strpos($xml,'<drawing'));
+        expect(substr_count($xml,'Preliminary Round - Cambodia'))->toBe(1)
+            ->and(substr_count($xml,'School Name / Campus'))->toBe(count($data['pages']))
+            ->and($xml)->toContain('paperSize="9" orientation="landscape"','left="0.1969"');
+    }finally{unlink($file);}
+    if(getenv('WMI_STATISTICS_QA')){
+        file_put_contents(storage_path('app/private/wmi-statistics-many.pdf'),$pdf->getContent());
+        file_put_contents(storage_path('app/private/wmi-statistics-many.html'),$response->getContent());
+    }
+});
+
+it('reserves footer space for wrapped registration rows on continuation pages',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    $this->school->update(['name_en'=>'CAMBODIA INTERNATIONAL ACADEMY OF SCIENCE AND LANGUAGE EDUCATION PHNOM PENH CAMPUS']);
+    for($i=1;$i<=30;$i++)WmiRegistration::create(['reference'=>'WRAPPED-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'other','wmi_school_id'=>$this->school->id,'student_name'=>sprintf('STUDENT %02d CHANTHA BOROMEA REACH KETSYA SOVANNARITH',$i),'gender'=>'F','current_grade'=>'1A','grade_contest'=>'1',
+        'campus_study'=>'Other','campus_registered'=>'Online','email_address'=>'long.student.email.address@example.edu.kh']);
+    $url=fn($format)=>route('wmi-management.registration-reports',['format'=>$format,'report'=>'all']);
+    $response=$this->get($url('print'))->assertOk();$pages=$response->viewData('pages');
+    expect(collect($pages)->sum(fn($page)=>$page['students']->count()))->toBe(30)
+        ->and($pages[1]['students']->count())->toBeLessThan(8);
+    $pdf=$this->get($url('pdf'))->assertOk();preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$matches);expect($matches[0])->toHaveCount(count($pages));
+    if(getenv('WMI_REG_REPORT_QA')){
+        file_put_contents(storage_path('app/private/wmi-registration-wrapped.html'),$response->getContent());
+        file_put_contents(storage_path('app/private/wmi-registration-wrapped.pdf'),$pdf->getContent());
+    }
 });
 
 it('fills registration continuation pages with eight candidates below column headers',function(){
@@ -79,13 +116,16 @@ it('exports filtered registration reports grouped by grade or registrar and date
         'grade_contest'=>'K','campus_study'=>'Other','campus_registered'=>'Online','registration_channel'=>'online','created_at'=>'2026-01-19 10:00:00',
         'phone_number'=>'001234567','email_address'=>'=literal@example.com']);
     $url=fn($format,$type)=>route('wmi-management.registration-reports',['format'=>$format,'report'=>$type,'wmi_year_id'=>$this->year->id,'per_page'=>15]);
-    $response=$this->get($url('print','all'))->assertOk()->assertSeeInOrder(['STUDENT 01','STUDENT 08'])->assertSee('Total Candidates: 8')->assertSee('Page 2 of 2');
+    $response=$this->get($url('print','all'))->assertOk()->assertSeeInOrder(['STUDENT 01','STUDENT 08'])->assertSee('Candidates')->assertSee('Page 2 of 2');
     expect($response->viewData('pages'))->toHaveCount(2)->and($response->viewData('pages')[0]['students'])->toHaveCount(6);
     $dom=new \DOMDocument;@$dom->loadHTML($response->getContent());$xpath=new \DOMXPath($dom);
     expect($xpath->query('//table[@class="report-heading"]'))->toHaveCount(1)
         ->and($xpath->query('//table[@class="registration-report-table"]/thead'))->toHaveCount(2);
     $by=$this->get($url('print','by-register'))->assertOk()->assertSee('19-Jan-2026')->assertSee('Registered by: Online Applicant');
     expect($by->viewData('pages')[0]['students'])->toHaveCount(5);
+    $byDom=new \DOMDocument;@$byDom->loadHTML($by->getContent());$byXpath=new \DOMXPath($byDom);
+    expect($byXpath->query('//table[@class="report-heading"]'))->toHaveCount(1)
+        ->and($byXpath->query('//table[@class="registration-report-table"]/thead'))->toHaveCount(count($by->viewData('pages')));
     $excel=$this->get($url('excel','all'))->assertOk();
     $path=tempnam(sys_get_temp_dir(),'wmi-reg-test-');
     try{
@@ -93,6 +133,9 @@ it('exports filtered registration reports grouped by grade or registrar and date
         $xml=$zip->getFromName('xl/worksheets/sheet1.xml');$doc=new \DOMDocument;
         expect($doc->loadXML($xml))->toBeTrue()->and($xml)->toContain('001234567','=literal@example.com','rowBreaks','STUDENT 08')
             ->and($xml)->not->toContain('<f>')->and($zip->getFromName('xl/workbook.xml'))->toContain('Registration List');
+        expect(strpos($xml,'<rowBreaks'))->toBeLessThan(strpos($xml,'<drawing'));
+        expect($xml)->toContain('paperSize="9" orientation="landscape"','left="0.2362"');
+        expect($zip->getFromName('xl/styles.xml'))->toContain('FF111111','FFDCE5F2','sz val="9"');
         $zip->close();
     }finally{unlink($path);}
     $pdf=$this->get($url('pdf','all'))->assertOk();expect($pdf->getContent())->toStartWith('%PDF-');

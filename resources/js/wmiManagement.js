@@ -9,6 +9,23 @@ import {initPremiumDatePicker} from './premiumDatePicker.js';
 import {setupWmiTimePickers} from './helpers/wmiTimePicker.js';
 import {setupWmiOnlineSchedule} from './helpers/wmiOnlineSchedule.js';
 import {setupWmiReceiptViewer} from './helpers/wmiReceiptViewer.js';
+import Swal from 'sweetalert2';
+
+document.querySelectorAll('[data-registration-report="by-register"]').forEach(link=>{
+    link.addEventListener('click',async event=>{
+        const filter=document.getElementById('wmiRegisteredByFilter');
+        if(filter?.value){
+            const url=new URL(link.href,window.location.href);
+            url.searchParams.set('registered_by',filter.value);link.href=url.href;
+            return;
+        }
+        event.preventDefault();
+        await Swal.fire({icon:'warning',title:'Select Registered By',text:'Please select a staff member from the Registered By dropdown before opening Registration List (By Register).',confirmButtonText:'Select Registrar'});
+        const trigger=document.getElementById('wmiRegisteredByFilterTrigger')||filter;
+        trigger?.scrollIntoView({behavior:'smooth',block:'center'});
+        trigger?.focus();
+    });
+});
 const workspace=document.querySelector('[data-wmi-workspace]');
 if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'));
 setupWmiYears();
