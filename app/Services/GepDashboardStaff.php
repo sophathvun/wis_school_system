@@ -9,7 +9,7 @@ class GepDashboardStaff
 {
     public function data(array $campusIds): array
     {
-        $empty=['staffRows'=>collect(),'staffMetrics'=>['total'=>0,'male'=>0,'female'=>0]];
+        $empty=['staffRows'=>collect(),'staffCampusRows'=>collect(),'staffMetrics'=>['total'=>0,'male'=>0,'female'=>0]];
         if(!$campusIds||!Schema::hasTable('hrm_staff_campuses'))return $empty;
         $departments=Department::all();
         $departmentIds=$departments->filter(fn($department)=>preg_match('/^GEP(?:\b|[_-])|^general\s+english(?:\s+program)?/i',trim((string)$department->code))
@@ -27,7 +27,20 @@ class GepDashboardStaff
             ->with(['user:id,staff_profile_id,photo_path','department','position.department','primaryCampus','campuses'=>fn($query)=>$query->whereIn('tb_school_info.id',$campusIds)->where('hrm_staff_campuses.status',true)])
             ->orderBy('name_en')->orderBy('staff_code')->get();
         $gender=fn($person)=>strtoupper(trim((string)$person->gender));
-        return ['staffMetrics'=>['total'=>$staff->count(),
+        $campusStaff=collect();
+        foreach($staff as $person){
+            $assigned=$person->campuses;
+            if(in_array((int)$person->primary_campus_id,$campusIds,true)&&$person->primaryCampus)$assigned=$assigned->prepend($person->primaryCampus);
+            foreach($assigned->unique('id') as $campus){
+                if(!$campusStaff->has($campus->id))$campusStaff->put($campus->id,['campus'=>$campus->campus_name_en,'total'=>0,'male'=>0,'female'=>0]);
+                $counts=$campusStaff->get($campus->id);$counts['total']++;
+                if(in_array($gender($person),['M','MALE'],true))$counts['male']++;
+                if(in_array($gender($person),['F','FEMALE'],true))$counts['female']++;
+                $campusStaff->put($campus->id,$counts);
+            }
+        }
+        return ['staffCampusRows'=>$campusStaff->sort(fn($a,$b)=>strnatcasecmp($a['campus'],$b['campus']))->values(),
+            'staffMetrics'=>['total'=>$staff->count(),
             'male'=>$staff->filter(fn($person)=>in_array($gender($person),['M','MALE'],true))->count(),
             'female'=>$staff->filter(fn($person)=>in_array($gender($person),['F','FEMALE'],true))->count()],
             'staffRows'=>$staff->map(function($person)use($campusIds){

@@ -1,9 +1,23 @@
 <section class="gep-dash-staff" aria-labelledby="gepDashboardStaffTitle">
+    <div class="gep-dash-staff-sidebar">
     <div class="gep-dash-metric gep-dash-staff-total" style="--metric-color:var(--dash-violet)">
         <div class="gep-dash-metric-top"><span>GEP Staff</span><i class="ti ti-id-badge-2" aria-hidden="true"></i></div>
         <span class="gep-dash-staff-total-label">Total</span>
         <strong>{{ number_format($staffMetrics['total']) }}</strong>
         <div class="gep-dash-genders">M: <b>{{ number_format($staffMetrics['male']) }}</b><span>|</span> F: <b>{{ number_format($staffMetrics['female']) }}</b></div>
+    </div>
+    <section class="gep-dash-panel gep-dash-staff-campus-card" aria-labelledby="gepStaffCampusTitle">
+        <h3 id="gepStaffCampusTitle"><i class="ti ti-building-community" aria-hidden="true"></i>Staff by Campus</h3>
+        <div class="gep-dash-staff-campus-counts">
+            @forelse($staffCampusRows as $counts)
+                <div class="gep-dash-staff-campus-count"><span>{{ $counts['campus'] }}</span><div><strong>{{ number_format($counts['total']) }}</strong><span class="gep-dash-staff-gender-badge">M: {{ number_format($counts['male']) }}<span>|</span>F: {{ number_format($counts['female']) }}</span></div></div>
+            @empty
+                <p class="gep-dash-staff-campus-empty">No staff in this selection.</p>
+            @endforelse
+        </div>
+        <div class="gep-dash-staff-campus-count is-total"><span>Total</span><div><strong>{{ number_format($staffMetrics['total']) }}</strong><span class="gep-dash-staff-gender-badge">M: {{ number_format($staffMetrics['male']) }}<span>|</span>F: {{ number_format($staffMetrics['female']) }}</span></div></div>
+        @if($staffCampusRows->sum('total')>$staffMetrics['total'])<p class="gep-dash-staff-campus-note">Staff serving multiple campuses appear in each campus; the total counts each person once.</p>@endif
+    </section>
     </div>
     <div class="gep-dash-panel gep-dash-staff-panel">
         <div class="gep-dash-heading"><div><span class="gep-dash-kicker">OUR TEAM</span><h2 id="gepDashboardStaffTitle">GEP Staff List</h2></div><span class="gep-dash-tag">{{ $campusLabel }}</span></div>

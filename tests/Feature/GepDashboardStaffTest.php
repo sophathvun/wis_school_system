@@ -102,3 +102,15 @@ it('shows staff phone and preferred work email with contact icons and links',fun
         ->toContain('Contact Number','ti ti-phone','ti ti-mail','tel:012345678','mailto:alice@school.edu','mailto:bob@example.com')
         ->not->toContain('personal@example.com');
 });
+
+it('summarizes campus staff and gender without double counting the overall total',function(){
+    $data=app(GepDashboardStaff::class)->data([1,2]);
+    expect($data['staffCampusRows']->all())->toBe([
+        ['campus'=>'BCH','total'=>2,'male'=>1,'female'=>1],
+        ['campus'=>'STD','total'=>2,'male'=>1,'female'=>1],
+    ])->and($data['staffMetrics'])->toBe(['total'=>3,'male'=>2,'female'=>1]);
+    $html=view('gep._dashboard-staff',$data+['campusLabel'=>'All permitted campuses'])->render();
+    expect($html)->toContain('Staff by Campus','gep-dash-staff-gender-badge','the total counts each person once');
+    $filtered=app(GepDashboardStaff::class)->data([1]);
+    expect($filtered['staffCampusRows']->all())->toBe([['campus'=>'BCH','total'=>2,'male'=>1,'female'=>1]]);
+});
