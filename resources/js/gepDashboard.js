@@ -1,4 +1,7 @@
 import {createSeatPicker} from './scholarshipSeatPicker.js';
+import {setupStaffDirectoryPhotoViewer} from './helpers/staffDirectoryPhotoViewer';
+
+setupStaffDirectoryPhotoViewer();
 document.querySelectorAll('[data-gep-statistics-graph]').forEach(graph=>{
     const tabs=[...graph.querySelectorAll('[data-gep-statistics-tab]')];
     const activate=tab=>{

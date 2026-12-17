@@ -1,4 +1,5 @@
 import { Modal } from 'bootstrap';
+import '../../css/components/staff-directory-photo-viewer.css';
 import { studentPhotoJpeg } from './studentPhotoEditor';
 
 export function setupStaffDirectoryPhotoViewer() {

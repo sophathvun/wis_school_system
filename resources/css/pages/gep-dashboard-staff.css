@@ -9,6 +9,12 @@
 .gep-dash-staff-table td:nth-child(2){width:4rem}.gep-dash-staff-table td:nth-child(3){width:30%}
 .gep-dash-staff-contact{display:grid;gap:.5rem;min-width:150px;font-size:.72rem}.gep-dash-staff-contact>div{display:flex;align-items:baseline;gap:.5rem}.gep-dash-staff-contact i{flex-shrink:0;color:var(--tblr-secondary-color,#6c7a91)}.gep-dash-staff-contact a{color:var(--tblr-body-color,#182b47);text-decoration:none;overflow-wrap:anywhere}.gep-dash-staff-contact a:hover{text-decoration:underline;color:var(--dash-blue)}
 .gep-dash-staff-photo{display:block;width:44px;height:56px;object-fit:cover;border-radius:.6rem;border:1px solid var(--tblr-border-color,#e4e9f1)}
+.gep-dash-staff-photo-trigger{position:relative;display:block;border:0;padding:0;background:transparent;border-radius:.6rem;cursor:zoom-in;transition:transform .18s ease,box-shadow .18s ease}
+.gep-dash-staff-photo-trigger:hover,.gep-dash-staff-photo-trigger:focus-visible{transform:scale(1.1);box-shadow:0 3px 12px #19345430}
+.gep-dash-staff-photo-trigger:focus-visible{outline:2px solid var(--dash-blue);outline-offset:3px}
+.gep-dash-staff-photo-hint{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:#152d5555;color:#fff;opacity:0;transition:opacity .18s ease;font-size:1.1rem}
+.gep-dash-staff-photo-trigger:hover .gep-dash-staff-photo-hint,.gep-dash-staff-photo-trigger:focus-visible .gep-dash-staff-photo-hint{opacity:1}
+@media(prefers-reduced-motion:reduce){.gep-dash-staff-photo-trigger,.gep-dash-staff-photo-hint{transition:none}.gep-dash-staff-photo-trigger:hover,.gep-dash-staff-photo-trigger:focus-visible{transform:none}}
 .gep-dash-staff-photo.is-placeholder{display:grid;place-items:center;background:var(--tblr-bg-surface-secondary,#f4f6fa);color:var(--tblr-secondary-color,#6c7a91);font-size:1.25rem}
 .gep-dash-staff-code{font-size:.7rem;color:var(--dash-blue);font-weight:600}.gep-dash-staff-khmer{font-size:.85rem;line-height:1.8;margin:.2rem 0}
 .gep-dash-staff-position{font-size:.76rem;font-weight:600}.gep-dash-staff-secondary,.gep-dash-staff-campus{font-size:.7rem;color:var(--tblr-secondary-color,#6c7a91);margin-top:.3rem}

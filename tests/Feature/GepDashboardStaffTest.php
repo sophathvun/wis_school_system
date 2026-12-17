@@ -41,7 +41,9 @@ it('counts active GEP staff once and includes the requested profile details',fun
         ->and($data['staffRows']->firstWhere('staff_code','S001'))->toMatchArray(['staff_code'=>'S001','name_kh'=>'គ្រូបង្រៀន','position'=>'English Teacher','department'=>'Teaching','campus'=>'BCH, STD']);
     $html=view('gep._dashboard-staff',$data+['campusLabel'=>'All permitted campuses'])->render();
     expect($html)->toContain('GEP Staff List','staff/alice.webp','S001','គ្រូបង្រៀន','No photo','BCH, STD');
+    expect($html)->toContain('data-staff-directory-photo=', 'Click to view photo', 'gep-dash-staff-photo-trigger');
     if(getenv('GEP_STAFF_QA')){
+        $html.=view('staff-management._photo-viewer')->render();
         $manifest=json_decode(file_get_contents(public_path('build/manifest.json')),true);
         $css=asset('build/'.$manifest['resources/css/pages/gep-dashboard.css']['file']);
         file_put_contents(storage_path('app/private/gep-staff-qa.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'.$css.'"><style>*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--tblr-body-bg,#f2f5fa);color:var(--tblr-body-color,#182b47);font-family:Arial,sans-serif}.table{border-collapse:collapse}.table td{border-bottom:1px solid var(--tblr-border-color,#e4e9f1)}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}[data-bs-theme=dark]{--tblr-body-bg:#151f2c;--tblr-bg-surface:#1e293b;--tblr-bg-surface-secondary:#25344a;--tblr-border-color:#36465a;--tblr-body-color:#e4eaf3;--tblr-secondary-color:#aab8cc}</style></head><body><main class="gep-dashboard">'.$html.'</main></body></html>');
