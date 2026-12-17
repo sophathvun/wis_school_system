@@ -52,7 +52,7 @@
         <p class="gep-dash-subtitle mt-3 mb-0">Counts include active, completed, and graduated students. Pending and withdrawn students are excluded. Levels follow GEP Level Settings order.@if(!$termId) All terms adds the counts from each selected term.@endif</p>
     </div>
 </section>
-<div class="gep-dash-main-grid">
+<div class="gep-dash-main-grid gep-dash-insights">
     <section class="gep-dash-panel"><div class="gep-dash-heading"><div><span class="gep-dash-kicker">LEARNING JOURNEY</span><h2>Students by term</h2></div><span class="gep-dash-tag">{{ $yearLabel }}</span></div><p class="gep-dash-subtitle">Enrollment counts for each term, excluding withdrawn enrollments. Campus filter applies.</p>
         @php($peak=max(1,$trend->max('total')??0))
         @if($trend->sum('total'))<div class="gep-dash-chart" role="img" aria-label="Students by term: {{ $trend->map(fn($r)=>$r['label'].': '.$r['total'])->join(', ') }}">@foreach($trend as $point)<div class="gep-dash-chart-column"><strong>{{ number_format($point['total']) }}</strong><div class="gep-dash-chart-track"><span @class(['is-selected'=>$point['selected']]) style="height:{{ $point['total']*100/$peak }}%"></span></div><span>{{ $point['label'] }}</span></div>@endforeach</div>@else<div class="gep-dash-empty"><i class="ti ti-chart-bar"></i>No enrollment data for this selection.</div>@endif
@@ -64,7 +64,7 @@
         <div class="gep-dash-legend">@foreach(['male'=>['Male','blue'],'female'=>['Female','violet'],'unknown_gender'=>['Unspecified','gray']] as $key=>[$label,$color])<div><span class="gep-dash-dot" style="background:var(--dash-{{ $color }})"></span><span>{{ $label }}</span><strong>{{ number_format($genderMetrics[$key]) }}</strong><small>{{ round($genderMetrics[$key]*100/$total,1) }}%</small></div>@endforeach</div>
     </section>
 </div>
-<div class="gep-dash-main-grid">
+<div class="gep-dash-main-grid gep-dash-insights">
     <section class="gep-dash-panel"><div class="gep-dash-heading"><div><span class="gep-dash-kicker">CAMPUS SNAPSHOT</span><h2>Enrollment by campus</h2></div><i class="ti ti-building text-secondary"></i></div>
         <div class="table-responsive"><table class="table gep-dash-table"><thead><tr><th>Campus</th><th>Students</th><th>Active</th><th>New</th><th>Completed</th><th>Withdrawn</th></tr></thead><tbody>@forelse($campusRows as $row)<tr><td><span class="gep-dash-campus-icon"><i class="ti ti-school"></i></span><strong>{{ $row['label'] }}</strong></td><td>{{ number_format($row['total']) }}</td><td>{{ number_format($row['active']) }}</td><td>{{ number_format($row['new']) }}</td><td>{{ number_format($row['completed']) }}</td><td>{{ number_format($row['withdrawn']) }}</td></tr>@empty<tr><td colspan="6" class="text-center text-secondary py-4">No campus enrollments to display.</td></tr>@endforelse</tbody></table></div>
     </section>
