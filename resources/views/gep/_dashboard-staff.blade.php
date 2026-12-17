@@ -1,6 +1,6 @@
 <section class="gep-dash-staff" aria-labelledby="gepDashboardStaffTitle">
     <div class="gep-dash-staff-sidebar">
-    <div class="gep-dash-metric gep-dash-staff-total" style="--metric-color:var(--dash-violet)">
+    <div class="gep-dash-metric gep-dash-staff-total">
         <div class="gep-dash-metric-top"><span>GEP Staff</span><i class="ti ti-id-badge-2" aria-hidden="true"></i></div>
         <span class="gep-dash-staff-total-label">Total</span>
         <strong>{{ number_format($staffMetrics['total']) }}</strong>
