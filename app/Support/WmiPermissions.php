@@ -13,7 +13,8 @@ class WmiPermissions
     public static function functions(): array
     {
         return [
-            'preliminary-round.pre-registration'=>['create'=>'Register Students (all campuses)','update'=>'Edit Student Registrations','delete'=>'Delete Student Registrations'],
+            'preliminary-round.pre-registration'=>['create'=>'Register Students (all campuses)','update'=>'Edit Student Registrations','delete'=>'Delete Student Registrations',
+                'print'=>'Print Registration Lists and Statistics (all campuses)','excel'=>'Export Registration Lists and Statistics to Excel (all campuses)','pdf'=>'Download Registration Lists and Statistics as PDF (all campuses)'],
             'preliminary-round.online-applications'=>['payment'=>'Review / Verify Online Payments (Accountant)','confirm'=>'Review / Confirm Online Students (IR)'],
             'settings.online-registration'=>['update'=>'Publish Online Registration and QR Code'],
             'preliminary-round.candidates'=>['print'=>'Print Candidate Reports','excel'=>'Export Candidate Reports to Excel','pdf'=>'Download Candidate Reports as PDF'],

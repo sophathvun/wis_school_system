@@ -29,10 +29,14 @@ beforeEach(function () {
     (require database_path('migrations/2026_07_31_000001_create_location_tables.php'))->up();
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
+    Schema::table('wmi_registrations',fn(Blueprint $table)=>$table->string('registration_channel',20)->default('staff'));
+    (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     $this->year=WmiYear::create(['year'=>2026]);
     $this->center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Center','name_key'=>'center','location'=>'Phnom Penh']);
     $this->school=WmiSchool::create(['name_en'=>'Other School','name_key'=>'other','school_type'=>'Private']);
     $this->data=['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','wmi_school_id'=>$this->school->id,'student_name'=>'External Student','gender'=>'M','current_grade'=>'5','grade_contest'=>'5','registration_channel'=>'online'];
+    $this->data+=['phone_number'=>'012345678','telegram_number'=>'012345678','reference_documents'=>[\Illuminate\Http\UploadedFile::fake()->createWithContent('birth.pdf',"%PDF-1.4\nBirth certificate\n%%EOF")]];
+    \Illuminate\Support\Facades\Storage::fake('local');
     $this->actingAs(User::findOrFail(1));
 });
 
@@ -78,6 +82,39 @@ it('requires separate candidate report actions under the candidates tab',functio
     $this->get(route('wmi-management.candidate-reports',['format'=>'excel','report'=>'candidates']))->assertForbidden();
 });
 
+it('requires separate registration export permissions and lets campus users report across campuses',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    $types=array_keys(\App\Support\WmiRegistrationReport::TYPES);
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.pre-registration']));
+    foreach(['print','excel','pdf'] as $format)foreach($types as $type)
+        $this->get(route('wmi-management.registration-reports',['format'=>$format,'report'=>$type]))->assertForbidden();
+    foreach(['STD','BKK'] as $i=>$campus)WmiRegistration::create(['reference'=>'PERM-REPORT-'.$i,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'other','wmi_school_id'=>$this->school->id,'student_name'=>$campus.' STUDENT','gender'=>'F','current_grade'=>'5','grade_contest'=>'5','campus_study'=>$campus,'campus_registered'=>$campus]);
+    $user=grantWmiPermissions(['wmi-management.preliminary-round.pre-registration.print']);$this->actingAs($user);
+    expect($user->canAccessCampus(2))->toBeFalse();
+    foreach($types as $type){
+        $response=$this->get(route('wmi-management.registration-reports',['format'=>'print','report'=>$type]))->assertOk();
+        if($type==='all')$response->assertSee('STD STUDENT')->assertSee('BKK STUDENT');
+    }
+    $this->get(route('wmi-management.registration-reports',['format'=>'excel','report'=>'all']))->assertForbidden();
+    $this->get(route('wmi-management.registration-reports',['format'=>'pdf','report'=>'all']))->assertForbidden();
+    foreach(['excel','pdf'] as $format){
+        $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.pre-registration.'.$format]));
+        foreach($types as $type)$this->get(route('wmi-management.registration-reports',['format'=>$format,'report'=>$type]))->assertOk();
+    }
+});
+
+it('registers pre registration report actions through the deployment migration without granting them automatically',function(){
+    $codes=array_map(fn($format)=>'wmi-management.preliminary-round.pre-registration.'.$format,['print','excel','pdf']);
+    DB::table('access_permissions')->whereIn('code',$codes)->delete();
+    $before=DB::table('access_role_permissions')->count();
+    (require database_path('migrations/2026_12_17_000001_register_wmi_registration_report_permissions.php'))->up();
+    expect(DB::table('access_permissions')->whereIn('code',$codes)->count())->toBe(3)
+        ->and(DB::table('access_role_permissions')->count())->toBe($before);
+    $tree=PermissionHierarchy::tree(Permission::all());
+    expect($tree['wmi-management']['modules']['wmi-management.preliminary-round']['tabs']['pre-registration']['actions']->pluck('code')->all())->toContain(...$codes);
+});
+
 it('lets date time viewers read settings and requires the update action to save them',function(){
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
     $this->actingAs(grantWmiPermissions(['wmi-management.settings.date-time']));
@@ -109,7 +146,7 @@ it('allows a campus role to register Western students from other campuses and vi
     $enrollment=StudentEnrollment::create(['student_id'=>$student->id,'academic_year_id'=>$year->id,'campus_id'=>2,'grade_id'=>$grade->id]);
     $this->getJson(route('wmi-management.registrations.enrollments',['q'=>'OTHER-CAMPUS','academic_year_id'=>$year->id,'campus_id'=>2]))->assertOk()->assertJsonPath('data.0.enrollment_id',$enrollment->id);
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_source'=>'western','enrollment_id'=>$enrollment->id,'registration_channel'=>'campus','registrar_campus_id'=>2]))->assertCreated();
-    expect(WmiRegistration::sole()->campus_study)->toBe('BKK')->and(WmiRegistration::sole()->campus_registered)->toBe('BKK');
+    expect(WmiRegistration::sole()->campus_study)->toBe('BKK')->and(WmiRegistration::sole()->campus_registered)->toBe('STD');
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates']))->assertOk()->assertSee('BKK STUDENT');
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
     $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'candidates']))->assertOk()->assertSee('External Student')->assertSee('BKK STUDENT');
