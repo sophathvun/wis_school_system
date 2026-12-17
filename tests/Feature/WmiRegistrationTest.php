@@ -856,3 +856,59 @@ it('rejects deletion of a registration linked to exam data',function () {
     $this->deleteJson(route('wmi-management.registrations.destroy',$record))->assertStatus(409);
     expect(WmiRegistration::count())->toBe(1)->and(DB::table('wmi_exam_scores')->count())->toBe(1);
 });
+
+it('removes only a reviewed online test application after backup and preserves school data',function(string $mode){
+    \Illuminate\Support\Facades\Schema::table('users',fn($table)=>$table->string('email')->nullable());
+    \Illuminate\Support\Facades\Schema::create('access_permissions',function($table){$table->id();$table->string('code')->unique();$table->string('module');$table->string('action');$table->string('name');$table->timestamps();});
+    \Illuminate\Support\Facades\Schema::table('wmi_registrations',fn($table)=>$table->dropColumn('registration_channel'));
+    (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
+    DB::table('users')->insert(['id'=>1,'name'=>'Test Cleanup Staff','email'=>'cleanup@example.com']);
+    $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
+    $registration=WmiRegistration::sole();
+    $registration->update(['registration_channel'=>'online']);
+    $application=\App\Models\WmiOnlineApplication::create(['reference'=>'WMI-ON-TEST','token_hash'=>str_repeat('a',64),'wmi_year_id'=>$this->year->id,
+        'identity_hash'=>str_repeat('b',64),'status'=>'confirmed','information'=>['student_name'=>$registration->student_name],
+        'receipt_path'=>'wmi-online-receipts/test.webp','receipt_name'=>'test.webp','payment_reference'=>'test',
+        'wmi_registration_id'=>$registration->id,'confirmed_by'=>1,'confirmed_at'=>now()]);
+    $application->events()->create(['action'=>'confirm','user_id'=>1]);
+    \Illuminate\Support\Facades\Storage::disk('local')->put('wmi-online-receipts/test.webp','test receipt');
+    $other=WmiRegistration::create(['reference'=>'UNRELATED','wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,
+        'student_source'=>'other','student_name'=>'KEEP STUDENT','gender'=>'M','current_grade'=>'5','grade_contest'=>'5','campus_study'=>'STD','campus_registered'=>'STD']);
+    $options=['reference'=>'WMI-ON-TEST'];
+    if($mode!=='preview')$options+=['--apply'=>true,'--by'=>'cleanup@example.com','--expect-name'=>$registration->student_name,'--expect-year'=>2026];
+    if($mode==='wrong-name')$options['--expect-name']='WRONG';
+    if($mode==='missing-actor')unset($options['--by']);
+    if($mode==='exam-data'){
+        \Illuminate\Support\Facades\Schema::create('wmi_exam_scores',function($table){$table->id();$table->foreignId('wmi_registration_id')->constrained('wmi_registrations')->cascadeOnDelete();});
+        DB::table('wmi_exam_scores')->insert(['wmi_registration_id'=>$registration->id]);
+    }
+    if($mode==='assigned-room')$registration->update(['room_no'=>1]);
+    if($mode==='backup-failure')\Illuminate\Support\Facades\Storage::shouldReceive('disk')->with('local')->andReturn(new class{
+        public function put(...$arguments){return false;}
+    });
+    $exit=in_array($mode,['preview','apply'],true)?0:1;
+    $actual=\Illuminate\Support\Facades\Artisan::call('wmi:remove-test-application',$options);
+    if($actual!==$exit)throw new \RuntimeException(\Illuminate\Support\Facades\Artisan::output());
+    expect($actual)->toBe($exit);
+    $expectedMessage=match($mode){
+        'preview'=>'Preview only','apply'=>'Test application and registration removed',
+        'wrong-name'=>'matching --expect-name','missing-actor'=>'Specify --by',
+        'exam-data'=>'wmi_exam_scores','assigned-room'=>'assigned room_no','backup-failure'=>'Could not write recovery backup',
+    };
+    expect(\Illuminate\Support\Facades\Artisan::output())->toContain($expectedMessage);
+    expect(WmiRegistration::whereKey($other->id)->exists())->toBeTrue()
+        ->and(Student::count())->toBe(1)->and(StudentEnrollment::count())->toBe(1);
+    $removed=$mode==='apply';
+    expect(WmiRegistration::whereKey($registration->id)->exists())->toBe(!$removed)
+        ->and(\App\Models\WmiOnlineApplication::whereKey($application->id)->exists())->toBe(!$removed)
+        ->and(DB::table('wmi_online_application_events')->count())->toBe($removed?0:1);
+    if($mode==='backup-failure')return;
+    $backups=\Illuminate\Support\Facades\Storage::disk('local')->files('wmi-test-removals');
+    expect($backups)->toHaveCount($removed?1:0);
+    \Illuminate\Support\Facades\Storage::disk('local')->assertExists('wmi-online-receipts/test.webp');
+    if($removed){
+        $snapshot=json_decode(\Illuminate\Support\Facades\Storage::disk('local')->get($backups[0]),true,512,JSON_THROW_ON_ERROR);
+        expect($snapshot['application']['reference'])->toBe('WMI-ON-TEST')->and($snapshot['registration']['id'])->toBe($registration->id)
+            ->and($snapshot['events'])->toHaveCount(1)->and($snapshot['actor_email'])->toBe('cleanup@example.com');
+    }
+})->with(['preview','apply','wrong-name','missing-actor','exam-data','assigned-room','backup-failure']);
