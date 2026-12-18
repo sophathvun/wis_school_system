@@ -115,15 +115,35 @@ it('requires the specific Excel action even when the report tab is allowed', fun
     } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { expect($e->getStatusCode())->toBe(403); }
 })->with(['campus', 'central']);
 
+it('uses the start of the selected range for period withdrawals while retaining cumulative totals', function () {
+    ($this->make)(1, 'withdrawn'); ($this->make)(2, 'withdrawn'); ($this->make)(3, 'active');
+    DB::table('tb_student_enrollment')->where('student_id', 1)->update(['ended_on' => '2026-11-20']);
+    $data = app(StatisticsListReportData::class)->build($this->request, AcademicYear::find(1), SchoolInfo::where('id', 1)->get(), '2026-12-18', '2026-11-01');
+    expect($data['monthlyWithdrawals'])->toHaveCount(2)->and($data['classes'][0]['monthly'])->toBe(2)->and($data['classes'][0]['cumulative'])->toBe(2);
+    $data = app(StatisticsListReportData::class)->build($this->request, AcademicYear::find(1), SchoolInfo::where('id', 1)->get(), '2026-12-18', '2026-12-10');
+    expect($data['monthlyWithdrawals'])->toHaveCount(0)->and($data['classes'][0]['cumulative'])->toBe(2)->and($data['students'])->toHaveCount(1);
+});
+
+it('rejects reversed date ranges on export', function () {
+    $user = Mockery::mock(User::class)->makePartial(); $user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $request = Request::create('/reports/statistics-list-reports/excel', 'GET', ['mode' => 'campus', 'academic_year_id' => 1, 'campus_id' => 1, 'date_from' => '2026-12-18', 'date_to' => '2026-12-01']);
+    $request->setUserResolver(fn () => $user);
+    try {
+        app(App\Http\Controllers\StatisticsListReportController::class)->download($request);
+        $this->fail('The start date cannot be after the end date.');
+    } catch (Illuminate\Validation\ValidationException $e) { expect($e->errors())->toHaveKey('date_from'); }
+});
+
 it('allows permitted Campus exports for campus staff and both exports for central staff', function (bool $central, string $mode, array $expectedCampuses) {
     $user = Mockery::mock(User::class)->makePartial(); $user->active_campus_id = 1; $user->is_global = $central;
     $user->shouldReceive('isSuperAdmin')->andReturn(false);
     $user->shouldReceive('hasPermission')->andReturnUsing(fn ($code) => $code !== App\Support\AcademicReportPermissions::STATISTICS_LIST_CENTRAL_EXPORT || $central);
     $user->shouldReceive('accessibleCampuses')->andReturnUsing(fn () => $central ? SchoolInfo::query() : SchoolInfo::where('id', 1));
-    $request = Request::create('/reports/statistics-list-reports/excel', 'GET', ['mode' => $mode, 'academic_year_id' => 1, 'campus_id' => $central ? 2 : 1, 'report_date' => '2026-12-18']);
+    $request = Request::create('/reports/statistics-list-reports/excel', 'GET', ['mode' => $mode, 'academic_year_id' => 1, 'campus_id' => $central ? 2 : 1, 'date_from' => '2026-12-01', 'date_to' => '2026-12-18']);
     $request->setUserResolver(fn () => $user);
-    $this->mock(StatisticsListReportData::class)->shouldReceive('build')->once()->withArgs(function ($request, $year, $campuses, $date) use ($expectedCampuses) {
+    $this->mock(StatisticsListReportData::class)->shouldReceive('build')->once()->withArgs(function ($request, $year, $campuses, $date, $dateFrom) use ($expectedCampuses) {
         expect($campuses->pluck('id')->sort()->values()->all())->toBe($expectedCampuses);
+        expect($date)->toBe('2026-12-18')->and($dateFrom)->toBe('2026-12-01');
         return true;
     })->andReturn([]);
     $path = tempnam(sys_get_temp_dir(), 'statistics-permission-');

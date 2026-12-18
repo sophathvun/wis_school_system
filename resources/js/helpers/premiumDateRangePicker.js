@@ -29,6 +29,8 @@ export function initPremiumDateRangePicker(picker, onChange) {
     const toggle = picker.querySelector('[data-range-toggle]');
     const popup = picker.querySelector('.date-picker-popup');
     let cursor = todayDate(), start = '', end = '', preset = 'custom';
+    const maxDate = parse(picker.dataset.maxDate || '');
+    const maxValue = maxDate ? iso(maxDate) : '';
     popup.innerHTML = `<div class="att-range-toolbar"><div class="att-range-presets" role="group" aria-label="Date range presets"><button type="button" data-range-preset="today">Today</button><button type="button" data-range-preset="week">Last 7 Days</button><button type="button" data-range-preset="month">This Month</button><button type="button" data-range-preset="custom">Custom</button></div><button type="button" class="btn btn-sm att-range-apply" data-range-apply><i class="ti ti-check me-1" aria-hidden="true"></i>Apply Range</button></div>
         <div class="att-range-workspace"><aside class="att-range-summary" aria-live="polite"><i class="ti ti-calendar-event" aria-hidden="true"></i><strong>Selected Range</strong><span data-range-start>Start date</span><i class="ti ti-arrow-down" aria-hidden="true"></i><span data-range-end>End date</span><span class="att-range-duration" data-range-duration>Choose dates</span></aside>
         <div class="att-range-calendar"><div class="date-picker-header"><button type="button" class="date-picker-nav" data-range-prev aria-label="Previous month"><i class="ti ti-chevron-left"></i></button><select data-range-month aria-label="Month"></select><input type="number" min="1900" max="2200" data-range-year aria-label="Year"><button type="button" class="date-picker-nav" data-range-next aria-label="Next month"><i class="ti ti-chevron-right"></i></button></div>
@@ -41,6 +43,10 @@ export function initPremiumDateRangePicker(picker, onChange) {
         picker.append(popup);
     };
     const commit = (first, last) => {
+        if (maxValue && last > maxValue) {
+            input.setCustomValidity(`Choose an end date on or before ${display(maxValue)}.`);
+            input.reportValidity(); return;
+        }
         from.value = first; to.value = last;
         input.value = first ? `${display(first)} to ${display(last)}` : '';
         input.setCustomValidity(''); close(); onChange();
@@ -79,6 +85,7 @@ export function initPremiumDateRangePicker(picker, onChange) {
                 button.classList.toggle('is-endpoint', value === start || value === end);
                 button.classList.toggle('is-in-range', Boolean(start && end && value > start && value < end));
                 button.classList.toggle('is-today', value === iso(todayDate())); grid.append(button);
+                if (maxValue && value > maxValue) button.disabled = true;
             }
             section.append(grid); container.append(section);
         }
@@ -111,6 +118,7 @@ export function initPremiumDateRangePicker(picker, onChange) {
         const today = todayDate(), first = new Date(today), last = new Date(today);
         if (preset === 'week') first.setDate(first.getDate() - 6);
         if (preset === 'month') {first.setDate(1); last.setMonth(last.getMonth() + 1, 0);}
+        if (maxDate && last > maxDate) last.setTime(maxDate.getTime());
         start = iso(first); end = iso(last); cursor = first; render();
     }));
     popup.querySelector('[data-range-prev]').addEventListener('click', () => {cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); render();});

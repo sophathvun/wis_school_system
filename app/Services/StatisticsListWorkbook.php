@@ -27,6 +27,12 @@ class StatisticsListWorkbook
 
     private function formula(string $expression): array { return ['formula' => $expression]; }
 
+    private function rangeLabel(array $data): string
+    {
+        $end = CarbonImmutable::parse($data['date'])->format('d-M-Y');
+        return !empty($data['dateFrom']) ? CarbonImmutable::parse($data['dateFrom'])->format('d-M-Y').' to '.$end : $end;
+    }
+
     private function headerRows(Template $book, string $sheet, int $end): array
     {
         $rows = [];
@@ -51,7 +57,8 @@ class StatisticsListWorkbook
         $sheet = 'STATISTICS'; $campus = $data['campuses']->first();
         $date = CarbonImmutable::parse($data['date'])->format('F d, Y');
         $book->set($sheet, 'A8', $campus->campus_name_en.' Campus');
-        $book->set($sheet, 'D8', 'Student Statistics for '.$date.' — '.$data['year']->academic_year);
+        $book->set($sheet, 'D8', 'Student Statistics for '.$this->rangeLabel($data).' — '.$data['year']->academic_year);
+        if (!empty($data['dateFrom'])) $book->set($sheet, 'N9', 'Period Drop-Out');
         $book->set($sheet, 'D9', 'Group I–III / Other');
         $rows = $this->headerRows($book, $sheet, 10); $merges = $book->merges($sheet, 10);
         $r = 11; $subtotals = []; $number = 0;
@@ -94,7 +101,7 @@ class StatisticsListWorkbook
     {
         $sheet = 'Students List';
         $book->set($sheet, 'A4', 'Student List ('.$data['campuses']->first()->campus_name_en.' Campus)');
-        $book->set($sheet, 'A5', 'Academic Year '.$data['year']->academic_year.' · '.$data['date']);
+        $book->set($sheet, 'A5', 'Academic Year '.$data['year']->academic_year.' · '.$this->rangeLabel($data));
         $rows = $this->headerRows($book, $sheet, 6); $r = 7;
         foreach ($data['students'] as $index => $student) $rows[] = $book->copyRow($sheet, 7, $r++, $this->studentValues($student, $index + 1));
         $book->replaceRows($sheet, $rows, $book->merges($sheet, 6), 'H', $r);
@@ -109,7 +116,9 @@ class StatisticsListWorkbook
 
     private function movements(Template $book, array $data): int
     {
-        $sheet = 'TRANSFER|DROP'; $rows = $this->headerRows($book, $sheet, 11);
+        $sheet = 'TRANSFER|DROP';
+        if (!empty($data['dateFrom'])) $book->set($sheet, 'M9', 'Period Drop Out List · '.$this->rangeLabel($data));
+        $rows = $this->headerRows($book, $sheet, 11);
         $end = max(14, 13 + max($data['transfers']->count(), $data['monthlyWithdrawals']->count()));
         for ($r = 12; $r <= $end; $r++) {
             $v = []; $i = $r - 14;
@@ -141,7 +150,8 @@ class StatisticsListWorkbook
     {
         $sheet = self::MAIN;
         $book->set($sheet, 'B8', 'Student Statistics for Academic Year '.$data['year']->academic_year);
-        $book->set($sheet, 'B9', CarbonImmutable::parse($data['date'])->format('F d, Y'));
+        $book->set($sheet, 'B9', $this->rangeLabel($data));
+        if (!empty($data['dateFrom'])) $book->set($sheet, 'S10', 'Period Drop-Out');
         $book->set($sheet, 'F10', 'Group I–III / Other');
         $rows = $this->headerRows($book, $sheet, 11); $merges = $book->merges($sheet, 11);
         $r = 12; $subtotals = []; $references = []; $categories = ['kindergarten' => [], 'primary' => [], 'secondary' => []];

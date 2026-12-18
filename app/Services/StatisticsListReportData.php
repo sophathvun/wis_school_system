@@ -9,9 +9,10 @@ use Illuminate\Support\Collection;
 
 class StatisticsListReportData
 {
-    public function build(Request $request, AcademicYear $year, Collection $campuses, string $date): array
+    public function build(Request $request, AcademicYear $year, Collection $campuses, string $date, ?string $dateFrom = null): array
     {
         $cutoff = CarbonImmutable::parse($date, 'Asia/Phnom_Penh');
+        $periodStart = $dateFrom ?? $cutoff->startOfMonth()->toDateString();
         $ids = $campuses->pluck('id');
         // Select one current placement before campus filtering, including transfers and re-entry.
         $query = StudentEnrollment::with(['student', 'campus', 'grade', 'schoolClass', 'session'])
@@ -30,11 +31,11 @@ class StatisticsListReportData
             ->where('academic_year_id', $year->id)->whereIn('campus_id', $ids)
             ->whereBetween('effective_on', [$start, $date])->orderByDesc('effective_on')->get()
             ->unique(fn ($row) => $row->student_id.':'.$row->campus_id)->values();
-        $monthlyWithdrawals = $withdrawals->filter(fn ($e) => $e->effective_on?->format('Y-m') === $cutoff->format('Y-m'))->values();
+        $monthlyWithdrawals = $withdrawals->filter(fn ($e) => $e->effective_on?->toDateString() >= $periodStart)->values();
         $transfers = EnrollmentWorkflowAction::with(['student', 'fromCampus', 'toCampus', 'fromGrade', 'toGrade', 'fromClass', 'toClass', 'fromSession', 'toSession'])
             ->where('status', 'completed')->whereIn('action_type', ['transfer', 'class_transfer', 'selected_transfer'])
             ->where('from_academic_year_id', $year->id)->whereIn('from_campus_id', $ids)
-            ->whereBetween('effective_on', [$cutoff->startOfMonth()->toDateString(), $date])->orderBy('effective_on')->get();
+            ->whereBetween('effective_on', [$periodStart, $date])->orderBy('effective_on')->get();
         $classes = $students->concat($withdrawals)->groupBy(fn ($e) => $e->campus_id.':'.$e->grade_id.':'.($e->class_id ?? 0))
             ->map(function ($rows, $key) use ($students, $withdrawals, $monthlyWithdrawals) {
                 $placement = $rows->first();
@@ -48,7 +49,7 @@ class StatisticsListReportData
                     'monthly' => $monthlyWithdrawals->filter($matches)->count(), 'cumulative' => $withdrawals->filter($matches)->count(),
                 ];
             })->sortBy(fn ($c) => sprintf('%06d:%06d:%06d:%s', $c['campus_id'], $c['grade_order'], $c['class_order'], $c['label']))->values();
-        return compact('year', 'campuses', 'date', 'students', 'withdrawals', 'monthlyWithdrawals', 'transfers', 'classes') + ['preparedBy' => $request->user()->name];
+        return compact('year', 'campuses', 'date', 'students', 'withdrawals', 'monthlyWithdrawals', 'transfers', 'classes') + ['preparedBy' => $request->user()->name, 'dateFrom' => $dateFrom];
     }
 
     public static function grade(?string $value): string

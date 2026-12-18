@@ -1,4 +1,8 @@
 /* Reports page styles extracted from resources/views/reports/index.blade.php */
+@import './components/premium-date-range.css';
+.statistics-list-date-range { position: relative; }
+.reports-workspace .statistics-list-date-range > .form-control { padding-right: 3rem !important; }
+.statistics-list-date-range > .date-picker-calendar-button { position: absolute; width: 36px; height: 36px; right: 1rem; top: 50%; transform: translateY(-50%); display: grid; place-items: center; padding: 0; border: 0; background: transparent; box-shadow: none; z-index: 5; }
 .reports-workspace-k3-certificate-wis .report-filter-toggle,
 .report-filter-form-k3-certificate-wis .k3-settings-field .form-control {
     min-height: 48px !important;

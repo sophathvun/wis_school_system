@@ -2,12 +2,25 @@ import { Tooltip } from 'bootstrap';
 import { initPremiumDatePicker } from './premiumDatePicker';
 import {bindDropdownSearch, dropdownOptionMatches} from './helpers/dropdownSearch.js';
 import {initReportMonthPicker} from './helpers/reportMonthPicker.js';
+import {initPremiumDateRangePicker} from './helpers/premiumDateRangePicker.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const workspace = document.querySelector('[data-report-type]');
     if (!workspace) return;
 
     const reportType = workspace.dataset.reportType || '';
+    if (reportType === 'statistics-list-reports') {
+        const picker = workspace.querySelector('[data-statistics-date-range]');
+        initPremiumDateRangePicker(picker, () => {});
+        // Normalize the initial range into the shared calendar's display format.
+        picker.querySelector('input:not([type="hidden"])').dispatchEvent(new Event('change'));
+        workspace.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && event.target.matches('.report-filter-search')) event.preventDefault();
+            if (event.key === 'Escape') workspace.querySelectorAll('.report-filter-combobox.is-open').forEach(box => {
+                box.classList.remove('is-open'); box.querySelector('.report-filter-toggle')?.focus();
+            });
+        });
+    }
     if(reportType==='attendance-list')initReportMonthPicker(workspace.querySelector('input[name="month"]'));
     workspace.querySelectorAll('[data-premium-date-picker]').forEach(initPremiumDatePicker);
     const reportDate = workspace.dataset.reportDate || '';

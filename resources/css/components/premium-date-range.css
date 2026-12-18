@@ -8,7 +8,8 @@
 .att-range-days .is-endpoint{background:var(--tblr-primary);color:#fff;font-weight:600}
 .att-range-days .is-today{box-shadow:inset 0 0 0 1px var(--tblr-primary)}
 .att-range-footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.35rem;padding:.75rem;border-top:1px solid var(--tblr-border-color)}
-@media(max-width:575.98px){.att-range-months{grid-template-columns:1fr}.att-range-months .att-range-month:last-child{display:none}}
+@media(max-width:575.98px){.att-range-months{grid-template-columns:1fr}.att-range-months .att-range-month:not(:first-child){display:none}}
+.att-range-days button:disabled{opacity:.3;cursor:not-allowed}
 /* Shared premium range popup for attendance detail and statistics. */
 .att-range-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.85rem;border-bottom:1px solid var(--tblr-border-color)}
 .att-range-presets{display:flex;gap:.3rem;flex-wrap:wrap}
