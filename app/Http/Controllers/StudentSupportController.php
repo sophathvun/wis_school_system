@@ -1,0 +1,253 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Models\{User,SchoolInfo,StudentEnrollment,GepEnrollment,StudentSupportCase,StudentSupportAppointment,StudentSupportAction,StudentSupportNote,StudentSupportDocument};
+use App\Services\StudentSupport;
+use App\Support\StudentSupportPermissions as Access;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Storage};
+use Illuminate\Validation\Rule;
+use Carbon\Carbon;
+
+class StudentSupportController
+{
+    public function __construct(private StudentSupport $support){}
+    private function context(Request $r): array
+    {
+        $program=$this->support->program($r);$ids=Access::campuses($r->user());abort_unless($ids,403);
+        $campus=(int)($r->input('campus_id')?:$r->user()->active_campus_id?:$ids[0]);abort_unless(in_array($campus,$ids,true),403);
+        return [$program,$campus,$ids];
+    }
+    public function index(Request $r)
+    {
+        [$program,$campus,$ids]=$this->context($r);
+        $section=$r->input('section','dashboard');abort_unless(isset(Access::SECTIONS[$section]),404);
+        $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$action)=>[$action=>Access::allows($r->user(),$action,$campus)])->all();
+        if($permission=Access::SECTIONS[$section][2])abort_unless($permissions[$permission],403);
+        $campuses=SchoolInfo::whereIn('id',$ids)->orderBy('campus_name_en')->get();
+        $academicYears=$this->support->academicYears($program);
+        $settings=$this->support->settings($program,$campus);
+        $cases=$this->support->cases($r->user(),$program)->where('campus_id',$campus);
+        $referrals=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->where('status','referred');
+        if(!$permissions['assign'])$referrals->where(fn($q)=>$q->where('created_by',$r->user()->id)->orWhere('assigned_to',$r->user()->id));
+        $this->support->filterAcademicYear($cases,$r,$program);
+        $this->support->filterAcademicYear($referrals,$r,$program);
+        $date=Carbon::now(StudentSupport::TIMEZONE)->toDateString();
+        $meetings=$this->support->appointments($r->user(),$program)->where('campus_id',$campus);
+        $this->support->filterAcademicYear($meetings,$r,$program);
+        $stats=['open'=>(clone $cases)->where('status','!=','closed')->count(),'students'=>(clone $cases)->where('status','!=','closed')->distinct()->count('student_key'),
+            'today'=>(clone $meetings)->whereBetween('starts_at',[Carbon::parse($date,StudentSupport::TIMEZONE)->utc(),Carbon::parse($date,StudentSupport::TIMEZONE)->endOfDay()->utc()])->count(),
+            'overdue'=>(clone $cases)->where('status','!=','closed')->whereDate('review_on','<',$date)->count()];
+        if($section==='reports'){
+            $r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from']);
+            $from=$r->input('from',substr($date,0,7).'-01');$to=$r->input('to',$date);
+            $reportCases=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->whereBetween('occurred_on',[$from,$to]);
+            $this->support->filterAcademicYear($reportCases,$r,$program);
+            $breakdown=(clone $reportCases)->select('kind','status',DB::raw('COUNT(*) as total'))->groupBy('kind','status')->get();
+            $reportStudents=(clone $reportCases)->distinct()->count('student_key');
+            $reportMeetings=$this->support->filterAcademicYear(StudentSupportAppointment::query(),$r,$program)->where('program',$program)->where('campus_id',$campus)->whereBetween('starts_at',[Carbon::parse($from,StudentSupport::TIMEZONE)->utc(),Carbon::parse($to,StudentSupport::TIMEZONE)->endOfDay()->utc()])->select('status',DB::raw('COUNT(*) as total'))->groupBy('status')->get();
+        }
+        if($r->filled('q')){ $r->validate(['q'=>'string|max:100']);$term='%'.$r->input('q').'%';$cases->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term)->orWhere('title','like',$term));$referrals->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term));}
+        if(in_array($section,['discipline','counselling']))$cases->where('kind',$section);
+        if($r->filled('status'))$cases->where('status',$r->input('status'));
+        $records=$section==='referrals'?$referrals->with('assignee')->latest()->paginate(20)->withQueryString():$cases->with('assignee')->latest()->paginate(20)->withQueryString();
+        $meetingDate=$section==='dashboard'?$date:$r->input('date',$date);$r->validate(['date'=>'nullable|date_format:Y-m-d']);
+        if($section==='dashboard'){
+            $directory=$this->support->directory($campus);
+            $staffTotals=['total'=>$directory->count(),'male'=>$directory->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['m','male'],true))->count(),'female'=>$directory->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['f','female'],true))->count()];
+            $directoryCampus=$campuses->firstWhere('id',$campus);
+            $upcomingQuery=(clone $meetings)->whereIn('status',StudentSupport::ACTIVE)->where('starts_at','>=',now());
+            $upcomingTotal=(clone $upcomingQuery)->count();
+            $upcomingAppointments=$upcomingQuery->with('host')->orderBy('starts_at')->orderBy('id')->limit(6)->get();
+        }
+        $appointments=$meetings->with('host')->whereBetween('starts_at',[Carbon::parse($meetingDate,StudentSupport::TIMEZONE)->startOfDay()->utc(),Carbon::parse($meetingDate,StudentSupport::TIMEZONE)->endOfDay()->utc()])->orderBy('starts_at')->paginate(25)->withQueryString();
+        $actions=StudentSupportAction::with(['owner','supportCase'])->whereIn('case_id',$this->support->filterAcademicYear($this->support->cases($r->user(),$program),$r,$program)->where('campus_id',$campus)->select('id'))->orderBy('due_on')->paginate(25)->withQueryString();
+        $staff=$this->support->staff($campus,program:$program);$assignees=$this->support->candidates()->filter(fn($u)=>Access::allows($u,'discipline-manage',$campus)||Access::allows($u,'counselling-manage',$campus));
+        $availability=json_decode(DB::table('student_support_availability')->where('user_id',$r->user()->id)->value('data')??'null',true)??['days'=>[1,2,3,4,5,6],'opens'=>'07:00','closes'=>'17:30','unavailable_dates'=>[]];
+        $reminders=DB::table('student_support_reminders')->join('student_support_appointments','student_support_appointments.id','=','student_support_reminders.appointment_id')->where('student_support_reminders.user_id',$r->user()->id)
+            ->whereIn('student_support_appointments.id',$this->support->appointments($r->user(),$program)->select('id'))->where('student_support_appointments.program',$program)->where('student_support_appointments.campus_id',$campus)->whereIn('student_support_appointments.status',StudentSupport::ACTIVE)
+            ->whereColumn('student_support_reminders.starts_at','student_support_appointments.starts_at')->where('student_support_appointments.ends_at','>=',now())->select('student_support_appointments.id','student_support_appointments.starts_at')->orderBy('student_support_appointments.starts_at')->limit(5)->get();
+        $support=$this->support;
+        return view('student-support.index',get_defined_vars());
+    }
+    public function students(Request $r)
+    {
+        [$program,$campus]=$this->context($r);$r->validate(['q'=>'required|string|min:2|max:100']);
+        abort_unless(Access::allows($r->user(),'refer',$campus)||Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
+        $term='%'.$r->input('q').'%';
+        if($program==='wis')$rows=StudentEnrollment::with(['student','academicYear','schoolClass'])->where('status',1)->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->whereHas('student',fn($q)=>$q->where('student_id','like',$term)->orWhere('full_name_en','like',$term)->orWhere('full_name_kh','like',$term))->latest('id')->limit(20)->get()->map(fn($e)=>['id'=>$e->id,'label'=>$e->student->student_id.' | '.$e->student->full_name_en.' | '.$e->academicYear?->academic_year.' | '.$e->schoolClass?->class_name]);
+        else $rows=GepEnrollment::with(['gepStudent.student','termAssignment.academicYear','schoolClass'])->where('campus_id',$campus)->whereIn('enrollment_status',['active','completed'])->whereHas('gepStudent',fn($q)=>$q->where('student_identifier','like',$term)->orWhere('profile->full_name_en','like',$term)->orWhereHas('student',fn($s)=>$s->where('student_id','like',$term)->orWhere('full_name_en','like',$term)))->latest('id')->limit(20)->get()->map(function($e)use($program,$campus){$s=$this->support->enrollment($program,$e->id,$campus);return ['id'=>$e->id,'label'=>$s['student_code'].' | '.$s['student_name'].' | '.$s['academic_label'].' | '.$s['class_label']];});
+        return response()->json($rows)->header('Cache-Control','private, no-store');
+    }
+    public function contacts(Request $r)
+    {
+        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
+        $r->validate(['enrollment_id'=>'required|integer']);$this->support->enrollment($program,$r->integer('enrollment_id'),$campus);$contacts=[];
+        if($program==='wis'){
+            $student=StudentEnrollment::findOrFail($r->integer('enrollment_id'))->student;
+            $contacts=$student->familyMembers()->get()->map(fn($f)=>['name'=>$f->full_name_en?:$f->full_name_kh,'relationship'=>$f->pivot->relationship_type?:$f->relationship_type,'phone'=>$f->phone??''])->all();
+        }else{
+            $family=GepEnrollment::with('gepStudent')->findOrFail($r->integer('enrollment_id'))->gepStudent->familyInformation();
+            foreach($family as $relationship=>$person)if(is_array($person)&&filled($person['name_en']??$person['name']??null))$contacts[]=['name'=>$person['name_en']??$person['name'],'relationship'=>$relationship,'phone'=>$person['phone']??''];
+        }
+        return response()->json($contacts)->header('Cache-Control','private, no-store');
+    }
+    public function createCase(Request $r)
+    {
+        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'refer',$campus),403);
+        $d=$r->validate(['enrollment_id'=>'required|integer','kind'=>'required|in:discipline,counselling','category'=>'required|string|max:100','title'=>'required|string|max:180','description'=>'required|string|max:8000','priority'=>'required|in:normal,high,urgent','occurred_on'=>'required|date_format:Y-m-d|before_or_equal:today']);
+        $this->support->require(in_array($d['category'],$this->support->settings($program,$campus)['categories'],true),'category','Select a configured category.');
+        $student=$this->support->enrollment($program,$d['enrollment_id'],$campus);
+        $case=DB::transaction(function()use($r,$d,$program,$campus,$student){$case=StudentSupportCase::create([...$d,...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'status'=>'referred']);$this->support->audit($r,'referral.created',$case);return $case;});
+        return redirect()->route('student-discipline.index',['section'=>'referrals','campus_id'=>$campus])->with('success','Referral submitted.');
+    }
+    public function show(Request $r,StudentSupportCase $case)
+    {
+        $this->support->caseAccess($r,$case);$program=$case->program;$campus=(int)$case->campus_id;$case->load(['assignee','creator','actions.owner','documents']);
+        $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$a)=>[$a=>Access::allows($r->user(),$a,$campus)])->all();
+        $notes=$case->notes()->with('author')->when(!$permissions['notes'],fn($q)=>$q->where('type','!=','confidential'))->latest()->get();
+        $events=$permissions['audit']?DB::table('student_support_events')->join('users','users.id','=','student_support_events.user_id')->where('case_id',$case->id)->select('student_support_events.*','users.name')->latest('student_support_events.id')->limit(100)->get():collect();
+        $assignees=$this->support->candidates()->filter(fn($u)=>Access::allows($u,$case->kind.'-manage',$campus));
+        return view('student-support.case',get_defined_vars())->with('settings',$this->support->settings($program,$campus));
+    }
+    public function updateCase(Request $r,StudentSupportCase $case)
+    {
+        $this->support->caseAccess($r,$case,true);$d=$r->validate(['version'=>'required|integer','status'=>'required|in:open,in_progress,monitoring,closed','review_on'=>'nullable|date_format:Y-m-d','closure_summary'=>'nullable|string|max:4000','reason'=>'required|string|max:2000']);
+        if($d['status']==='closed')$r->validate(['closure_summary'=>'required|string|max:4000']);
+        DB::transaction(function()use($r,$case,$d){$case=StudentSupportCase::whereKey($case->id)->lockForUpdate()->firstOrFail();$this->support->version($case,$d['version']);
+            abort_unless($case->status!=='referred',422,'Assign this referral before managing the case.');
+            if($d['status']==='closed')abort_if($case->actions()->where('status','!=','completed')->exists(),422,'Complete all follow-up actions before closing this case.');
+            $before=$case->status;$case->fill(collect($d)->except(['version','reason'])->all()+['closed_at'=>$d['status']==='closed'?now():null,'version'=>$case->version+1])->save();$this->support->audit($r,'case.updated',$case,metadata:['from'=>$before,'to'=>$case->status,'reason'=>$d['reason']]);});
+        return back()->with('success','Case updated.');
+    }
+    public function assign(Request $r,StudentSupportCase $case)
+    {
+        abort_unless($case->program===$this->support->program($r)&&Access::allows($r->user(),'assign',(int)$case->campus_id),403);
+        $d=$r->validate(['assigned_to'=>'required|integer|exists:users,id','version'=>'required|integer','reason'=>'required|string|max:1000']);
+        $user=User::findOrFail($d['assigned_to']);abort_unless($user->status&&isset(\App\Support\ProgramWorkspace::available($user)[$case->program])&&Access::allows($user,$case->kind.'-manage',(int)$case->campus_id)&&Access::allows($user,$case->kind,(int)$case->campus_id),422,'Assignee needs view and manage permissions for this case type and campus.');
+        DB::transaction(function()use($r,$case,$d){$case=StudentSupportCase::whereKey($case->id)->lockForUpdate()->firstOrFail();$this->support->version($case,$d['version']);$before=$case->assigned_to;$case->update(['assigned_to'=>$d['assigned_to'],'status'=>$case->status==='referred'?'open':$case->status,'version'=>$case->version+1]);$this->support->audit($r,'case.assigned',$case,metadata:['from'=>$before,'to'=>$d['assigned_to'],'reason'=>$d['reason']]);});
+        return back()->with('success','Case assigned.');
+    }
+    public function note(Request $r,StudentSupportCase $case)
+    {
+        $this->support->caseAccess($r,$case,true);abort_if($case->status==='closed',422,'Reopen this case before adding notes.');
+        $d=$r->validate(['type'=>'required|in:session,meeting,investigation,confidential','body'=>'required|string|max:12000']);
+        if($d['type']==='confidential')abort_unless($case->kind==='counselling'&&Access::allows($r->user(),'notes',(int)$case->campus_id),403);
+        DB::transaction(function()use($r,$case,$d){$case=$this->support->lockedCase($r,$case->id);$note=$case->notes()->create($d+['created_by'=>$r->user()->id]);$this->support->audit($r,'note.added',$case,metadata:['note_id'=>$note->id,'type'=>$d['type']]);});
+        return back()->with('success','Note recorded.');
+    }
+    public function action(Request $r,StudentSupportCase $case)
+    {
+        $this->support->caseAccess($r,$case,true);abort_unless(Access::allows($r->user(),'plans',(int)$case->campus_id),403);abort_if($case->status==='closed',422);
+        $d=$r->validate(['title'=>'required|string|max:180','goal'=>'required|string|max:4000','owner_id'=>'required|integer|exists:users,id','due_on'=>'required|date_format:Y-m-d','type'=>'required|in:support,disciplinary']);
+        abort_unless($this->support->canRead(User::findOrFail($d['owner_id']),$case),422,'Action owner needs access to this case.');
+        abort_if($d['type']==='disciplinary'&&$case->kind!=='discipline',422);
+        DB::transaction(function()use($r,$case,$d){$case=$this->support->lockedCase($r,$case->id);$a=$case->actions()->create($d+['created_by'=>$r->user()->id,'status'=>$d['type']==='disciplinary'?'pending_approval':'pending']);$this->support->audit($r,'action.created',$case,metadata:['action_id'=>$a->id]);});
+        return back()->with('success','Follow-up action created.');
+    }
+    public function updateAction(Request $r,StudentSupportAction $action)
+    {
+        $case=$action->supportCase;$this->support->caseAccess($r,$case);abort_if($case->status==='closed',422);
+        if($r->input('status')==='approved')abort_unless(Access::allows($r->user(),'approve',(int)$case->campus_id),403);
+        else { $this->support->caseAccess($r,$case,true);abort_unless(Access::allows($r->user(),'plans',(int)$case->campus_id),403); }
+        $d=$r->validate(['version'=>'required|integer','status'=>'required|in:approved,in_progress,completed','progress'=>'required|string|max:4000']);
+        DB::transaction(function()use($r,$action,$case,$d){$current=StudentSupportCase::whereKey($case->id)->lockForUpdate()->firstOrFail();abort_if($current->status==='closed',422);$a=StudentSupportAction::whereKey($action->id)->lockForUpdate()->firstOrFail();$this->support->version($a,$d['version']);
+            if($d['status']==='approved')abort_unless($a->type==='disciplinary'&&$a->status==='pending_approval'&&Access::allows($r->user(),'approve',(int)$case->campus_id),403);
+            else abort_if($a->status==='pending_approval',422,'Approval is required before this disciplinary action can start.');
+            $a->fill(['status'=>$d['status'],'progress'=>$d['progress'],'version'=>$a->version+1]+($d['status']==='approved'?['approved_by'=>$r->user()->id,'approved_at'=>now()]:[]))->save();$this->support->audit($r,'action.updated',$case,metadata:['action_id'=>$a->id,'status'=>$a->status]);});
+        return back()->with('success','Action updated.');
+    }
+    public function upload(Request $r,StudentSupportCase $case)
+    {
+        $this->support->caseAccess($r,$case,true);abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id),403);
+        $r->validate(['file'=>'required|file|mimes:pdf,jpg,jpeg,png,webp|max:10240']);$file=$r->file('file');$path=$file->store('private/student-support/'.$case->id,'local');
+        try{DB::transaction(function()use($r,$case,$file,$path){$case=$this->support->lockedCase($r,$case->id);$doc=$case->documents()->create(['created_by'=>$r->user()->id,'name'=>mb_substr(basename($file->getClientOriginalName()),0,240),'path'=>$path,'mime'=>$file->getMimeType(),'size'=>$file->getSize()]);$this->support->audit($r,'document.uploaded',$case,metadata:['document_id'=>$doc->id]);});}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
+        return back()->with('success','Private document uploaded.');
+    }
+    public function download(Request $r,StudentSupportDocument $document)
+    {
+        $case=$document->supportCase;$this->support->caseAccess($r,$case);abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id),403);
+        $this->support->audit($r,'document.downloaded',$case,metadata:['document_id'=>$document->id]);
+        return Storage::disk('local')->download($document->path,$document->name,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+    }
+    private function bookingValidation(Request $r,bool $update=false): array
+    {
+        return $r->validate(['campus_id'=>'required|integer','enrollment_id'=>$update?'nullable|integer':'required|integer','case_id'=>'nullable|integer','host_id'=>'required|integer','cohosts'=>'nullable|array|max:5','cohosts.*'=>'integer|distinct',
+            'type'=>['required',Rule::in(array_keys(StudentSupport::TYPES))],'title'=>'required|string|max:180','starts_at'=>'required|date_format:Y-m-d\TH:i','ends_at'=>'required|date_format:Y-m-d\TH:i',
+            'room'=>'required|string|max:100','invitation'=>'nullable|string|max:2000','attendees'=>'nullable|array|max:10','attendees.*'=>'array:name,relationship,phone','attendees.*.name'=>'required|string|max:120',
+            'attendees.*.relationship'=>'required|string|max:60','attendees.*.phone'=>'nullable|string|max:40','repeat_count'=>'nullable|integer|min:1|max:12','reminder_minutes'=>'required|integer|min:0|max:10080',
+            'version'=>$update?'required|integer':'nullable|integer','change_reason'=>$update?'required|string|max:2000':'nullable|string|max:2000']);
+    }
+    public function createAppointment(Request $r)
+    {
+        $this->context($r);$data=$this->bookingValidation($r);$this->support->book($r,$data);
+        return redirect()->route('student-discipline.index',['section'=>'appointments','campus_id'=>$data['campus_id'],'date'=>substr($data['starts_at'],0,10)])->with('success','Appointment booked.');
+    }
+    public function meeting(Request $r,StudentSupportAppointment $appointment)
+    {
+        $this->support->meetingAccess($r,$appointment);$program=$appointment->program;$campus=(int)$appointment->campus_id;$appointment->load('host');
+        $editable=Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus);
+        $settings=$this->support->settings($program,$campus);$staff=$this->support->staff($campus,program:$program);
+        $case=$appointment->case_id?StudentSupportCase::find($appointment->case_id):null;
+        if($case&&!$this->support->canRead($r->user(),$case))$case=null;
+        $events=Access::allows($r->user(),'audit',$campus)?DB::table('student_support_events')->join('users','users.id','=','student_support_events.user_id')->where('appointment_id',$appointment->id)->select('student_support_events.*','users.name')->latest('student_support_events.id')->get():collect();
+        return view('student-support.meeting',get_defined_vars());
+    }
+    public function reschedule(Request $r,StudentSupportAppointment $appointment)
+    {
+        $this->support->meetingAccess($r,$appointment,true);$d=$this->bookingValidation($r,true);$d['case_id']=$appointment->case_id;$this->support->book($r,$d,$appointment);
+        return back()->with('success','Appointment rescheduled.');
+    }
+    public function meetingStatus(Request $r,StudentSupportAppointment $appointment)
+    {
+        $this->support->meetingAccess($r,$appointment,true);$d=$r->validate(['version'=>'required|integer','status'=>'required|in:confirmed,checked_in,completed,cancelled,no_show','outcome'=>'nullable|string|max:4000','change_reason'=>'nullable|string|max:2000','attendance'=>'nullable|array|max:20','attendance.*'=>'nullable|string|max:120']);
+        if(in_array($d['status'],['completed','cancelled','no_show']))$r->validate([$d['status']==='completed'?'outcome':'change_reason'=>'required|string|max:4000']);
+        DB::transaction(function()use($r,$appointment,$d){$a=StudentSupportAppointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();$this->support->version($a,$d['version']);
+            $allowed=['scheduled'=>['confirmed','checked_in','cancelled','no_show'],'confirmed'=>['checked_in','cancelled','no_show'],'checked_in'=>['completed','cancelled']];
+            abort_unless(in_array($d['status'],$allowed[$a->status]??[],true),422,'Invalid appointment status transition.');
+            if(in_array($d['status'],['checked_in','completed','no_show']))abort_if($a->starts_at->isFuture(),422,'The appointment has not started yet.');
+            $before=$a->status;$a->fill(collect($d)->except('version')->all()+['version'=>$a->version+1])->save();$this->support->audit($r,'appointment.status',meeting:$a,metadata:['from'=>$before,'to'=>$a->status,'reason'=>$d['change_reason']??null]);});
+        return back()->with('success','Appointment updated.');
+    }
+    public function calendar(Request $r)
+    {
+        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'calendar',$campus),403);
+        $d=$r->validate(['from'=>'required|date_format:Y-m-d','to'=>'required|date_format:Y-m-d|after_or_equal:from','staff_id'=>'nullable|integer','type'=>['nullable',Rule::in(array_keys(StudentSupport::TYPES))],'status'=>['nullable',Rule::in(StudentSupport::STATUSES)]]);
+        abort_if(Carbon::parse($d['from'])->diffInDays(Carbon::parse($d['to']))>62,422);
+        $rows=$this->support->filterAcademicYear($this->support->appointments($r->user(),$program,true),$r,$program)->where('campus_id',$campus)->where('starts_at','<',Carbon::parse($d['to'],StudentSupport::TIMEZONE)->addDay()->utc())->where('ends_at','>',Carbon::parse($d['from'],StudentSupport::TIMEZONE)->utc())
+            ->when($r->filled('staff_id'),fn($q)=>$q->whereJsonContains('staff_ids',$r->integer('staff_id')))->when($r->filled('type'),fn($q)=>$q->where('type',$d['type']))->when($r->filled('status'),fn($q)=>$q->where('status',$d['status']))->orderBy('starts_at')->get()->map(function($a)use($r){
+                $visible=$this->support->canSeeMeeting($r->user(),$a);
+                return ['id'=>$visible?$a->id:null,'title'=>$visible?$a->title:'Student meeting','student'=>$visible?$a->student_name:null,'room'=>$a->room,'type'=>$visible?$a->type:null,'status'=>$a->status,'starts_at'=>$a->starts_at->timezone(StudentSupport::TIMEZONE)->format('Y-m-d\TH:i'),'ends_at'=>$a->ends_at->timezone(StudentSupport::TIMEZONE)->format('Y-m-d\TH:i'),'url'=>$visible?route('student-discipline.meeting',$a):null];
+            });return response()->json($rows)->header('Cache-Control','private, no-store');
+    }
+    public function settings(Request $r)
+    {
+        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'settings',$campus),403);
+        $d=$r->validate(['rooms'=>'required|array|min:1|max:30','rooms.*'=>'required|string|max:100|distinct','categories'=>'required|array|min:1|max:30','categories.*'=>'required|string|max:100|distinct',
+            'days'=>'required|array|min:1|max:7','days.*'=>'integer|min:1|max:7|distinct','opens'=>'required|date_format:H:i','closes'=>'required|date_format:H:i|after:opens','buffer'=>'required|integer|min:0|max:60','invitation_template'=>'required|string|max:2000']);
+        DB::table('student_support_settings')->updateOrInsert(['program'=>$program,'campus_id'=>$campus],['data'=>json_encode($d),'created_at'=>now(),'updated_at'=>now()]);
+        return back()->with('success','Campus settings saved.');
+    }
+    public function availability(Request $r)
+    {
+        $this->context($r);$d=$r->validate(['days'=>'required|array|min:1|max:7','days.*'=>'integer|min:1|max:7|distinct','opens'=>'required|date_format:H:i','closes'=>'required|date_format:H:i|after:opens','unavailable_dates'=>'nullable|array|max:100','unavailable_dates.*'=>'required|date_format:Y-m-d|distinct']);
+        DB::table('student_support_availability')->updateOrInsert(['user_id'=>$r->user()->id],['data'=>json_encode($d),'created_at'=>now(),'updated_at'=>now()]);return back()->with('success','Your availability saved.');
+    }
+    public function printRecord(Request $r,string $type,int $id)
+    {
+        $program=$this->support->program($r);abort_unless(in_array($type,['case','invitation','meeting'],true),404);
+        if($type==='case'){$record=StudentSupportCase::findOrFail($id);$this->support->caseAccess($r,$record);}
+        else{$record=StudentSupportAppointment::findOrFail($id);$this->support->meetingAccess($r,$record);}
+        abort_unless(Access::allows($r->user(),'print',(int)$record->campus_id),403);
+        $this->support->audit($r,'record.printed',$type==='case'?$record:null,$type==='case'?null:$record,['type'=>$type]);
+        return response()->view('student-support.print',get_defined_vars())->header('Cache-Control','private, no-store');
+    }
+    public function export(Request $r)
+    {
+        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'reports',$campus)&&Access::allows($r->user(),'export',$campus),403);
+        $d=$r->validate(['from'=>'required|date_format:Y-m-d','to'=>'required|date_format:Y-m-d|after_or_equal:from','format'=>'required|in:excel,pdf']);
+        $rows=$this->support->filterAcademicYear($this->support->cases($r->user(),$program),$r,$program)->where('campus_id',$campus)->whereBetween('occurred_on',[$d['from'],$d['to']])->with('assignee')->orderBy('occurred_on')->get();
+        if($d['format']==='pdf')return \Barryvdh\DomPDF\Facade\Pdf::loadView('student-support.report-print',get_defined_vars())->setPaper('a4','landscape')->download('Student-Support-Report.pdf');
+        return response(app(\App\Services\StudentSupportWorkbook::class)->create($rows),200,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition'=>'attachment; filename="Student-Support-Report.xlsx"','Cache-Control'=>'private, no-store']);
+    }
+}

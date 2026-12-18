@@ -734,12 +734,29 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/wmi-management/{section}', [\App\Http\Controllers\WmiManagementController::class,'section'])
         ->whereIn('section',['preliminary-round','final-round','settings','import-export'])->name('wmi-management.section');
     });
-    Route::view('/student-discipline', 'academic-module-placeholder', [
-        'title' => 'Student Discipline',
-        'pretitle' => 'Student Affairs',
-        'icon' => 'ti-shield-checkered',
-        'description' => 'Use this module to manage student discipline records, actions, and follow-up activities.',
-    ])->middleware('permission:student-discipline.view')->name('student-discipline.index');
+    Route::prefix('student-discipline')->name('student-discipline.')->controller(\App\Http\Controllers\StudentSupportController::class)->group(function(){
+        Route::get('/','index')->middleware('permission:student-discipline.view')->name('index');
+        Route::get('/students','students')->name('students');
+        Route::get('/contacts','contacts')->name('contacts');
+        Route::get('/calendar-events','calendar')->name('calendar');
+        Route::post('/cases','createCase')->name('cases.store');
+        Route::get('/cases/{case}','show')->whereNumber('case')->name('cases.show');
+        Route::post('/cases/{case}/update','updateCase')->whereNumber('case')->name('cases.update');
+        Route::post('/cases/{case}/assign','assign')->whereNumber('case')->name('cases.assign');
+        Route::post('/cases/{case}/notes','note')->whereNumber('case')->name('cases.note');
+        Route::post('/cases/{case}/actions','action')->whereNumber('case')->name('cases.action');
+        Route::post('/actions/{action}','updateAction')->whereNumber('action')->name('actions.update');
+        Route::post('/cases/{case}/documents','upload')->whereNumber('case')->name('cases.upload');
+        Route::get('/documents/{document}','download')->whereNumber('document')->name('documents.download');
+        Route::post('/appointments','createAppointment')->name('appointments.store');
+        Route::get('/appointments/{appointment}','meeting')->whereNumber('appointment')->name('meeting');
+        Route::post('/appointments/{appointment}/reschedule','reschedule')->whereNumber('appointment')->name('appointments.reschedule');
+        Route::post('/appointments/{appointment}/status','meetingStatus')->whereNumber('appointment')->name('appointments.status');
+        Route::post('/settings','settings')->name('settings');
+        Route::post('/availability','availability')->name('availability');
+        Route::get('/print/{type}/{id}','printRecord')->whereNumber('id')->name('print');
+        Route::get('/export','export')->name('export');
+    });
     Route::get('/homeroom-activities', [HomeroomController::class, 'index'])->middleware('permission:homeroom.view')->name('homeroom-activities.index');
     Route::post('/homeroom-activities/assignments', [HomeroomController::class, 'storeAssignment'])->middleware('permission:homeroom.manage-assignments')->name('homeroom-activities.assignments.store');
     Route::patch('/homeroom-activities/assignments/{assignment}', [HomeroomController::class, 'updateAssignment'])->middleware('permission:homeroom.manage-assignments')->name('homeroom-activities.assignments.update');

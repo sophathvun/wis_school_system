@@ -462,12 +462,7 @@
                 @include('layouts.partials.g12-national-exams-menu')
                 @include('layouts.partials.wmi-menu')
                 @if ($canView('student-discipline.view'))
-                <li class="nav-item {{ request()->routeIs('student-discipline.*') ? 'active' : '' }}">
-                    <a class="nav-link" href="{{ route('student-discipline.index') }}">
-                        <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-shield-checkered icon"></i></span>
-                        <span class="nav-link-title">Student Discipline</span>
-                    </a>
-                </li>
+                    @include('layouts.partials.student-support-menu')
                 @endif
                 @if ($canView('homeroom.view'))
                     <li class="nav-item {{ request()->routeIs('homeroom-activities.*') ? 'active' : '' }}">

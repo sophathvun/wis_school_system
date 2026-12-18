@@ -26,6 +26,7 @@ class ResolveProgramWorkspace
             return $next($request);
         }
         abort_unless($selected, 403, 'You do not have access to a program workspace.');
+        if ($request->is('student-discipline','student-discipline/*')) return $next($request);
         // Another tab may have changed the shared session after this menu was rendered.
         // Only an HTML page navigation can activate its authorized destination workspace;
         // background requests and form submissions must still match the selected workspace.

@@ -83,6 +83,9 @@
                         </a>
                     </li>
                 @endif
+                @if(in_array('*',$permissionCodes??[],true)||in_array('student-discipline.view',$permissionCodes??[],true))
+                    @include('layouts.partials.student-support-menu')
+                @endif
                 @include('layouts.partials.communication-menu')
                 <li class="nav-item {{ request()->routeIs('help.*')?'active':'' }}"><a class="nav-link" href="{{ route('help.index') }}" @if(request()->routeIs('help.*')) aria-current="page" @endif><span class="nav-link-icon"><i class="ti ti-lifebuoy" aria-hidden="true"></i></span><span class="nav-link-title">GEP Help Center</span></a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ route('profile') }}"><span class="nav-link-icon"><i class="ti ti-user"></i></span><span class="nav-link-title">My Profile</span></a></li>

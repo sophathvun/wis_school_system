@@ -15,6 +15,7 @@ export default defineConfig({
                 "resources/css/g12Certificate.css",
                 ...globSync("resources/css/pages/*.css"),
                 "resources/js/app.js",
+                "resources/js/studentSupport.js",
                 "resources/js/academicYears.js",
                 "resources/js/gepAcademicYears.js",
                 "resources/js/gepEnrollment.js",

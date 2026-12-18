@@ -63,6 +63,7 @@ const enhanceEmailFields = (root = document) => {
 };
 const refreshPremiumForms = (root = document) => {
     root.querySelectorAll("form .form-label").forEach((label) => {
+        if (label.closest('[data-form-layout="stacked"]')) return;
         const wrapper = label.parentElement;
         if (
             !wrapper ||

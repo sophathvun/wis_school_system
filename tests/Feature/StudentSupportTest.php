@@ -1,0 +1,348 @@
+<?php
+require_once __DIR__.'/../Fixtures/G9ExamLanguage.php';
+
+use App\Models\{User,StudentSupportCase,StudentSupportAppointment,StudentSupportNote,StudentSupportAction};
+use App\Services\StudentSupport;
+use App\Http\Controllers\StudentSupportController;
+use App\Support\{StudentSupportPermissions as SupportAccess,ProgramWorkspace};
+use Illuminate\Support\Facades\{DB,Schema,Storage};
+use Illuminate\Database\Schema\Blueprint;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
+
+beforeEach(function(){
+    createG9ExamLanguageSchema($this);
+    (require database_path('migrations/2026_12_18_000008_create_student_support_module.php'))->up();
+    ProgramWorkspace::registerMissing();
+    Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
+    Schema::create('hrm_staff',function(Blueprint $t){$t->id();foreach(['staff_code','name_en','name_kh','gender','photo_path','phone','work_email','email'] as $field)$t->string($field)->nullable();foreach(['position_id','department_id','primary_campus_id'] as $field)$t->integer($field)->nullable();$t->boolean('status')->default(true);$t->string('employment_status')->default('active');$t->softDeletes();});
+    Schema::create('hrm_staff_campuses',function(Blueprint $t){$t->integer('staff_id');$t->integer('campus_id');$t->boolean('status')->default(true);$t->boolean('is_primary')->default(false);$t->timestamp('assigned_at')->nullable();$t->timestamps();});
+    $this->service=new StudentSupport;$this->supportController=new StudentSupportController($this->service);
+    $this->withoutVite();$this->actingAs($this->admin);
+    view()->share('errors',new \Illuminate\Support\ViewErrorBag);
+    app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-18 01:00:00','UTC'));
+});
+afterEach(function(){$this->travelBack();});
+
+function supportRequest(User $user,array $data=[]): \Illuminate\Http\Request
+{
+    $request=g12Request($user,$data,'/student-discipline');$request->session()->put('selected_program',$data['program']??'wis');return $request;
+}
+function supportUser(array $actions): User
+{
+    foreach(['program-workspaces.view','program-workspaces.wis.view',...array_map(fn($a)=>'student-discipline.'.$a,$actions)] as $code){
+        $id=DB::table('access_permissions')->where('code',$code)->value('id');DB::table('access_user_permission_overrides')->insertOrIgnore(['user_id'=>2,'permission_id'=>$id,'allowed'=>true]);
+    }
+    return User::find(2);
+}
+function supportCase(array $changes=[]): StudentSupportCase
+{
+    return StudentSupportCase::create(array_replace(['program'=>'wis','campus_id'=>1,'student_key'=>1,'enrollment_id'=>1,'student_code'=>'00123','student_name'=>'Existing school name','academic_label'=>'2026-2027','class_label'=>'9A','kind'=>'counselling','category'=>'Wellbeing','title'=>'Private support','description'=>'Referral summary','priority'=>'normal','status'=>'open','occurred_on'=>'2026-12-18','created_by'=>1,'assigned_to'=>1],$changes));
+}
+function supportBooking(array $changes=[]): array
+{
+    return array_replace(['program'=>'wis','campus_id'=>1,'enrollment_id'=>1,'host_id'=>1,'type'=>'counselling','title'=>'Student meeting','starts_at'=>'2026-12-21T09:00','ends_at'=>'2026-12-21T09:30','room'=>'Counselling Room','repeat_count'=>1,'reminder_minutes'=>60,'attendees'=>[['name'=>'Parent One','relationship'=>'mother','phone'=>'012345678']]],$changes);
+}
+
+it('registers granular permissions without granting staff access',function(){
+    expect(DB::table('access_permissions')->where('module','student-discipline')->count())->toBe(count(SupportAccess::ACTIONS));
+    expect(SupportAccess::campuses(User::find(2)))->toBe([]);
+    $user=supportUser(['view','calendar']);
+    expect(SupportAccess::campuses($user,'calendar'))->toBe([1])->and(SupportAccess::allows($user,'notes',1))->toBeFalse()->and(SupportAccess::allows($user,'calendar',2))->toBeFalse();
+    $permissions=\App\Models\Permission::all();$visible=\App\Support\PermissionHierarchy::visibleIds($permissions);
+    expect($visible->contains(DB::table('access_permissions')->where('code','student-discipline.notes')->value('id')))->toBeTrue();
+});
+
+it('books Cambodia local time in UTC and creates all recurring occurrences atomically',function(){
+    $rows=$this->service->book(supportRequest($this->admin),supportBooking(['repeat_count'=>3]));
+    expect($rows)->toHaveCount(3)->and($rows[0]->starts_at->format('Y-m-d H:i'))->toBe('2026-12-21 02:00')->and($rows[0]->student_code)->toBe('00123');
+    expect($rows[0]->series_id)->not->toBeNull()->and($rows[1]->series_id)->toBe($rows[0]->series_id);
+    expect(DB::table('student_support_events')->where('action','appointment.created')->count())->toBe(3);
+});
+
+it('rejects staff student room and buffer collisions while allowing a non-overlapping booking',function(){
+    $r=supportRequest($this->admin);$this->service->book($r,supportBooking());
+    expect(fn()=>$this->service->book($r,supportBooking(['starts_at'=>'2026-12-21T09:40','ends_at'=>'2026-12-21T10:10'])))->toThrow(ValidationException::class);
+    $this->service->book($r,supportBooking(['starts_at'=>'2026-12-21T09:50','ends_at'=>'2026-12-21T10:20']));
+    expect(StudentSupportAppointment::count())->toBe(2);
+});
+
+it('rolls back a recurring series when one occurrence conflicts',function(){
+    $r=supportRequest($this->admin);$this->service->book($r,supportBooking(['starts_at'=>'2026-12-28T09:00','ends_at'=>'2026-12-28T09:30']));
+    expect(fn()=>$this->service->book($r,supportBooking(['repeat_count'=>3])))->toThrow(ValidationException::class);
+    expect(StudentSupportAppointment::count())->toBe(1)->and(DB::table('student_support_events')->count())->toBe(1);
+});
+
+it('validates campus hours personal availability and assigned staff permissions',function(){
+    $r=supportRequest($this->admin);
+    expect(fn()=>$this->service->book($r,supportBooking(['starts_at'=>'2026-12-20T09:00','ends_at'=>'2026-12-20T09:30'])))->toThrow(ValidationException::class);
+    expect(fn()=>$this->service->book($r,supportBooking(['host_id'=>2])))->toThrow(ValidationException::class);
+    DB::table('student_support_availability')->insert(['user_id'=>1,'data'=>json_encode(['days'=>[1,2,3,4,5],'opens'=>'10:00','closes'=>'16:00','unavailable_dates'=>[]])]);
+    expect(fn()=>$this->service->book($r,supportBooking()))->toThrow(ValidationException::class);
+    DB::table('student_support_availability')->where('user_id',1)->update(['data'=>json_encode(['days'=>[1,2,3,4,5],'opens'=>'07:00','closes'=>'16:00','unavailable_dates'=>['2026-12-21']])]);
+    expect(fn()=>$this->service->book($r,supportBooking()))->toThrow(ValidationException::class);
+});
+
+it('keeps counselling cases assigned and confidential notes separately authorized and encrypted',function(){
+    $case=supportCase();$user=supportUser(['view','counselling','counselling-manage']);
+    expect($this->service->canRead($user,$case))->toBeFalse();$case->update(['assigned_to'=>2]);
+    expect($this->service->canRead($user,$case))->toBeTrue();
+    $this->actingAs($user);
+    $r=supportRequest($user,['type'=>'confidential','body'=>'Sensitive counselling note']);
+    expect(fn()=>$this->supportController->note($r,$case))->toThrow(HttpException::class);
+    $user=supportUser(['notes']);$this->supportController->note(supportRequest($user,['type'=>'confidential','body'=>'Sensitive counselling note']),$case);
+    expect(DB::table('student_support_notes')->first()->body)->not->toContain('Sensitive counselling note');
+    expect(StudentSupportNote::first()->body)->toBe('Sensitive counselling note');
+    DB::table('access_user_permission_overrides')->where('user_id',2)->where('permission_id',DB::table('access_permissions')->where('code','student-discipline.notes')->value('id'))->delete();
+    $html=$this->supportController->show(supportRequest(User::find(2)),$case)->render();
+    expect($html)->not->toContain('Sensitive counselling note');
+});
+
+it('masks calendar identity and notes for campus calendar viewers',function(){
+    $a=$this->service->book(supportRequest($this->admin),supportBooking(['title'=>'Private appointment']))[0];
+    $user=supportUser(['view','calendar']);
+    $r=supportRequest($user,['campus_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-31']);
+    $data=$this->supportController->calendar($r)->getData(true);
+    expect($data)->toHaveCount(1)->and($data[0])->toMatchArray(['title'=>'Student meeting','student'=>null,'id'=>null,'url'=>null]);
+    expect(json_encode($data))->not->toContain('Existing school name','Private appointment','Parent One');
+    expect(fn()=>$this->supportController->meeting(supportRequest($user),$a))->toThrow(HttpException::class);
+});
+
+it('enforces workspace and campus boundaries for case and booking mutations',function(){
+    $case=supportCase(['program'=>'gep']);
+    expect(fn()=>$this->supportController->show(supportRequest($this->admin,['program'=>'wis']),$case))->toThrow(HttpException::class);
+    $user=supportUser(['view','appointments','appointments-manage']);
+    expect(fn()=>$this->service->book(supportRequest($user),supportBooking(['campus_id'=>2,'enrollment_id'=>2,'host_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->calendar(supportRequest($user,['campus_id'=>2,'from'=>'2026-12-01','to'=>'2026-12-31'])))->toThrow(HttpException::class);
+});
+
+it('preserves version checks rescheduling history and releases cancelled bookings',function(){
+    $r=supportRequest($this->admin);$a=$this->service->book($r,supportBooking())[0];
+    $this->service->book($r,supportBooking(['version'=>1,'change_reason'=>'Parent requested another time','starts_at'=>'2026-12-21T10:00','ends_at'=>'2026-12-21T10:30']),$a);
+    expect($a->fresh()->version)->toBe(2)->and(DB::table('student_support_events')->where('action','appointment.rescheduled')->count())->toBe(1);
+    expect(fn()=>$this->service->book($r,supportBooking(['version'=>1,'change_reason'=>'Stale']),$a))->toThrow(HttpException::class);
+    $this->supportController->meetingStatus(supportRequest($this->admin,['version'=>2,'status'=>'cancelled','change_reason'=>'Parent cancelled']),$a->fresh());
+    expect($a->fresh()->status)->toBe('cancelled');
+    $this->service->book($r,supportBooking(['starts_at'=>'2026-12-21T10:00','ends_at'=>'2026-12-21T10:30']));
+    expect(StudentSupportAppointment::count())->toBe(2);
+});
+
+it('requires discipline approval before actions start and records approvals',function(){
+    $case=supportCase(['kind'=>'discipline']);$this->supportController->action(supportRequest($this->admin,['title'=>'Restorative meeting','goal'=>'Agree and complete a restorative plan','owner_id'=>1,'due_on'=>'2026-12-25','type'=>'disciplinary']),$case);
+    $a=StudentSupportAction::first();expect($a->status)->toBe('pending_approval');
+    expect(fn()=>$this->supportController->updateAction(supportRequest($this->admin,['version'=>1,'status'=>'in_progress','progress'=>'Starting']),$a))->toThrow(HttpException::class);
+    $this->supportController->updateAction(supportRequest($this->admin,['version'=>1,'status'=>'approved','progress'=>'Approved after review']),$a);
+    expect($a->fresh()->approved_by)->toBe(1);
+    $this->supportController->updateAction(supportRequest($this->admin,['version'=>2,'status'=>'completed','progress'=>'Completed meeting']),$a->fresh());
+    expect($a->fresh()->status)->toBe('completed');
+});
+
+it('renders every module screen and case details without leaking notes into exports',function(){
+    $case=supportCase();StudentSupportNote::create(['case_id'=>$case->id,'created_by'=>1,'type'=>'confidential','body'=>'Never export this private note']);
+    foreach(array_keys(SupportAccess::SECTIONS) as $section){$html=$this->supportController->index(supportRequest($this->admin,['section'=>$section]))->render();expect($html)->toContain('Student Discipline &amp; Counselling');}
+    $html=$this->supportController->show(supportRequest($this->admin),$case)->render();expect($html)->toContain('Never export this private note');
+    $response=$this->supportController->export(supportRequest($this->admin,['from'=>'2026-12-01','to'=>'2026-12-31','format'=>'excel']));
+    $file=tempnam(sys_get_temp_dir(),'support-test-');file_put_contents($file,$response->getContent());$zip=new ZipArchive;$zip->open($file);
+    try{for($i=0;$i<$zip->numFiles;$i++){$xml=$zip->getFromIndex($i);$doc=new DOMDocument;expect($doc->loadXML($xml))->toBeTrue();expect($xml)->not->toContain('Never export this private note');}expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('00123');}finally{$zip->close();unlink($file);}
+    $print=$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id)->getContent();expect($print)->not->toContain('Never export this private note');
+});
+
+it('writes idempotent private staff reminders and ignores cancelled meetings',function(){
+    $a=$this->service->book(supportRequest($this->admin),supportBooking())[0];
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-21 01:15:00','UTC'));
+    $this->artisan('student-support:reminders')->assertSuccessful();$this->artisan('student-support:reminders')->assertSuccessful();
+    expect(DB::table('student_support_reminders')->count())->toBe(1);
+    $a->update(['status'=>'cancelled']);$this->artisan('student-support:reminders')->assertSuccessful();expect(DB::table('student_support_reminders')->count())->toBe(1);
+});
+
+
+it('supports GEP identities and prevents cross-workspace collisions for linked Western students',function(){
+    Schema::create('tb_gep_student',function(Blueprint $t){$t->id();$t->integer('student_id')->nullable();$t->string('student_identifier')->nullable();$t->string('source')->nullable();$t->string('photo_path')->nullable();$t->json('profile')->nullable();});
+    Schema::create('tb_gep_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');});
+    Schema::create('tb_gep_term',function(Blueprint $t){$t->id();$t->string('term_name');});
+    Schema::create('tb_gep_term_assignment',function(Blueprint $t){$t->id();$t->integer('academic_year_id');$t->integer('term_id');});
+    Schema::create('tb_gep_level',function(Blueprint $t){$t->id();$t->string('level_name');});
+    Schema::create('tb_gep_class',function(Blueprint $t){$t->id();$t->string('class_name');});
+    Schema::create('tb_gep_enrollment',function(Blueprint $t){$t->id();foreach(['gep_student_id','term_assignment_id','campus_id','level_id','class_id'] as $f)$t->integer($f);$t->string('enrollment_status');$t->softDeletes();});
+    DB::table('tb_gep_student')->insert(['id'=>1,'student_id'=>1,'student_identifier'=>'G123','profile'=>json_encode(['full_name_en'=>'GEP Test Student'])]);
+    DB::table('tb_gep_academic_year')->insert(['id'=>1,'academic_year'=>'2026']);DB::table('tb_gep_term')->insert(['id'=>1,'term_name'=>'Term 3']);
+    DB::table('tb_gep_term_assignment')->insert(['id'=>1,'academic_year_id'=>1,'term_id'=>1]);DB::table('tb_gep_level')->insert(['id'=>1,'level_name'=>'Level 11A']);DB::table('tb_gep_class')->insert(['id'=>1,'class_name'=>'A']);
+    DB::table('tb_gep_enrollment')->insert(['id'=>1,'gep_student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'enrollment_status'=>'active']);
+    expect($this->service->enrollment('gep',1,1))->toMatchArray(['student_code'=>'G123','student_name'=>'GEP Test Student','academic_label'=>'2026 / Term 3','class_label'=>'Level 11A A']);
+    $user=supportUser(['view','appointments','appointments-manage']);
+    $id=DB::table('access_permissions')->where('code','program-workspaces.gep.view')->value('id');DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>$id,'allowed'=>true]);
+    $this->service->book(supportRequest($this->admin),supportBooking());
+    $payload=supportBooking(['program'=>'gep','host_id'=>2,'room'=>'Student Affairs Office']);
+    expect(fn()=>$this->service->book(supportRequest($user,['program'=>'gep']),$payload))->toThrow(ValidationException::class);
+    $this->service->book(supportRequest($user,['program'=>'gep']),array_replace($payload,['starts_at'=>'2026-12-21T10:00','ends_at'=>'2026-12-21T10:30']));
+    expect(StudentSupportAppointment::count())->toBe(2);
+});
+
+it('assigns referrals with history and protects other-campus and stale assignments',function(){
+    $user=supportUser(['view','referrals','refer','assign','discipline','discipline-manage']);
+    $this->supportController->createCase(supportRequest($user,['campus_id'=>1,'enrollment_id'=>1,'kind'=>'discipline','category'=>'Behaviour','title'=>'Classroom concern','description'=>'Observed classroom disruption','priority'=>'normal','occurred_on'=>'2026-12-18']));
+    $case=StudentSupportCase::first();expect($case->status)->toBe('referred')->and($case->student_code)->toBe('00123');
+    $this->supportController->assign(supportRequest($user,['assigned_to'=>2,'version'=>1,'reason'=>'Assigned to discipline officer']),$case);
+    expect($case->fresh()->assigned_to)->toBe(2)->and($case->fresh()->status)->toBe('open');
+    expect(fn()=>$this->supportController->assign(supportRequest($user,['assigned_to'=>2,'version'=>1,'reason'=>'Stale assignment']),$case))->toThrow(HttpException::class);
+    $case->update(['campus_id'=>2]);
+    expect(fn()=>$this->supportController->assign(supportRequest($user,['assigned_to'=>2,'version'=>2,'reason'=>'Other campus']),$case))->toThrow(HttpException::class);
+    expect(DB::table('student_support_events')->count())->toBe(2);
+});
+
+it('stores documents privately and refuses direct downloads by unauthorized users',function(){
+    $case=supportCase();
+    $request=supportRequest($this->admin);$request->files->set('file',\Illuminate\Http\UploadedFile::fake()->createWithContent('meeting.pdf',"%PDF-1.4\nTest document"));
+    $this->supportController->upload($request,$case);
+    $doc=\App\Models\StudentSupportDocument::first();Storage::disk('local')->assertExists($doc->path);expect($doc->path)->toStartWith('private/student-support/');
+    $user=supportUser(['view','counselling','documents']);
+    expect(fn()=>$this->supportController->download(supportRequest($user),$doc))->toThrow(HttpException::class);
+    $case->update(['assigned_to'=>2]);expect($this->supportController->download(supportRequest($user),$doc))->toBeInstanceOf(\Symfony\Component\HttpFoundation\StreamedResponse::class);
+});
+
+it('prevents premature attendance and requires an outcome to complete a checked-in meeting',function(){
+    $a=$this->service->book(supportRequest($this->admin),supportBooking())[0];
+    expect(fn()=>$this->supportController->meetingStatus(supportRequest($this->admin,['version'=>1,'status'=>'checked_in']),$a))->toThrow(HttpException::class);
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-21 02:01:00','UTC'));
+    $this->supportController->meetingStatus(supportRequest($this->admin,['version'=>1,'status'=>'checked_in']),$a);
+    expect(fn()=>$this->supportController->meetingStatus(supportRequest($this->admin,['version'=>2,'status'=>'completed']),$a->fresh()))->toThrow(ValidationException::class);
+    $this->supportController->meetingStatus(supportRequest($this->admin,['version'=>2,'status'=>'completed','attendance'=>['Student','Parent'],'outcome'=>'Agreed a weekly check-in and attendance goal']),$a->fresh());
+    expect($a->fresh()->status)->toBe('completed')->and($a->fresh()->attendance)->toBe(['Student','Parent']);
+});
+
+it('renders appointment records and produces a valid PDF report',function(){
+    $a=$this->service->book(supportRequest($this->admin),supportBooking())[0];
+    expect($this->supportController->meeting(supportRequest($this->admin),$a)->render())->toContain('Parent One','Reschedule / edit meeting');
+    expect($this->supportController->printRecord(supportRequest($this->admin),'invitation',$a->id)->getContent())->toContain('Meeting Invitation','Parent One')->not->toContain('Agreed actions &amp; outcome');
+    supportCase();$pdf=$this->supportController->export(supportRequest($this->admin,['from'=>'2026-12-01','to'=>'2026-12-31','format'=>'pdf']));
+    expect($pdf->getContent())->toStartWith('%PDF-');
+});
+
+it('serves support routes in both authorized workspaces without switching the shared module to WIS',function(){
+    Schema::create('tb_gep_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');});
+    DB::table('tb_gep_academic_year')->insert(['id'=>1,'academic_year'=>'2026']);
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $this->get('/student-discipline')->assertOk()->assertSee('Student Discipline &amp; Counselling',false);
+    $this->withSession(['selected_program'=>'gep'])->get('/student-discipline?section=settings')->assertOk()->assertSee('GEP');
+    expect(session('selected_program'))->toBe('gep');
+});
+
+it('generates realistic UI fixtures for desktop and mobile browser checks',function(){
+    DB::table('access_positions')->insert(['id'=>1,'name'=>'Student Affairs']);
+    DB::table('access_departments')->insert(['id'=>9,'name'=>'School Counselling']);
+    DB::table('hrm_staff')->insert([
+        ['id'=>1,'staff_code'=>'ST001','name_en'=>'SOK DARA','name_kh'=>json_decode('"\u179f\u17bb\u1781 \u178f\u17b6\u179a\u17b6"'),'gender'=>'Male','phone'=>'012345678','work_email'=>'dara@example.test','position_id'=>1,'department_id'=>9,'primary_campus_id'=>1],
+        ['id'=>2,'staff_code'=>'ST002','name_en'=>'CHAN SOPHEA','name_kh'=>json_decode('"\u1785\u17b6\u1793\u17cb \u179f\u17bb\u1797\u17b6"'),'gender'=>'Female','phone'=>'098765432','work_email'=>'sophea@example.test','position_id'=>1,'department_id'=>9,'primary_campus_id'=>1],
+    ]);
+    $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0777,true);
+    $case=supportCase(['kind'=>'discipline','title'=>'Positive behaviour support']);
+    $this->service->book(supportRequest($this->admin),supportBooking());
+    foreach(['dashboard','referrals','discipline','counselling','appointments','calendar','plans','reports','settings'] as $section){
+        $html=$this->supportController->index(supportRequest($this->admin,['section'=>$section,'date'=>'2026-12-21']))->render();file_put_contents($directory.'/'.$section.'.html',$html);expect($html)->toContain('support-workspace');
+    }
+    file_put_contents($directory.'/case.html',$this->supportController->show(supportRequest($this->admin),$case)->render());
+    $reportRows=$this->service->cases($this->admin,'wis')->with('assignee')->get();file_put_contents($directory.'/report.xlsx',app(\App\Services\StudentSupportWorkbook::class)->create($reportRows));
+    file_put_contents($directory.'/meeting.html',$this->supportController->meeting(supportRequest($this->admin),StudentSupportAppointment::first())->render());
+});
+
+
+it('does not grant confidential support functions when the foundation seeder is refreshed',function(){
+    Schema::table('access_roles',function(Blueprint $t){$t->string('name')->nullable();$t->boolean('is_system')->default(false);$t->timestamps();});
+    $viewId=DB::table('access_permissions')->where('code','student-discipline.view')->value('id');
+    DB::table('access_role_permissions')->insert(['role_id'=>2,'permission_id'=>$viewId]);
+    (new \Database\Seeders\AccessFoundationSeeder)->run();
+    $codes=DB::table('access_role_permissions')->join('access_permissions','access_permissions.id','=','permission_id')->where('role_id',2)->where('module','student-discipline')->pluck('code')->all();
+    expect($codes)->toBe(['student-discipline.view']);
+});
+
+
+it('requires parent viewing permissions before granting support editing functions',function(){
+    $user=supportUser(['view','appointments-manage']);
+    expect(SupportAccess::allows($user,'appointments-manage',1))->toBeFalse();
+    $ids=DB::table('access_permissions')->whereIn('code',['student-discipline.view','student-discipline.appointments-manage'])->pluck('id')->all();
+    $normalized=\App\Support\PermissionHierarchy::normalizeIds($ids,\App\Models\Permission::all());
+    expect($normalized)->toBe([DB::table('access_permissions')->where('code','student-discipline.view')->value('id')]);
+    $user=supportUser(['appointments']);
+    expect(SupportAccess::allows($user,'appointments-manage',1))->toBeTrue();
+});
+
+
+it('places student support sections in permission-scoped sidebar submenus',function(){
+    $request=supportRequest($this->admin,['section'=>'calendar','campus_id'=>1]);
+    $route=app('router')->getRoutes()->match($request);$request->setRouteResolver(fn()=>$route);
+    $menu=view('layouts.partials.student-support-menu')->render();
+    foreach(SupportAccess::SECTIONS as [$label])expect($menu)->toContain(e($label));
+    expect(substr_count($menu,'class="dropdown-item'))->toBe(9);
+    $dom=new DOMDocument;@$dom->loadHTML($menu);$xpath=new DOMXPath($dom);
+    expect($xpath->query('//a[@aria-current="page"]')->length)->toBe(1)
+        ->and(trim($xpath->query('//a[@aria-current="page"]')->item(0)->textContent))->toBe('Calendar');
+    $page=$this->supportController->index($request)->render();expect($page)->not->toContain('<nav class="support-nav"');
+    $user=supportUser(['view','calendar']);$this->actingAs($user);
+    $request=supportRequest($user,['section'=>'calendar','campus_id'=>1]);$request->setRouteResolver(fn()=>$route);
+    $menu=view('layouts.partials.student-support-menu')->render();
+    expect($menu)->toContain('Overview','Calendar','Settings &amp; Availability')->not->toContain('Counselling Cases','Discipline Cases','Appointments &amp; Meetings','Reports &amp; Documents');
+});
+
+it('keeps the corresponding support submenu active when opening a case or meeting',function(){
+    $case=supportCase(['kind'=>'counselling']);
+    $request=g12Request($this->admin,[], '/student-discipline/cases/'.$case->id);$request->session()->put('selected_program','wis');
+    $route=app('router')->getRoutes()->match($request);$route->setParameter('case',$case);$request->setRouteResolver(fn()=>$route);
+    $menu=view('layouts.partials.student-support-menu')->render();
+    $dom=new DOMDocument;@$dom->loadHTML($menu);$xpath=new DOMXPath($dom);
+    expect(trim($xpath->query('//a[@aria-current="page"]')->item(0)->textContent))->toBe('Counselling Cases');
+    $appointment=$this->service->book(supportRequest($this->admin),supportBooking())[0];
+    $request=g12Request($this->admin,[], '/student-discipline/appointments/'.$appointment->id);
+    $route=app('router')->getRoutes()->match($request);$route->setParameter('appointment',$appointment);$request->setRouteResolver(fn()=>$route);
+    $menu=view('layouts.partials.student-support-menu')->render();
+    $dom=new DOMDocument;@$dom->loadHTML($menu);$xpath=new DOMXPath($dom);
+    expect(trim($xpath->query('//a[@aria-current="page"]')->item(0)->textContent))->toBe('Appointments & Meetings');
+});
+
+
+it('filters overview counts and cases by the selected enrollment academic year',function(){
+    supportCase();supportCase(['enrollment_id'=>2,'student_key'=>2,'academic_label'=>'2025-2026']);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['academic_year_id'=>2]);
+    $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1]));
+    expect($view->getData()['stats']['open'])->toBe(1)->and($view->getData()['records']->total())->toBe(1);
+    expect($view->render())->toContain('name="academic_year_id"','All academic years','data-support-select');
+    $all=$this->supportController->index(supportRequest($this->admin));
+    expect($all->getData()['stats']['open'])->toBe(2);
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>999])))->toThrow(HttpException::class);
+});
+
+
+it('shows upcoming active meetings in date order within campus year and access filters',function(){
+    $rows=$this->service->book(supportRequest($this->admin),supportBooking(['repeat_count'=>3]));
+    $rows[1]->update(['status'=>'cancelled']);
+    foreach([['starts_at'=>'2026-12-17 02:00:00','ends_at'=>'2026-12-17 02:30:00'],['campus_id'=>2],['enrollment_id'=>2]] as $changes){$copy=$rows[0]->replicate();$copy->fill($changes);$copy->save();}
+    DB::table('tb_student_enrollment')->where('id',2)->update(['academic_year_id'=>2]);
+    $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1]));
+    expect($view->getData()['upcomingTotal'])->toBe(2)
+        ->and($view->getData()['upcomingAppointments']->pluck('id')->all())->toBe([$rows[0]->id,$rows[2]->id])
+        ->and($view->getData()['appointments']->total())->toBe(0);
+    expect($view->render())->toContain('Upcoming appointments','Student meeting','09:00');
+    $user=supportUser(['view','appointments']);
+    expect($this->supportController->index(supportRequest($user))->getData()['upcomingTotal'])->toBe(0);
+});
+
+
+it('lists active support staff once within the selected campus with matching gender totals',function(){
+    DB::table('access_positions')->insert([['id'=>1,'name'=>'Student Affairs'],['id'=>2,'name'=>'Registrar'],['id'=>3,'name'=>'School Counsellor']]);
+    DB::table('access_departments')->insert([['id'=>10,'name'=>'School Counselling'],['id'=>11,'name'=>' School Counselling Department '],['id'=>12,'name'=>'Discipline']]);
+    foreach([
+        ['id'=>1,'gender'=>'Male','position_id'=>1,'department_id'=>10,'primary_campus_id'=>1],
+        ['id'=>2,'gender'=>'F','position_id'=>3,'department_id'=>10,'primary_campus_id'=>2],
+        ['id'=>3,'gender'=>'Female','position_id'=>1,'department_id'=>12,'primary_campus_id'=>1],
+        ['id'=>4,'gender'=>'M','position_id'=>1,'department_id'=>10,'primary_campus_id'=>1,'employment_status'=>'resigned'],
+        ['id'=>5,'gender'=>'M','position_id'=>1,'department_id'=>10,'primary_campus_id'=>2],
+        ['id'=>6,'gender'=>null,'position_id'=>2,'department_id'=>11,'primary_campus_id'=>1],
+        ['id'=>7,'gender'=>'Female','position_id'=>1,'department_id'=>10,'primary_campus_id'=>1,'deleted_at'=>now()],
+    ] as $person)DB::table('hrm_staff')->insert(array_replace(['staff_code'=>'S'.$person['id'],'name_en'=>'Staff '.$person['id']],$person));
+    DB::table('hrm_staff_campuses')->insert([['staff_id'=>1,'campus_id'=>1,'status'=>true],['staff_id'=>2,'campus_id'=>1,'status'=>true],['staff_id'=>5,'campus_id'=>1,'status'=>false]]);
+    $view=$this->supportController->index(supportRequest($this->admin));
+    expect($view->getData()['directory']->pluck('id')->all())->toBe([1,2,6])
+        ->and($view->getData()['staffTotals'])->toBe(['total'=>3,'male'=>1,'female'=>1]);
+    expect($view->render())->toContain('Discipline &amp; School Counselling Staff','Gender not recorded: 1')->not->toContain('S7');
+});
+

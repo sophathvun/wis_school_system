@@ -14,3 +14,5 @@ Schedule::command('student-photos:prune-imports')->dailyAt('02:20')->timezone('A
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Schedule::command('student-support:reminders')->everyFiveMinutes()->withoutOverlapping();

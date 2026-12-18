@@ -15,6 +15,7 @@ class AccessPermissionCatalog
             $rows=[];foreach ($catalog as $action=>$name) $rows[]=['code'=>$module.'.'.$action,'module'=>$module,'action'=>$action,'name'=>$name];
             $add($rows);
         };
+        $actions(StudentSupportPermissions::MODULE, StudentSupportPermissions::ACTIONS);
         $actions('students.enrollment', StudentEnrollmentPermissions::catalog());
         foreach (WmiPermissions::catalog() as $code=>$name) $add([['code'=>$code,'module'=>WmiPermissions::ROOT,'action'=>substr($code,strlen(WmiPermissions::ROOT)+1),'name'=>$name]]);
         foreach ([AdditionalMenuPermissions::class,ProgramWorkspace::class,GepSettingsPermissions::class,GepStudentPermissions::class,GepReportPermissions::class,GepAcademicPermissions::class] as $class) $add($class::catalog());

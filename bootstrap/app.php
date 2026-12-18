@@ -33,7 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*')
                 || ($request->is('wmi/register/*/student-lookup','wmi/register/*/receipt-check') && $request->expectsJson())
-                || ($request->is('attendance', 'attendance/*') && $request->expectsJson())
+                || ($request->is('student-discipline', 'student-discipline/*', 'attendance', 'attendance/*') && $request->expectsJson())
                 || ($request->is('wmi-management/*') && $request->expectsJson())
                 || ($request->is('student-reentry', 'student-reentry/*') && $request->expectsJson())
                 || ($request->is('program-workspace/*', 'gep', 'gep/*') && $request->expectsJson())

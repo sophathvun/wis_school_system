@@ -148,8 +148,9 @@ class PermissionHierarchy
                 'actions' => [],
             ],
             'student-discipline' => [
-                'label' => 'Student Discipline', 'permission' => 'student-discipline.view',
-                'modules' => [], 'actions' => [],
+                'label' => 'Student Discipline & Counselling', 'permission' => 'student-discipline.view',
+                'modules' => [], 'actions' => array_map(fn($action)=>'student-discipline.'.$action,array_diff(array_keys(StudentSupportPermissions::ACTIONS),['view'])),
+                'description'=>'Campus and workspace scoped. Confidential counselling notes require Notes permission and an accessible counselling case. Campus calendar meetings are masked unless the user can manage the meeting.',
             ],
             'financial-management' => [
                 'label' => 'Financial Management', 'permission' => 'financial-management.view',
@@ -266,6 +267,9 @@ class PermissionHierarchy
             }
         }
 
+        foreach (StudentSupportPermissions::PARENTS as $action=>$parent) {
+            if (!$codes->has('student-discipline.'.$parent)) $codes->forget('student-discipline.'.$action);
+        }
         foreach (StudentSkippingGradePermissions::PARENTS as $action=>$parent) {
             if (!$codes->has(StudentSkippingGradePermissions::MODULE.'.'.$parent)) $codes->forget(StudentSkippingGradePermissions::MODULE.'.'.$action);
         }
