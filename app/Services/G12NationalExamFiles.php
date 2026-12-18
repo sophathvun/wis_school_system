@@ -56,11 +56,13 @@ class G12NationalExamFiles {
                 if(!$stream){$path=null;$this->exams->fail('The photo could not be stored. Check available storage.');}
                 try{$offset=0;while($offset<$size){$written=fwrite($stream,substr($bytes,$offset));if(!$written)$this->exams->fail('The photo could not be stored completely. Try again.');$offset+=$written;}}finally{fclose($stream);}
             }else{
+                if(isset(\App\Support\G12CertificateFilename::SUFFIXES[$kind]))$storedName=\App\Support\G12CertificateFilename::make($record,$kind,$mime==='application/pdf'?'pdf':'webp');
                 $directory='g12_national_exam_documents/'.$record->academic_year.'/'.$record->document_folder.'/'.$kind.'/'.Str::uuid();
                 $path=$directory.'/'.$storedName;
+                if(mb_strlen($path)>255)$this->exams->fail('The student name or ID produces a certificate path longer than 255 characters. Review the student details before uploading.');
                 if(!Storage::disk('local')->put($path,$bytes))$this->exams->fail('The file could not be stored. Try again.');
                 if($thumbnailBytes!==null){
-                    $thumbnailPath=$directory.'/thumbnail.webp';
+                    $thumbnailPath=$directory.'/'.pathinfo($storedName,PATHINFO_FILENAME).'_thumbnail.webp';
                     if(!Storage::disk('local')->put($thumbnailPath,$thumbnailBytes))$this->exams->fail('The certificate thumbnail could not be stored. Try again.');
                 }
             }

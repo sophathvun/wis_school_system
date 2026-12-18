@@ -10,6 +10,59 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 require_once __DIR__.'/../Fixtures/G12NationalExam.php';
 beforeEach(fn()=>createG12NationalSchema());
 
+it('names each G12 certificate type for the student and preserves master resolution in JPG previews',function(string $kind,string $suffix){
+    $user=User::find(1);$record=app(G12NationalExams::class)->save($user,g12ExamData(['student_id'=>'001913001','student_name_en'=>'VUN SOPHANITH']));
+    $file=app(G12NationalExamFiles::class)->store($user,$record,$kind,g12PhotoBytes(),'legacy scan.png');
+    $base='VUN SOPHANITH_001913001_'.$suffix;
+    expect(basename($file->path))->toBe($base.'.webp')->and(basename($file->thumbnail_path))->toBe($base.'_thumbnail.webp');
+    $controller=app(G12NationalExamController::class);
+    $summary=(new ReflectionMethod($controller,'fileSummary'))->invoke($controller,$file);
+    expect($summary['original_name'])->toBe($base.'.webp')->and($summary['preview_url'])->toContain('format=jpg','inline=1');
+    foreach([false,true] as $inline){
+        $jpg=$controller->file(g12Request($user,['format'=>'jpg','inline'=>$inline,'variant'=>'thumbnail']),$file);
+        $master=getimagesizefromstring(Storage::disk('local')->get($file->path));$dimensions=getimagesizefromstring($jpg->getContent());
+        expect($jpg->headers->get('Content-Type'))->toBe('image/jpeg')
+            ->and($jpg->headers->get('Content-Disposition'))->toStartWith($inline?'inline;':'attachment;')->toContain($base.'.jpg')
+            ->and([$dimensions[0],$dimensions[1]])->toBe([$master[0],$master[1]]);
+    }
+})->with([['hard_certificate','Diploma'],['hard_certificate_received','RDiploma'],['soft_certificate','Cert'],['soft_certificate_received','RCert']]);
+
+it('renames existing G12 certificate files and thumbnails while leaving portraits and other documents untouched',function(){
+    $user=User::find(1);$record=app(G12NationalExams::class)->save($user,g12ExamData(['student_id'=>'1913001','student_name_en'=>'VUN SOPHANITH']));
+    $files=app(G12NationalExamFiles::class);$disk=Storage::disk('local');$old=[];
+    foreach(array_keys(\App\Support\G12CertificateFilename::SUFFIXES) as $kind){
+        $file=$files->store($user,$record,$kind,g12PhotoBytes(),'old upload.png');
+        foreach(['path'=>'old.webp','thumbnail_path'=>'thumbnail.webp'] as $column=>$name){
+            $legacy=dirname($file->$column).'/'.$name;$disk->move($file->$column,$legacy);$file->$column=$legacy;
+        }
+        $file->save();$old[$file->id]=$file->getRawOriginal();
+    }
+    $portrait=$files->store($user,$record,'portrait',g12PhotoBytes(),'photo.png');
+    $other=$files->store($user,$record,'other_documents',g12PhotoBytes(),'other.png');
+    $service=app(\App\Services\RenameG12CertificateFiles::class);
+    expect($service->run()['changes'])->toHaveCount(4);
+    $this->artisan('g12:rename-certificate-files',['--academic-year'=>'2025-2026'])->expectsOutputToContain('Preview only')->assertExitCode(0);
+    $result=$service->run(true,$user->id,4,'2025-2026');
+    foreach($old as $id=>$before){
+        $file=G12ExamFile::findOrFail($id);$base=\App\Support\G12CertificateFilename::make($record,$file->kind,'webp');
+        expect(basename($file->path))->toBe($base)->and(hash('sha256',$disk->get($file->path)))->toBe($before['sha256']);
+        $disk->assertMissing($before['path']);$disk->assertMissing($before['thumbnail_path']);
+        $disk->assertExists($file->path);$disk->assertExists($file->thumbnail_path);
+    }
+    expect($portrait->fresh()->path)->toBe($portrait->path)->and($other->fresh()->path)->toBe($other->path)
+        ->and($service->run()['changes'])->toBeEmpty();
+    $backup=json_decode($disk->get($result['backup']),true,512,JSON_THROW_ON_ERROR);
+    expect($backup['state'])->toBe('committed')->and($backup['changes'])->toHaveCount(4);
+});
+
+it('blocks G12 rename conflicts and preserves old paths',function(){
+    $user=User::find(1);$record=app(G12NationalExams::class)->save($user,g12ExamData());$disk=Storage::disk('local');
+    $file=app(G12NationalExamFiles::class)->store($user,$record,'hard_certificate',g12PhotoBytes(),'scan.png');$target=$file->path;
+    $legacy=dirname($target).'/legacy.webp';$disk->move($target,$legacy);$file->update(['path'=>$legacy]);$disk->put($target,'existing destination');
+    expect(fn()=>app(\App\Services\RenameG12CertificateFiles::class)->run(true,$user->id,1))->toThrow(\RuntimeException::class,'filename conflict');
+    expect($file->fresh()->path)->toBe($legacy)->and($disk->get($target))->toBe('existing destination');$disk->assertExists($legacy);
+});
+
 it('filters certificate tracking by exam room and seat while preserving leading zeros',function(){
     $user=User::find(1);$service=app(G12NationalExams::class);
     foreach([
@@ -596,7 +649,7 @@ it('stores portraits by year and documents by stable student folder, retaining r
     $bytes=g12PhotoBytes(180);$replacement=$service->store($user,$record->fresh(),'portrait',$bytes,'replacement.jpg',true);
     expect($record->fresh()->photo_path)->toBe($replacement->path)->and($replacement->path)->toEndWith('/replacement.webp');Storage::disk('local')->assertExists($photo->path);
     $doc=$service->store($user,$record,'hard_certificate',g12PhotoBytes(),'MoEYS Diploma.jpg');expect($doc->path)->toStartWith('g12_national_exam_documents/2025-2026/'.$record->document_folder.'/hard_certificate/')
-        ->and($doc->path)->toEndWith('/MoEYS Diploma.webp')->and($doc->original_name)->toBe('MoEYS Diploma.jpg')->and($doc->mime)->toBe('image/webp')
+        ->and($doc->path)->toEndWith('/'.$record->name_en.'_'.$record->student_code.'_Diploma.webp')->and($doc->original_name)->toBe('MoEYS Diploma.jpg')->and($doc->mime)->toBe('image/webp')
         ->and($doc->size)->toBeLessThanOrEqual(App\Services\G12CertificateImage::MAX_MASTER_BYTES)
         ->and($doc->thumbnail_size)->toBeLessThanOrEqual(App\Services\G12CertificateImage::MAX_THUMBNAIL_BYTES)
         ->and($doc->width)->toBe(600)->and($doc->height)->toBe(800);
@@ -607,7 +660,7 @@ it('stores portraits by year and documents by stable student folder, retaining r
     $jpeg=app(G12NationalExamController::class)->file(g12Request($user,['format'=>'jpg','download'=>1,'quality'=>94]),$doc);
     expect($thumbnail->headers->get('Content-Type'))->toBe('image/webp')
         ->and($jpeg->headers->get('Content-Type'))->toBe('image/jpeg')
-        ->and($jpeg->headers->get('Content-Disposition'))->toContain('MoEYS-Diploma-high-quality.jpg')
+        ->and($jpeg->headers->get('Content-Disposition'))->toContain($record->name_en.'_'.$record->student_code.'_Diploma.jpg')
         ->and(getimagesizefromstring($jpeg->getContent())['mime'])->toBe('image/jpeg');
     $certificateList=app(G12NationalExamController::class)->list(g12Request($user,['tab'=>'certificates','academic_year'=>'2025-2026']))->getData(true);
     expect($certificateList['data'][0]['documents']['hard_certificate'])->toMatchArray(['id'=>$doc->id,'optimized'=>true,'is_image'=>true])

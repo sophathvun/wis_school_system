@@ -141,7 +141,7 @@ if(root){
         if(!file)return `<div class="g12-certificate-document is-empty"><span class="g12-certificate-document-icon"><i class="ti ti-file-off" aria-hidden="true"></i></span><div><strong>${escape(label)}</strong><small>Not uploaded</small></div></div>`;
         const title=`${label} · ${file.original_name}`;
         const preview=file.is_image
-            ?`<button type="button" class="g12-certificate-preview" data-g12-photo-view="${escape(file.url)}" data-g12-photo-download-url="${escape(file.download_jpg||'')}" data-g12-photo-title="${escape(title)}" aria-label="View ${escape(title)}"><img src="${escape(file.thumbnail_url)}" alt="${escape(label)} thumbnail" loading="lazy"></button>`
+            ?`<button type="button" class="g12-certificate-preview" data-g12-photo-view="${escape(file.preview_url||file.url)}" data-g12-photo-download-url="${escape(file.download_jpg||'')}" data-g12-photo-title="${escape(title)}" aria-label="View ${escape(title)}"><img src="${escape(file.thumbnail_url)}" alt="${escape(label)} thumbnail" loading="lazy"></button>`
             :`<a class="g12-certificate-preview is-pdf" href="${escape(file.url)}" target="_blank" rel="noopener" aria-label="Open ${escape(title)}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i></a>`;
         return `<div class="g12-certificate-document">${preview}<div class="g12-certificate-document-info"><strong>${escape(label)}</strong><small title="${escape(file.original_name)}">${escape(file.original_name)}</small><span>${fileSize(file.size)}${file.optimized?' · Optimized WebP':''}</span></div><a class="g12-certificate-download" href="${escape(file.download_jpg||file.download)}" aria-label="Download ${escape(label)}${file.is_image?' as high-quality JPG':''}"><i class="ti ti-download" aria-hidden="true"></i></a></div>`;
     };
@@ -382,11 +382,11 @@ if(root){
                     if(token!==photoGeneration)return;
                     fitPhoto();
                     const downloadUrl=new URL(activePhotoDownloadUrl,window.location.origin);
-                    downloadUrl.searchParams.set('quality',String(Math.max(70,Math.min(96,Math.round(Number(photoQuality.value)*100)))));
+                    downloadUrl.searchParams.set('quality','100');
                     photoDownload.href=downloadUrl.toString();
                     photoDownload.removeAttribute('download');
                     setPhotoDownload(true);
-                    viewer('[data-g12-photo-status]').textContent=`Optimized certificate master ready. Download creates a ${qualityLabel.toLowerCase()} JPG.`;
+                    viewer('[data-g12-photo-status]').textContent=`Full-resolution certificate ready. Download creates a maximum-quality JPG.`;
                     return;
                 }
                 const blob=await studentPhotoJpeg(activePhotoUrl,Number(photoQuality.value));
