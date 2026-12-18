@@ -10,7 +10,7 @@ class WithdrawalReportRows
 {
     private ?array $columns = null;
 
-    public function query(): Builder
+    public function query(?string $cutoff = null): Builder
     {
         // Present legacy enrollment withdrawals in the read-only report without
         // fabricating persisted workflow requests, approvers or approval dates.
@@ -34,7 +34,7 @@ class WithdrawalReportRows
         // This report lists current withdrawals, rather than every historical
         // withdrawal event. Keep those audit events in the underlying tables.
         return app(StudentReentryPlacements::class)->excludeSuperseded(
-            $query,'tb_student_enrollment_history',now('Asia/Phnom_Penh')->toDateString(),'enrollment_id'
+            $query,'tb_student_enrollment_history',$cutoff ?? now('Asia/Phnom_Penh')->toDateString(),'enrollment_id'
         );
     }
 }

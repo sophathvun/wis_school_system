@@ -32,6 +32,7 @@
         'attendance-list' => 'ti-calendar-check',
         'student-statistics' => 'ti-chart-bar',
         'student-statistics-detail' => 'ti-chart-dots-3',
+        'statistics-list-reports' => 'ti-file-spreadsheet',
         'withdrawn-students' => 'ti-user-minus',
         'student-id-books-moeys' => 'ti-id-badge-2',
         'moeys-sikkhakarik-book' => 'ti-book-2',

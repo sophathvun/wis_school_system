@@ -50,6 +50,7 @@ class ReportsController
         $type = $request->query('type', array_key_first($reportTypes));
         abort_unless(is_string($type) && isset(AcademicReportPermissions::REPORTS[$type]), 404);
         abort_unless(isset($reportTypes[$type]), 403);
+        if ($type === 'statistics-list-reports') return app(StatisticsListReportController::class)->index($request, $reportTypes);
         if ($type === 'moeys-id-number-book' && $request->boolean('filter_options')) {
             return $this->customStudentListFilterOptions($request);
         }
@@ -92,6 +93,7 @@ class ReportsController
 
     public function excel(Request $request, string $type)
     {
+        if ($type === 'statistics-list-reports') return app(StatisticsListReportController::class)->download($request);
         abort_unless(isset(AcademicReportPermissions::labels()[$type]), 404);
         abort_if(in_array($type, ['k3-certificate-wis', 'g9-certificate-wis', 'g12-certificate-wis', 'student-photo'], true), 404);
 
@@ -114,6 +116,7 @@ class ReportsController
     }
     public function pdf(Request $request, string $type)
     {
+        abort_if($type === 'statistics-list-reports', 404);
         abort_unless(isset(AcademicReportPermissions::labels()[$type]), 404);
         abort_if($type === 'student-photo', 404);
 
@@ -151,6 +154,7 @@ class ReportsController
 
     public function show(Request $request, string $type)
     {
+        abort_if($type === 'statistics-list-reports', 404);
         abort_unless(isset(AcademicReportPermissions::labels()[$type]), 404);
         $payload = $this->reportPayload($request, $type);
         if ($type === 'student-photo') {

@@ -135,11 +135,11 @@ it('adds every tab to the permission hierarchy and nests certificate actions und
     expect(array_keys($tree['reports']['modules']))->toBe(array_keys(AcademicReportPermissions::moduleLabels()))
         ->and($tree['reports']['modules_label'])->toBe('Report Types')
         ->and($tree['reports']['modules']['reports.k3']['actions']->pluck('code')->all())->toBe(['reports.k3.edit-template'])
-        ->and(PermissionHierarchy::visibleIds($permissions))->toHaveCount(18);
+        ->and(PermissionHierarchy::visibleIds($permissions))->toHaveCount(count(AcademicReportPermissions::REPORTS) + 3);
     $html=view('partials.permission-tree',[
         'permissionHierarchy'=>$tree,'permissionPrefix'=>'reports','assignedPermissions'=>collect(),
     ])->render();
-    foreach (AcademicReportPermissions::labels() as $label) expect($html)->toContain(strtoupper($label));
+    foreach (AcademicReportPermissions::labels() as $label) expect($html)->toContain(e(strtoupper($label)));
     expect($html)->toContain('Report Types','reports.k3.edit-template');
 });
 
@@ -148,14 +148,14 @@ it('preserves legacy role department and user report grants without adding certi
     $this->migration->up();
     $ids=DB::table('access_permissions')->whereIn('code',array_column(AcademicReportPermissions::catalog(),'code'))->pluck('id');
     foreach (['access_role_permissions'=>'role_id','access_department_permissions'=>'department_id','access_user_permission_overrides'=>'user_id'] as $table=>$owner) {
-        expect(DB::table($table)->where($owner,1)->whereIn('permission_id',$ids)->count())->toBe(15);
+        expect(DB::table($table)->where($owner,1)->whereIn('permission_id',$ids)->count())->toBe(count(AcademicReportPermissions::REPORTS));
     }
     $editId=DB::table('access_permissions')->where('code','reports.k3.edit-template')->value('id');
     expect(DB::table('access_role_permissions')->where('role_id',1)->where('permission_id',$editId)->exists())->toBeFalse()
-        ->and(DB::table('access_role_permissions')->where('role_id',2)->whereIn('permission_id',$ids)->count())->toBe(15);
+        ->and(DB::table('access_role_permissions')->where('role_id',2)->whereIn('permission_id',$ids)->count())->toBe(count(AcademicReportPermissions::REPORTS));
     DB::table('access_user_permission_overrides')->where('user_id',1)->where('permission_id',$ids->first())->update(['allowed'=>false]);
     $this->migration->up();
-    expect(DB::table('access_user_permission_overrides')->where('user_id',1)->count())->toBe(16)
+    expect(DB::table('access_user_permission_overrides')->where('user_id',1)->count())->toBe(count(AcademicReportPermissions::REPORTS) + 1)
         ->and(DB::table('access_user_permission_overrides')->where('user_id',1)->where('permission_id',$ids->first())->value('allowed'))->toBe(0);
 });
 
@@ -298,7 +298,45 @@ it('keeps selected report tabs when refreshing the permission catalog', function
     expect(DB::table('access_role_permissions')->join('access_permissions','access_permissions.id','=','permission_id')
         ->where('role_id',1)->whereIn('code',$tabCodes)->pluck('code')->all())->toBe(['reports.student-photo.view']);
     expect(DB::table('access_role_permissions')->join('access_permissions','access_permissions.id','=','permission_id')
-        ->where('role_id',2)->whereIn('code',$tabCodes)->count())->toBe(15);
+        ->where('role_id',2)->whereIn('code',$tabCodes)->count())->toBe(count(AcademicReportPermissions::REPORTS));
+});
+
+it('adds the combined statistics export tab below Statistics Detail and migrates existing statistics access idempotently', function () {
+    $this->migration->up();
+    ($this->grant)(['reports.view', 'reports.student-statistics-detail.view'], 'role');
+    $newId = DB::table('access_permissions')->where('code', 'reports.statistics-list-reports.view')->value('id');
+    DB::table('access_role_permissions')->where('permission_id', $newId)->delete();
+    $migration = require database_path('migrations/2026_12_18_000004_add_statistics_list_report_permission.php');
+    $migration->up(); $migration->up();
+    expect(DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $newId)->count())->toBe(1);
+    $keys = array_keys(AcademicReportPermissions::REPORTS);
+    expect($keys[array_search('student-statistics-detail', $keys, true) + 1])->toBe('statistics-list-reports');
+    expect(AcademicReportPermissions::visibleTypes(User::findOrFail(1)))->toHaveKey('statistics-list-reports');
+});
+
+it('lists separate Campus and Central Excel actions and preserves explicit assignments on catalog refresh', function () {
+    $this->migration->up();
+    ($this->grant)(['reports.view', 'reports.statistics-list-reports.view'], 'role');
+    DB::table('access_roles')->insert(['id' => 3, 'code' => 'central-office-admin', 'name' => 'Central', 'is_global' => true]);
+    $viewId = Permission::where('code', 'reports.statistics-list-reports.view')->value('id');
+    DB::table('access_role_permissions')->insert(['role_id' => 3, 'permission_id' => $viewId]);
+    $migration = require database_path('migrations/2026_12_18_000005_add_statistics_list_excel_permissions.php');
+    $migration->up(); $migration->up();
+    $campus = Permission::where('code', AcademicReportPermissions::STATISTICS_LIST_CAMPUS_EXPORT)->firstOrFail();
+    $central = Permission::where('code', AcademicReportPermissions::STATISTICS_LIST_CENTRAL_EXPORT)->firstOrFail();
+    $tree = PermissionHierarchy::tree(Permission::all());
+    expect($tree['reports']['modules']['reports.statistics-list-reports']['actions']->pluck('code')->all())
+        ->toBe([AcademicReportPermissions::STATISTICS_LIST_CAMPUS_EXPORT, AcademicReportPermissions::STATISTICS_LIST_CENTRAL_EXPORT]);
+    expect(DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $campus->id)->count())->toBe(1)
+        ->and(DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $central->id)->exists())->toBeFalse()
+        ->and(DB::table('access_role_permissions')->where('role_id', 3)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(2);
+    expect(PermissionHierarchy::normalizeIds([$campus->id, $central->id], Permission::all()))->toBe([]);
+    $html = view('partials.permission-tree', ['permissionHierarchy' => $tree, 'permissionPrefix' => 'reports', 'assignedPermissions' => collect()])->render();
+    expect($html)->toContain('Excel: Statistics &amp; List Report (Campus)', 'Excel: Statistics &amp; List Report (Central)');
+    DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $campus->id)->delete();
+    (new \Database\Seeders\AccessFoundationSeeder)->run();
+    expect(DB::table('access_role_permissions')->where('role_id', 1)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(0)
+        ->and(DB::table('access_role_permissions')->where('role_id', 3)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(2);
 });
 
 

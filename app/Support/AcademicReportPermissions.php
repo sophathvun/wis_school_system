@@ -6,6 +6,17 @@ use App\Models\User;
 
 class AcademicReportPermissions
 {
+    public const STATISTICS_LIST_CAMPUS_EXPORT = 'reports.statistics-list-reports.export-campus';
+    public const STATISTICS_LIST_CENTRAL_EXPORT = 'reports.statistics-list-reports.export-central';
+
+    public static function statisticsListExportCatalog(): array
+    {
+        return [
+            ['code' => self::STATISTICS_LIST_CAMPUS_EXPORT, 'module' => 'reports.statistics-list-reports', 'action' => 'export-campus', 'name' => 'Excel: Statistics & List Report (Campus)'],
+            ['code' => self::STATISTICS_LIST_CENTRAL_EXPORT, 'module' => 'reports.statistics-list-reports', 'action' => 'export-central', 'name' => 'Excel: Statistics & List Report (Central)'],
+        ];
+    }
+
     public const REPORTS = [
         'student-list' => ['label' => 'Student List', 'module' => 'reports.student-list'],
         'student-contact-list' => ['label' => 'Stu. Contact List', 'module' => 'reports.student-contact-list'],
@@ -13,6 +24,7 @@ class AcademicReportPermissions
         'attendance-list' => ['label' => 'Attendance List', 'module' => 'reports.attendance-list'],
         'student-statistics' => ['label' => 'Stu. Statistics (Summary)', 'module' => 'reports.student-statistics'],
         'student-statistics-detail' => ['label' => 'Stu. Statistics (Detail)', 'module' => 'reports.student-statistics-detail'],
+        'statistics-list-reports' => ['label' => 'Statistics & List Reports', 'module' => 'reports.statistics-list-reports'],
         'withdrawn-students' => ['label' => 'Withdrawn Students', 'module' => 'reports.withdrawn-students'],
         'student-id-books-moeys' => ['label' => 'Stu. ID Book (MoEYS)', 'module' => 'reports.student-id-books-moeys'],
         'moeys-sikkhakarik-book' => ['label' => 'Stu. Transcript Book', 'module' => 'reports.moeys-sikkhakarik-book'],

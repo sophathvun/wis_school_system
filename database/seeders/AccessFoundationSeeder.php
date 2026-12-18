@@ -126,7 +126,7 @@ class AccessFoundationSeeder extends Seeder
             $permissions[] = ['code' => 'families.'.$action, 'module' => 'families', 'action' => $action, 'name' => $name];
         }
 
-        $permissions = array_merge($permissions, AcademicReportPermissions::catalog());
+        $permissions = array_merge($permissions, AcademicReportPermissions::catalog(), AcademicReportPermissions::statisticsListExportCatalog());
         foreach (\App\Support\WmiPermissions::catalog() as $code=>$name) {
             $permissions[]=['code'=>$code,'module'=>'wmi-management','action'=>substr($code,strlen('wmi-management.')),'name'=>$name];
         }
@@ -187,6 +187,9 @@ class AccessFoundationSeeder extends Seeder
                     : ((!in_array($permission->code, $skippingCentralCodes, true) && !in_array($permission->code, $idCardActionCodes, true) && !array_key_exists($permission->code, K3CertificatePermissions::catalog()) && !array_key_exists($permission->code, G9CertificatePermissions::catalog()) && !array_key_exists($permission->code, G12CertificatePermissions::catalog())) || $role->permissions->contains('id', $permission->id)))
             );
             if ($role->code !== 'super-admin') {
+                $rolePermissions = $rolePermissions->reject(fn ($p) => in_array($p->code, array_column(AcademicReportPermissions::statisticsListExportCatalog(), 'code'), true)
+                    && !$role->permissions->contains('id', $p->id)
+                    && !($role->wasRecentlyCreated && ($p->code === AcademicReportPermissions::STATISTICS_LIST_CAMPUS_EXPORT || $role->is_global)));
                 $rolePermissions=$rolePermissions->reject(fn($p)=>(str_starts_with($p->module,'gep-settings') || str_starts_with($p->module,'gep-students')) && !$role->permissions->contains('id',$p->id));
                 if($role->wasRecentlyCreated && $role->code==='central-office-admin')$rolePermissions=$rolePermissions->merge($allPermissions->filter(fn($p)=>(str_starts_with($p->module,'gep-settings') || str_starts_with($p->module,'gep-students'))));
                 $rolePermissions = $rolePermissions->reject(fn($p)=>str_starts_with($p->module,'program-workspaces'))
