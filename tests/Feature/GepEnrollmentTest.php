@@ -2065,6 +2065,29 @@ it('excludes withdrawn enrollments from dashboard charts while preserving summar
     expect($html)->toContain('Male 1, female 0, unspecified 0','Excludes withdrawn enrollments.');
 });
 
+it('keeps GEP dashboard new student cards genders and campus counts consistent with the statistics chart',function(string $status,bool $enabled,int $expected){
+    $this->controller->save(($this->request)($this->payload));
+    $this->controller->save(($this->request)([...$this->payload,'student_id'=>2]));
+    GepEnrollment::query()->update(['student_type'=>'new']);
+    $second=GepEnrollment::orderByDesc('id')->first();$second->update(['enrollment_status'=>$status]);
+    if(!$enabled){
+        DB::table('tb_gep_level')->insert(['id'=>2,'level_name'=>'Disabled Level','sort_order'=>2,'status'=>0]);
+        $second->update(['level_id'=>2]);
+    }
+    foreach([['academic_year_id'=>1,'term_assignment_id'=>1],['academic_year_id'=>1,'term_assignment_id'=>'']] as $scope){
+        $data=app(\App\Services\GepDashboard::class)->data(($this->request)($scope,'GET'));
+        expect($data['metrics']['new'])->toBe($expected)->toBe($data['statistics']['grandNewTotal'])
+            ->and($data['metrics']['new_male'])->toBe(1)->and($data['metrics']['new_female'])->toBe($expected-1)
+            ->and($data['campusRows']->sum('new'))->toBe($expected);
+    }
+})->with([
+    'withdrawn new student'=>['withdrawn',true,1],
+    'pending new student'=>['pending',true,1],
+    'completed new student'=>['completed',true,2],
+    'graduated new student'=>['graduated',true,2],
+    'disabled level'=>['active',false,1],
+]);
+
 it('renders an empty GEP dashboard without inventing enrollment data and rejects mismatched terms',function(){
     $service=app(\App\Services\GepDashboard::class);
     $data=$service->data(($this->request)([],'GET'));

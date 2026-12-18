@@ -44,7 +44,7 @@ class GepDashboard
             $metrics['male']+=$statusPeople->filter(fn($r)=>in_array($gender($r),['M','MALE'],true))->count();
             $metrics['female']+=$statusPeople->filter(fn($r)=>in_array($gender($r),['F','FEMALE'],true))->count();
         }
-        $new=$rows->where('student_type','new');
+        $new=app(\App\Support\GepStudentStatisticsSummary::class)->newEnrollments($rows);
         $metrics['new']=$new->count();$metrics['new_male']=$new->filter(fn($r)=>in_array($gender($r),['M','MALE'],true))->count();$metrics['new_female']=$new->filter(fn($r)=>in_array($gender($r),['F','FEMALE'],true))->count();
         $metrics['unknown_gender']=$metrics['students']-$metrics['male']-$metrics['female'];
         $chartRows=$rows->where('enrollment_status','!=','withdrawn');
@@ -53,7 +53,7 @@ class GepDashboard
             'male'=>$chartPeople->filter(fn($r)=>in_array($gender($r),['M','MALE'],true))->count(),
             'female'=>$chartPeople->filter(fn($r)=>in_array($gender($r),['F','FEMALE'],true))->count()];
         $genderMetrics['unknown_gender']=$genderMetrics['students']-$genderMetrics['male']-$genderMetrics['female'];
-        $breakdown=fn($relation,$label)=>$rows->groupBy($relation.'_id')->map(fn($items)=>['label'=>$items->first()->$relation?->$label??'Unassigned','total'=>$items->count(),'active'=>$items->where('enrollment_status','active')->count(),'completed'=>$items->where('enrollment_status','completed')->count(),'new'=>$items->where('student_type','new')->count(),'withdrawn'=>$items->where('enrollment_status','withdrawn')->count()])->sortByDesc('total')->values();
+        $breakdown=fn($relation,$label)=>$rows->groupBy($relation.'_id')->map(fn($items)=>['label'=>$items->first()->$relation?->$label??'Unassigned','total'=>$items->count(),'active'=>$items->where('enrollment_status','active')->count(),'completed'=>$items->where('enrollment_status','completed')->count(),'new'=>$new->whereIn('id',$items->pluck('id'))->count(),'withdrawn'=>$items->where('enrollment_status','withdrawn')->count()])->sortByDesc('total')->values();
         $trend=$trendQuery->where('enrollment_status','!=','withdrawn')->select('term_assignment_id')->selectRaw('COUNT(*) as total')->selectRaw('COUNT(DISTINCT gep_student_id) as students')->groupBy('term_assignment_id')->get()->keyBy('term_assignment_id');
         $trend=$terms->sortBy(fn($a)=>sprintf('%s-%05d',$a->academicYear->academic_year,$a->sort_order))->map(fn($a)=>['label'=>($yearId?'':$a->academicYear->academic_year.' · ').$a->term->term_name,'total'=>(int)($trend[$a->id]->students??0),'selected'=>(int)$a->id===(int)$termId])->values();
         $staff=app(GepDashboardStaff::class)->data($campusId?[(int)$campusId]:$ids->map(fn($id)=>(int)$id)->all());

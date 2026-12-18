@@ -16,7 +16,7 @@
     </section>
     @endforeach
 </div>
-<div class="gep-dash-caption"><i class="ti ti-info-circle"></i> Total students = Active + Completed + Withdrawn. All terms adds enrollments from every selected term; returning students count in each term. New students are included in these statuses.</div>
+<div class="gep-dash-caption"><i class="ti ti-info-circle"></i> Total students = Active + Completed + Withdrawn. All terms adds enrollments from every selected term; returning students count in each term. New students match the statistics summary: active, completed and graduated enrollments in enabled levels; withdrawn and pending enrollments are excluded.</div>
 <section class="gep-dash-panel gep-dash-statistics" aria-labelledby="gepDashboardStatisticsTitle">
     <div class="gep-dash-statistics-header"><div class="gep-dash-statistics-title"><span class="gep-dash-statistics-icon"><i class="ti ti-chart-histogram" aria-hidden="true"></i></span><div><span class="gep-dash-kicker">CAMPUS &amp; LEVEL OVERVIEW</span><h2 id="gepDashboardStatisticsTitle">Student Statistics Summary</h2><p>{{ $yearLabel }} / {{ $term?->term?->term_name??'All terms' }}</p></div></div><span class="gep-dash-statistics-scope"><i class="ti ti-building" aria-hidden="true"></i>{{ $campusLabel }}</span></div>
     <div class="gep-dash-statistics-body">

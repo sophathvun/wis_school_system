@@ -8,12 +8,21 @@ use Illuminate\Support\Collection;
 
 class GepStudentStatisticsSummary
 {
+    public const COUNTED_STATUSES=['active','completed','graduated'];
+
+    public function newEnrollments(Collection $rows): Collection
+    {
+        return $rows->filter(fn($row)=>$row->student_type==='new'
+            && in_array($row->enrollment_status,self::COUNTED_STATUSES,true) && $row->level?->status)
+            ->unique(fn($row)=>$row->campus_id.':'.$row->level_id.':'.$row->term_assignment_id.':'.$row->gep_student_id);
+    }
+
     public function build(Builder $query,Collection $campuses): array
     {
         $levels=GepLevel::where('status',1)->orderBy('sort_order')->orderBy('level_name')->orderBy('id')->get();
         // Count each student once per campus, level and term. All-term views add the term counts.
         $aggregates=(clone $query)->reorder()->setEagerLoads([])
-            ->whereIn('enrollment_status',['active','completed','graduated'])->whereIn('level_id',$levels->pluck('id'))
+            ->whereIn('enrollment_status',self::COUNTED_STATUSES)->whereIn('level_id',$levels->pluck('id'))
             ->select('campus_id','level_id','term_assignment_id')->selectRaw('COUNT(DISTINCT gep_student_id) as total')
             ->selectRaw("COUNT(DISTINCT CASE WHEN student_type = 'new' THEN gep_student_id END) as new_total")
             ->groupBy('campus_id','level_id','term_assignment_id')->get()->groupBy('campus_id');
