@@ -3,6 +3,21 @@
 .statistics-list-date-range { position: relative; }
 .reports-workspace .statistics-list-date-range > .form-control { padding-right: 3rem !important; }
 .statistics-list-date-range > .date-picker-calendar-button { position: absolute; width: 36px; height: 36px; right: 1rem; top: 50%; transform: translateY(-50%); display: grid; place-items: center; padding: 0; border: 0; background: transparent; box-shadow: none; z-index: 5; }
+.statistics-list-range-container { display: flex; justify-content: flex-end; min-width: 0; }
+.statistics-list-range-container[hidden] { display: none; }
+.statistics-list-range-container .att-range-popup-compact { margin-top: .65rem; border-radius: 12px; box-shadow: 0 5px 18px #10224414; }
+.att-range-popup-compact .att-range-summary { display: none; }
+.att-range-popup-compact .att-range-workspace { display: block; padding: .5rem; }
+.att-range-popup-compact .att-range-toolbar { display: block; padding: .5rem; }
+.att-range-popup-compact .att-range-presets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .2rem; }
+.att-range-popup-compact .att-range-presets button { padding: .35rem .15rem; font-size: .65rem; white-space: nowrap; }
+.att-range-popup-compact .att-range-calendar .date-picker-header { padding: .35rem; }
+.att-range-popup-compact .att-range-calendar .att-range-days button { padding: .35rem 0; font-size: .75rem; }
+.att-range-popup-compact .att-range-calendar .att-range-days { gap: 2px; }
+.att-range-popup-compact [data-range-help] { font-size: .7rem; margin-bottom: .35rem !important; }
+.att-range-popup-compact .att-range-footer { padding: .5rem; gap: .25rem; }
+.att-range-popup-compact .att-range-footer .btn { padding: .3rem .5rem; font-size: .7rem; }
+.att-range-popup-compact .att-range-apply { margin: 0 auto 0 0; }
 .reports-workspace-k3-certificate-wis .report-filter-toggle,
 .report-filter-form-k3-certificate-wis .k3-settings-field .form-control {
     min-height: 48px !important;

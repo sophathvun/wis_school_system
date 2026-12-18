@@ -134,6 +134,25 @@ it('rejects reversed date ranges on export', function () {
     } catch (Illuminate\Validation\ValidationException $e) { expect($e->errors())->toHaveKey('date_from'); }
 });
 
+it('includes only Transfer and Drop records within the selected range including both boundaries', function () {
+    foreach (['2026-11-20', '2026-11-21', '2026-12-18', '2026-12-19'] as $index => $date) {
+        $student = $index + 1;
+        ($this->make)($student, 'withdrawn');
+        DB::table('tb_student_enrollment')->where('student_id', $student)->update(['ended_on' => $date]);
+        DB::table('tb_student_enrollment_workflow')->insert(['id' => $student, 'status' => 'completed', 'action_type' => 'transfer',
+            'from_academic_year_id' => 1, 'from_campus_id' => 1, 'effective_on' => $date]);
+    }
+    DB::table('tb_student_enrollment_workflow')->insert([
+        ['status' => 'pending', 'action_type' => 'transfer', 'from_academic_year_id' => 1, 'from_campus_id' => 1, 'effective_on' => '2026-12-01'],
+        ['status' => 'completed', 'action_type' => 'transfer', 'from_academic_year_id' => 1, 'from_campus_id' => 2, 'effective_on' => '2026-12-01'],
+    ]);
+    $data = app(StatisticsListReportData::class)->build($this->request, AcademicYear::find(1), SchoolInfo::where('id', 1)->get(), '2026-12-18', '2026-11-21');
+    expect($data['transfers']->pluck('id')->all())->toBe([2, 3])
+        ->and($data['monthlyWithdrawals']->pluck('student_id')->sort()->values()->all())->toBe([2, 3])
+        ->and($data['withdrawals'])->toHaveCount(3)
+        ->and($data['classes']->sum('monthly'))->toBe(2);
+});
+
 it('allows permitted Campus exports for campus staff and both exports for central staff', function (bool $central, string $mode, array $expectedCampuses) {
     $user = Mockery::mock(User::class)->makePartial(); $user->active_campus_id = 1; $user->is_global = $central;
     $user->shouldReceive('isSuperAdmin')->andReturn(false);

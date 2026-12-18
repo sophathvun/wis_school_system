@@ -58,6 +58,7 @@ class StatisticsListWorkbook
         $date = CarbonImmutable::parse($data['date'])->format('F d, Y');
         $book->set($sheet, 'A8', $campus->campus_name_en.' Campus');
         $book->set($sheet, 'D8', 'Student Statistics for '.$this->rangeLabel($data).' — '.$data['year']->academic_year);
+        $book->setFontSize($sheet, 'D8', 18);
         if (!empty($data['dateFrom'])) $book->set($sheet, 'N9', 'Period Drop-Out');
         $book->set($sheet, 'D9', 'Group I–III / Other');
         $rows = $this->headerRows($book, $sheet, 10); $merges = $book->merges($sheet, 10);
@@ -119,17 +120,17 @@ class StatisticsListWorkbook
         $sheet = 'TRANSFER|DROP';
         if (!empty($data['dateFrom'])) $book->set($sheet, 'M9', 'Period Drop Out List · '.$this->rangeLabel($data));
         $rows = $this->headerRows($book, $sheet, 11);
-        $end = max(14, 13 + max($data['transfers']->count(), $data['monthlyWithdrawals']->count()));
+        $end = max(12, 11 + max($data['transfers']->count(), $data['monthlyWithdrawals']->count()));
         for ($r = 12; $r <= $end; $r++) {
-            $v = []; $i = $r - 14;
+            $v = []; $i = $r - 12;
             if ($i >= 0 && ($t = $data['transfers']->get($i))) {
-                $v = ['A' => $this->formula('ROW()-13'), 'B' => $t->student?->full_name_en, 'C' => (string) ($t->student?->student_id ?: $t->student?->student_no),
-                    'D' => StatisticsListReportData::female($t->student) ? 'F' : 'M', 'E' => $t->fromClass?->class_name ?: $t->fromGrade?->grade,
+                $v = ['A' => $this->formula('ROW()-11'), 'B' => $t->student?->full_name_en, 'C' => (string) ($t->student?->student_id ?: $t->student?->student_no),
+                    'D' => StatisticsListReportData::female($t->student) ? 'F' : 'M', 'E' => StatisticsListReportData::classLabel($t, 'fromGrade', 'fromClass'),
                     'F' => $t->fromSession?->session_short_name, 'G' => $t->toClass?->class_name ?: $t->toGrade?->grade,
                     'H' => $t->toSession?->session_short_name, 'I' => $t->effective_on?->format('d-M-Y'), 'J' => $t->toCampus?->campus_name_en, 'K' => $t->notes];
             }
             if ($i >= 0 && ($w = $data['monthlyWithdrawals']->get($i))) {
-                $v += ['M' => $this->formula('ROW()-13'), 'N' => $w->student?->full_name_en, 'O' => (string) ($w->student?->student_id ?: $w->student?->student_no),
+                $v += ['M' => $this->formula('ROW()-11'), 'N' => $w->student?->full_name_en, 'O' => (string) ($w->student?->student_id ?: $w->student?->student_no),
                     'P' => StatisticsListReportData::female($w->student) ? 'F' : 'M', 'Q' => $w->schoolClass?->class_name ?: $w->grade?->grade,
                     'R' => $w->effective_on?->format('d-M-Y'), 'S' => $w->reason, 'T' => $w->notes];
             }

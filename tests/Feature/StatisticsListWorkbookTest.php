@@ -42,6 +42,11 @@ it('exports a campus template with dynamic class rows, formulas and only the sel
         expect($xp->evaluate('string(//s:c[@r="J11"]/s:f)'))->toBe('SUM(D11,F11,H11)');
         expect($xp->evaluate('string(//s:c[@r="J56"]/s:f)'))->toBe('SUM(J11:J55)');
         expect($xp->evaluate('string(//s:c[@r="J57"]/s:f)'))->toBe('SUM(J56)');
+        $styles = statisticsWorkbookXml($zip, 'xl/styles.xml');
+        $styleIndex = (int) $xp->evaluate('string(//s:c[@r="D8"]/@s)');
+        $format = $styles->getElementsByTagName('cellXfs')->item(0)->getElementsByTagName('xf')->item($styleIndex);
+        $font = $styles->getElementsByTagName('fonts')->item(0)->getElementsByTagName('font')->item((int) $format->getAttribute('fontId'));
+        expect($font->getElementsByTagName('sz')->item(0)->getAttribute('val'))->toBe('18');
         foreach (['sheet3.xml', 'sheet4.xml'] as $sheet) {
             $doc = statisticsWorkbookXml($zip, 'xl/worksheets/'.$sheet);
             expect($doc->textContent)->toContain('=TEST & <STUDENT>')->not->toContain('ALEX CHIN');
@@ -54,6 +59,31 @@ it('exports a campus template with dynamic class rows, formulas and only the sel
         expect($movements->textContent)->not->toContain('SMITH SREYNA SOFIA')->not->toContain('SOUS SEIREY');
         $zip->close();
     } finally { unlink($path); }
+});
+
+it('starts Transfer and Drop records immediately below the column header with correctly resized Excel tables', function () {
+    $data = statisticsWorkbookFixture();
+    $student = $data['students']->first()->student;
+    $data['transfers'] = collect([(object) ['student' => $student, 'fromClass' => new SchoolClass(['class_name' => 'A']), 'fromGrade' => new Grade(['grade' => 'Grade 7', 'grade_short_name' => 'G7']), 'fromSession' => null,
+        'toClass' => null, 'toGrade' => null, 'toSession' => null, 'effective_on' => null, 'toCampus' => null, 'notes' => 'Transfer test']]);
+    $data['monthlyWithdrawals'] = collect([(object) ['student' => $student, 'schoolClass' => null, 'grade' => null,
+        'effective_on' => null, 'reason' => 'Withdrawal test', 'notes' => null]]);
+    $path = app(StatisticsListWorkbook::class)->create($data, 'campus');
+    try {
+        $zip = new ZipArchive; $zip->open($path);
+        $doc = statisticsWorkbookXml($zip, 'xl/worksheets/sheet2.xml');
+        $xp = new DOMXPath($doc); $xp->registerNamespace('s', StatisticsListTemplate::NS);
+        expect($xp->evaluate('string(//s:c[@r="B12"]/s:is/s:t)'))->toBe('=TEST & <STUDENT>')
+            ->and($xp->evaluate('string(//s:c[@r="E12"]/s:is/s:t)'))->toBe('7A')
+            ->and($xp->evaluate('string(//s:c[@r="N12"]/s:is/s:t)'))->toBe('=TEST & <STUDENT>')
+            ->and($xp->evaluate('string(//s:c[@r="A12"]/s:f)'))->toBe('ROW()-11')
+            ->and($xp->evaluate('string(//s:c[@r="M12"]/s:f)'))->toBe('ROW()-11');
+        foreach ([1 => 'A11:K12', 2 => 'M11:T12'] as $id => $range) {
+            $table = statisticsWorkbookXml($zip, 'xl/tables/table'.$id.'.xml');
+            expect($table->documentElement->getAttribute('ref'))->toBe($range);
+            foreach ($table->getElementsByTagName('autoFilter') as $filter) expect($filter->getAttribute('ref'))->toBe($range);
+        }
+    } finally { $zip->close(); unlink($path); }
 });
 
 it('preserves central charts and historical formulas while linking current counts to the generated detail', function () {

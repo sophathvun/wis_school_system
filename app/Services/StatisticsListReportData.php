@@ -31,11 +31,16 @@ class StatisticsListReportData
             ->where('academic_year_id', $year->id)->whereIn('campus_id', $ids)
             ->whereBetween('effective_on', [$start, $date])->orderByDesc('effective_on')->get()
             ->unique(fn ($row) => $row->student_id.':'.$row->campus_id)->values();
-        $monthlyWithdrawals = $withdrawals->filter(fn ($e) => $e->effective_on?->toDateString() >= $periodStart)->values();
+        // Both movement lists use the same inclusive range selected on the form.
+        $monthlyWithdrawals = $withdrawals->filter(function ($event) use ($periodStart, $date) {
+            $withdrawnOn = $event->effective_on?->toDateString();
+            return $withdrawnOn !== null && $withdrawnOn >= $periodStart && $withdrawnOn <= $date;
+        })->values();
         $transfers = EnrollmentWorkflowAction::with(['student', 'fromCampus', 'toCampus', 'fromGrade', 'toGrade', 'fromClass', 'toClass', 'fromSession', 'toSession'])
             ->where('status', 'completed')->whereIn('action_type', ['transfer', 'class_transfer', 'selected_transfer'])
             ->where('from_academic_year_id', $year->id)->whereIn('from_campus_id', $ids)
-            ->whereBetween('effective_on', [$periodStart, $date])->orderBy('effective_on')->get();
+            ->whereDate('effective_on', '>=', $periodStart)->whereDate('effective_on', '<=', $date)
+            ->orderBy('effective_on')->get();
         $classes = $students->concat($withdrawals)->groupBy(fn ($e) => $e->campus_id.':'.$e->grade_id.':'.($e->class_id ?? 0))
             ->map(function ($rows, $key) use ($students, $withdrawals, $monthlyWithdrawals) {
                 $placement = $rows->first();
@@ -66,10 +71,10 @@ class StatisticsListReportData
         return in_array(strtolower(trim($student?->gender ?? '')), ['f', 'female'], true);
     }
 
-    public static function classLabel($placement): string
+    public static function classLabel($placement, string $gradeRelation = 'grade', string $classRelation = 'schoolClass'): string
     {
-        $grade = self::grade($placement->grade?->grade_short_name ?: $placement->grade?->grade);
-        $class = $placement->schoolClass?->class_name;
+        $grade = self::grade($placement->$gradeRelation?->grade_short_name ?: $placement->$gradeRelation?->grade);
+        $class = $placement->$classRelation?->class_name;
         if (!$class) return $grade;
         return preg_match('/^[A-Za-z]$/', $class) ? $grade.$class : $class;
     }

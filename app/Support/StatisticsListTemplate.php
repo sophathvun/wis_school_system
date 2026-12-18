@@ -81,6 +81,28 @@ class StatisticsListTemplate
         return $result;
     }
 
+    /** Give one cell a font override without altering other cells sharing its style. */
+    public function setFontSize(string $sheet, string $address, int $points): void
+    {
+        $cell = $this->cell($sheet, $address);
+        if (!$cell) throw new RuntimeException('Unable to find the report title cell.');
+        $styles = self::xml($this->zip->getFromName('xl/styles.xml'));
+        $fonts = $styles->getElementsByTagName('fonts')->item(0);
+        $formats = $styles->getElementsByTagName('cellXfs')->item(0);
+        $format = $formats->getElementsByTagName('xf')->item((int) $cell->getAttribute('s'))->cloneNode(true);
+        $font = $fonts->getElementsByTagName('font')->item((int) $format->getAttribute('fontId'))->cloneNode(true);
+        $size = $font->getElementsByTagName('sz')->item(0);
+        if (!$size) { $size = $styles->createElementNS(self::NS, 'sz'); $font->appendChild($size); }
+        $size->setAttribute('val', (string) $points);
+        $format->setAttribute('fontId', (string) $fonts->getElementsByTagName('font')->length);
+        $format->setAttribute('applyFont', '1');
+        $cell->setAttribute('s', (string) $formats->getElementsByTagName('xf')->length);
+        $fonts->appendChild($font); $formats->appendChild($format);
+        $fonts->setAttribute('count', (string) $fonts->getElementsByTagName('font')->length);
+        $formats->setAttribute('count', (string) $formats->getElementsByTagName('xf')->length);
+        $this->zip->addFromString('xl/styles.xml', $styles->saveXML());
+    }
+
     public function cell(string $sheet, string $address): ?DOMElement
     {
         $xp = new DOMXPath($this->sheets[$sheet]);

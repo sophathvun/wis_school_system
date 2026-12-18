@@ -48,7 +48,7 @@
                             </div>
                             <input type="hidden" id="statisticsListCampus" name="campus_id" value="{{ $selectedCampus }}">
                         </div>
-                        <div class="col-md-4 report-filter-field statistics-list-date-range" data-statistics-date-range data-max-date="{{ now('Asia/Phnom_Penh')->toDateString() }}">
+                        <div class="col-md-4 report-filter-field statistics-list-date-range" data-statistics-date-range data-range-contained data-max-date="{{ now('Asia/Phnom_Penh')->toDateString() }}">
                             <label class="form-label" for="statisticsListDateRange">Report Date Range</label>
                             <input class="form-control" id="statisticsListDateRange" value="{{ $rangeFrom }} to {{ $rangeTo }}" autocomplete="off" placeholder="DD-MMM-YYYY to DD-MMM-YYYY" required>
                             <input type="hidden" name="date_from" value="{{ $rangeFrom }}"><input type="hidden" name="date_to" value="{{ $rangeTo }}">
@@ -56,6 +56,7 @@
                             <div class="date-picker-popup att-range-popup d-none" id="statisticsListRangePopup" role="dialog" aria-label="Select report date range"></div>
                         </div>
                     </div>
+                    <div class="statistics-list-range-container" data-range-container hidden></div>
                     <p class="text-secondary small mt-3 mb-0">Student totals are shown as of the end date. Transfers and period withdrawals use the selected range; cumulative withdrawals cover the academic year.</p>
                     <p class="text-secondary mt-3 mb-0">Campus exports include statistics, transfers and withdrawals for the selected range, and the student list. Central exports include all permitted campuses and the template’s historical comparisons. Totals remain Excel formulas.</p>
                     @unless($centralAllowed)<p class="text-secondary small mt-2 mb-0">The Central export requires a central staff account and the Central Excel export permission.</p>@endunless

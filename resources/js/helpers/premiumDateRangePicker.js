@@ -28,6 +28,7 @@ export function initPremiumDateRangePicker(picker, onChange) {
     const to = picker.querySelector(`[name="${picker.dataset.rangeToName || 'date_to'}"]`);
     const toggle = picker.querySelector('[data-range-toggle]');
     const popup = picker.querySelector('.date-picker-popup');
+    const inlineContainer = picker.hasAttribute('data-range-contained') ? picker.closest('form')?.querySelector('[data-range-container]') : null;
     let cursor = todayDate(), start = '', end = '', preset = 'custom';
     const maxDate = parse(picker.dataset.maxDate || '');
     const maxValue = maxDate ? iso(maxDate) : '';
@@ -37,10 +38,15 @@ export function initPremiumDateRangePicker(picker, onChange) {
         <p class="text-secondary small px-3 mb-2" data-range-help aria-live="polite">Choose a start date, then an end date.</p><div class="att-range-months" data-range-months></div></div></div>
         <div class="att-range-footer"><button type="button" class="btn btn-sm" data-range-clear>Clear</button><button type="button" class="btn btn-sm" data-range-cancel>Cancel</button></div>`;
     const monthSelect = popup.querySelector('[data-range-month]');
+    if (inlineContainer) {
+        popup.classList.add('att-range-popup-compact');
+        popup.querySelector('.att-range-footer').prepend(popup.querySelector('[data-range-apply]'));
+    }
     months.forEach((month, index) => monthSelect.add(new Option(month, index)));
     const close = () => {
         popup.classList.add('d-none'); toggle.setAttribute('aria-expanded', 'false');
         picker.append(popup);
+        if (inlineContainer) inlineContainer.hidden = true;
     };
     const commit = (first, last) => {
         if (maxValue && last > maxValue) {
@@ -53,6 +59,11 @@ export function initPremiumDateRangePicker(picker, onChange) {
     };
     const position = () => {
         if (popup.classList.contains('d-none')) return;
+        if (inlineContainer) {
+            const width = Math.min(340, inlineContainer.clientWidth);
+            Object.assign(popup.style, {position: 'static', width: `${width}px`, maxWidth: '100%', maxHeight: 'none', overflowY: 'visible', left: 'auto', top: 'auto'});
+            return;
+        }
         const rect = picker.getBoundingClientRect(), width = Math.min(620, innerWidth - 24);
         Object.assign(popup.style, {position: 'fixed', width: `${width}px`, maxWidth: `${width}px`, maxHeight: `${innerHeight - 24}px`, overflowY: 'auto', left: `${Math.max(12, Math.min(rect.left, innerWidth - width - 12))}px`, top: '12px'});
         const height = popup.getBoundingClientRect().height;
@@ -94,7 +105,9 @@ export function initPremiumDateRangePicker(picker, onChange) {
     const open = () => {
         document.dispatchEvent(new CustomEvent('premium-range-open', {detail: picker}));
         start = from.value; end = to.value; cursor = parse(start) || todayDate(); preset = 'custom';
-        document.body.append(popup); popup.classList.remove('d-none'); toggle.setAttribute('aria-expanded', 'true'); render();
+        if (inlineContainer) { inlineContainer.hidden = false; inlineContainer.append(popup); }
+        else document.body.append(popup);
+        popup.classList.remove('d-none'); toggle.setAttribute('aria-expanded', 'true'); render();
     };
     toggle.addEventListener('click', () => popup.classList.contains('d-none') ? open() : close());
     popup.addEventListener('click', event => {
