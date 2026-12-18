@@ -9,6 +9,11 @@ use App\Support\G12NationalExamPermissions;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+function g12PassingG9Scores(): array
+{
+    return ['exam_language'=>'english','eoy_average'=>30]+array_fill_keys(array_keys(\App\Support\G9ExamFields::GROUPS['National Examination Scores']),30);
+}
+
 beforeEach(function(){
     createG9ExamLanguageSchema($this);
     \Illuminate\Support\Facades\Schema::table('tb_student_enrollment',fn($table)=>$table->unsignedBigInteger('academic_track_id')->nullable());
@@ -19,6 +24,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_02_000002_create_student_g9_exam_histories.php'))->up();
     \Illuminate\Support\Facades\Schema::create('tb_province',function($table){$table->id();$table->string('province_name_en');$table->string('province_name_kh')->nullable();$table->boolean('status')->default(true);});
     (require database_path('migrations/2026_12_10_000001_add_province_to_student_g9_exam_histories.php'))->up();
+    (require database_path('migrations/2026_12_18_000006_add_g9_history_source_override.php'))->up();
     (require database_path('migrations/2026_12_10_000002_create_g12_exam_date_settings.php'))->up();
     DB::table('tb_grade')->where('id',1)->update(['grade'=>'Grade 12','grade_short_name'=>'G12']);
     $this->controller=new G12ExamLanguageController;$this->forms=new G12ExamLanguageChoices;
@@ -202,7 +208,7 @@ it('exports provincial G9 verification using the ten-column template and exclude
         if($student!==6)G12ExamLanguageSelection::create(['academic_year_id'=>$student===8?2:1,'student_id'=>$student,'exam_language'=>$student===5?'not_exam':($student===3?'khmer':'english'),'updated_by'=>$this->admin->id]);
         \App\Models\StudentG9ExamHistory::create(['student_id'=>$student,'province_id'=>match($student){1=>1,3=>3,4=>null,default=>2},'exam_center'=>'CENTER '.$student,'exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','updated_by'=>$this->admin->id]);
     }
-    \App\Models\G9ExamCandidate::create(['academic_year_id'=>2,'campus_id'=>1,'student_code'=>'S7','name_en'=>'Automatic Western','data'=>['exam_center'=>'WESTERN CENTER']]);
+    \App\Models\G9ExamCandidate::create(['academic_year_id'=>2,'campus_id'=>1,'student_code'=>'S7','name_en'=>'Automatic Western','data'=>g12PassingG9Scores()+['exam_center'=>'WESTERN CENTER']]);
     DB::table('g12_exam_date_settings')->insert(['academic_year_id'=>1,'exam_date'=>'2027-08-10','version'=>1,'updated_by'=>$this->admin->id]);
     $filters=['academic_year_id'=>1,'campus_id'=>1];
     $service=app(\App\Services\G12G9CertificateVerification::class);
@@ -299,7 +305,7 @@ it('keeps blank G9 details blank and repeats verification headers on a long repo
 
 it('links Western G9 details by exact student code using the latest applicable year',function(){
     DB::table('tb_province')->insert(['id'=>1,'province_name_en'=>'Phnom Penh','province_name_kh'=>'រាជធានីភ្នំពេញ','status'=>true]);
-    $make=fn($year,$code,$center)=>\App\Models\G9ExamCandidate::create(['academic_year_id'=>$year,'campus_id'=>2,'student_code'=>$code,'name_en'=>'G9 student','data'=>['exam_center'=>$center,'exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
+    $make=fn($year,$code,$center)=>\App\Models\G9ExamCandidate::create(['academic_year_id'=>$year,'campus_id'=>2,'student_code'=>$code,'name_en'=>'G9 student','data'=>g12PassingG9Scores()+['exam_center'=>$center,'exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
     $make(2,'00123','Previous G9 center');$latest=$make(1,'00123','Western G9 center');
     DB::table('tb_academic_year')->insert(['id'=>3,'academic_year'=>'2027-2028']);$make(3,'00123','Future record');
     $make(1,'123','Different code');
@@ -312,7 +318,7 @@ it('links Western G9 details by exact student code using the latest applicable y
 
 it('records external G9 details independently of exam language and protects campus access and versions',function(){
     $history=new \App\Services\G12G9ExamHistory;
-    $user=g12ExamUser(['view','exam-language','exam-language-edit']);
+    $user=g12ExamUser(['view','exam-language','exam-language-g9-edit']);
     $data=['exam_center'=>'Previous School Center','exam_date'=>'2023-08-04','room_number'=>'007','seat_number'=>'0009','version'=>0];
     $save=fn($student,$payload)=>$this->controller->saveG9History(g12Request($user,$payload),StudentEnrollment::find($student),$this->forms,$history);
     expect(fn()=>$save(2,$data))->toThrow(HttpException::class);
@@ -326,6 +332,32 @@ it('records external G9 details independently of exam language and protects camp
     $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>2]),$this->forms);
     expect($view->getData()['g9Histories'][4])->toMatchArray(['automatic'=>false,'exam_center'=>'Previous School Center']);
     expect($view->render())->toContain('Previous School Center','Edit G9 Details');
+});
+
+it('uses an explicit other-school G9 record for G12 and can restore Western without altering the original candidate',function(){
+    DB::table('tb_province')->insert([['id'=>1,'province_name_en'=>'Phnom Penh'],['id'=>2,'province_name_en'=>'Kandal']]);
+    $candidate=\App\Models\G9ExamCandidate::create(['academic_year_id'=>1,'campus_id'=>2,'student_code'=>'00123','name_en'=>'G9 student',
+        'data'=>g12PassingG9Scores()+['exam_center'=>'Western passing exam center','exam_date'=>'2025-08-04','room_number'=>'01','seat_number'=>'005']]);
+    $original=$candidate->fresh()->getAttributes();$history=new \App\Services\G12G9ExamHistory;
+    $payload=['source'=>'other_school','school_name'=>'Other High School','change_reason'=>'Use the passing record from another school.',
+        'exam_center'=>'External passing center','exam_date'=>'2025-09-01','province_id'=>2,'room_number'=>'007','seat_number'=>'0009','version'=>0];
+    $save=fn($data)=>$this->controller->saveG9History(g12Request($this->admin,$data),StudentEnrollment::find(1),$this->forms,$history);
+    expect(fn()=>$save([...$payload,'school_name'=>'']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$save([...$payload,'change_reason'=>'']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $save($payload);
+    $details=$history->forEnrollments(collect([StudentEnrollment::with(['student','academicYear'])->find(1)]))[1];
+    expect($details)->toMatchArray(['automatic'=>false,'has_western'=>true,'source'=>'other_school','exam_center'=>'External passing center','province_id'=>2,'school_name'=>'Other High School','version'=>1]);
+    expect($candidate->fresh()->getAttributes())->toBe($original)
+        ->and(DB::table('student_g9_exam_history_changes')->where('student_id',1)->count())->toBe(1);
+    $audit=DB::table('student_g9_exam_history_changes')->where('student_id',1)->first();
+    expect(json_decode($audit->before_values,true)['automatic'])->toBeTrue()
+        ->and(json_decode($audit->after_values,true)['school_name'])->toBe('Other High School')
+        ->and((int)$audit->changed_by)->toBe((int)$this->admin->id);
+    expect(fn()=>$save($payload))->toThrow(HttpException::class);
+    $save(['source'=>'western','version'=>1]);
+    $restored=$history->forEnrollments(collect([StudentEnrollment::with(['student','academicYear'])->find(1)]))[1];
+    expect($restored)->toMatchArray(['automatic'=>true,'exam_center'=>'Western passing exam center','version'=>2]);
+    expect(DB::table('student_g9_exam_history_changes')->where('student_id',1)->count())->toBe(2);
 });
 
 it('saves G9 Province City from location settings and displays it below the exam center',function(){
@@ -944,4 +976,50 @@ it('exports the two-sheet repeater template and prints only recorded failures wi
     expect($report('print',[...$filters,'student_id'=>999999])->status())->toBe(302);
     expect($this->controller->index(g12Request($this->admin,$filters),$this->forms)->getData()['hasRepeaterReportRows'])->toBeFalse();
     expect(fn()=>$report('excel'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+
+it('does not use failed pending or absent Western G9 exam details and permits an audited external pass',function(){
+    DB::table('tb_province')->insert(['id'=>1,'province_name_en'=>'Kandal']);
+    $history=new \App\Services\G12G9ExamHistory;
+    $candidate=\App\Models\G9ExamCandidate::create(['academic_year_id'=>1,'campus_id'=>1,'student_code'=>'00123','name_en'=>'Test',
+        'data'=>array_replace(g12PassingG9Scores(),array_fill_keys(array_keys(\App\Support\G9ExamFields::GROUPS['National Examination Scores']),0))+['exam_center'=>'Failed center']]);
+    $details=fn()=>$history->forEnrollments(collect([StudentEnrollment::with(['student','academicYear'])->find(1)]))[1];
+    expect($details())->toMatchArray(['automatic'=>false,'western_passed'=>false,'western_outcome'=>'failed','exam_center'=>'','province_id'=>null]);
+    $view=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect($view)->toContain('Failed the G9 National Exams')->not->toContain('Failed center');
+    $save=fn($payload)=>$this->controller->saveG9History(g12Request($this->admin,$payload),StudentEnrollment::find(1),$this->forms,$history);
+    expect(fn()=>$save(['source'=>'western','version'=>0]))->toThrow(HttpException::class);
+    $save(['source'=>'other_school','school_name'=>'Passing High School','change_reason'=>'Passed at another school',
+        'exam_center'=>'Passing center','province_id'=>1,'exam_date'=>'2025-09-01','version'=>0]);
+    expect($details())->toMatchArray(['automatic'=>false,'external_override'=>true,'exam_center'=>'Passing center','school_name'=>'Passing High School']);
+    expect($candidate->fresh()->data['exam_center'])->toBe('Failed center');
+    expect(fn()=>$save(['source'=>'western','version'=>1]))->toThrow(HttpException::class);
+    expect(DB::table('student_g9_exam_history_changes')->count())->toBe(1);
+    \App\Models\StudentG9ExamHistory::where('student_id',1)->delete();
+    $candidate->update(['data'=>['exam_center'=>'Pending center']]);
+    expect($details())->toMatchArray(['automatic'=>false,'western_outcome'=>'pending','exam_center'=>'']);
+    \Illuminate\Support\Facades\Schema::table('tb_g9_exam_candidate',fn($table)=>$table->string('attendance_status')->nullable());
+    $candidate->update(['data'=>g12PassingG9Scores()+['exam_center'=>'Absent center']]);
+    DB::table('tb_g9_exam_candidate')->where('id',$candidate->id)->update(['attendance_status'=>'absent']);
+    expect($candidate->fresh()->attendance_status)->toBe('absent');
+    expect($details())->toMatchArray(['automatic'=>false,'western_outcome'=>'absent','exam_center'=>'']);
+});
+
+it('requires the separate G9 edit permission and registers it without granting it',function(){
+    $migration=require database_path('migrations/2026_12_18_000007_add_g12_g9_information_edit_permission.php');
+    $migration->up();$migration->up();
+    expect(DB::table('access_permissions')->where('code','g12-national-exams.exam-language-g9-edit')->count())->toBe(1);
+    expect(G12NationalExamPermissions::PARENTS['exam-language-g9-edit'])->toBe('exam-language');
+    expect(G12NationalExamPermissions::submenus()['exam-language'][1])->toContain('exam-language-g9-edit');
+    $editor=g12ExamUser(['view','exam-language','exam-language-edit']);
+    expect(G12NationalExamPermissions::allows($editor,'exam-language-g9-edit',1))->toBeFalse();
+    expect(fn()=>$this->controller->saveG9History(g12Request($editor,['version'=>0]),StudentEnrollment::find(1),$this->forms,new \App\Services\G12G9ExamHistory))->toThrow(HttpException::class);
+    $view=$this->controller->index(g12Request($editor,['academic_year_id'=>1]),$this->forms);
+    expect($view->getData()['g9EditCampuses'])->toBe([]);
+    DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+    $g9Editor=g12ExamUser(['view','exam-language','exam-language-g9-edit']);
+    expect(G12NationalExamPermissions::allows($g9Editor,'exam-language-edit',1))->toBeFalse();
+    $this->controller->saveG9History(g12Request($g9Editor,['exam_center'=>'External','version'=>0]),StudentEnrollment::find(1),$this->forms,new \App\Services\G12G9ExamHistory);
+    expect(\App\Models\StudentG9ExamHistory::first()->exam_center)->toBe('External');
 });

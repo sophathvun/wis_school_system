@@ -133,10 +133,11 @@ class G12ExamLanguageController
         $records=new \Illuminate\Pagination\LengthAwarePaginator($records->forPage($page,$perPage)->values(),$total,$perPage,$page,['path'=>$request->url(),'query'=>$request->query()]);
         $records->getCollection()->loadMissing(['academicTrack','student.familyMembers.occupationRecord','student.addressVillage','student.addressCommune','student.addressDistrict','student.addressProvince','student.birthProvince']);
         \App\Services\ExamLanguageFamilyMembers::load($records->getCollection());
+        $g9EditCampuses=Access::campusIds($request->user(),'exam-language-g9-edit');
         $editCampuses=Access::campusIds($request->user(),'exam-language-edit');
         $g9Histories=app(\App\Services\G12G9ExamHistory::class)->forEnrollments($records->getCollection());
         $g9Provinces=\App\Models\Province::where('status',true)->orWhereIn('id',collect($g9Histories)->pluck('province_id')->filter())->orderBy('province_name_kh')->orderBy('id')->get();
-        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','editCampuses','selections','languageSummary','g9Histories','g9Provinces','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported','surveyUnsupportedStudents'));
+        return view('g12-national-exams.exam-language',compact('years','campuses','classes','groups','students','records','g9EditCampuses','editCampuses','selections','languageSummary','g9Histories','g9Provinces','examRepeaters','hasRepeaterReportRows','surveyTypes','surveyCount','surveyUnsupported','surveyUnsupportedStudents'));
     }
 
     public function printSurvey(Request $request,G12ExamLanguageChoices $forms,\App\Services\G12ExamSurveyForms $surveys)
@@ -158,20 +159,33 @@ class G12ExamLanguageController
 
     public function saveG9History(Request $request,StudentEnrollment $enrollment,G12ExamLanguageChoices $forms,\App\Services\G12G9ExamHistory $history)
     {
-        abort_unless(Access::allows($request->user(),'exam-language-edit',(int)$enrollment->campus_id),403);
-        abort_unless($forms->base($request,'exam-language-edit')->whereKey($enrollment->id)->exists(),422,'Only eligible Grade 12 enrollments can be updated.');
+        abort_unless(Access::allows($request->user(),'exam-language-g9-edit',(int)$enrollment->campus_id),403);
+        abort_unless($forms->base($request,'exam-language-g9-edit')->whereKey($enrollment->id)->exists(),422,'Only eligible Grade 12 enrollments can be updated.');
         \App\Support\CampusAcademicYear::assertOperating((int)$enrollment->campus_id,(int)$enrollment->academic_year_id);
-        foreach(['exam_center','exam_date','room_number','seat_number'] as $field){$value=trim((string)$request->input($field));$request->merge([$field=>$value!==''?$value:null]);}
+        foreach(['exam_center','exam_date','room_number','seat_number','school_name','change_reason'] as $field){$value=trim((string)$request->input($field));$request->merge([$field=>$value!==''?$value:null]);}
         if($request->has('province_id') && blank($request->input('province_id')))$request->merge(['province_id'=>null]);
-        $data=$request->validate(['exam_center'=>'nullable|string|max:255','province_id'=>'nullable|integer|exists:tb_province,id','exam_date'=>'nullable|date_format:Y-m-d|before_or_equal:today','room_number'=>'nullable|string|max:80','seat_number'=>'nullable|string|max:80','version'=>'required|integer|min:0']);
+        $data=$request->validate(['exam_center'=>'nullable|string|max:255','province_id'=>'nullable|integer|exists:tb_province,id','exam_date'=>'nullable|date_format:Y-m-d|before_or_equal:today','room_number'=>'nullable|string|max:80','seat_number'=>'nullable|string|max:80','version'=>'required|integer|min:0',
+            'source'=>'nullable|in:western,other_school','school_name'=>'nullable|string|max:255','change_reason'=>'nullable|string|max:2000']);
         DB::transaction(function()use($request,$enrollment,$history,$data){
             $student=\App\Models\Student::whereKey($enrollment->student_id)->lockForUpdate()->firstOrFail();
             $enrollment->setRelation('student',$student);$enrollment->loadMissing('academicYear');
-            abort_if($history->forEnrollments(collect([$enrollment]))[$enrollment->id]['automatic'],409,'This student has a Western G9 exam record. Update the original record in G9 National Exams.');
+            $before=$history->forEnrollments(collect([$enrollment]))[$enrollment->id];
+            abort_if($before['has_western'] && empty($data['source']),409,'Select a G9 information source explicitly. Use Other School for a passing record from another school.');
+            if (($data['source']??null)==='western') {
+                abort_unless($before['western_passed'],422,'No passed Western G9 exam record is available for this student.');
+            } elseif (($data['source']??null)==='other_school' || ($before['has_western'] && !$before['automatic'])) {
+                $request->validate(['school_name'=>'required|string|max:255','change_reason'=>'required|string|max:2000',
+                    'exam_center'=>'required|string|max:255','province_id'=>'required|integer|exists:tb_province,id',
+                    'exam_date'=>'required|date_format:Y-m-d|before_or_equal:today']);
+            }
             $saved=\App\Models\StudentG9ExamHistory::where('student_id',$student->id)->lockForUpdate()->first();
             abort_unless((int)($saved?->version??0)===(int)$data['version'],409,'G9 exam details changed since you opened the form. Refresh before editing again.');
             $saved??=new \App\Models\StudentG9ExamHistory(['student_id'=>$student->id]);
             $saved->fill(collect($data)->except('version')->all()+['version'=>($saved->version??0)+1,'updated_by'=>$request->user()->id])->save();
+            DB::table('student_g9_exam_history_changes')->insert(['student_id'=>$student->id,
+                'before_values'=>json_encode($before,JSON_THROW_ON_ERROR),
+                'after_values'=>json_encode($history->forEnrollments(collect([$enrollment]))[$enrollment->id],JSON_THROW_ON_ERROR),
+                'changed_by'=>$request->user()->id,'created_at'=>now()]);
         });
         return response()->json(['message'=>'G9 exam details saved.'])->header('Cache-Control','private, no-store');
     }

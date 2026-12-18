@@ -32,14 +32,28 @@ if(root){
     const provinceOrder=new Intl.Collator('km');
     [...provinceSelect.options].filter(option=>option.value).sort((a,b)=>provinceOrder.compare(a.textContent,b.textContent)).forEach(option=>provinceSelect.append(option));
     const historyProvince=setupStaffLocationSelect(historyForm,provinceSelect,{labelId:'g12G9ProvinceLabel',optionsId:'g12G9ProvinceOptions',locationLabel:'នៅខេត្ត/ក្រុង'});
+    const historySource = historyForm.elements.source;
+    const syncHistorySource = () => {
+        const otherSchool = historySource.value === 'other_school';
+        historyForm.querySelectorAll('[data-g9-other-school]').forEach(field => field.hidden = !otherSchool);
+        ['school_name', 'change_reason', 'exam_center', 'province_id', 'exam_date'].forEach(field => historyForm.elements[field].required = otherSchool);
+        ['exam_center', 'province_id', 'exam_date', 'room_number', 'seat_number'].forEach(field => historyForm.elements[field].disabled = !otherSchool);
+        historyProvince.toggle.disabled = !otherSchool;
+    };
+    historySource.addEventListener('change', syncHistorySource);
+    provinceSelect.addEventListener('invalid', event => { event.preventDefault(); historyProvince.toggle.focus(); });
     const provinceSearch=provinceSelect.parentElement.querySelector('input[type="search"]');
     provinceSearch.placeholder='ស្វែងរកខេត្ត/ក្រុង';provinceSearch.setAttribute('aria-label','ស្វែងរកខេត្ត/ក្រុង');
     root.querySelectorAll('[data-g9-history-edit]').forEach(button=>button.addEventListener('click',()=>{
         historyButton=button;historyError.hidden=true;historyForm.reset();
         root.querySelector('[data-g9-history-student]').textContent=button.dataset.student;
         const details=JSON.parse(button.dataset.history);historyVersion=details.version;
+        historySource.querySelector('[value="western"]').disabled = !details.western_passed;
+        historySource.value = details.source || (details.automatic ? 'western' : 'other_school');
+        ['school_name','change_reason'].forEach(field=>historyForm.elements[field].value=details[field]??'');
         ['exam_center','province_id','exam_date','room_number','seat_number'].forEach(field=>historyForm.elements[field].value=details[field]??'');
         historyProvince.sync();
+        syncHistorySource();
         Modal.getOrCreateInstance(historyModal).show();
     }));
     historyModal.addEventListener('hide.bs.modal',event=>{if(historySaving)event.preventDefault();});

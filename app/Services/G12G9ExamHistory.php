@@ -18,15 +18,27 @@ class G12G9ExamHistory
         $result=[];
         foreach($enrollments as $enrollment){
             $year=(string)$enrollment->academicYear?->academic_year;
-            $candidate=($candidates->get(trim((string)$enrollment->student->student_id))??collect())
+            $applicable=($candidates->get(trim((string)$enrollment->student->student_id))??collect())
                 ->filter(fn($c)=>$c->academicYear&&strcmp($c->academicYear->academic_year,$year)<=0)
-                ->sortByDesc(fn($c)=>$c->academicYear->academic_year.'|'.str_pad((string)$c->id,20,'0',STR_PAD_LEFT))->first();
+                ->sortByDesc(fn($c)=>$c->academicYear->academic_year.'|'.str_pad((string)$c->id,20,'0',STR_PAD_LEFT));
+            $westernCandidate=$applicable->first();
+            $passed=$applicable->first(fn($c)=>$this->outcome($c)==='passed');
+            $candidate=$passed;
             $saved=$manual->get($enrollment->student_id);
+            if ($saved?->source === 'other_school') $candidate = null;
+            $version=$saved?->version??0;
+            // Legacy manual details are usable when no Western record exists. A
+            // non-passing Western record requires an explicit Other School override.
+            if ($westernCandidate && $saved?->source !== 'other_school') $saved=null;
             $data=$candidate?->data??[];
             $provinceId=$candidate?$phnomPenh?->id:$saved?->province_id;
             $province=$candidate?$phnomPenh:$provinces->get($provinceId);
             $result[$enrollment->id]=[
-                'automatic'=>(bool)$candidate,'version'=>$saved?->version??0,
+                'automatic'=>(bool)$candidate,'version'=>$version,
+                'has_western'=>(bool)$westernCandidate, 'western_passed'=>(bool)$passed,
+                'western_outcome'=>$passed?'passed':($westernCandidate?$this->outcome($westernCandidate):null),
+                'external_override'=>$saved?->source==='other_school', 'source'=>$candidate?'western':'other_school',
+                'school_name'=>$saved?->school_name??'', 'change_reason'=>$saved?->change_reason??'',
                 'exam_center'=>$candidate?($data['exam_center']??''):($saved?->exam_center??''),
                 'province_id'=>$provinceId,
                 'province_en'=>$province?->province_name_en??($candidate?'Phnom Penh':''),
@@ -37,5 +49,12 @@ class G12G9ExamHistory
             ];
         }
         return $result;
+    }
+
+    private function outcome(G9ExamCandidate $candidate): string
+    {
+        if ($candidate->attendance_status==='absent') return 'absent';
+        $score=\App\Support\G9ScoreSummary::calculate($candidate->data??[]);
+        return !$score['complete']?'pending':($score['total']<260?'failed':'passed');
     }
 }

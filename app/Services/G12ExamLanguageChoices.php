@@ -36,7 +36,7 @@ class G12ExamLanguageChoices
     }
     public function base(Request $request,string $action='exam-language')
     {
-        $campuses=$action==='exam-language-edit'
+        $campuses=in_array($action,['exam-language-edit','exam-language-g9-edit'],true)
             ?Access::campusIds($request->user(),$action)
             :Access::reportCampuses($request->user(),'exam-language');
         abort_unless($campuses,403);
