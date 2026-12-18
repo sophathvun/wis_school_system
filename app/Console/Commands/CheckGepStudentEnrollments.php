@@ -23,6 +23,15 @@ class CheckGepStudentEnrollments extends Command
             $after=json_decode($event->after_values,true)??[];
             $this->line('Re-entry link: '.($after['source_enrollment_id']??'unknown').' -> '.$event->enrollment_id);
         }
+        $withdrawals=DB::table('tb_gep_enrollment_history')->whereIn('enrollment_id',$records->pluck('id'))->where('action','withdrawn')->orderBy('enrollment_id')->orderBy('id')->get();
+        if($withdrawals->isNotEmpty()){
+            $this->line('Withdrawal history (separate from the enrollment records above):');
+            $this->table(['History ID','Enrollment ID','Term assignment ID','Campus ID','Withdrawn','Requested by','Reason'],$withdrawals->map(function($event){
+                $after=json_decode($event->after_values,true)??[];
+                return [$event->id,$event->enrollment_id,$after['term_assignment_id']??'', $after['campus_id']??'',
+                    $after['withdrawn_on']??'', $after['requested_by']??'', $after['withdrawal_reason']??''];
+            })->all());
+        }
         $this->info('Read only. No enrollments, payments or history were changed.');return self::SUCCESS;
     }
 }
