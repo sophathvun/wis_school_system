@@ -314,12 +314,18 @@ it('adds the combined statistics export tab below Statistics Detail and migrates
     expect(AcademicReportPermissions::visibleTypes(User::findOrFail(1)))->toHaveKey('statistics-list-reports');
 });
 
-it('lists separate Campus and Central Excel actions and preserves explicit assignments on catalog refresh', function () {
+it('lists separate Campus and Central Excel actions and preserves explicit assignments on catalog refresh', function (bool $rolesHaveDeletedAt) {
+    if (!$rolesHaveDeletedAt) Schema::table('access_roles', fn (Blueprint $t) => $t->dropColumn('deleted_at'));
     $this->migration->up();
     ($this->grant)(['reports.view', 'reports.statistics-list-reports.view'], 'role');
     DB::table('access_roles')->insert(['id' => 3, 'code' => 'central-office-admin', 'name' => 'Central', 'is_global' => true]);
     $viewId = Permission::where('code', 'reports.statistics-list-reports.view')->value('id');
     DB::table('access_role_permissions')->insert(['role_id' => 3, 'permission_id' => $viewId]);
+    DB::table('users')->insert(['id' => 2, 'name' => 'Central Registrar']);
+    DB::table('access_user_roles')->insert(['user_id' => 2, 'role_id' => 3]);
+    DB::table('access_user_permission_overrides')->insert(['user_id' => 2, 'permission_id' => $viewId, 'allowed' => true]);
+    // A failed MySQL migration can leave its initial inserts committed.
+    foreach (AcademicReportPermissions::statisticsListExportCatalog() as $permission) DB::table('access_permissions')->insert($permission + ['created_at' => now(), 'updated_at' => now()]);
     $migration = require database_path('migrations/2026_12_18_000005_add_statistics_list_excel_permissions.php');
     $migration->up(); $migration->up();
     $campus = Permission::where('code', AcademicReportPermissions::STATISTICS_LIST_CAMPUS_EXPORT)->firstOrFail();
@@ -330,6 +336,7 @@ it('lists separate Campus and Central Excel actions and preserves explicit assig
     expect(DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $campus->id)->count())->toBe(1)
         ->and(DB::table('access_role_permissions')->where('role_id', 1)->where('permission_id', $central->id)->exists())->toBeFalse()
         ->and(DB::table('access_role_permissions')->where('role_id', 3)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(2);
+    expect(DB::table('access_user_permission_overrides')->where('user_id', 2)->whereIn('permission_id', [$campus->id, $central->id])->where('allowed', true)->count())->toBe(2);
     expect(PermissionHierarchy::normalizeIds([$campus->id, $central->id], Permission::all()))->toBe([]);
     $html = view('partials.permission-tree', ['permissionHierarchy' => $tree, 'permissionPrefix' => 'reports', 'assignedPermissions' => collect()])->render();
     expect($html)->toContain('Excel: Statistics &amp; List Report (Campus)', 'Excel: Statistics &amp; List Report (Central)');
@@ -337,7 +344,7 @@ it('lists separate Campus and Central Excel actions and preserves explicit assig
     (new \Database\Seeders\AccessFoundationSeeder)->run();
     expect(DB::table('access_role_permissions')->where('role_id', 1)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(0)
         ->and(DB::table('access_role_permissions')->where('role_id', 3)->whereIn('permission_id', [$campus->id, $central->id])->count())->toBe(2);
-});
+})->with(['roles with soft deletes' => [true], 'live roles without soft deletes' => [false]]);
 
 
 it('registers financial discipline and report menus without changing assignments and renders all permission pages', function () {
