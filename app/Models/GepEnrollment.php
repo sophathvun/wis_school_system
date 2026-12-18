@@ -40,6 +40,34 @@ class GepEnrollment extends Model
         });
     }
 
+    /** A reimport can replace an enrollment while its approved withdrawal survives in history. */
+    public function scopeWithoutRecordedWithdrawalDuplicates($query)
+    {
+        return $query->whereNotExists(function ($recorded) {
+            $recorded->selectRaw('1')->from('tb_gep_enrollment as withdrawal_original')
+                ->join('tb_gep_enrollment_history as recorded_withdrawal', 'recorded_withdrawal.enrollment_id', '=', 'withdrawal_original.id')
+                ->whereNotNull('withdrawal_original.deleted_at')
+                ->where('withdrawal_original.enrollment_status', 'withdrawn')
+                ->where('tb_gep_enrollment.enrollment_status', 'withdrawn')
+                ->whereColumn('withdrawal_original.id', '!=', 'tb_gep_enrollment.id')
+                ->where('recorded_withdrawal.action', 'withdrawn')
+                ->where('recorded_withdrawal.after_values->enrollment_status', 'withdrawn')
+                ->whereNotNull('recorded_withdrawal.after_values->withdrawn_on')
+                ->where('recorded_withdrawal.after_values->withdrawn_on', '!=', '')
+                ->whereNull('tb_gep_enrollment.withdrawn_on')
+                ->whereRaw("TRIM(COALESCE(tb_gep_enrollment.withdrawal_reason, '')) = ''")
+                ->whereRaw("TRIM(COALESCE(tb_gep_enrollment.withdrawal_notes, '')) = ''")
+                ->whereColumn('withdrawal_original.enrolled_on', 'tb_gep_enrollment.enrolled_on');
+            foreach (['gep_student_id', 'term_assignment_id', 'campus_id', 'level_id', 'class_id', 'class_type_id', 'group_id'] as $field) {
+                // Null-safe placement equality, for optional class/type/group fields.
+                foreach (['withdrawal_original.'.$field, 'recorded_withdrawal.after_values->'.$field] as $source) {
+                    $recorded->where(fn ($same) => $same->whereColumn($source, 'tb_gep_enrollment.'.$field)
+                        ->orWhere(fn ($nulls) => $nulls->whereNull($source)->whereNull('tb_gep_enrollment.'.$field)));
+                }
+            }
+        });
+    }
+
     public function gepStudent(){return $this->belongsTo(GepStudent::class);}
     public function termAssignment(){return $this->belongsTo(GepTermAssignment::class);}
     public function campus(){return $this->belongsTo(SchoolInfo::class);}

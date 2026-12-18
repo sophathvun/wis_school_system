@@ -33,7 +33,7 @@ class GepWithdrawalReportController
         });
         // Older CSV imports can contain withdrawal details without a workflow event.
         $eventEnrollmentIds=DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->pluck('enrollment_id');
-        $legacy=GepEnrollment::whereIn('campus_id',$campuses->pluck('id'))->where('enrollment_status','withdrawn')->whereNotIn('id',$eventEnrollmentIds)->get();
+        $legacy=GepEnrollment::withoutRecordedWithdrawalDuplicates()->whereIn('campus_id',$campuses->pluck('id'))->where('enrollment_status','withdrawn')->whereNotIn('id',$eventEnrollmentIds)->get();
         foreach($legacy as $enrollment)$snapshots->push(['key'=>'enrollment:'.$enrollment->id,'status'=>'approved','data'=>$enrollment->getAttributes()]);
         $students=GepStudent::whereIn('id',$snapshots->pluck('data.gep_student_id')->filter()->unique())->get()->keyBy('id');
         $levels=GepLevel::all()->keyBy('id');$classes=GepClass::all()->keyBy('id');$groups=GepGroup::all()->keyBy('id');

@@ -62,7 +62,7 @@ class GepWithdrawalController
             'student_options'=>$sourceOptions['students']->map(fn($student)=>['id'=>$student->id,'label'=>($student->profile['full_name_en']??$student->student_identifier).' / '.$student->student_identifier.(!empty($student->profile['full_name_kh'])?' / '.$student->profile['full_name_kh']:'')])->values(),
         ]);
         $historyOptions=[];$history=$this->history($request,$historyFilters,$historyOptions);
-        $legacyQuery=GepEnrollment::with(['gepStudent','campus','level','schoolClass','classType','group','termAssignment.academicYear','termAssignment.term'])
+        $legacyQuery=GepEnrollment::withoutRecordedWithdrawalDuplicates()->with(['gepStudent','campus','level','schoolClass','classType','group','termAssignment.academicYear','termAssignment.term'])
             ->whereIn('campus_id',$campuses->pluck('id'))->where('enrollment_status','withdrawn')
             ->whereNotIn('id',DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->select('enrollment_id'));
         foreach(['history_term'=>'term_assignment_id','history_campus'=>'campus_id','history_level'=>'level_id','history_class'=>'class_id','history_class_type'=>'class_type_id','history_group'=>'group_id','history_student'=>'gep_student_id'] as $filter=>$column)
@@ -82,7 +82,7 @@ class GepWithdrawalController
     {
         $campuses=Access::campuses($request->user());
         $campusIds=$campuses->pluck('id');
-        $legacy=GepEnrollment::whereIn('campus_id',$campusIds)->where('enrollment_status','withdrawn')
+        $legacy=GepEnrollment::withoutRecordedWithdrawalDuplicates()->whereIn('campus_id',$campusIds)->where('enrollment_status','withdrawn')
             ->whereNotIn('id',DB::table('tb_gep_enrollment_history')->where('action','withdrawn')->select('enrollment_id'))
             ->when($filters['history_term']??null,fn($query,$term)=>$query->where('term_assignment_id',$term));
         // Approved requests are represented by their final withdrawal event, once only.

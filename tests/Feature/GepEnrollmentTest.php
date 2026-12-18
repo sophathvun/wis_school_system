@@ -3047,6 +3047,40 @@ it('uses the student list layout for GEP contact reports with current family pho
 });
 
 
+it('shows the approved GEP withdrawal once after a reimport replaced its enrollment with a blank withdrawn record',function(){
+    $this->controller->save(($this->request)($this->payload));$original=GepEnrollment::first();
+    $original->update(['enrollment_status'=>'withdrawn','active_slot'=>null,'withdrawn_on'=>'2026-11-27','withdrawal_reason'=>'Grade 12 exam']);
+    $snapshot=[...$original->getAttributes(),'withdrawal_status'=>'approved','requested_by'=>'Parent'];
+    $eventId=DB::table('tb_gep_enrollment_history')->insertGetId(['enrollment_id'=>$original->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot),'changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    $original->delete();
+    $replacement=$original->replicate();$replacement->forceFill(['deleted_at'=>null,'withdrawn_on'=>null,'withdrawal_reason'=>null,'withdrawal_notes'=>null]);$replacement->save();
+    expect(GepEnrollment::withoutRecordedWithdrawalDuplicates()->whereKey($replacement->id)->exists())->toBeFalse();
+    $report=app(App\Http\Controllers\GepWithdrawalReportController::class);
+    $data=$report->payload(($this->request)(['term_assignment_id'=>1,'campus_id'=>1],'GET'),true);
+    expect($data['total'])->toBe(1)->and($data['withdrawals']->first()->key)->toBe('event:'.$eventId)
+        ->and($data['withdrawals']->first()->effective_on->toDateString())->toBe('2026-11-27')
+        ->and($data['withdrawals']->first()->reason)->toBe('Grade 12 exam');
+    $page=app(App\Http\Controllers\GepWithdrawalController::class)->index(($this->request)([],'GET'))->getData();
+    expect($page['legacyWithdrawals']->total())->toBe(0);
+    expect($replacement->fresh()->enrollment_status)->toBe('withdrawn')
+        ->and(GepEnrollment::withTrashed()->whereKey($original->id)->first()->trashed())->toBeTrue()
+        ->and(DB::table('tb_gep_enrollment_history')->where('id',$eventId)->value('after_values'))->toBe(json_encode($snapshot));
+});
+
+it('retains distinct GEP withdrawals when a historical placement differs or the current withdrawal has details',function(string $difference){
+    $this->controller->save(($this->request)($this->payload));$original=GepEnrollment::first();
+    $original->update(['enrollment_status'=>'withdrawn','active_slot'=>null,'withdrawn_on'=>'2026-11-27','withdrawal_reason'=>'First withdrawal']);
+    $snapshot=$original->getAttributes();$original->delete();
+    $replacement=$original->replicate();$replacement->forceFill(['deleted_at'=>null,'withdrawn_on'=>null,'withdrawal_reason'=>null,'withdrawal_notes'=>null]);
+    if($difference==='enrolled_on')$replacement->enrolled_on='2026-11-28';
+    elseif($difference==='reason')$replacement->withdrawal_reason='Another withdrawal';
+    elseif($difference==='date')$replacement->withdrawn_on='2026-11-29';
+    else $snapshot[$difference]=987654;
+    $replacement->save();
+    DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$original->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot),'changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    expect(GepEnrollment::withoutRecordedWithdrawalDuplicates()->whereKey($replacement->id)->exists())->toBeTrue();
+})->with(['enrolled_on','reason','date','campus_id','term_assignment_id','class_id','group_id']);
+
 it('reports GEP withdrawal history with WIS-style columns and supports all report formats',function(){
     $this->controller->save(($this->request)($this->payload));$enrollment=GepEnrollment::first();
     $snapshot=array_replace($enrollment->getAttributes(),['display'=>['term'=>'2026 / Term 1','level'=>'Level 1','class'=>'A','group'=>'Morning'],
