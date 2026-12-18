@@ -50,6 +50,8 @@
 [data-exam-language] .location-combobox-option.is-selected::after{content:'';position:absolute;right:.9rem;width:.4rem;height:.7rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
 [data-exam-language] .location-combobox-toggle[aria-expanded="true"]{border-color:var(--tblr-primary);box-shadow:0 0 0 3px rgba(var(--tblr-primary-rgb),.12)}
 [data-exam-language] .location-combobox-toggle[aria-invalid="true"]{border-color:var(--tblr-danger)}
+/* The page-size menu opens above the footer and must remain clickable. */
+[data-exam-language] .premium-pagination{overflow:visible}
 [data-exam-language] .exam-language-page-size{width:125px}
 [data-exam-language] .exam-language-page-size .location-combobox-toggle{min-height:38px;padding:.45rem .65rem;border-radius:10px;font-size:.8rem}
 [data-exam-language] .exam-language-page-size .location-combobox-menu{top:auto;bottom:calc(100% + .4rem);width:210px;left:auto}
@@ -79,3 +81,7 @@
 .exam-language-export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .exam-language-export-actions:not(:has(>[data-export-format])){display:none}
 .exam-language-export-actions>[data-export-format="pdf"]{grid-column:1 / -1}
+
+@media(max-width:767.98px){
+    [data-exam-language] .exam-language-page-size .location-combobox-menu{left:0;right:auto}
+}
