@@ -86,7 +86,50 @@ it('keeps shared photo editor pages and actions in the selected GEP workspace',f
     [['gep'],'POST','/photo-editor/background'],
     [['gep'],'POST','/photo-editor/size'],
     [['gep'],'POST','/photo-editor/download'],
+    [['gep'],'POST','/photos/size'],
+    [['wis','gep'],'POST','/photos/size'],
+    [['gep'],'POST','/profile/photo/background'],
+    [['gep'],'POST','/profile'],
 ]);
+
+it('allows GEP-only staff to measure their edited profile photo without WIS access',function(){
+    $user=($this->give)(['gep']);
+    $request=($this->workspaceRequest)('/photos/size',$user,'gep','POST');
+    $request->headers->set('Accept','application/json');
+    $request->merge(['format'=>'square']);
+    $request->files->set('photo',\Illuminate\Http\UploadedFile::fake()->image('profile.png',400,400));
+    $response=(new ResolveProgramWorkspace)->handle($request,fn($request)=>app(\App\Http\Controllers\StudentPhotoController::class)->size($request,app(\App\Services\StudentPhotoProcessor::class)));
+    expect($response->getStatusCode())->toBe(200)->and($response->getData(true)['width'])->toBe(400)
+        ->and($response->getData(true)['height'])->toBe(400)
+        ->and($request->session()->get('selected_program'))->toBe('gep')
+        ->and(ProgramWorkspace::available($user))->toBe(['gep'=>'GEP']);
+});
+
+it('enables Photo Editor for existing GEP permission assignments without granting WIS access',function(string $assignment){
+    ($this->give)([]);
+    $gep=$this->permissions['program-workspaces.gep.view'];
+    if($assignment==='role')DB::table('access_role_permissions')->insert(['role_id'=>1,'permission_id'=>$gep]);
+    elseif($assignment==='department'){
+        DB::table('access_departments')->insert(['id'=>1]);DB::table('users')->where('id',1)->update(['department_id'=>1,'is_global'=>true]);
+        DB::table('access_department_permissions')->insert(['department_id'=>1,'permission_id'=>$gep]);
+    }else DB::table('access_user_permission_overrides')->insert(['user_id'=>1,'permission_id'=>$gep,'allowed'=>true]);
+    $migration=require database_path('migrations/2026_12_18_000001_enable_photo_editor_for_gep_staff.php');
+    $migration->up();$migration->up();
+    $user=User::findOrFail(1);$this->actingAs($user);
+    ($this->workspaceRequest)('/gep',$user,'gep');
+    expect($user->canUsePhotoEditor())->toBeTrue()->and(ProgramWorkspace::available($user))->toBe(['gep'=>'GEP']);
+    expect(view('layouts.partials.gep-sidebar',['branding'=>null])->render())->toContain(route('photo-editor.index'));
+    $request=($this->workspaceRequest)('/photo-editor',$user,'gep');
+    $response=(new ResolveProgramWorkspace)->handle($request,fn($request)=>(new \App\Http\Middleware\EnsurePhotoEditorAccess)->handle($request,fn()=>response('GEP photo editor')));
+    expect($response->getContent())->toBe('GEP photo editor')->and($request->session()->get('selected_program'))->toBe('gep');
+})->with(['role','department','user']);
+
+it('does not grant Photo Editor to WIS-only staff through the GEP migration',function(){
+    $user=($this->give)(['wis']);
+    (require database_path('migrations/2026_12_18_000001_enable_photo_editor_for_gep_staff.php'))->up();
+    ($this->workspaceRequest)('/profile',$user,'wis');
+    expect($user->canUsePhotoEditor())->toBeFalse();
+});
 
 it('shows the GEP photo editor sidebar link only with its permission',function(){
     $user=($this->give)(['gep']);$this->actingAs($user);

@@ -19,6 +19,7 @@ beforeEach(function () {
     Schema::create('tb_school_info', function (Blueprint $t) { $t->id(); $t->string('campus_name_en'); $t->integer('status')->default(1); $t->softDeletes(); });
     Schema::create('access_permissions', function (Blueprint $t) { $t->id(); $t->string('code'); $t->string('module'); $t->string('action'); $t->string('name'); $t->timestamps(); });
     Schema::create('access_user_roles', function (Blueprint $t) { $t->integer('user_id'); $t->integer('role_id'); $t->integer('campus_id')->nullable(); });
+    Schema::create('access_user_campuses', function (Blueprint $t) { $t->integer('user_id'); $t->integer('campus_id'); });
     Schema::create('access_role_permissions', function (Blueprint $t) { $t->integer('role_id'); $t->integer('permission_id'); });
     Schema::create('access_department_permissions', function (Blueprint $t) { $t->integer('department_id'); $t->integer('permission_id'); });
     Schema::create('access_user_permission_overrides', function (Blueprint $t) { $t->integer('user_id'); $t->integer('permission_id'); $t->boolean('allowed'); $t->timestamps(); });
@@ -32,8 +33,8 @@ beforeEach(function () {
 });
 
 it('honors a global users enabled registrar role even when that role is not marked global', function () {
-    // This legitimate user/role combination failed the former campus-bound gate.
-    expect(User::find(1)->hasPermission('photo-editor.view', 7))->toBeFalse();
+    // Global users can use a globally assigned role even when the role itself is campus-bound.
+    expect(User::find(1)->hasPermission('photo-editor.view', 7))->toBeTrue();
     expect(User::find(1)->canUsePhotoEditor())->toBeTrue();
     $this->postJson(route('photo-editor.size'), ['photo'=>UploadedFile::fake()->image('crop.png',354,472)])->assertOk();
 });
