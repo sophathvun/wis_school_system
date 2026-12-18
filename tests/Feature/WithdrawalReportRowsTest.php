@@ -61,3 +61,27 @@ it('keeps campus choices and imported withdrawal data within the users accessibl
     expect(($this->invoke)('withdrawalOptionBaseQuery',[$this->request,$this->filters])->count())->toBe(1);
     expect(($this->invoke)('withdrawalOptionBaseQuery',[$this->request,[...$this->filters,'campus_id'=>2]])->count())->toBe(0);
 });
+
+it('hides a same-year returned student from withdrawal reports and filter choices while retaining history',function(bool $approved){
+    $source=($this->legacy)(19029355);
+    if($approved)DB::table('tb_student_enrollment_history')->insert(['enrollment_id'=>$source,'student_id'=>19029355,'academic_year_id'=>1,'campus_id'=>1,
+        'grade_id'=>1,'class_id'=>1,'session_id'=>1,'action_type'=>'withdrawal','withdrawal_status'=>'approved','enrollment_status'=>'withdrawn']);
+    $returned=($this->legacy)(19029355,2,1,'active');
+    DB::table('tb_student_enrollment_history')->insert(['enrollment_id'=>$returned,'source_enrollment_id'=>$source,'student_id'=>19029355,'academic_year_id'=>1,
+        'campus_id'=>2,'action_type'=>'re_entry','enrollment_status'=>'active','effective_on'=>now('Asia/Phnom_Penh')->toDateString()]);
+    expect(app(WithdrawalReportRows::class)->query()->where('action_type','withdrawal')->count())->toBe(0)
+        ->and(($this->invoke)('withdrawalOptionBaseQuery',[$this->request,$this->filters])->count())->toBe(0)
+        ->and(($this->invoke)('campuses',[$this->request,$this->filters,'withdrawn-students']))->toBeEmpty()
+        ->and(($this->invoke)('withdrawalGradeClassOptions',[$this->request,$this->filters]))->toBeEmpty()
+        ->and(($this->invoke)('withdrawalGroupOptions',[$this->request,$this->filters]))->toBeEmpty()
+        ->and(DB::table('tb_student_enrollment')->where('id',$source)->value('enrollment_status'))->toBe('withdrawn');
+    if($approved)expect(DB::table('tb_student_enrollment_history')->where('action_type','withdrawal')->count())->toBe(1);
+})->with([true,false]);
+
+it('retains withdrawals for another-year future or cancelled returns',function(int $year,string $date,string $status){
+    $source=($this->legacy)(19029355);
+    $returned=($this->legacy)(19029355,2,$year,$status);
+    DB::table('tb_student_enrollment_history')->insert(['enrollment_id'=>$returned,'source_enrollment_id'=>$source,'student_id'=>19029355,'academic_year_id'=>$year,
+        'action_type'=>'re_entry','enrollment_status'=>$status,'effective_on'=>$date]);
+    expect(app(WithdrawalReportRows::class)->query()->where('action_type','withdrawal')->count())->toBe(1);
+})->with([[2,'2000-01-01','active'],[1,'2099-01-01','active'],[1,'2000-01-01','cancelled']]);

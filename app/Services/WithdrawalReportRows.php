@@ -30,6 +30,11 @@ class WithdrawalReportRows
                 ->where('h.withdrawal_status', 'approved')->where('h.enrollment_status', 'withdrawn'))
             ->select(array_map(fn ($column) => DB::raw(($mapping[$column] ?? 'NULL').' as '.$column), $columns));
         $history = DB::table('tb_student_enrollment_history')->select($columns)->unionAll($legacy);
-        return StudentEnrollmentHistory::query()->fromSub($history, 'tb_student_enrollment_history');
+        $query=StudentEnrollmentHistory::query()->fromSub($history, 'tb_student_enrollment_history');
+        // This report lists current withdrawals, rather than every historical
+        // withdrawal event. Keep those audit events in the underlying tables.
+        return app(StudentReentryPlacements::class)->excludeSuperseded(
+            $query,'tb_student_enrollment_history',now('Asia/Phnom_Penh')->toDateString(),'enrollment_id'
+        );
     }
 }
