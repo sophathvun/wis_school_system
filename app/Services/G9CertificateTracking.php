@@ -45,7 +45,7 @@ class G9CertificateTracking
         $d=$candidate->data;$score=G9ScoreSummary::calculate($d);$outcome=$this->outcome($candidate);$eligible=$outcome==='passed';
         $tracking=$this->state($candidate);$view=Access::allows($user,'certificates-documents-view',$candidate->campus_id);
         $files=$view?$candidate->certificateFiles->sortByDesc('id'):collect();
-        $documents=$files->unique('kind')->mapWithKeys(fn($file)=>[$file->kind=>$this->fileSummary($file)])->all();
+        $documents=$files->unique('kind')->mapWithKeys(fn($file)=>[$file->kind=>$this->fileSummary($file,$candidate)])->all();
         $result=['id'=>$candidate->id,'student_code'=>$candidate->student_code,'name_kh'=>$candidate->name_kh,'name_en'=>$candidate->name_en,
             'photo_url'=>$candidate->photo_path?asset('storage/'.$candidate->photo_path):null,'gender'=>$d['gender']??'',
             'year'=>$candidate->academicYear?->academic_year??'','campus'=>$candidate->campus?->campus_name_en??'',
@@ -59,14 +59,16 @@ class G9CertificateTracking
             'can_correct'=>Access::allows($user,'certificates-correct',$candidate->campus_id),
             'legacy_source_name'=>$view?($candidate->certificateTracking?->import_source['certificate_filename']??$candidate->legacy_data['cert_name']??''):'',
             'legacy_receipt_name'=>$view?($candidate->certificateTracking?->import_source['receipt_filename']??$candidate->legacy_data['cert_received_name']??''):''];
-        if($history)$result['document_history']=$files->map(fn($f)=>$this->fileSummary($f))->values()->all();
+        if($history)$result['document_history']=$files->map(fn($f)=>$this->fileSummary($f,$candidate))->values()->all();
         return $result;
     }
 
-    public function fileSummary(G9ExamCertificateFile $file): array
+    public function fileSummary(G9ExamCertificateFile $file,?G9ExamCandidate $candidate=null): array
     {
         $url=route('g9-national-exams.certificates.file',['file'=>$file->id]);
-        return ['id'=>$file->id,'kind'=>$file->kind,'original_name'=>$file->original_name,'mime'=>$file->mime,'size'=>$file->size,
+        $name=\App\Support\G9CertificateFilename::make($candidate??$file->candidate,$file->kind,$file->mime==='application/pdf'?'pdf':'webp');
+        return ['id'=>$file->id,'kind'=>$file->kind,'original_name'=>$name,'mime'=>$file->mime,'size'=>$file->size,
+            'preview_url'=>str_starts_with($file->mime,'image/')?$url.'?jpg=1&inline=1':$url,
             'is_image'=>str_starts_with($file->mime,'image/'),'url'=>$url,'thumbnail_url'=>$file->thumbnail_path?$url.'?thumbnail=1':$url,
             'download'=>$url.'?download=1','uploaded_at'=>$file->created_at?->toIso8601String()];
     }
@@ -140,7 +142,9 @@ class G9CertificateTracking
             $optimized=app(G12CertificateImage::class)->optimize($bytes);$bytes=$optimized['master'];$thumbnail=$optimized['thumbnail'];$mime='image/webp';
         }elseif(!str_starts_with(ltrim($bytes),'%PDF-'))$this->fail($kind.'_file','Choose a readable PDF document.');
         $directory='g9_national_exam_documents/'.$candidate->academic_year_id.'/'.$candidate->id.'/'.$kind.'/'.Str::uuid();
-        $path=$directory.'/document.'.($mime==='application/pdf'?'pdf':'webp');$thumbnailPath=$thumbnail!==null?$directory.'/thumbnail.webp':null;
+        $filename=\App\Support\G9CertificateFilename::make($candidate,$kind,$mime==='application/pdf'?'pdf':'webp');
+        $path=$directory.'/'.$filename;
+        $thumbnailPath=$thumbnail!==null?$directory.'/'.pathinfo($filename,PATHINFO_FILENAME).'_thumbnail.webp':null;
         foreach(array_filter([$path=>$bytes,$thumbnailPath??''=>$thumbnail]) as $target=>$content){
             $stored[]=$target;if(!Storage::disk('local')->put($target,$content))$this->fail($kind.'_file','The document could not be stored. Try again.');
         }

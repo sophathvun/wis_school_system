@@ -119,14 +119,16 @@ class G9CertificateTrackingController
     {
         $candidate=$file->candidate;abort_unless($candidate,404);
         $tracking->authorize($request->user(),'certificates-documents-view',$candidate->campus_id);
-        $path=$request->boolean('thumbnail')&&$file->thumbnail_path?$file->thumbnail_path:$file->path;
+        $path=$request->boolean('thumbnail')&&!$request->boolean('jpg')&&$file->thumbnail_path?$file->thumbnail_path:$file->path;
         abort_unless(Storage::disk('local')->exists($path),404);
         if($request->boolean('jpg')){
             abort_unless(str_starts_with($file->mime,'image/'),422);
-            $jpeg=app(\App\Services\G12CertificateImage::class)->jpeg(Storage::disk('local')->get($file->path));
-            return response($jpeg)->header('Content-Type','image/jpeg')->header('Content-Disposition','attachment; filename="g9-certificate-'.$file->id.'.jpg"')->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff');
+            $jpeg=app(\App\Services\G12CertificateImage::class)->jpeg(Storage::disk('local')->get($file->path),100);
+            $name=\App\Support\G9CertificateFilename::make($candidate,$file->kind,'jpg');
+            $disposition=\Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition($request->boolean('inline')?'inline':'attachment',$name,\Illuminate\Support\Str::ascii($name));
+            return response($jpeg)->header('Content-Type','image/jpeg')->header('Content-Disposition',$disposition)->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff');
         }
-        $name='g9-'.$file->kind.'-'.$file->id.'.'.($file->mime==='application/pdf'?'pdf':'webp');
+        $name=\App\Support\G9CertificateFilename::make($candidate,$file->kind,$file->mime==='application/pdf'?'pdf':'webp');
         return Storage::disk('local')->response($path,$name,['Content-Type'=>$file->mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'],$request->boolean('download')?'attachment':'inline');
     }
 }

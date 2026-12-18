@@ -270,6 +270,91 @@ it('optimizes images creates private thumbnails supports JPG download and reject
     expect(fn()=>$this->tracking->save($this->admin,$candidate,g9TrackingInput(['version'=>1]),['receipt'=>UploadedFile::fake()->createWithContent('bad.svg','<svg xmlns="http://www.w3.org/2000/svg"></svg>')]))->toThrow(ValidationException::class);
 });
 
+it('uses student certificate filenames for existing files and full resolution JPG previews and downloads',function(string $kind,string $suffix){
+    $candidate=g9TrackedCandidate('1913001',[],['name_en'=>'VUN SOPHANITH']);
+    $stored=[];
+    $this->tracking->store($candidate,$this->admin,$kind,UploadedFile::fake()->createWithContent('legacy-upload.jpg',g12PhotoBytes()),$stored);
+    $file=G9ExamCertificateFile::sole();$path=$file->path;$original=$file->getRawOriginal();
+    $name='VUN SOPHANITH_1913001_'.$suffix;
+    expect(basename($path))->toBe($name.'.webp')->and(basename($file->thumbnail_path))->toBe($name.'_thumbnail.webp');
+    $summary=$this->tracking->summary($candidate->fresh(),$this->admin,true);
+    expect($summary['documents'][$kind]['original_name'])->toBe($name.'.webp')
+        ->and($summary['documents'][$kind]['preview_url'])->toContain('?jpg=1&inline=1')
+        ->and($summary['document_history'][0]['original_name'])->toBe($name.'.webp');
+    foreach([false,true] as $inline){
+        $response=$this->controller->file(g12Request($this->admin,['jpg'=>1,'inline'=>$inline,'thumbnail'=>1]),$file,$this->tracking);
+        expect($response->headers->get('Content-Type'))->toBe('image/jpeg')
+            ->and($response->headers->get('Content-Disposition'))->toStartWith($inline?'inline;':'attachment;')->toContain($name.'.jpg');
+        $master=getimagesizefromstring(Storage::disk('local')->get($path));$jpg=getimagesizefromstring($response->getContent());
+        expect([$jpg[0],$jpg[1]])->toBe([$master[0],$master[1]])
+            ->and($jpg['mime'])->toBe('image/jpeg');
+    }
+    $download=$this->controller->file(g12Request($this->admin,['download'=>1]),$file,$this->tracking);
+    expect($download->headers->get('Content-Disposition'))->toContain($name.'.webp')
+        ->and($file->fresh()->getRawOriginal())->toBe($original);
+    Storage::disk('local')->assertExists($path);
+})->with([['provisional','Certificate'],['receipt','RCert']]);
+
+it('sanitizes certificate filenames without changing PDF extensions',function(){
+    $candidate=g9TrackedCandidate('191/3001',[],['name_en'=>"VUN / SOPHANITH\r\n\"%"]);
+    $name=\App\Support\G9CertificateFilename::make($candidate,'receipt','pdf');
+    expect($name)->toEndWith('_191_3001_RCert.pdf')->not->toContain('/',"\r","\n",'"','%');
+});
+
+it('previews and physically renames legacy G9 files with verified contents and recoverable database paths',function(){
+    $candidate=g9TrackedCandidate('1913001',[],['name_en'=>'VUN SOPHANITH']);$stored=[];
+    $this->tracking->store($candidate,$this->admin,'provisional',UploadedFile::fake()->createWithContent('scan.png',g12PhotoBytes()),$stored);
+    $file=G9ExamCertificateFile::sole();$disk=Storage::disk('local');
+    foreach(['path'=>'document.webp','thumbnail_path'=>'thumbnail.webp'] as $column=>$legacy){
+        $old=dirname($file->$column).'/'.$legacy;$disk->move($file->$column,$old);$file->$column=$old;
+    }
+    $file->save();$before=$file->getRawOriginal();$hash=hash('sha256',$disk->get($file->path));
+    $service=app(\App\Services\RenameG9CertificateFiles::class);
+    $preview=$service->run();expect($preview['changes'])->toHaveCount(1)->and($preview['blockers'])->toBeEmpty()
+        ->and($file->fresh()->getRawOriginal())->toBe($before);
+    $this->artisan('g9:rename-certificate-files')->expectsOutputToContain('Preview only')->assertExitCode(0);
+    expect($disk->files('g9-certificate-renames'))->toBeEmpty();
+    $result=$service->run(true,$this->admin->id,1);
+    $file->refresh();expect(basename($file->path))->toBe('VUN SOPHANITH_1913001_Certificate.webp')
+        ->and(basename($file->thumbnail_path))->toBe('VUN SOPHANITH_1913001_Certificate_thumbnail.webp')
+        ->and(hash('sha256',$disk->get($file->path)))->toBe($hash)->and($file->original_name)->toBe('scan.png');
+    $disk->assertMissing($before['path']);$disk->assertMissing($before['thumbnail_path']);
+    $backup=json_decode($disk->get($result['backup']),true,512,JSON_THROW_ON_ERROR);
+    expect($backup['state'])->toBe('committed')->and($backup['changes'][0]['before'])->toBe($before)
+        ->and($backup['actor_id'])->toBe($this->admin->id)
+        ->and($service->run()['changes'])->toBeEmpty();
+    $jpg=$this->controller->file(g12Request($this->admin,['jpg'=>1]),$file,$this->tracking);
+    expect($jpg->headers->get('Content-Type'))->toBe('image/jpeg');
+});
+
+it('blocks G9 physical rename conflicts missing files and unexpected counts without changing database paths',function(string $problem){
+    $candidate=g9TrackedCandidate('1913001',[],['name_en'=>'VUN SOPHANITH']);$stored=[];
+    $this->tracking->store($candidate,$this->admin,'provisional',UploadedFile::fake()->createWithContent('scan.jpg',g12PhotoBytes()),$stored);
+    $file=G9ExamCertificateFile::sole();$disk=Storage::disk('local');$target=$file->path;
+    $legacy=dirname($target).'/document.webp';$disk->move($target,$legacy);$file->update(['path'=>$legacy]);$before=$file->getRawOriginal();
+    if($problem==='conflict')$disk->put($target,'do not overwrite');
+    if($problem==='missing')$disk->delete($legacy);
+    $service=app(\App\Services\RenameG9CertificateFiles::class);
+    expect(fn()=>$service->run(true,$this->admin->id,$problem==='count'?2:1))->toThrow(\RuntimeException::class);
+    expect($file->fresh()->getRawOriginal())->toBe($before)->and($disk->files('g9-certificate-renames'))->toBeEmpty();
+    if($problem==='conflict')expect($disk->get($target))->toBe('do not overwrite');
+    if($problem!=='missing')$disk->assertExists($legacy);
+})->with(['conflict','missing','count']);
+
+it('rolls back database paths and removes prepared copies when a G9 rename update fails',function(){
+    $candidate=g9TrackedCandidate('1913001',[],['name_en'=>'VUN SOPHANITH']);$stored=[];
+    $this->tracking->store($candidate,$this->admin,'receipt',UploadedFile::fake()->createWithContent('receipt.png',g12PhotoBytes()),$stored);
+    $file=G9ExamCertificateFile::sole();$disk=Storage::disk('local');$target=$file->path;
+    $legacy=dirname($target).'/document.webp';$disk->move($target,$legacy);$file->update(['path'=>$legacy]);$before=$file->getRawOriginal();
+    $dispatcher=G9ExamCertificateFile::getEventDispatcher();$isolated=clone $dispatcher;
+    G9ExamCertificateFile::setEventDispatcher($isolated);
+    $isolated->listen('eloquent.updating: '.G9ExamCertificateFile::class,fn()=>throw new \RuntimeException('Simulated database failure'));
+    try{expect(fn()=>app(\App\Services\RenameG9CertificateFiles::class)->run(true,$this->admin->id,1))->toThrow(\RuntimeException::class,'Simulated database failure');}
+    finally{G9ExamCertificateFile::setEventDispatcher($dispatcher);}
+    expect($file->fresh()->getRawOriginal())->toBe($before);$disk->assertExists($legacy);$disk->assertMissing($target);
+    expect($disk->files('g9-certificate-renames'))->toHaveCount(1);
+});
+
 it('filters seat choices by room and applies seat selection to tracking totals and student choices',function(){
     $selected=g9TrackedCandidate('first',['room_number'=>'1','seat_number'=>'002']);
     g9TrackedCandidate('second',['room_number'=>'1','seat_number'=>'10']);

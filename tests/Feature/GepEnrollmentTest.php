@@ -2078,6 +2078,8 @@ it('keeps GEP dashboard new student cards genders and campus counts consistent w
         $data=app(\App\Services\GepDashboard::class)->data(($this->request)($scope,'GET'));
         expect($data['metrics']['new'])->toBe($expected)->toBe($data['statistics']['grandNewTotal'])
             ->and($data['metrics']['new_male'])->toBe(1)->and($data['metrics']['new_female'])->toBe($expected-1)
+            ->and($data['summaryGenders']['new'])->toBe(['male'=>1,'female'=>$expected-1])
+            ->and($data['summaryGenders']['students'])->toBe(['male'=>1,'female'=>$expected-1])
             ->and($data['campusRows']->sum('new'))->toBe($expected);
     }
 })->with([

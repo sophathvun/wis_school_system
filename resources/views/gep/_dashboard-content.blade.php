@@ -21,9 +21,14 @@
     <div class="gep-dash-statistics-header"><div class="gep-dash-statistics-title"><span class="gep-dash-statistics-icon"><i class="ti ti-chart-histogram" aria-hidden="true"></i></span><div><span class="gep-dash-kicker">CAMPUS &amp; LEVEL OVERVIEW</span><h2 id="gepDashboardStatisticsTitle">Student Statistics Summary</h2><p>{{ $yearLabel }} / {{ $term?->term?->term_name??'All terms' }}</p></div></div><span class="gep-dash-statistics-scope"><i class="ti ti-building" aria-hidden="true"></i>{{ $campusLabel }}</span></div>
     <div class="gep-dash-statistics-body">
         <div class="gep-dash-statistics-highlights">
-            <div><span>Students in summary</span><strong>{{ number_format($statistics['grandTotal']) }}</strong></div>
-            <div><span>New students</span><strong>{{ number_format($statistics['grandNewTotal']) }}</strong></div>
-            <div><span>Campuses</span><strong>{{ count($statistics['rows']) }}</strong></div>
+            @foreach(['students'=>['Students in summary',$statistics['grandTotal']],'new'=>['New students',$statistics['grandNewTotal']]] as $key=>[$label,$total])
+            <div><span>{{ $label }}</span><strong>{{ number_format($total) }}</strong><div class="gep-dash-summary-genders">
+                M: {{ number_format($summaryGenders[$key]['male']) }} ({{ number_format($total?$summaryGenders[$key]['male']/$total*100:0,1) }}%)
+                <span aria-hidden="true">|</span>
+                F: {{ number_format($summaryGenders[$key]['female']) }} ({{ number_format($total?$summaryGenders[$key]['female']/$total*100:0,1) }}%)
+            </div></div>
+            @endforeach
+            <div><span>Campuses</span><strong>{{ count($statistics['rows']) }}</strong><div class="gep-dash-summary-campus-badges">@foreach($statistics['rows'] as $row)<span>{{ $row['campus'] }}</span>@endforeach</div></div>
             <div><span>Levels with students</span><strong>{{ count(array_filter($statistics['columnTotals'])) }}</strong></div>
         </div>
         <div class="gep-dash-statistics-graph" data-gep-statistics-graph>

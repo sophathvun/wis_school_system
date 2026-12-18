@@ -10,11 +10,15 @@ class GepStudentStatisticsSummary
 {
     public const COUNTED_STATUSES=['active','completed','graduated'];
 
+    public function countedEnrollments(Collection $rows): Collection
+    {
+        return $rows->filter(fn($row)=>in_array($row->enrollment_status,self::COUNTED_STATUSES,true) && $row->level?->status)
+            ->unique(fn($row)=>$row->campus_id.':'.$row->level_id.':'.$row->term_assignment_id.':'.$row->gep_student_id);
+    }
+
     public function newEnrollments(Collection $rows): Collection
     {
-        return $rows->filter(fn($row)=>$row->student_type==='new'
-            && in_array($row->enrollment_status,self::COUNTED_STATUSES,true) && $row->level?->status)
-            ->unique(fn($row)=>$row->campus_id.':'.$row->level_id.':'.$row->term_assignment_id.':'.$row->gep_student_id);
+        return $this->countedEnrollments($rows)->where('student_type','new');
     }
 
     public function build(Builder $query,Collection $campuses): array
