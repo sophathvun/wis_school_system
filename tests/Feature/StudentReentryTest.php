@@ -111,6 +111,9 @@ it('allows a same-year return without overwriting the withdrawn enrollment',func
     $this->postJson(route('student-reentry.save'),[...$this->payload,'source_enrollment_id'=>$source->id])->assertOk();
     expect($source->fresh()->enrollment_status)->toBe('withdrawn')
         ->and(StudentEnrollment::where('student_id',1)->where('academic_year_id',4)->count())->toBe(2);
+    $selection=app(\App\Services\EnrollmentListSelection::class)->apply(StudentEnrollment::query(),\Illuminate\Http\Request::create('/','GET',['academic_year_id'=>4]));
+    expect((clone $selection)->pluck('enrollment_status')->all())->toBe(['active'])
+        ->and((clone $selection)->where('enrollment_status','withdrawn')->count())->toBe(0);
     $this->postJson(route('student-reentry.save'),[...$this->payload,'source_enrollment_id'=>$source->id])->assertUnprocessable();
     expect(StudentEnrollment::where('student_id',1)->where('academic_year_id',4)->count())->toBe(2);
 });

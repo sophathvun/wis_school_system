@@ -31,6 +31,7 @@ class EnrollmentListSelection
         $preferred = DB::table('tb_student_enrollment as preferred_enrollment')
             ->join('tb_academic_year as preferred_year', 'preferred_year.id', '=', 'preferred_enrollment.academic_year_id')
             ->select('preferred_enrollment.id');
+        app(StudentReentryPlacements::class)->excludeSuperseded($preferred,'preferred_enrollment');
         $ordering=[];$bindings=[];
         if(trim((string)$request->query('search',''))!=='')$preferred->whereIntegerInRaw('preferred_enrollment.student_id',$this->matchingStudentIds($request));
         if($request->filled('student_id'))$preferred->where('preferred_enrollment.student_id',$request->integer('student_id'));

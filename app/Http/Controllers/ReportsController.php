@@ -3112,6 +3112,8 @@ JS;
         }
 
         return StudentEnrollment::with($relations)
+            ->tap(fn($q)=>app(\App\Services\StudentReentryPlacements::class)->excludeSuperseded($q,'tb_student_enrollment',
+                $type==='student-statistics-detail'?min(\Carbon\Carbon::parse(($filters['month']??now('Asia/Phnom_Penh')->format('Y-m')).'-01')->endOfMonth()->toDateString(),now('Asia/Phnom_Penh')->toDateString()):null))
             ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
             ->where('tb_student_enrollment.status', 1)
             ->whereIn('tb_student_enrollment.enrollment_status', $this->isStudentStatisticsReport($type) ? ['active', 'completed', 'graduated'] : ['active', 'completed'])

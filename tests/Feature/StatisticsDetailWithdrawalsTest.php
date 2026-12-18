@@ -33,6 +33,28 @@ beforeEach(function () {
 
 afterEach(fn()=>Carbon::setTestNow());
 
+it('excludes same-year returned withdrawals as of the report cutoff and retains their audit rows',function(bool $approved,int $returnYear,string $returnDate,string $returnStatus,bool $excluded){
+    Schema::table('tb_student_enrollment_history',fn(Blueprint $t)=>$t->integer('source_enrollment_id')->nullable());
+    $source=($this->enrollment)(19029355,'2026-10-10');
+    if($approved)($this->history)(19029355,$source,'2026-10-10');
+    $returned=($this->enrollment)(19029355,null,2,$returnYear,$returnStatus);
+    DB::table('tb_student_enrollment_history')->insert(['enrollment_id'=>$returned,'source_enrollment_id'=>$source,'student_id'=>19029355,'academic_year_id'=>$returnYear,
+        'action_type'=>'re_entry','withdrawal_status'=>'','enrollment_status'=>$returnStatus,'effective_on'=>$returnDate]);
+    $rows=app(StatisticsDetailWithdrawals::class)->rows($this->request,$this->filters);
+    expect($rows->has('1:1:1'))->toBe(!$excluded);
+    $october=app(StatisticsDetailWithdrawals::class)->rows($this->request,[...$this->filters,'month'=>'2026-10']);
+    expect($october['1:1:1']->cumulative_dropout)->toBe(1)
+        ->and(DB::table('tb_student_enrollment')->where('id',$source)->value('enrollment_status'))->toBe('withdrawn')
+        ->and(DB::table('tb_student_enrollment_history')->where('action_type','re_entry')->count())->toBe(1);
+})->with([
+    'approved withdrawal and same-year return'=>[true,1,'2026-11-01','active',true],
+    'imported withdrawal and same-year return'=>[false,1,'2026-11-01','active',true],
+    'return at another campus'=>[true,1,'2026-11-18','active',true],
+    'future return'=>[true,1,'2026-11-19','active',false],
+    'return in another year'=>[true,2,'2026-11-01','active',false],
+    'cancelled return'=>[true,1,'2026-11-01','cancelled',false],
+]);
+
 it('includes imported enrollment withdrawals from September through today with monthly counts per campus',function(){
     ($this->enrollment)(1,'2026-09-01');($this->enrollment)(2,'2026-10-31');($this->enrollment)(3,'2026-11-18');
     ($this->enrollment)(4,'2026-08-31');($this->enrollment)(5,'2026-11-19');($this->enrollment)(6,null);

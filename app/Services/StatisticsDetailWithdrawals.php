@@ -17,9 +17,11 @@ class StatisticsDetailWithdrawals
         $start = $month->copy()->month(9)->startOfMonth();
         if ($month->month < 9) $start->subYear();
         $history = DB::table('tb_student_enrollment_history as h')
+            ->join('tb_student_enrollment as source_placement','source_placement.id','=','h.enrollment_id')
             ->where('h.action_type', 'withdrawal')->where('h.withdrawal_status', 'approved')
             ->where('h.enrollment_status', 'withdrawn')
             ->select('h.student_id', 'h.academic_year_id', 'h.campus_id', 'h.grade_id', 'h.class_id', 'h.session_id', 'h.effective_on as withdrawal_date');
+        app(StudentReentryPlacements::class)->excludeSuperseded($history,'source_placement',$cutoff);
         // Imported withdrawals have no approval workflow history. Their enrollment
         // end date is the withdrawal date; never substitute a creation timestamp.
         $imported = DB::table('tb_student_enrollment as e')->where('e.enrollment_status', 'withdrawn')
@@ -27,6 +29,7 @@ class StatisticsDetailWithdrawals
                 ->whereColumn('h.enrollment_id', 'e.id')->where('h.action_type', 'withdrawal')
                 ->where('h.withdrawal_status', 'approved')->where('h.enrollment_status', 'withdrawn'))
             ->select('e.student_id', 'e.academic_year_id', 'e.campus_id', 'e.grade_id', 'e.class_id', 'e.session_id', 'e.ended_on as withdrawal_date');
+        app(StudentReentryPlacements::class)->excludeSuperseded($imported,'e',$cutoff);
         $events = DB::query()->fromSub($history->unionAll($imported), 'w')
             ->join('tb_academic_year as y', 'y.id', '=', 'w.academic_year_id')
             ->join('tb_school_info as c', 'c.id', '=', 'w.campus_id')
