@@ -127,8 +127,25 @@ function initializeDiscipline() {
             for(const name of ['level_ids[]','requires_approval','requires_document'])form.elements[name].closest('.sd-field').hidden=!consequence;
             form.elements.parent_id.closest('.sd-field').hidden=!issue;form.elements.parent_id.dataset.disciplineRequired=String(issue);
             form.elements.description.required=consequence&&form.elements.active.value==='1';
+            const status=form.querySelector('[data-policy-form-status]'),active=form.elements.active.value==='1';
+            status.classList.toggle('is-active',active);status.setAttribute('aria-pressed',String(active));status.querySelector('.status-toggle-label').textContent=active?'ON':'OFF';
             form.querySelectorAll('select').forEach(select=>combos.get(select)?.sync());form.querySelectorAll('.sd-field').forEach(sync);
         };
+        form?.querySelector('[data-policy-form-status]').addEventListener('click',()=>{
+            form.elements.active.value=form.elements.active.value==='1'?'0':'1';refresh();
+        });
+        policy.querySelectorAll('[data-policy-status]').forEach(button=>button.addEventListener('click',async()=>{
+            if(button.disabled)return;button.disabled=true;button.setAttribute('aria-busy','true');
+            try{
+                const response=await fetch(policy.dataset.policyStatusUrl,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:JSON.stringify({program:policy.dataset.policyProgram,campus_id:policy.dataset.policyCampus,option_id:button.dataset.optionId,version:button.dataset.version,active:button.dataset.status==='1'?0:1})});
+                const result=await response.json();
+                if(!response.ok||result.status!=='success')throw new Error(result.message||'Unable to update status.');
+                const active=Boolean(result.active);button.dataset.status=active?'1':'0';button.dataset.version=String(result.version);button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',`Set ${button.dataset.optionName} status ${active?'inactive':'active'}`);button.querySelector('.status-toggle-label').textContent=active?'ON':'OFF';
+                const edit=button.closest('tr').querySelector('[data-policy-edit]');
+                if(edit){const option=JSON.parse(edit.dataset.option);option.active=active?1:0;option.version=result.version;edit.dataset.option=JSON.stringify(option);}
+            }catch(error){showError('Status update failed',error.message||'Unable to update status.');}
+            finally{button.disabled=false;button.removeAttribute('aria-busy');}
+        }));
         policy.querySelectorAll('[data-policy-edit]').forEach(button=>button.addEventListener('click',()=>{
             const option=JSON.parse(button.dataset.option);form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;form.elements.option_id.value=option.id;form.elements.version.value=option.version;
             for(const name of ['kind','code','name_en','name_kh','description','parent_id','sort_order','active','requires_approval','requires_document'])if(form.elements[name])form.elements[name].value=option[name]??'';

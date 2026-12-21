@@ -55,6 +55,8 @@ Settings & Availability uses a left-hand tab panel with the selected form on the
 
 On a policy tab, select **Add New** to open a blank popup for that setting type. **Edit** opens the existing option in the same popup. The form shows category and consequence fields only when relevant. Cancel or Escape closes it; validation errors reopen the popup with the submitted values. These controls require the existing Central policy permission.
 
+Status uses the same ON/OFF switch styling as Grade Settings. In the list, a click saves immediately and temporarily disables the switch while saving; failed saves keep the previous state. In Add/Edit, the switch changes the form value and saves with the form. Status changes require Central policy permission, check the current configuration version, and are recorded in the audit trail. Unconfigured consequences cannot be activated.
+
 Student lookup searches current/non-deleted active or completed enrollment records and shows academic year/term/class so staff can select the correct placement. Case and appointment student information is snapshotted; subsequent enrollment changes do not erase historical records.
 
 ## Verification

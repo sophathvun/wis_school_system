@@ -379,6 +379,22 @@ it('seeds seven disabled consequence codes and keeps school-wide policy editing 
     expect(fn()=>$policy->saveOption(supportRequest($user,array_replace($data,['version'=>2])),'wis',1))->toThrow(HttpException::class);
 });
 
+it('toggles discipline policy status with Central permission version checks and activation validation',function(){
+    $service=app(App\Services\StudentDiscipline::class);$category=$service->options('wis')->firstWhere('code','ACADEMIC');
+    $data=['option_id'=>$category->id,'version'=>1,'active'=>0];
+    $user=supportUser(['view','settings','policy']);
+    expect(fn()=>$service->setStatus(supportRequest($user,$data),'wis',1))->toThrow(HttpException::class);
+    $result=$service->setStatus(supportRequest($this->admin,$data),'wis',1);
+    expect($result->active)->toBeFalse()->and($result->version)->toBe(2);
+    expect(fn()=>$service->setStatus(supportRequest($this->admin,$data),'wis',1))->toThrow(HttpException::class);
+    expect(fn()=>$service->setStatus(supportRequest($this->admin,$data),'gep',1))->toThrow(HttpException::class);
+    $result=$service->setStatus(supportRequest($this->admin,array_replace($data,['version'=>2,'active'=>1])),'wis',1);
+    expect($result->active)->toBeTrue()->and($result->version)->toBe(3);
+    $code=$service->options('wis')->firstWhere('code','DO-01');
+    expect(fn()=>$service->setStatus(supportRequest($this->admin,['option_id'=>$code->id,'version'=>1,'active'=>1]),'wis',1))->toThrow(HttpException::class);
+    expect(DB::table('student_support_events')->where('action','policy.status-changed')->count())->toBe(2);
+});
+
 it('records multiple meetings on one case and counts cases students and applied consequences independently',function(){
     $case=supportCase(['kind'=>'discipline','student_gender'=>'Male']);$service=app(App\Services\StudentDiscipline::class);$code=enabledDisciplineConsequence();
     $level=$service->options('wis')->firstWhere('code','LEVEL-1');

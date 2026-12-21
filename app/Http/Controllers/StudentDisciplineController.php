@@ -20,6 +20,12 @@ class StudentDisciplineController
         $program=$support->program($r);$r->validate(['campus_id'=>'required|integer']);$campus=$r->integer('campus_id');
         $this->save(fn()=>$discipline->saveOption($r,$program,$campus));return back()->with('success','Discipline configuration saved. Existing decisions retain their original labels and requirements.');
     }
+    public function status(Request $r,StudentSupport $support,StudentDiscipline $discipline)
+    {
+        $program=$support->program($r);$r->validate(['campus_id'=>'required|integer']);
+        $option=$discipline->setStatus($r,$program,$r->integer('campus_id'));
+        return response()->json(['status'=>'success','active'=>$option->active,'version'=>$option->version])->header('Cache-Control','private, no-store');
+    }
     public function record(Request $r,StudentSupportCase $case,StudentDiscipline $discipline)
     {
         $this->save(fn()=>$discipline->record($r,$case));return redirect()->route('student-discipline.cases.show',['case'=>$case->id,'tab'=>'meetings'])->with('success','Meeting recorded. A consequence requiring approval is pending until reviewed.');

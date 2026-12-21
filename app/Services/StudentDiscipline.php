@@ -61,6 +61,21 @@ class StudentDiscipline
             DB::table('student_support_events')->insert(['program'=>$program,'campus_id'=>$campus,'user_id'=>$r->user()->id,'action'=>'policy.updated','metadata'=>json_encode(['code'=>$d['code'],'before'=>$old,'after'=>$values]),'created_at'=>now(),'updated_at'=>now()]);
         });
     }
+    public function setStatus(Request $r,string $program,int $campus): object
+    {
+        abort_unless($this->central($r->user())&&Access::allows($r->user(),'policy',$campus),403);
+        $d=$r->validate(['option_id'=>'required|integer','version'=>'required|integer','active'=>'required|boolean']);
+        return DB::transaction(function()use($r,$program,$campus,$d){
+            $row=DB::table('student_support_discipline_options')->where('program',$program)->where('id',$d['option_id'])->lockForUpdate()->first();
+            abort_unless($row,404);
+            abort_unless((int)$row->version===(int)$d['version'],409,'Configuration changed. Reload before changing its status.');
+            if($row->kind==='consequence'&&$d['active'])abort_unless(filled($row->description)&&$row->name_en!==$row->code,422,'Set the official consequence name and description before enabling it.');
+            $values=['active'=>(bool)$d['active'],'version'=>$row->version+1,'updated_at'=>now()];
+            DB::table('student_support_discipline_options')->where('id',$row->id)->update($values);
+            DB::table('student_support_events')->insert(['program'=>$program,'campus_id'=>$campus,'user_id'=>$r->user()->id,'action'=>'policy.status-changed','metadata'=>json_encode(['code'=>$row->code,'before'=>$row,'after'=>$values]),'created_at'=>now(),'updated_at'=>now()]);
+            return (object)['id'=>$row->id,'active'=>$values['active'],'version'=>$values['version']];
+        });
+    }
     public function option(string $program,$id,string $kind,bool $active=true): object
     {
         $row=DB::table('student_support_discipline_options')->where('program',$program)->where('kind',$kind)->where('id',$id)->when($active,fn($q)=>$q->where('active',true))->first();
