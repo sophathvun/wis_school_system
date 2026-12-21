@@ -3139,3 +3139,53 @@ it('shows one current term enrollment after reentry and prevents payment edits o
     expect($november['grand']['cumulative'])->toBe(1)->and($december['grand']['total'])->toBe(1)
         ->and($december['grand']['cumulative'])->toBe(0)->and($december['grand']['paid'])->toBe(1);
 });
+
+function gepBlankWithdrawalPair($controller,$request,$payload): array
+{
+    $controller->save($request($payload));$original=GepEnrollment::first();
+    $original->update(['enrollment_status'=>'withdrawn','active_slot'=>null,'withdrawn_on'=>'2026-11-27','withdrawal_reason'=>'Grade 12 exam']);
+    $snapshot=[...$original->getAttributes(),'withdrawal_status'=>'approved','requested_by'=>'Parent'];
+    $event=DB::table('tb_gep_enrollment_history')->insertGetId(['enrollment_id'=>$original->id,'action'=>'withdrawn','after_values'=>json_encode($snapshot),'changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    $original->delete();$duplicate=$original->replicate();$duplicate->forceFill(['deleted_at'=>null,'withdrawn_on'=>null,'withdrawal_reason'=>null,'withdrawal_notes'=>null]);$duplicate->save();
+    return [$original,$duplicate,$event,json_encode($snapshot)];
+}
+
+it('previews and removes a blank duplicate withdrawal while retaining one dated enrollment and one report withdrawal',function(){
+    Illuminate\Support\Facades\Storage::fake('local');
+    [$original,$duplicate,$event,$snapshot]=gepBlankWithdrawalPair($this->controller,$this->request,$this->payload);
+    $student=$original->gepStudent->student_identifier;$cleanup=app(App\Services\GepDuplicateWithdrawalCleanup::class);
+    $preview=$cleanup->run($duplicate->id,$original->id,$student);
+    expect($preview['restore'])->toBeTrue()->and(GepEnrollment::find($duplicate->id))->not->toBeNull()->and($original->fresh()->trashed())->toBeTrue();
+    $result=$cleanup->run($duplicate->id,$original->id,$student,true,$this->user);
+    expect(GepEnrollment::find($duplicate->id))->toBeNull()->and(GepEnrollment::find($original->id)->withdrawn_on->toDateString())->toBe('2026-11-27')
+        ->and(GepEnrollment::withoutSupersededWithdrawals()->where('enrollment_status','withdrawn')->count())->toBe(1)
+        ->and(DB::table('tb_gep_enrollment_history')->where('id',$event)->value('after_values'))->toBe($snapshot);
+    Illuminate\Support\Facades\Storage::disk('local')->assertExists($result['backup']);
+    $data=app(App\Http\Controllers\GepWithdrawalReportController::class)->payload(($this->request)(['term_assignment_id'=>1,'campus_id'=>1],'GET'),true);
+    expect($data['total'])->toBe(1)->and($data['withdrawals']->first()->effective_on->toDateString())->toBe('2026-11-27');
+    $detail=app(App\Http\Controllers\GepStudentStatisticsDetailController::class)->payload(($this->request)(['term_assignment_id'=>1,'campus_id'=>1,'month'=>'2026-11'],'GET'),false,true);
+    expect($detail['undatedWithdrawals'])->toBe(0)->and($detail['dropRecords']->count())->toBe(1);
+    expect(fn()=>$cleanup->run($duplicate->id,$original->id,$student,true,$this->user))->toThrow(RuntimeException::class);
+});
+
+it('blocks duplicate withdrawal cleanup when records differ or carry activity',function(string $blocker){
+    [$original,$duplicate]=gepBlankWithdrawalPair($this->controller,$this->request,$this->payload);
+    if($blocker==='payment')DB::table('tb_gep_enrollment')->where('id',$duplicate->id)->update(['payment_status'=>'paid']);
+    elseif($blocker==='placement')DB::table('tb_gep_enrollment')->where('id',$duplicate->id)->update(['campus_id'=>2]);
+    elseif($blocker==='details')DB::table('tb_gep_enrollment')->where('id',$duplicate->id)->update(['withdrawal_notes'=>'Staff note']);
+    elseif($blocker==='attendance'){
+        Schema::create('tb_gep_cleanup_dependency',function(Blueprint $t){$t->id();$t->integer('enrollment_id');});
+        DB::table('tb_gep_cleanup_dependency')->insert(['enrollment_id'=>$duplicate->id]);
+    }else DB::table('tb_gep_enrollment_history')->insert(['enrollment_id'=>$duplicate->id,'action'=>'payment_updated','changed_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    expect(fn()=>app(App\Services\GepDuplicateWithdrawalCleanup::class)->run($duplicate->id,$original->id,$original->gepStudent->student_identifier,true,$this->user))->toThrow(RuntimeException::class);
+    expect(GepEnrollment::find($duplicate->id))->not->toBeNull()->and($original->fresh()->trashed())->toBeTrue();
+})->with(['payment','placement','details','attendance','history']);
+
+it('requires the expected student identifier and campus deletion permission for withdrawal cleanup',function(){
+    [$original,$duplicate]=gepBlankWithdrawalPair($this->controller,$this->request,$this->payload);
+    $cleanup=app(App\Services\GepDuplicateWithdrawalCleanup::class);
+    expect(fn()=>$cleanup->run($duplicate->id,$original->id,'WRONG-STUDENT',true,$this->user))->toThrow(RuntimeException::class);
+    ($this->campusUser)(['gep-students.enrollment.delete']);
+    expect(fn()=>$cleanup->run($duplicate->id,$original->id,$original->gepStudent->student_identifier,true,$this->user))->toThrow(RuntimeException::class);
+    expect(GepEnrollment::find($duplicate->id))->not->toBeNull()->and($original->fresh()->trashed())->toBeTrue();
+});
