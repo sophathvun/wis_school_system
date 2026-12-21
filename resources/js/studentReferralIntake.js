@@ -24,9 +24,11 @@ export function setupReferralIntake(root,combos,sync) {
     const refresh=()=>{
         [...issue.options].forEach(option=>{option.disabled=option.hidden=option.dataset.parent!==category.value;if(option.disabled)option.selected=false;});combos.get(issue).sync();sync(issue.closest('.sd-field'));
         const discipline=selected('kind').value==='discipline';
-        [...consequence.options].forEach(option=>{const levels=JSON.parse(option.dataset.levels||'[]');option.disabled=option.hidden=Boolean(option.value)&&(!discipline||!level.value||(levels.length&&!levels.includes(Number(level.value))));if(option.disabled)option.selected=false;});
+        [...consequence.options].forEach(option=>{const levels=JSON.parse(option.dataset.levels||'[]');option.disabled=option.hidden=Boolean(option.value)&&(!discipline||(level.value&&levels.length&&!levels.includes(Number(level.value))));if(option.disabled)option.selected=false;});
         combos.get(consequence).sync();sync(consequence.closest('.sd-field'));
-        const option=consequence.selectedOptions[0];form.querySelector('[data-referral-consequence]').textContent=consequence.value?`${option.dataset.description} This consequence is a proposal and requires review. ${option.dataset.document==='1'?'A supporting document is required.':''}`:'Consequences are proposals and are not applied automatically.';
+        const option=consequence.selectedOptions[0],available=[...consequence.options].some(item=>item.value&&!item.disabled);
+        const hint=!discipline?'Consequences are available for discipline cases.':!available?'No active consequences match this level. Check Consequence Settings.':'Select an issue level for the proposed consequence. Consequences are not applied automatically.';
+        form.querySelector('[data-referral-consequence]').textContent=consequence.value?`${option.dataset.description||''} This consequence is a proposal and requires review. ${!level.value?'Select an issue level. ':''}${option.dataset.document==='1'?'A supporting document is required.':''}`:hint;
         const guardian=[...selected('meeting_with[]').selectedOptions].some(o=>o.value==='guardian');
         form.querySelectorAll('[data-referral-guardian]').forEach(field=>{field.hidden=!guardian;field.querySelector('input').required=guardian;});
         const manager=form.querySelector(`[data-referral-manage-${selected('kind').value}]`).value==='1';
@@ -67,6 +69,7 @@ export function setupReferralIntake(root,combos,sync) {
         html.value=editor.innerHTML;
         if(!profileReady||!selected('enrollment_id').value){event.preventDefault();showError('Select a student','Choose a student and wait for their information card to load.');return;}
         if(!editor.textContent.trim()||editor.textContent.length>8000){event.preventDefault();showError('Issue description','Enter an issue description of up to 8,000 characters.');editor.focus();return;}
+        if(consequence.value&&!level.value){event.preventDefault();showError('Issue level required','Select an issue level for the proposed consequence.');combos.get(level).toggle.focus();return;}
         if(consequence.value&&consequence.selectedOptions[0].dataset.document==='1'&&!files.length&&!images.length){event.preventDefault();showError('Supporting document required','Attach a supporting image or PDF for this consequence.');}
     });
     window.addEventListener('pagehide',()=>objectUrls.forEach(url=>URL.revokeObjectURL(url)),{once:true});

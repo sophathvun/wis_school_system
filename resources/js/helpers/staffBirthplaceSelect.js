@@ -70,7 +70,7 @@ export function setupStaffLocationSelect(form, select, kind) {
                 button.disabled = option.dataset.locked === 'true';
             }
             if (option.dataset.en || option.dataset.kh) button.appendChild(textFor(option));
-            else button.textContent = option.textContent || `Clear ${locationLabel}`;
+            else button.appendChild(document.createTextNode(option.textContent || `Clear ${locationLabel}`));
             if (multiple && option.dataset.locked === 'true') {
                 const badge = document.createElement('small');
                 badge.className = 'badge bg-primary-lt ms-auto';
