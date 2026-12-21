@@ -16,12 +16,14 @@ class StatisticsListTemplate
     public array $sheets = [];
     private array $strings = [];
     private array $paths = [];
+    private DOMDocument $styles;
 
     public function __construct(string $template, public string $path)
     {
         if (!copy($template, $path)) throw new RuntimeException('Unable to copy the statistics template.');
         $this->zip = new ZipArchive;
         if ($this->zip->open($path) !== true) throw new RuntimeException('Unable to open the statistics template.');
+        $this->styles = self::xml($this->zip->getFromName('xl/styles.xml'));
         $shared = $this->zip->getFromName('xl/sharedStrings.xml');
         if ($shared !== false) {
             $doc = self::xml($shared);
@@ -94,7 +96,7 @@ class StatisticsListTemplate
     /** Replace template warning-red value fonts without changing white total/header text. */
     public function standardValueColors(string $sheet, array $columns): void
     {
-        $styles = self::xml($this->zip->getFromName('xl/styles.xml'));
+        $styles = $this->styles;
         $fonts = $styles->getElementsByTagName('fonts')->item(0);
         $formats = $styles->getElementsByTagName('cellXfs')->item(0);
         $mapped = [];
@@ -121,7 +123,6 @@ class StatisticsListTemplate
         }
         $fonts->setAttribute('count', (string) $fonts->getElementsByTagName('font')->length);
         $formats->setAttribute('count', (string) $formats->getElementsByTagName('xf')->length);
-        $this->zip->addFromString('xl/styles.xml', $styles->saveXML());
     }
 
     private function expandSharedFormulas(DOMDocument $doc): void
@@ -164,7 +165,7 @@ class StatisticsListTemplate
     {
         $cell = $this->cell($sheet, $address);
         if (!$cell) throw new RuntimeException('Unable to find the report title cell.');
-        $styles = self::xml($this->zip->getFromName('xl/styles.xml'));
+        $styles = $this->styles;
         $fonts = $styles->getElementsByTagName('fonts')->item(0);
         $formats = $styles->getElementsByTagName('cellXfs')->item(0);
         $format = $formats->getElementsByTagName('xf')->item((int) $cell->getAttribute('s'))->cloneNode(true);
@@ -178,7 +179,6 @@ class StatisticsListTemplate
         $fonts->appendChild($font); $formats->appendChild($format);
         $fonts->setAttribute('count', (string) $fonts->getElementsByTagName('font')->length);
         $formats->setAttribute('count', (string) $formats->getElementsByTagName('xf')->length);
-        $this->zip->addFromString('xl/styles.xml', $styles->saveXML());
     }
 
     public function cell(string $sheet, string $address): ?DOMElement
@@ -313,6 +313,9 @@ class StatisticsListTemplate
 
     public function finish(array $printEnds, string $activeSheet, ?string $newSheetName = null): string
     {
+        // Keep all style edits in memory until serialization. Some libzip builds
+        // return false when reading an entry replaced by addFromString before close().
+        $this->zip->addFromString('xl/styles.xml', $this->styles->saveXML());
         foreach ($this->sheets as $name => $doc) {
             foreach ($doc->getElementsByTagName('c') as $cell) {
                 if ($cell->getAttribute('t') === 's') self::write($cell, $this->strings[(int) $cell->getElementsByTagName('v')->item(0)?->textContent] ?? '');

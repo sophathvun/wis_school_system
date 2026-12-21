@@ -4,6 +4,53 @@ use App\Models\{AcademicYear, SchoolInfo, Student, StudentEnrollment, Grade, Sch
 use App\Services\StatisticsListWorkbook;
 use App\Support\StatisticsListTemplate;
 
+/** Emulate libzip builds that cannot read a pending replacement until close(). */
+class StatisticsPendingEntryZip extends ZipArchive
+{
+    private array $pending = [];
+    public function addFromString(string $name, string $content, int $flags = ZipArchive::FL_OVERWRITE): bool
+    {
+        $result = parent::addFromString($name, $content, $flags);
+        if ($result) $this->pending[$name] = true;
+        return $result;
+    }
+    public function getFromName(string $name, int $len = 0, int $flags = 0): string|false
+    {
+        return isset($this->pending[$name]) ? false : parent::getFromName($name, $len, $flags);
+    }
+    public function close(): bool
+    {
+        $result = parent::close();
+        if ($result) $this->pending = [];
+        return $result;
+    }
+}
+
+it('combines report color and title edits on libzip builds that cannot read pending entries', function () {
+    $path = tempnam(sys_get_temp_dir(), 'statistics-libzip-');
+    $book = new StatisticsListTemplate(resource_path('report-templates/statistics-list/campus.xlsx'), $path);
+    $book->zip->close();
+    $book->zip = new StatisticsPendingEntryZip;
+    $book->zip->open($path);
+    try {
+        $book->removeFooterPictures();
+        $book->standardValueColors('STATISTICS', ['D', 'E', 'F', 'G', 'H', 'I', 'N', 'O']);
+        $book->setFontSize('STATISTICS', 'D8', 18);
+        $book->setFontSize('STATISTICS', 'D8', 18);
+        $book->finish([], 'STATISTICS');
+        $zip = new ZipArchive; $zip->open($path);
+        $sheet = statisticsWorkbookXml($zip, 'xl/worksheets/sheet1.xml');
+        $xp = new DOMXPath($sheet); $xp->registerNamespace('s', StatisticsListTemplate::NS);
+        $styles = statisticsWorkbookXml($zip, 'xl/styles.xml');
+        $formats = $styles->getElementsByTagName('cellXfs')->item(0)->getElementsByTagName('xf');
+        $fonts = $styles->getElementsByTagName('fonts')->item(0)->getElementsByTagName('font');
+        $fontFor = fn($address) => $fonts->item((int) $formats->item((int) $xp->evaluate('string(//s:c[@r="'.$address.'"]/@s)'))->getAttribute('fontId'));
+        expect($fontFor('D8')->getElementsByTagName('sz')->item(0)->getAttribute('val'))->toBe('18');
+        foreach (['F11', 'N11', 'O11'] as $address) expect($fontFor($address)->getElementsByTagName('color')->item(0)->getAttribute('theme'))->toBe('1');
+        $zip->close();
+    } finally { unlink($path); }
+});
+
 function statisticsWorkbookFixture(int $classes = 2): array
 {
     $campus = new SchoolInfo(['campus_name_en' => 'SSK']); $campus->id = 2;
