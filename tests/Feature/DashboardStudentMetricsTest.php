@@ -200,3 +200,21 @@ it('includes completed and graduated student tracks while separating withdrawals
         ->and($chart['Total'])->toMatchArray(['value'=>2, 'secondary_value'=>1])
         ->and($scope->count())->toBe(5);
 });
+
+it('labels the academic track chart with grades and academic year within its selected scope', function () {
+    Schema::table('tb_student_enrollment', function (Blueprint $t) { $t->integer('grade_id')->nullable(); $t->integer('academic_track_id')->nullable(); });
+    Schema::create('tb_grade', function (Blueprint $t) { $t->id(); $t->string('grade'); $t->string('grade_short_name'); $t->integer('grade_order'); $t->softDeletes(); });
+    Schema::create('tb_academic_year', function (Blueprint $t) { $t->id(); $t->string('academic_year'); $t->softDeletes(); });
+    Schema::create('tb_academic_track', function (Blueprint $t) { $t->id(); });
+    DB::table('tb_academic_year')->insert(['id'=>10,'academic_year'=>'2026-2027']);
+    DB::table('tb_grade')->insert([['id'=>1,'grade'=>'Grade 11','grade_short_name'=>'11','grade_order'=>11],['id'=>2,'grade'=>'Grade 12','grade_short_name'=>'12','grade_order'=>12]]);
+    DB::table('tb_student')->insert(['id'=>1]);DB::table('tb_academic_track')->insert(['id'=>1]);
+    $base=['student_id'=>1,'campus_id'=>1,'academic_year_id'=>10,'grade_id'=>2,'academic_track_id'=>1,'enrollment_status'=>'active'];
+    foreach([[],['grade_id'=>1,'campus_id'=>2],['grade_id'=>1,'enrollment_status'=>'withdrawn'],['grade_id'=>1,'academic_year_id'=>11],['grade_id'=>1,'academic_track_id'=>null]] as $changes)DB::table('tb_student_enrollment')->insert(array_replace($base,$changes));
+    $scope=StudentEnrollment::where('academic_year_id',10)->where('campus_id',1);
+    $method=new ReflectionMethod(DashboardController::class,'studentsByTrackSubtitle');
+    expect($method->invoke(new DashboardController(),$scope,10))->toBe('Grade 12 | Academic Year: 2026-2027');
+    DB::table('tb_student_enrollment')->insert(array_replace($base,['grade_id'=>1]));
+    expect($method->invoke(new DashboardController(),$scope,10))->toBe('Grade 11, Grade 12 | Academic Year: 2026-2027');
+    expect($method->invoke(new DashboardController(),StudentEnrollment::where('campus_id',999),10))->toBe('No grades with track data | Academic Year: 2026-2027');
+});

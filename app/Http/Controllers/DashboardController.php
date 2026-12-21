@@ -363,7 +363,7 @@ class DashboardController
             ],
             'students_by_track' => [
                 'value' => number_format(collect($studentsByTrackChart)->where('label', 'Total')->first()['value'] ?? 0),
-                'subtitle' => 'Students by academic track',
+                'subtitle' => $this->studentsByTrackSubtitle($enrollmentScope, $academicYearId),
                 'chart' => $studentsByTrackChart,
                 'url' => route('studentEnrollment.index', $studentFilters),
             ],
@@ -529,6 +529,23 @@ class DashboardController
         ]);
 
         return $rows->all();
+    }
+
+    private function studentsByTrackSubtitle($enrollmentScope, ?int $academicYearId): string
+    {
+        $gradeIds = (clone $enrollmentScope)
+            ->where('tb_student_enrollment.enrollment_status', '!=', 'withdrawn')
+            ->join('tb_student', 'tb_student.id', '=', 'tb_student_enrollment.student_id')
+            ->join('tb_academic_track', 'tb_academic_track.id', '=', 'tb_student_enrollment.academic_track_id')
+            ->select('tb_student_enrollment.grade_id');
+        $grades = Grade::whereIn('id', $gradeIds)->orderBy('grade_order')->get()
+            ->map(function ($grade) {
+                $label = trim($grade->grade_short_name ?: $grade->grade);
+                return preg_match('/^grade\b/i', $label) ? $label : 'Grade '.$label;
+            })->unique()->implode(', ');
+        $year = $academicYearId ? AcademicYear::find($academicYearId)?->academic_year : null;
+
+        return ($grades ?: 'No grades with track data').' | Academic Year: '.($year ?: 'All academic years');
     }
 
     private function studentsByTrackChart($enrollmentScope): array
