@@ -49,7 +49,6 @@ class StudentDiscipline
             abort_if(DB::table('student_support_discipline_options')->where('program',$program)->where('code',$d['code'])->when($old,fn($q)=>$q->where('id','!=',$old->id))->exists(),422,'This code is already in use.');
             if($d['kind']==='issue')$this->option($program,$d['parent_id']??null,'category',false);
             if($d['kind']==='consequence'){
-                if($d['active'])abort_unless(filled($d['description']??null)&&$d['name_en']!==$d['code'],422,'Set the official consequence name and description before enabling it.');
                 foreach($d['level_ids']??[] as $id)$this->option($program,$id,'level',false);
             }
             $values=collect($d)->except(['option_id','version','level_ids'])->all();
@@ -69,7 +68,6 @@ class StudentDiscipline
             $row=DB::table('student_support_discipline_options')->where('program',$program)->where('id',$d['option_id'])->lockForUpdate()->first();
             abort_unless($row,404);
             abort_unless((int)$row->version===(int)$d['version'],409,'Configuration changed. Reload before changing its status.');
-            if($row->kind==='consequence'&&$d['active'])abort_unless(filled($row->description)&&$row->name_en!==$row->code,422,'Set the official consequence name and description before enabling it.');
             $values=['active'=>(bool)$d['active'],'version'=>$row->version+1,'updated_at'=>now()];
             DB::table('student_support_discipline_options')->where('id',$row->id)->update($values);
             DB::table('student_support_events')->insert(['program'=>$program,'campus_id'=>$campus,'user_id'=>$r->user()->id,'action'=>'policy.status-changed','metadata'=>json_encode(['code'=>$row->code,'before'=>$row,'after'=>$values]),'created_at'=>now(),'updated_at'=>now()]);

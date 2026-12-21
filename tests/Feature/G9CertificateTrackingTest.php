@@ -372,7 +372,7 @@ it('filters seat choices by room and applies seat selection to tracking totals a
     expect($this->controller->data(g12Request($this->admin,$filters),$this->tracking)->getData(true)['records']['total'])->toBe(0);
 });
 
-it('views and filters tracking across campuses but scopes documents and mutations to permitted campuses',function(){
+it('views tracking and authorized documents across campuses but scopes mutations to permitted campuses',function(){
     $local=g9TrackedCandidate('local');$private=g9TrackedCandidate('private',['exam_center'=>'Private Center'],['campus_id'=>2]);
     $this->tracking->save($this->admin,$private,g9TrackingInput(['number'=>'G926-PRIVATE']),['provisional'=>g9TrackingUpload()]);
     $user=g9TrackingUser(['view','certificates']);
@@ -388,6 +388,7 @@ it('views and filters tracking across campuses but scopes documents and mutation
     $filtered=$this->controller->data(g12Request($user,['academic_year'=>1,'campus'=>2]),$this->tracking)->getData(true);
     expect($filtered['records']['total'])->toBe(1)->and($filtered['records']['data'][0]['id'])->toBe($private->id)
         ->and($filtered['records']['data'][0]['can_manage'])->toBeFalse();
+    expect($filtered['records']['data'][0]['can_view_documents'])->toBeTrue()->and($filtered['records']['data'][0]['documents'])->toHaveKey('provisional');
     expect(Access::parent('certificates-manage'))->toBe('certificates');
 });
 
@@ -420,4 +421,30 @@ it('uses an existing signed copy for automatic receipt but still rejects receipt
     expect(fn()=>$this->tracking->save($this->admin,$candidate,g9TrackingInput(['received_date'=>'2026-09-30','recipient'=>'Student','version'=>1]),[]))->toThrow(ValidationException::class);
     $this->tracking->save($this->admin,$candidate,g9TrackingInput(['received_date'=>'2026-10-03','recipient'=>'Student','version'=>1]),[]);
     expect(G9ExamCertificateTracking::sole()->status)->toBe('received');
+});
+
+
+it('lets campus document viewers open uploaded images and PDFs at own and other campuses while respecting denied access',function(){
+    $local=g9TrackedCandidate('document-local');$other=g9TrackedCandidate('document-other',[],['campus_id'=>2]);$stored=[];
+    foreach([$local,$other] as $candidate){
+        $this->tracking->store($candidate,$this->admin,'provisional',UploadedFile::fake()->createWithContent('certificate.jpg',g12PhotoBytes()),$stored);
+        $this->tracking->store($candidate,$this->admin,'receipt',g9TrackingUpload(),$stored);
+    }
+    $user=g9TrackingUser(['view','certificates','certificates-documents-view']);
+    foreach([$local,$other] as $candidate){
+        $record=$this->controller->show(g12Request($user),$candidate,$this->tracking)->getData(true);
+        expect($record['can_view_documents'])->toBeTrue()->and($record['can_manage'])->toBeFalse()->and($record['documents'])->toHaveKeys(['provisional','receipt']);
+        foreach($candidate->certificateFiles as $file){
+            foreach([[],['download'=>1],...($file->mime==='image/webp'?[['thumbnail'=>1],['jpg'=>1,'inline'=>1]]:[])] as $parameters){
+                $response=$this->controller->file(g12Request($user,$parameters),$file,$this->tracking);
+                expect($response->getStatusCode())->toBe(200)->and($response->headers->get('Cache-Control'))->toContain('private','no-store');
+            }
+        }
+    }
+    DB::table('access_user_permission_overrides')->where('user_id',$user->id)->where('permission_id',DB::table('access_permissions')->where('code','g9-national-exams.certificates-documents-view')->value('id'))->update(['allowed'=>false]);
+    foreach([$local,$other] as $candidate){
+        $record=$this->controller->show(g12Request($user),$candidate,$this->tracking)->getData(true);
+        expect($record['documents'])->toBe([])->and($record['can_view_documents'])->toBeFalse();
+        expect(fn()=>$this->controller->file(g12Request($user),$candidate->certificateFiles->first(),$this->tracking))->toThrow(HttpException::class);
+    }
 });

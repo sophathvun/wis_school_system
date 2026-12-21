@@ -75,12 +75,27 @@ class StudentSupportController
     }
     public function students(Request $r)
     {
+        if($r->boolean('referral_lookup'))return response()->json(app(\App\Services\StudentReferralLookup::class)->load($r)['students'])->header('Cache-Control','private, no-store');
         [$program,$campus]=$this->context($r);$r->validate(['q'=>'required|string|min:2|max:100']);
         abort_unless(Access::allows($r->user(),'refer',$campus)||Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
         $term='%'.$r->input('q').'%';
         if($program==='wis')$rows=StudentEnrollment::with(['student','academicYear','schoolClass'])->where('status',1)->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->whereHas('student',fn($q)=>$q->where('student_id','like',$term)->orWhere('full_name_en','like',$term)->orWhere('full_name_kh','like',$term))->latest('id')->limit(20)->get()->map(fn($e)=>['id'=>$e->id,'label'=>$e->student->student_id.' | '.$e->student->full_name_en.' | '.$e->academicYear?->academic_year.' | '.$e->schoolClass?->class_name]);
         else $rows=GepEnrollment::with(['gepStudent.student','termAssignment.academicYear','schoolClass'])->where('campus_id',$campus)->whereIn('enrollment_status',['active','completed'])->whereHas('gepStudent',fn($q)=>$q->where('student_identifier','like',$term)->orWhere('profile->full_name_en','like',$term)->orWhereHas('student',fn($s)=>$s->where('student_id','like',$term)->orWhere('full_name_en','like',$term)))->latest('id')->limit(20)->get()->map(function($e)use($program,$campus){$s=$this->support->enrollment($program,$e->id,$campus);return ['id'=>$e->id,'label'=>$s['student_code'].' | '.$s['student_name'].' | '.$s['academic_label'].' | '.$s['class_label']];});
         return response()->json($rows)->header('Cache-Control','private, no-store');
+    }
+    public function referralFilters(Request $r)
+    {
+        return response()->json(app(\App\Services\StudentReferralLookup::class)->load($r))->header('Cache-Control','private, no-store');
+    }
+    public function referralStudent(Request $r)
+    {
+        return response()->json(app(\App\Services\StudentReferralLookup::class)->detail($r))->header('Cache-Control','private, no-store');
+    }
+    public function referralImage(Request $r,StudentSupportDocument $document)
+    {
+        $case=$document->supportCase;$this->support->caseAccess($r,$case);
+        abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id)&&$document->mime==='image/webp',403);
+        return response()->file(Storage::disk('local')->path($document->path),['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
     public function contacts(Request $r)
     {
@@ -98,9 +113,21 @@ class StudentSupportController
     public function createCase(Request $r)
     {
         [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'refer',$campus),403);
+        if($r->boolean('structured_referral')){
+            try{$case=app(\App\Services\StudentReferralIntake::class)->create($r,$program,$campus);}
+            catch(\Symfony\Component\HttpKernel\Exception\HttpException $error){if(!in_array($error->getStatusCode(),[409,422],true))throw $error;throw \Illuminate\Validation\ValidationException::withMessages(['referral'=>$error->getMessage()?:'Review the selected issue options.']);}
+            $message='Referral saved. Proposed consequences require review in Meetings & Decisions.';
+            if($case->referral_data['pdf_unchanged']??[])$message.=' Some PDFs were already optimized, signed, or could not be reduced by this server; their originals were retained.';
+            return redirect()->route('student-discipline.index',['section'=>$case->kind,'campus_id'=>$campus,'academic_year_id'=>$r->integer('academic_year_id')])->with('success',$message);
+        }
         $d=$r->validate(['enrollment_id'=>'required|integer','kind'=>'required|in:discipline,counselling','category'=>'required|string|max:100','title'=>'required|string|max:180','description'=>'required|string|max:8000','priority'=>'required|in:normal,high,urgent','occurred_on'=>'required|date_format:Y-m-d|before_or_equal:today']);
         $this->support->require(in_array($d['category'],$this->support->settings($program,$campus)['categories'],true),'category','Select a configured category.');
         $student=$this->support->enrollment($program,$d['enrollment_id'],$campus);
+        if($r->filled('academic_year_id')){
+            $r->validate(['academic_year_id'=>'integer|min:1']);
+            $placement=$program==='wis'?StudentEnrollment::whereKey($d['enrollment_id'])->where('academic_year_id',$r->integer('academic_year_id')):GepEnrollment::whereKey($d['enrollment_id'])->whereHas('termAssignment',fn($q)=>$q->where('academic_year_id',$r->integer('academic_year_id')));
+            $this->support->require($placement->exists(),'enrollment_id','Select a student in the chosen academic year.');
+        }
         $case=DB::transaction(function()use($r,$d,$program,$campus,$student){$case=StudentSupportCase::create([...$d,...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'status'=>'referred']);$this->support->audit($r,'referral.created',$case);return $case;});
         return redirect()->route('student-discipline.index',['section'=>'referrals','campus_id'=>$campus])->with('success','Referral submitted.');
     }

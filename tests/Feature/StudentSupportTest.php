@@ -14,6 +14,7 @@ beforeEach(function(){
     createG9ExamLanguageSchema($this);
     (require database_path('migrations/2026_12_18_000008_create_student_support_module.php'))->up();
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
+    (require database_path('migrations/2026_12_21_000003_add_student_referral_intake.php'))->up();
     ProgramWorkspace::registerMissing();
     Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
     Schema::create('hrm_staff',function(Blueprint $t){$t->id();foreach(['staff_code','name_en','name_kh','gender','photo_path','phone','work_email','email'] as $field)$t->string($field)->nullable();foreach(['position_id','department_id','primary_campus_id'] as $field)$t->integer($field)->nullable();$t->boolean('status')->default(true);$t->string('employment_status')->default('active');$t->softDeletes();});
@@ -45,6 +46,85 @@ function supportBooking(array $changes=[]): array
 {
     return array_replace(['program'=>'wis','campus_id'=>1,'enrollment_id'=>1,'host_id'=>1,'type'=>'counselling','title'=>'Student meeting','starts_at'=>'2026-12-21T09:00','ends_at'=>'2026-12-21T09:30','room'=>'Counselling Room','repeat_count'=>1,'reminder_minutes'=>60,'attendees'=>[['name'=>'Parent One','relationship'=>'mother','phone'=>'012345678']]],$changes);
 }
+
+function referralIntakeData(array $changes=[]): array
+{
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');
+    return array_replace(['program'=>'wis','structured_referral'=>1,'enrollment_id'=>1,'academic_year_id'=>1,'campus_id'=>1,'kind'=>'discipline','title'=>'Student support concern','occurred_on'=>'2026-12-18','priority'=>'normal',
+        'category_id'=>$options->firstWhere('code','ACADEMIC')->id,'specific_ids'=>[$options->firstWhere('code','ACADEMIC_1')->id],
+        'meeting_with'=>['student','mother'],'description_html'=>'<p style="text-align:center;color:#123456;font-size:18px">Observed concern</p>','intake_status'=>'referred'],$changes);
+}
+
+it('returns authorized referral student and parent information without exposing another campus',function(){
+    Schema::table('tb_family_member',fn(Blueprint $t)=>$t->string('phone')->nullable());
+    DB::table('tb_family_member')->insert(['id'=>9,'full_name_en'=>'Mother English','full_name_kh'=>'Mother Khmer','relationship_type'=>'mother','occupation_en'=>'Teacher','phone'=>'012345678']);
+    DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>9,'relationship_type'=>'mother']);
+    $lookup=app(App\Services\StudentReferralLookup::class);$user=supportUser(['view','referrals','refer']);
+    $data=$lookup->detail(supportRequest($user,['campus_id'=>1,'enrollment_id'=>1]));
+    expect($data['parents']['mother'])->toMatchArray(['name_en'=>'Mother English','occupation'=>'Teacher','phone'=>'012345678'])->and($data['student']['student_code'])->not->toBeEmpty();
+    expect(fn()=>$lookup->detail(supportRequest($user,['campus_id'=>2,'enrollment_id'=>2])))->toThrow(HttpException::class);
+});
+
+it('saves structured intake snapshots and sanitizes rich descriptions while keeping exported text plain',function(){
+    $service=app(App\Services\StudentReferralIntake::class);
+    $request=supportRequest($this->admin,referralIntakeData(['description_html'=>'<p style="text-align:center;color:#123456;font-size:18px" onclick="alert(1)">Observed concern</p><script>alert(2)</script><img src="https://example.com/tracker.png" onerror="alert(3)">','meeting_with'=>['guardian'],'guardian_name'=>'Guardian One','guardian_relationship'=>'Aunt','guardian_phone'=>'012345678']));
+    $case=$service->create($request,'wis',1);
+    expect($case->description)->toBe('Observed concern')->and($case->referral_data['description_html'])->toContain('text-align:center','color:#123456','font-size:18px')->not->toContain('onclick','script','tracker','onerror','alert')
+        ->and($case->referral_data['guardian']['relationship'])->toBe('Aunt')->and($case->status)->toBe('referred');
+    expect($this->supportController->show(supportRequest($this->admin),$case)->render())->toContain('Issue &amp; meeting details','Guardian One');
+});
+
+it('rejects guardian details missing incompatible issues and unauthorized initial case statuses',function(){
+    $service=app(App\Services\StudentReferralIntake::class);$options=app(App\Services\StudentDiscipline::class)->options('wis');
+    expect(fn()=>$service->create(supportRequest($this->admin,referralIntakeData(['meeting_with'=>['guardian']])),'wis',1))->toThrow(ValidationException::class);
+    expect(fn()=>$service->create(supportRequest($this->admin,referralIntakeData(['specific_ids'=>[$options->firstWhere('code','DEVICE_1')->id]])),'wis',1))->toThrow(ValidationException::class);
+    $user=supportUser(['view','refer','referrals']);
+    expect(fn()=>$service->create(supportRequest($user,referralIntakeData(['intake_status'=>'in_progress'])),'wis',1))->toThrow(HttpException::class);
+    expect(StudentSupportCase::count())->toBe(0);
+});
+
+it('stores referral images below 40 KB privately and keeps consequence proposals unapplied',function(){
+    Storage::fake('local');$service=app(App\Services\StudentReferralIntake::class);$options=app(App\Services\StudentDiscipline::class)->options('wis');$code=enabledDisciplineConsequence(true);
+    $r=supportRequest($this->admin,referralIntakeData(['level_id'=>$options->firstWhere('code','LEVEL-1')->id,'consequence_id'=>$code->id,'description_html'=>'<p>Observed concern</p><img data-image-index="0" src="blob:local">']));
+    expect(fn()=>$service->create($r,'wis',1))->toThrow(ValidationException::class);
+    $r=supportRequest($this->admin,referralIntakeData(['level_id'=>$options->firstWhere('code','LEVEL-1')->id,'consequence_id'=>$code->id,'description_html'=>'<p>Observed concern</p><img data-image-index="0" src="blob:local">']));
+    $r->files->set('editor_images',[\Illuminate\Http\UploadedFile::fake()->image('evidence.png',1000,800)]);
+    $case=$service->create($r,'wis',1);$document=$case->documents()->firstOrFail();
+    expect($document->mime)->toBe('image/webp')->and((int)$document->size)->toBeLessThan(40000)->and(Storage::disk('local')->exists($document->path))->toBeTrue()
+        ->and($case->referral_data['consequence_status'])->toBe('proposed')->and($case->referral_data['description_html'])->toContain('/referral-images/'.$document->id)->not->toContain('blob:local');
+    expect($this->supportController->referralImage(supportRequest($this->admin),$document))->toBeInstanceOf(\Symfony\Component\HttpFoundation\BinaryFileResponse::class);
+    $viewer=supportUser(['view','discipline']);
+    expect(fn()=>$this->supportController->referralImage(supportRequest($viewer),$document))->toThrow(HttpException::class);
+    expect(App\Models\StudentSupportEncounter::count())->toBe(0);
+    expect(fn()=>$service->create(supportRequest($this->admin,referralIntakeData(['intake_status'=>'closed','closure_summary'=>'Resolved','level_id'=>$options->firstWhere('code','LEVEL-1')->id,'consequence_id'=>$code->id])),'wis',1))->toThrow(ValidationException::class);
+});
+
+it('cascades referral filters defaults to the active year and searches student names within the selection',function(){
+    DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'pending']);
+    DB::table('tb_academic_year')->where('id',2)->update(['lifecycle_status'=>'started']);
+    $lookup=app(App\Services\StudentReferralLookup::class);
+    $initial=$lookup->load(supportRequest($this->admin));
+    expect($initial['selected']['academic_year_id'])->toBe(2);
+    DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'III'],['id'=>2,'session_short_name'=>'M']]);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>1,'session_id'=>1]);
+    DB::table('tb_student_enrollment')->where('id',3)->update(['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>2,'session_id'=>2]);
+    DB::table('tb_student')->where('id',1)->update(['full_name_en'=>'Target Student','full_name_kh'=>'សិស្សគោលដៅ']);
+    $scope=['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>'1:1','group_filter'=>'session:1'];
+    $data=$lookup->load(supportRequest($this->admin,$scope+['q'=>'គោលដៅ']));
+    expect($data['students']->pluck('id')->all())->toBe([1])->and($data['groups']->pluck('id')->all())->toBe(['session:1']);
+    expect($lookup->load(supportRequest($this->admin,$scope+['q'=>'Target']))['students']->pluck('id')->all())->toBe([1]);
+    expect($data['grades']->pluck('label')->all())->toBe(['8A','9A']);
+    $other=$lookup->load(supportRequest($this->admin,['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>'2:1','q'=>'Target']));
+    expect($other['students'])->toHaveCount(0)->and($other['groups']->pluck('id')->all())->toBe(['session:2']);
+    DB::table('tb_class')->insert(['id'=>2,'class_name'=>'B']);
+    DB::table('tb_student_enrollment')->where('id',3)->update(['grade_id'=>1,'class_id'=>2]);
+    $classB=$lookup->load(supportRequest($this->admin,['academic_year_id'=>1,'campus_id'=>1,'grade_id'=>'1:2']));
+    expect($classB['grades']->pluck('label')->all())->toBe(['9A','9B'])->and($classB['students']->pluck('id')->all())->toBe([3]);
+    expect($lookup->load(supportRequest($this->admin,$scope))['students']->pluck('id')->all())->toBe([1]);
+    $user=supportUser(['view','refer','referrals']);
+    expect(fn()=>$lookup->load(supportRequest($user,['academic_year_id'=>1,'campus_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->createCase(supportRequest($this->admin,['campus_id'=>1,'academic_year_id'=>2,'enrollment_id'=>1,'kind'=>'discipline','category'=>'Attendance','title'=>'Referral','description'=>'Observed concern','priority'=>'normal','occurred_on'=>'2026-12-18'])))->toThrow(ValidationException::class);
+});
 
 it('registers granular permissions without granting staff access',function(){
     expect(DB::table('access_permissions')->where('module','student-discipline')->count())->toBe(count(SupportAccess::ACTIONS));
@@ -376,8 +456,9 @@ it('seeds seven disabled consequence codes and keeps school-wide policy editing 
     $policy=app(App\Services\StudentDiscipline::class);$codes=$policy->options('wis')->where('kind','consequence');
     expect($codes->count())->toBe(7)->and($codes->where('active',true)->count())->toBe(0);
     $option=$codes->first();$data=['kind'=>'consequence','code'=>$option->code,'option_id'=>$option->id,'version'=>1,'name_en'=>$option->code,'active'=>1,'requires_approval'=>1,'requires_document'=>0,'sort_order'=>1];
-    expect(fn()=>$policy->saveOption(supportRequest($this->admin,$data),'wis',1))->toThrow(HttpException::class);
-    $data+=['description'=>'School policy'];$data['name_en']='School-approved response';
+    $policy->saveOption(supportRequest($this->admin,$data),'wis',1);
+    expect($policy->option('wis',$option->id,'consequence')->name_en)->toBe($option->code);
+    $data['version']=2;$data['name_en']='School-approved response';
     $policy->saveOption(supportRequest($this->admin,$data),'wis',1);
     expect($policy->option('wis',$option->id,'consequence')->name_en)->toBe('School-approved response');
     expect(fn()=>$policy->saveOption(supportRequest($this->admin,$data),'wis',1))->toThrow(HttpException::class);
@@ -397,8 +478,9 @@ it('toggles discipline policy status with Central permission version checks and 
     $result=$service->setStatus(supportRequest($this->admin,array_replace($data,['version'=>2,'active'=>1])),'wis',1);
     expect($result->active)->toBeTrue()->and($result->version)->toBe(3);
     $code=$service->options('wis')->firstWhere('code','DO-01');
-    expect(fn()=>$service->setStatus(supportRequest($this->admin,['option_id'=>$code->id,'version'=>1,'active'=>1]),'wis',1))->toThrow(HttpException::class);
-    expect(DB::table('student_support_events')->where('action','policy.status-changed')->count())->toBe(2);
+    $enabled=$service->setStatus(supportRequest($this->admin,['option_id'=>$code->id,'version'=>1,'active'=>1]),'wis',1);
+    expect($enabled->active)->toBeTrue()->and(DB::table('student_support_discipline_options')->where('id',$code->id)->value('description'))->toBeNull();
+    expect(DB::table('student_support_events')->where('action','policy.status-changed')->count())->toBe(3);
 });
 
 it('records multiple meetings on one case and counts cases students and applied consequences independently',function(){

@@ -1,3 +1,4 @@
+import {setupReferralStudentDropdown} from './studentReferralDropdown.js';
 import {Modal} from 'bootstrap';
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 
@@ -83,20 +84,26 @@ if(root){
     };
     root.querySelectorAll('[data-attendee-add]').forEach(button=>button.addEventListener('click',()=>addAttendee(button.closest('form'))));
     root.querySelectorAll('[data-student-picker]').forEach(picker=>{
+        if(picker.hasAttribute('data-premium-student-field')){setupReferralStudentDropdown(root,picker);return;}
         const query=picker.querySelector('[data-student-query]'),value=picker.querySelector('[data-student-value]'),results=picker.querySelector('[data-student-results]'),selected=picker.querySelector('[data-student-selected]'),form=picker.closest('form');let timer,controller,contactController;
         const clear=()=>{contactController?.abort();if(value.value){form.querySelector('[data-attendee-list]')?.replaceChildren();if(form.elements.case_id)form.elements.case_id.value='';}value.value='';selected.textContent='Select an enrollment from the search results.';form.querySelector('[data-family-contacts]')?.replaceChildren();};
+        form.addEventListener('referral-filters-changing',()=>{clearTimeout(timer);controller?.abort();clear();query.value='';results.replaceChildren();results.hidden=true;});
+        const referralDropdown=picker.classList.contains('sd-referral-student-dropdown');
         query.addEventListener('input',()=>{
             clear();clearTimeout(timer);controller?.abort();results.replaceChildren();results.hidden=true;
-            if(query.value.trim().length<2)return;
+            if(query.disabled||(!referralDropdown||query.value.trim().length>0)&&query.value.trim().length<2)return;
             timer=setTimeout(async()=>{
                 controller=new AbortController();selected.textContent='Searching...';
                 try{
-                    const rows=await request(urlFor(root.dataset.studentsUrl,{q:query.value.trim()}),controller.signal);results.replaceChildren();results.hidden=false;
+                    const referral=form.closest('[data-referral-filters-url]');
+                    const filters=referral?Object.fromEntries(['academic_year_id','campus_id','grade_id','group_filter'].map(name=>[name,form.elements[name].value])):{};
+                    const rows=await request(urlFor(root.dataset.studentsUrl,{q:query.value.trim(),...filters,...(referral?{referral_lookup:1}:{})}),controller.signal);results.replaceChildren();results.hidden=false;query.setAttribute('aria-expanded','true');
                     if(!rows.length){selected.textContent='No matching enrollments found.';return;}
                     selected.textContent='Choose the correct academic year and class.';
                     rows.forEach(row=>{
                         const button=element('button','support-student-option',row.label);button.type='button';button.setAttribute('role','option');button.addEventListener('click',async()=>{
-                            value.value=row.id;query.value=row.label;selected.textContent='Selected: '+row.label;results.hidden=true;
+                            value.value=row.id;query.value=row.label;query.closest('.sd-field')?.classList.add('has-value');selected.textContent='Selected: '+row.label;results.hidden=true;query.setAttribute('aria-expanded','false');
+                            form.dispatchEvent(new CustomEvent('student-referral-selected',{detail:{enrollment_id:row.id}}));
                             const contacts=form.querySelector('[data-family-contacts]');if(!contacts)return;
                             contactController?.abort();contactController=new AbortController();contacts.replaceChildren();
                             try{const family=await request(urlFor(root.dataset.contactsUrl,{enrollment_id:row.id}),contactController.signal);family.forEach(person=>{const add=element('button','btn btn-sm btn-outline-secondary me-2 mb-2',`${person.name} (${person.relationship})`);add.type='button';add.addEventListener('click',()=>{addAttendee(form,person);add.disabled=true;});contacts.append(add);});if(!family.length)contacts.append(element('p','form-hint','No saved family contacts. Add an attendee below.'));}catch(error){if(error.name!=='AbortError')contacts.textContent=error.message;}
@@ -105,8 +112,14 @@ if(root){
                 }catch(error){if(error.name!=='AbortError')selected.textContent=error.message;}
             },250);
         });
-        query.addEventListener('keydown',event=>{if(event.key==='Escape')results.hidden=true;if(event.key==='ArrowDown'){event.preventDefault();results.querySelector('button')?.focus();}});
-        results.addEventListener('keydown',event=>{const buttons=[...results.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(event.key==='Escape'){results.hidden=true;query.focus();}});
+        if(referralDropdown){
+            const open=()=>{if(!query.disabled){query.focus();if(!value.value)query.dispatchEvent(new Event('input',{bubbles:true}));else results.hidden=false;}};
+            picker.querySelector('[data-student-dropdown-toggle]').addEventListener('click',open);
+            query.addEventListener('focus',()=>{if(!value.value&&!query.value)query.dispatchEvent(new Event('input',{bubbles:true}));});
+            new MutationObserver(()=>query.setAttribute('aria-expanded',String(!results.hidden))).observe(results,{attributes:true,attributeFilter:['hidden']});
+        }
+        query.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!results.hidden)event.stopPropagation();results.hidden=true;}if(event.key==='ArrowDown'){event.preventDefault();results.querySelector('button')?.focus();}});
+        results.addEventListener('keydown',event=>{const buttons=[...results.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}if(event.key==='Escape'){event.stopPropagation();results.hidden=true;query.focus();}});
         document.addEventListener('click',event=>{if(!picker.contains(event.target))results.hidden=true;});
         form.addEventListener('submit',event=>{if(!value.value){event.preventDefault();selected.textContent='Select a student enrollment before submitting.';query.focus();}});
     });

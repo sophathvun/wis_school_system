@@ -2,6 +2,7 @@ import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {enhanceSubjectTemporal} from './scholarshipTemporalInputs.js';
 import {showError} from './helpers/sweet-alert2.js';
 import {Modal} from 'bootstrap';
+import {setupReferralIntake} from './studentReferralIntake.js';
 
 function initializeDiscipline() {
     const root=document.querySelector('[data-student-support]');if(!root)return;
@@ -26,7 +27,7 @@ function initializeDiscipline() {
     };
     // Existing module forms use the same floating-field behaviour as new discipline forms.
     root.querySelectorAll('form input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=search]),form input[data-student-query],form textarea,form select').forEach(control=>{
-        if(control.closest('.location-combobox,.date-picker,.support-searchable-select,.support-settings-list,.support-search-results')||control.hasAttribute('data-calendar-view')||control.closest('.support-calendar-toolbar'))return;
+        if(control.closest('.location-combobox,.date-picker,.support-searchable-select,.support-settings-list,.support-search-results,.sr-editor-toolbar')||control.hasAttribute('data-calendar-view')||control.closest('.support-calendar-toolbar'))return;
         floating(control);
     });
     root.querySelectorAll('.support-searchable-select').forEach(field=>field.classList.add('sd-field'));
@@ -38,7 +39,9 @@ function initializeDiscipline() {
         if(label&&unit)label.textContent+=` (${unit})`;wrapper.remove();
     });
     const sync=field=>{
-        if(!field)return;const select=field.querySelector(':scope > select');
+        if(!field)return;
+        if(field.hasAttribute('data-premium-student-field')){field.classList.toggle('has-value',Boolean(field.querySelector('[data-student-value]').value));return;}
+        const select=field.querySelector(':scope > select');
         const input=field.querySelector(':scope > input:not([type=hidden]),:scope > textarea,:scope > .date-picker input:not([type=hidden]),:scope > .sd-datetime input:not([type=hidden])');
         const hasValue=select?(select.multiple?select.selectedOptions.length>0:select.value!==''):Boolean(input?.value);
         field.classList.toggle('has-value',hasValue);field.dataset.sdValue=String(hasValue);
@@ -73,6 +76,40 @@ function initializeDiscipline() {
         group.querySelectorAll('input:not([type=hidden])').forEach(control=>control.classList.remove('form-control-sm'));sync(field);
     });
     root.querySelectorAll('.sd-field').forEach(sync);
+    root.querySelectorAll('[data-referral-filters-url]').forEach(modal=>{
+        const form=modal.querySelector('form'),names=['academic_year_id','campus_id','grade_id','group_filter'],query=form.querySelector('[data-student-query]'),message=form.querySelector('[data-referral-filter-message]'),submit=form.querySelector('[type=submit],.modal-footer .btn-primary');
+        let controller,hydrating=false,loaded=false;
+        query.placeholder='Student ID, English or Khmer name';
+        const update=async(changed)=>{
+            controller?.abort();controller=new AbortController();const signal=controller.signal;
+            form.dispatchEvent(new Event('referral-filters-changing'));query.disabled=true;submit.disabled=true;
+            message.textContent='Loading student filters...';
+            names.forEach(name=>{form.elements[name].disabled=true;combos.get(form.elements[name]).toggle.disabled=true;});
+            const url=new URL(modal.dataset.referralFiltersUrl,location.origin);url.searchParams.set('program',root.dataset.program);
+            names.forEach((name,index)=>{if(changed&&index>names.indexOf(changed))return;const value=form.elements[name].value;if(value)url.searchParams.set(name,value);});
+            const initial=JSON.parse(modal.dataset.referralInitial||'{}');
+            if(!loaded&&!changed){if(root.dataset.campus)url.searchParams.set('campus_id',root.dataset.campus);names.forEach(name=>{if(initial[name])url.searchParams.set(name,initial[name]);});}
+            try{
+                const response=await fetch(url,{headers:{Accept:'application/json'},signal}),data=await response.json();
+                if(!response.ok)throw Error(data.message||'Unable to load student filters.');
+                if(signal.aborted)return;hydrating=true;
+                names.forEach((name,index)=>{
+                    const select=form.elements[name],rows=data[['years','campuses','grades','groups'][index]];
+                    select.replaceChildren(new Option(index<2?'Select an option':index===2?'All grades':'All groups',''),...rows.map(row=>new Option(row.label,String(row.id))));
+                    select.value=String(data.selected[name]??'');select.disabled=rows.length===0;combos.get(select).toggle.disabled=select.disabled;
+                    combos.get(select).sync();sync(select.closest('.sd-field'));
+                });
+                loaded=true;hydrating=false;
+                const ready=Boolean(data.selected.academic_year_id&&data.selected.campus_id);query.disabled=submit.disabled=!ready;
+                message.textContent=ready?'Search by Student ID, English name or Khmer name.':'No eligible enrollments are available for this academic year.';
+                if(ready&&!changed&&initial.enrollment_id){form.elements.enrollment_id.value=initial.enrollment_id;form.dispatchEvent(new CustomEvent('student-referral-selected',{detail:{enrollment_id:initial.enrollment_id}}));}
+            }catch(error){if(error.name!=='AbortError'){message.textContent=error.message;names.forEach(name=>{form.elements[name].disabled=false;combos.get(form.elements[name]).toggle.disabled=false;});}}
+        };
+        names.forEach(name=>form.elements[name].addEventListener('change',()=>{if(!hydrating)update(name);}));
+        modal.addEventListener('show.bs.modal',()=>{if(!loaded)update();});
+        if(modal.hasAttribute('data-referral-reopen'))setTimeout(()=>Modal.getOrCreateInstance(modal).show(),0);
+    });
+    setupReferralIntake(root,combos,sync);
     root.querySelectorAll('[data-attendee-list]').forEach(list=>new MutationObserver(()=>list.querySelectorAll('input').forEach(input=>sync(floating(input)))).observe(list,{childList:true,subtree:true}));
     root.addEventListener('input',event=>sync(event.target.closest('.sd-field')));root.addEventListener('change',event=>sync(event.target.closest('.sd-field')));
     root.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{
@@ -126,7 +163,7 @@ function initializeDiscipline() {
             if(!form)return;const issue=form.elements.kind.value==='issue',consequence=form.elements.kind.value==='consequence';
             for(const name of ['level_ids[]','requires_approval','requires_document'])form.elements[name].closest('.sd-field').hidden=!consequence;
             form.elements.parent_id.closest('.sd-field').hidden=!issue;form.elements.parent_id.dataset.disciplineRequired=String(issue);
-            form.elements.description.required=consequence&&form.elements.active.value==='1';
+            form.elements.description.required=false;
             const status=form.querySelector('[data-policy-form-status]'),active=form.elements.active.value==='1';
             status.classList.toggle('is-active',active);status.setAttribute('aria-pressed',String(active));status.querySelector('.status-toggle-label').textContent=active?'ON':'OFF';
             form.querySelectorAll('select').forEach(select=>combos.get(select)?.sync());form.querySelectorAll('.sd-field').forEach(sync);

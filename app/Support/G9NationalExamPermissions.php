@@ -46,7 +46,7 @@ class G9NationalExamPermissions
             'eoy-report-cover'=>'Report: Annual score card cover','eoy-report-card'=>'Report: Annual score card',
             'scoring'=>'Submenu: Scoring','results'=>'Submenu: Exam Result','certificates'=>'Submenu: G9 Certificate Tracking',
             'results-graph'=>'Tab: G9 Passed/Failed Graph','results-statistics'=>'Tab: G9 Passed/Failed Statistics',
-            'certificates-documents-view'=>'View and download G9 provisional certificates and signed receipts',
+            'certificates-documents-view'=>'View and download G9 provisional certificates and signed receipts (all campuses)',
             'certificates-manage'=>'Upload G9 certificate documents and record printing, signing and student receipt',
             'certificates-correct'=>'Correct a G9 certificate already received by a student (reason required)',
             'certificates-number-manage'=>'Configure, preview and generate G9 certificate numbers (all campuses in the academic year)',

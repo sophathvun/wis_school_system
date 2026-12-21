@@ -118,7 +118,7 @@ class G9CertificateTrackingController
     public function file(Request $request,G9ExamCertificateFile $file,G9CertificateTracking $tracking)
     {
         $candidate=$file->candidate;abort_unless($candidate,404);
-        $tracking->authorize($request->user(),'certificates-documents-view',$candidate->campus_id);
+        abort_unless($tracking->canViewDocuments($request->user(),(int)$candidate->campus_id),403);
         $path=$request->boolean('thumbnail')&&!$request->boolean('jpg')&&$file->thumbnail_path?$file->thumbnail_path:$file->path;
         abort_unless(Storage::disk('local')->exists($path),404);
         if($request->boolean('jpg')){

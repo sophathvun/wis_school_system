@@ -11,7 +11,7 @@ use Symfony\Component\Process\Process;
 
 class GradeSkippingPdfCompressor
 {
-    public function prepare(UploadedFile $file): array
+    public function prepare(UploadedFile $file, bool $includeSmallFiles = false): array
     {
         $source = $file->getRealPath();
         $originalSize = max(0, (int) ($file->getSize() ?: ($source && is_file($source) ? filesize($source) : 0)));
@@ -19,7 +19,7 @@ class GradeSkippingPdfCompressor
 
         if (!config('student_skipping_grade.pdf_compression.enabled', true)
             || strtolower($file->getClientOriginalExtension()) !== 'pdf'
-            || $originalSize < (int) config('student_skipping_grade.pdf_compression.minimum_bytes', 524288)
+            || (!$includeSmallFiles && $originalSize < (int) config('student_skipping_grade.pdf_compression.minimum_bytes', 524288))
             || !$source || !is_file($source) || !$this->isPdf($source) || $this->isDigitallySigned($source)) {
             return $result;
         }

@@ -737,6 +737,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::prefix('student-discipline')->name('student-discipline.')->controller(\App\Http\Controllers\StudentSupportController::class)->group(function(){
         Route::post('/discipline-options',[\App\Http\Controllers\StudentDisciplineController::class,'option'])->name('policy.save');
         Route::post('/discipline-options/status',[\App\Http\Controllers\StudentDisciplineController::class,'status'])->name('policy.status');
+        Route::get('/referral-filters',[\App\Http\Controllers\StudentSupportController::class,'referralFilters'])->name('referral-filters');
+        Route::get('/referral-student',[\App\Http\Controllers\StudentSupportController::class,'referralStudent'])->name('referral-student');
+        Route::get('/referral-images/{document}',[\App\Http\Controllers\StudentSupportController::class,'referralImage'])->whereNumber('document')->name('referral-image');
         Route::post('/cases/{case}/encounters',[\App\Http\Controllers\StudentDisciplineController::class,'record'])->whereNumber('case')->name('encounters.store');
         Route::post('/encounters/{encounter}/decision',[\App\Http\Controllers\StudentDisciplineController::class,'decision'])->whereNumber('encounter')->name('encounters.decision');
         Route::get('/discipline-summary',[\App\Http\Controllers\StudentDisciplineController::class,'report'])->name('discipline.summary');

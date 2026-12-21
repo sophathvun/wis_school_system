@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class GradeSkippingImageOptimizer
 {
-    public function prepare(UploadedFile $file): array
+    public function prepare(UploadedFile $file, ?int $byteLimit = null): array
     {
         if (!function_exists('imagewebp') || !(imagetypes() & IMG_WEBP)) {
             $this->fail('WebP processing is unavailable on this server. Enable PHP GD WebP support and retry.');
@@ -24,12 +24,12 @@ class GradeSkippingImageOptimizer
             $this->fail('Choose a readable JPG, PNG or WebP document up to 40 megapixels.');
         }
 
-        $maximumBytes = (int) config('student_skipping_grade.image_optimization.maximum_bytes', 100_000);
+        $maximumBytes = $byteLimit ?? (int) config('student_skipping_grade.image_optimization.maximum_bytes', 100_000);
         if (($size['mime']??null) === 'image/webp' && $originalSize <= $maximumBytes) {
             return ['path'=>$source,'temporary_path'=>null,'original_size'=>$originalSize,'size'=>$originalSize,'compressed'=>false,'optimization_type'=>'image','extension'=>'webp','mime'=>'image/webp'];
         }
 
-        $optimized = $this->webp($bytes, $size);
+        $optimized = $this->webp($bytes, $size, $maximumBytes);
         $disk = Storage::disk('local');
         $temporaryPath = 'tmp/grade-skipping-image/'.Str::uuid().'.webp';
         if (!$disk->put($temporaryPath, $optimized)) $this->fail('The optimized image could not be prepared. Please try again.');
@@ -39,7 +39,7 @@ class GradeSkippingImageOptimizer
         ];
     }
 
-    private function webp(string $bytes, array $size): string
+    private function webp(string $bytes, array $size, int $limit): string
     {
         $image = @imagecreatefromstring($bytes);
         if (!$image) $this->fail('The image document cannot be decoded. Choose another file.');
@@ -50,7 +50,6 @@ class GradeSkippingImageOptimizer
                 (int) config('student_skipping_grade.image_optimization.maximum_width', 1800) / imagesx($image),
                 (int) config('student_skipping_grade.image_optimization.maximum_height', 2400) / imagesy($image),
             );
-            $limit = (int) config('student_skipping_grade.image_optimization.maximum_bytes', 100_000);
             foreach ([1,.9,.8,.7,.6,.5,.4,.3] as $factor) {
                 $width = max(1, (int) round(imagesx($image) * $baseScale * $factor));
                 $height = max(1, (int) round(imagesy($image) * $baseScale * $factor));
@@ -71,7 +70,7 @@ class GradeSkippingImageOptimizer
                 } finally { imagedestroy($canvas); }
             }
         } finally { imagedestroy($image); }
-        $this->fail('This image cannot fit below 100 KB while remaining readable. Choose a clearer or smaller image.');
+        $this->fail('This image cannot fit below '.ceil($limit / 1000).' KB while remaining readable. Choose a clearer or smaller image.');
     }
 
     private function encode(\GdImage $image, int $quality): string

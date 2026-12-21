@@ -1,0 +1,67 @@
+<?php
+namespace App\Services;
+
+use App\Models\{StudentSupportCase,StudentSupportDocument};
+use App\Support\StudentSupportPermissions as Access;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Storage};
+use Illuminate\Support\Str;
+use Illuminate\Validation\{Rule,ValidationException};
+
+class StudentReferralIntake
+{
+    public function create(Request $r,string $program,int $campus): StudentSupportCase
+    {
+        abort_unless(Access::allows($r->user(),'refer',$campus),403);
+        $d=$r->validate(['enrollment_id'=>'required|integer','academic_year_id'=>'required|integer','kind'=>'required|in:discipline,counselling','title'=>'required|string|max:180',
+            'occurred_on'=>'required|date_format:Y-m-d|before_or_equal:today','priority'=>'required|in:normal,high,urgent','category_id'=>'required|integer','specific_ids'=>'required|array|min:1|max:30','specific_ids.*'=>'integer|distinct',
+            'meeting_with'=>'required|array|min:1|max:4','meeting_with.*'=>['required',Rule::in(['student','mother','father','guardian']),'distinct'],
+            'guardian_name'=>'nullable|required_if:meeting_with.*,guardian|string|max:150','guardian_relationship'=>'nullable|string|max:100','guardian_phone'=>'nullable|string|max:40',
+            'description_html'=>'required|string|max:100000','level_id'=>'nullable|integer','consequence_id'=>'nullable|integer','additional_comment'=>'nullable|string|max:4000',
+            'involved_roles'=>'nullable|array|max:15','involved_roles.*'=>'integer|distinct','intake_status'=>'required|in:referred,open,in_progress,monitoring,closed','closure_summary'=>'nullable|string|max:4000',
+            'attachments'=>'nullable|array|max:10','attachments.*'=>'file|mimes:jpg,jpeg,png,webp,pdf|max:10240','editor_images'=>'nullable|array|max:5','editor_images.*'=>'image|mimes:jpg,jpeg,png,webp|max:10240']);
+        if(in_array('guardian',$d['meeting_with'],true))$r->validate(['guardian_name'=>'required|string|max:150','guardian_relationship'=>'required|string|max:100','guardian_phone'=>'required|string|max:40']);
+        $support=app(StudentSupport::class);$student=$support->enrollment($program,$d['enrollment_id'],$campus);
+        $placement=$program==='wis'?\App\Models\StudentEnrollment::whereKey($d['enrollment_id'])->where('academic_year_id',$d['academic_year_id']):\App\Models\GepEnrollment::whereKey($d['enrollment_id'])->whereHas('termAssignment',fn($q)=>$q->where('academic_year_id',$d['academic_year_id']));
+        $support->require($placement->exists(),'enrollment_id','Select a student in the chosen academic year.');
+        $policy=app(StudentDiscipline::class);$category=$policy->option($program,$d['category_id'],'category');$issues=[];
+        foreach($d['specific_ids'] as $id){$issue=$policy->option($program,$id,'issue');$support->require($issue->parent_id===$category->id,'specific_ids','Specific issues must belong to the selected category.');$issues[]=$issue;}
+        $level=filled($d['level_id']??null)?$policy->option($program,$d['level_id'],'level'):null;
+        $consequence=filled($d['consequence_id']??null)?$policy->option($program,$d['consequence_id'],'consequence'):null;
+        if($consequence){$levels=json_decode($consequence->level_ids??'[]',true);$support->require($d['kind']==='discipline'&&$level&&(!$levels||in_array($level->id,$levels,true)),'consequence_id','Select a compatible discipline level and consequence.');}
+        $roles=[];foreach($d['involved_roles']??[] as $id)$roles[]=$policy->option($program,$id,'role');
+        if($d['intake_status']!=='referred')abort_unless(Access::allows($r->user(),$d['kind'].'-manage',$campus),403);
+        if($d['intake_status']==='closed'){
+            $r->validate(['closure_summary'=>'required|string|max:4000']);
+            $support->require(!$consequence,'intake_status','Review the proposed consequence before resolving this case.');
+        }
+        if($consequence?->requires_document)$support->require(count($r->file('attachments',[]))+count($r->file('editor_images',[]))>0,'attachments','Attach a supporting image or PDF for this consequence.');
+        $clean=app(StudentReferralRichText::class)->clean($d['description_html']);
+        $plain=trim(html_entity_decode(strip_tags(str_replace(['</p>','</div>','<br>','<br/>'],"\n",$clean)),ENT_QUOTES|ENT_HTML5,'UTF-8'));
+        $support->require($plain!==''&&mb_strlen($plain)<=8000,'description_html','Enter an issue description of up to 8,000 characters.');
+        $paths=[];$notice=[];
+        try{return DB::transaction(function()use($r,$program,$campus,$d,$student,$category,$issues,$level,$consequence,$roles,$plain,$support,&$paths,&$notice){
+            $case=StudentSupportCase::create([...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'kind'=>$d['kind'],'category'=>$category->name_en,'title'=>$d['title'],'description'=>$plain,'priority'=>$d['priority'],'occurred_on'=>$d['occurred_on'],'status'=>$d['intake_status'],
+                'assigned_to'=>$d['intake_status']==='referred'?null:$r->user()->id,'closure_summary'=>$d['intake_status']==='closed'?$d['closure_summary']:null,'closed_at'=>$d['intake_status']==='closed'?now():null]);
+            $imageUrls=[];$files=[];
+            foreach(['attachments','editor_images'] as $field)foreach($r->file($field,[]) as $index=>$file){
+                $pdf=$file->getMimeType()==='application/pdf';$optimizer=$pdf?app(GradeSkippingPdfCompressor::class):app(GradeSkippingImageOptimizer::class);
+                $prepared=$pdf?$optimizer->prepare($file,true):$optimizer->prepare($file,39999);
+                try{
+                    $ext=$pdf?'pdf':'webp';$path='student-support/'.$case->id.'/'.Str::uuid().'.'.$ext;
+                    $bytes=file_get_contents($prepared['path']);
+                    if(!Storage::disk('local')->put($path,$bytes))throw new \RuntimeException('Unable to save referral attachment.');
+                    $paths[]=$path;$name=mb_substr(pathinfo(basename($file->getClientOriginalName()),PATHINFO_FILENAME),0,150).'.'.$ext;
+                    $doc=StudentSupportDocument::create(['case_id'=>$case->id,'created_by'=>$r->user()->id,'path'=>$path,'name'=>$name,'mime'=>$pdf?'application/pdf':'image/webp','size'=>strlen($bytes)]);
+                    $files[]=['id'=>$doc->id,'name'=>$name,'original_size'=>$prepared['original_size'],'size'=>strlen($bytes),'compressed'=>$prepared['compressed']];
+                    if($field==='editor_images')$imageUrls[(string)$index]=route('student-discipline.referral-image',$doc);
+                    if($pdf&&!$prepared['compressed'])$notice[]=$name;
+                }finally{if(!empty($prepared['temporary_path']))Storage::disk('local')->delete($prepared['temporary_path']);}
+            }
+            $guardian=in_array('guardian',$d['meeting_with'],true)?['name'=>$d['guardian_name'],'relationship'=>$d['guardian_relationship'],'phone'=>$d['guardian_phone']]:null;
+            $case->update(['referral_data'=>['category'=>$category,'issues'=>$issues,'level'=>$level,'consequence'=>$consequence,'consequence_status'=>$consequence?'proposed':null,'meeting_with'=>$d['meeting_with'],'guardian'=>$guardian,'roles'=>$roles,'additional_comment'=>$d['additional_comment']??null,
+                'description_html'=>app(StudentReferralRichText::class)->clean($d['description_html'],$imageUrls),'files'=>$files,'pdf_unchanged'=>$notice]]);
+            $support->audit($r,'referral.created',$case,metadata:['structured'=>true,'proposed_consequence'=>$consequence?->code,'status'=>$case->status]);return $case;
+        });}catch(\Throwable $error){foreach($paths as $path)Storage::disk('local')->delete($path);throw $error;}
+    }
+}

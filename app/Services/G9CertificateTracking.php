@@ -16,6 +16,14 @@ class G9CertificateTracking
         abort_unless(Access::allows($user,$action,$campus),403);
     }
 
+    public function canViewDocuments(User $user,int $campus): bool
+    {
+        // Read access follows the all-campus tracking list; mutations remain campus scoped.
+        $request=request();$key='_g9_certificate_document_campuses_'.$user->id;
+        if(!$request->attributes->has($key))$request->attributes->set($key,array_map('intval',Access::reportCampuses($user,'certificates-documents-view')));
+        return in_array($campus,$request->attributes->get($key),true);
+    }
+
     public function outcome(G9ExamCandidate $candidate): string
     {
         if($candidate->attendance_status==='absent')return 'absent';
@@ -43,7 +51,7 @@ class G9CertificateTracking
     public function summary(G9ExamCandidate $candidate,User $user,bool $history=false): array
     {
         $d=$candidate->data;$score=G9ScoreSummary::calculate($d);$outcome=$this->outcome($candidate);$eligible=$outcome==='passed';
-        $tracking=$this->state($candidate);$view=Access::allows($user,'certificates-documents-view',$candidate->campus_id);
+        $tracking=$this->state($candidate);$view=$this->canViewDocuments($user,(int)$candidate->campus_id);
         $files=$view?$candidate->certificateFiles->sortByDesc('id'):collect();
         $documents=$files->unique('kind')->mapWithKeys(fn($file)=>[$file->kind=>$this->fileSummary($file,$candidate)])->all();
         $result=['id'=>$candidate->id,'student_code'=>$candidate->student_code,'name_kh'=>$candidate->name_kh,'name_en'=>$candidate->name_en,
