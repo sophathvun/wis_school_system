@@ -29,6 +29,13 @@ function initializeDiscipline() {
         floating(control);
     });
     root.querySelectorAll('.support-searchable-select').forEach(field=>field.classList.add('sd-field'));
+    // Floating controls replace these legacy icon/unit wrappers.
+    root.querySelectorAll('.support-input-icon').forEach(wrapper=>{if(!wrapper.querySelector('input'))wrapper.remove();});
+    root.querySelectorAll('.support-number-control').forEach(wrapper=>{
+        if(wrapper.querySelector('input'))return;
+        const label=wrapper.closest('.support-setting-field')?.querySelector('.sd-field>label'),unit=wrapper.querySelector('span')?.textContent.trim();
+        if(label&&unit)label.textContent+=` (${unit})`;wrapper.remove();
+    });
     const sync=field=>{
         if(!field)return;const select=field.querySelector(':scope > select');
         const input=field.querySelector(':scope > input:not([type=hidden]),:scope > textarea,:scope > .date-picker input:not([type=hidden]),:scope > .sd-datetime input:not([type=hidden])');
@@ -94,8 +101,16 @@ function initializeDiscipline() {
     }
     root.querySelectorAll('[data-discipline-policy]').forEach(policy=>{
         const form=policy.querySelector('[data-policy-form]');let activeKind='category';
-        const selectKind=kind=>{activeKind=kind;policy.querySelectorAll('[data-policy-row]').forEach(row=>row.hidden=row.dataset.policyRow!==kind);policy.querySelectorAll('[data-policy-kind]').forEach(button=>{button.classList.toggle('btn-primary',button.dataset.policyKind===kind);button.classList.toggle('btn-outline-secondary',button.dataset.policyKind!==kind);});};
-        policy.querySelectorAll('[data-policy-kind]').forEach(button=>button.addEventListener('click',()=>selectKind(button.dataset.policyKind)));
+        const kindButtons=root.querySelectorAll('[data-policy-kind]');
+        const selectKind=kind=>{
+            activeKind=kind;policy.querySelectorAll('[data-policy-row]').forEach(row=>row.hidden=row.dataset.policyRow!==kind);
+            const button=[...kindButtons].find(button=>button.dataset.policyKind===kind);
+            if(button)policy.querySelector('[data-policy-heading]').textContent=button.getAttribute('aria-label');
+        };
+        kindButtons.forEach(button=>button.addEventListener('click',()=>{
+            selectKind(button.dataset.policyKind);
+            if(form&&form.elements.kind.value!==activeKind){form.reset();form.elements.kind.value=activeKind;refresh();}
+        }));
         const refresh=()=>{
             if(!form)return;const issue=form.elements.kind.value==='issue',consequence=form.elements.kind.value==='consequence';
             for(const name of ['level_ids[]','requires_approval','requires_document'])form.elements[name].closest('.sd-field').hidden=!consequence;
@@ -109,11 +124,39 @@ function initializeDiscipline() {
             const levels=JSON.parse(option.level_ids||'[]');[...form.querySelector('[name="level_ids[]"]').options].forEach(value=>value.selected=levels.includes(Number(value.value)));
             form.elements.code.readOnly=true;form.dataset.lockedKind=option.kind;selectKind(option.kind);refresh();form.closest('details').open=true;form.scrollIntoView({behavior:'smooth',block:'center'});form.elements.name_en.focus();
         }));
-        form?.elements.kind.addEventListener('change',()=>{if(form.dataset.lockedKind)form.elements.kind.value=form.dataset.lockedKind;refresh();});
+        form?.elements.kind.addEventListener('change',()=>{if(form.dataset.lockedKind)form.elements.kind.value=form.dataset.lockedKind;[...kindButtons].find(button=>button.dataset.policyKind===form.elements.kind.value)?.click();refresh();});
         form?.elements.active.addEventListener('change',refresh);
         form?.addEventListener('reset',()=>{if(form.dataset.hydrating)return;delete form.dataset.lockedKind;setTimeout(()=>{form.elements.option_id.value='';form.elements.version.value='';form.elements.code.readOnly=false;form.elements.kind.value=activeKind;refresh();},0);});
         if(form?.elements.option_id.value){form.dataset.lockedKind=form.elements.kind.value;form.elements.code.readOnly=true;selectKind(form.elements.kind.value);}refresh();
     });
+    const settings=root.querySelector('[data-settings-layout]');
+    if(settings){
+        const tabs=[...settings.querySelectorAll('[data-settings-tab]')],panels=[...settings.querySelectorAll('[data-settings-panel]')];
+        const activate=tab=>{
+            tabs.forEach(button=>{const active=button===tab;button.classList.toggle('is-active',active);button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});
+            const target=tab.getAttribute('aria-controls');
+            panels.forEach(panel=>{panel.hidden=panel.id!==target;if(!panel.hidden)panel.setAttribute('aria-labelledby',tab.id);});
+            const url=new URL(location.href);url.searchParams.set('settings_tab',tab.dataset.settingsTab);history.replaceState(null,'',url);
+            const filters=root.querySelector('[data-support-auto-filter]');
+            if(filters){let field=filters.querySelector('[name=settings_tab]');if(!field){field=document.createElement('input');field.type='hidden';field.name='settings_tab';filters.append(field);}field.value=tab.dataset.settingsTab;}
+        };
+        tabs.forEach((tab,index)=>{
+            tab.addEventListener('click',()=>activate(tab));
+            tab.addEventListener('keydown',event=>{
+                let next;if(event.key==='ArrowDown')next=(index+1)%tabs.length;else if(event.key==='ArrowUp')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;
+                event.preventDefault();tabs[next].focus();tabs[next].click();
+            });
+        });
+        const toggle=settings.querySelector('[data-settings-collapse]'),storageKey='discipline-settings-collapsed';
+        const collapse=collapsed=>{
+            settings.classList.toggle('is-collapsed',collapsed);toggle.setAttribute('aria-expanded',String(!collapsed));
+            const label=collapsed?'Expand settings tabs':'Collapse settings tabs';toggle.setAttribute('aria-label',label);toggle.title=label;
+            toggle.querySelector('i').className='ti '+(collapsed?'ti-layout-sidebar-left-expand':'ti-layout-sidebar-left-collapse');
+        };
+        try{collapse(localStorage.getItem(storageKey)==='true');}catch{collapse(false);}
+        toggle.addEventListener('click',()=>{const collapsed=!settings.classList.contains('is-collapsed');collapse(collapsed);try{localStorage.setItem(storageKey,String(collapsed));}catch{ /* Preference storage is optional. */ }});
+        (tabs.find(tab=>tab.dataset.settingsTab===settings.dataset.settingsInitial)||tabs[0])?.click();
+    }
     root.querySelectorAll('[data-case-tab]').forEach(button=>button.addEventListener('click',()=>{const url=new URL(location.href);if(button.dataset.caseTab==='overview')url.searchParams.delete('tab');else url.searchParams.set('tab',button.dataset.caseTab);history.replaceState(null,'',url);}));
     const activeTab=new URLSearchParams(location.search).get('tab');if(activeTab)root.querySelector(`[data-case-tab="${CSS.escape(activeTab)}"]`)?.click();
 }

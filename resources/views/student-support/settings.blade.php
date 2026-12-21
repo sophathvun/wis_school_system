@@ -1,6 +1,25 @@
 <div class="support-settings-heading"><div><span class="support-settings-kicker">PREFERENCES &amp; SCHEDULING</span><h2>Settings &amp; Availability</h2><p>Set your working schedule and create a consistent booking experience for your campus.</p></div><span class="support-timezone-pill"><i class="ti ti-world" aria-hidden="true"></i>Cambodia time <span>UTC+7</span></span></div>
-<div class="support-settings-grid">
-    <section class="support-settings-card support-settings-personal">
+@php
+    $settingsTabs=['availability'=>['My availability','ti-user-check','Your meeting schedule']];
+    if($permissions['settings'])$settingsTabs['campus']=['Campus settings','ti-building-community','Rooms & booking preferences'];
+    $policyIcons=['category'=>'ti-category','issue'=>'ti-list-details','level'=>'ti-stairs','consequence'=>'ti-shield-check','role'=>'ti-users-group'];
+    foreach(\App\Services\StudentDiscipline::KINDS as $key=>$label)$settingsTabs[$key]=[$label,$policyIcons[$key],'School-wide policy'];
+    $selectedSettingsTab=old('_form')==='policy'?old('kind','category'):request('settings_tab','availability');
+    if(!isset($settingsTabs[$selectedSettingsTab]))$selectedSettingsTab='availability';
+    $isPolicyTab=isset($policyIcons[$selectedSettingsTab]);
+@endphp
+<div class="sd-settings-layout" data-settings-layout data-settings-initial="{{ $selectedSettingsTab }}">
+    <aside class="sd-settings-sidebar" aria-label="Settings navigation">
+        <div class="sd-settings-nav-heading"><span class="sd-settings-nav-title"><span class="sd-kicker">Workspace preferences</span><strong>Settings</strong></span><button type="button" class="sd-settings-collapse" data-settings-collapse aria-expanded="true" aria-controls="discipline-settings-tabs" aria-label="Collapse settings tabs" title="Collapse settings tabs"><i class="ti ti-layout-sidebar-left-collapse" aria-hidden="true"></i></button></div>
+        <div id="discipline-settings-tabs" class="sd-settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+            @foreach($settingsTabs as $key=>[$label,$icon,$description])
+            <button type="button" id="settings-tab-{{ $key }}" class="sd-settings-tab {{ $selectedSettingsTab===$key?'is-active':'' }}" role="tab" aria-selected="{{ $selectedSettingsTab===$key?'true':'false' }}" aria-controls="settings-panel-{{ isset($policyIcons[$key])?'policy':$key }}" tabindex="{{ $selectedSettingsTab===$key?'0':'-1' }}" data-settings-tab="{{ $key }}" @if(isset($policyIcons[$key])) data-policy-kind="{{ $key }}" @endif aria-label="{{ $label }}" title="{{ $label }}"><span class="sd-settings-tab-icon"><i class="ti {{ $icon }}" aria-hidden="true"></i></span><span class="sd-settings-tab-copy"><strong>{{ $label }}</strong><small>{{ $description }}</small></span><i class="ti ti-chevron-right sd-settings-tab-arrow" aria-hidden="true"></i></button>
+            @endforeach
+        </div>
+        <div class="sd-settings-nav-note"><i class="ti ti-lock" aria-hidden="true"></i><span>Settings follow your campus and permissions.</span></div>
+    </aside>
+    <div class="sd-settings-content">
+    <section id="settings-panel-availability" class="support-settings-card support-settings-personal" role="tabpanel" aria-labelledby="settings-tab-availability" data-settings-panel="availability" tabindex="0" @if($selectedSettingsTab!=='availability') hidden @endif>
         <header class="support-settings-card-header"><span class="support-settings-icon"><i class="ti ti-user-check" aria-hidden="true"></i></span><div><h2>My availability</h2><p>Choose when you are available for student and family meetings.</p></div></header>
         <div class="support-settings-scope"><i class="ti ti-link" aria-hidden="true"></i>Personal schedule <span>Shared across WIS &amp; GEP</span></div>
         <form method="post" action="{{ route('student-discipline.availability') }}" data-support-lines class="support-settings-form">@csrf<input type="hidden" name="program" value="{{ $program }}"><input type="hidden" name="campus_id" value="{{ $campus }}">
@@ -13,7 +32,7 @@
         </form>
     </section>
     @if($permissions['settings'])
-    <section class="support-settings-card support-settings-campus">
+    <section id="settings-panel-campus" class="support-settings-card support-settings-campus" role="tabpanel" aria-labelledby="settings-tab-campus" data-settings-panel="campus" tabindex="0" @if($selectedSettingsTab!=='campus') hidden @endif>
         <header class="support-settings-card-header"><span class="support-settings-icon"><i class="ti ti-building-community" aria-hidden="true"></i></span><div><h2>Campus settings</h2><p>Manage shared spaces and the booking rules for this campus.</p></div></header>
         <div class="support-settings-scope"><i class="ti ti-map-pin" aria-hidden="true"></i>{{ $campuses->firstWhere('id',$campus)?->campus_name_en }} <span>{{ strtoupper($program) }} workspace</span></div>
         <form method="post" action="{{ route('student-discipline.settings') }}" data-support-lines class="support-settings-form">@csrf<input type="hidden" name="program" value="{{ $program }}"><input type="hidden" name="campus_id" value="{{ $campus }}">
@@ -32,4 +51,8 @@
         </form>
     </section>
     @endif
+        <div id="settings-panel-policy" role="tabpanel" aria-labelledby="settings-tab-{{ $isPolicyTab?$selectedSettingsTab:'category' }}" data-settings-panel="policy" tabindex="0" @if(!$isPolicyTab) hidden @endif>
+            @include('student-support.discipline-policy')
+        </div>
+    </div>
 </div>
