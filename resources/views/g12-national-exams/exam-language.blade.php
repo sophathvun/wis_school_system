@@ -93,10 +93,10 @@
                 @endforeach
                 @foreach(\App\Services\G12ExamLanguageReports::TITLES as $type=>$title)<a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.report',['type'=>$type,'format'=>$format,...request()->except(['page','per_page','type','format'])]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti {{ $type==='campus'?'ti-building':'ti-buildings' }}" aria-hidden="true"></i></span><span class="g9-report-option-title school-profile-khmer">{{ $title }}</span></a>@endforeach
                 @endif
-                    @if(in_array($format,['print','pdf'],true))
+                    @if(in_array($format,['print','excel','pdf'],true))
                     <div class="dropdown-divider"></div>
                     @foreach(['khmer'=>'កិច្ចសន្យាប្រឡងភាសាខ្មែរ','english'=>'កិច្ចសន្យាប្រឡងភាសាអង់គ្លេស'] as $language=>$contractTitle)
-                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.blank-contract',['language'=>$language,'format'=>$format]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $contractTitle }}</span><small>Blank form only</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
+                    <a class="dropdown-item g9-report-option" href="{{ route('g12-national-exams.exam-language.blank-contract',['language'=>$language,'format'=>$format,'academic_year_id'=>request('academic_year_id')]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><span class="g9-report-option-icon"><i class="ti ti-file-text" aria-hidden="true"></i></span><span class="g9-report-option-text"><span class="g9-report-option-title school-profile-khmer">{{ $contractTitle }}</span><small>Blank form only</small></span><i class="ti ti-chevron-right g9-report-option-arrow" aria-hidden="true"></i></a>
                     @endforeach
                     @endif
             </div></div>

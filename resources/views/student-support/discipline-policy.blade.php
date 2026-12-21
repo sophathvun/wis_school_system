@@ -1,0 +1,28 @@
+<section class="support-panel sd-policy" data-discipline-policy>
+    <div class="support-panel-heading"><div><span class="sd-kicker">School-wide policy</span><h2>Discipline configuration</h2><p>Categories, specific issues, levels, consequences and staff roles. Saved decisions retain the policy used at that time.</p></div><span class="badge bg-blue-lt">{{ strtoupper($program) }}</span></div>
+    <div class="sd-callout"><i class="ti ti-info-circle" aria-hidden="true"></i><p>DO-01 to DO-07 start inactive. Central staff must enter each official name and description before enabling it. No consequences are applied automatically.</p></div>
+    <div class="sd-policy-tabs" role="group" aria-label="Configuration type">@foreach(\App\Services\StudentDiscipline::KINDS as $kind=>$label)<button type="button" class="btn btn-sm {{ $loop->first?'btn-primary':'btn-outline-secondary' }}" data-policy-kind="{{ $kind }}">{{ $label }}</button>@endforeach</div>
+    <div class="table-responsive"><table class="table sd-policy-table"><thead><tr><th>Code</th><th>English / Khmer</th><th>Description / requirements</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    @foreach($disciplineOptions as $option)<tr data-policy-row="{{ $option->kind }}" @if($option->kind!=='category') hidden @endif><td><span class="badge bg-blue-lt">{{ $option->code }}</span></td><td><strong>{{ $option->name_en }}</strong>@if($option->name_kh)<small lang="km">{{ $option->name_kh }}</small>@endif</td><td>{{ $option->description?:'Description not set' }}@if($option->kind==='issue')<small>Category: {{ $disciplineOptions->firstWhere('id',$option->parent_id)?->name_en }}</small>@endif @if($option->kind==='consequence')<small>{{ $option->requires_approval?'Approval required':'No approval required' }} &middot; {{ $option->requires_document?'Document required':'Document optional' }}</small>@endif</td><td><span class="badge {{ $option->active?'bg-success-lt':'bg-secondary-lt' }}">{{ $option->active?'Active':'Inactive' }}</span></td><td>@if($canConfigurePolicy)<button type="button" class="btn btn-sm btn-outline-primary" data-policy-edit data-option="{{ json_encode($option,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT) }}">Edit</button>@else<span class="text-secondary small">Central managed</span>@endif</td></tr>@endforeach
+    </tbody></table></div>
+    @if($canConfigurePolicy)
+    <details class="sd-policy-editor" open><summary>Configure an option <span class="text-secondary">Create or select Edit above</span></summary>
+        <form method="post" action="{{ route('student-discipline.policy.save') }}" data-policy-form>@csrf<input type="hidden" name="_form" value="policy"><input type="hidden" name="program" value="{{ $program }}"><input type="hidden" name="campus_id" value="{{ $campus }}"><input type="hidden" name="option_id" value="{{ old('_form')==='policy'?old('option_id'):'' }}"><input type="hidden" name="version" value="{{ old('_form')==='policy'?old('version'):'' }}">
+            <div class="sd-form-grid">
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'kind','label'=>'Option type','type'=>'select','options'=>\App\Services\StudentDiscipline::KINDS,'required'=>true,'value'=>'category'])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'code','label'=>'Stable code','required'=>true,'max'=>40])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'name_en','label'=>'English name','required'=>true,'max'=>200])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'name_kh','label'=>'Khmer name','max'=>200])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'parent_id','label'=>'Parent category (specific issues)','type'=>'select','options'=>$disciplineOptions->where('kind','category')])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'sort_order','label'=>'Display order','type'=>'number','min'=>0,'value'=>1,'required'=>true])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'description','label'=>'Description / school policy','type'=>'textarea','wide'=>true])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'level_ids','label'=>'Allowed levels (consequences)','type'=>'select','multiple'=>true,'options'=>$disciplineOptions->where('kind','level')])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'active','label'=>'Availability','type'=>'select','options'=>[1=>'Active',0=>'Inactive'],'value'=>0,'required'=>true])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'requires_approval','label'=>'Requires approval','type'=>'select','options'=>[1=>'Yes',0=>'No'],'value'=>1,'required'=>true])
+                @include('student-support.discipline-field',['fieldPrefix'=>'policy','name'=>'requires_document','label'=>'Requires supporting document','type'=>'select','options'=>[1=>'Yes',0=>'No'],'value'=>0,'required'=>true])
+            </div>
+            <div class="sd-form-footer"><p>Leave allowed levels empty to allow any configured level. Existing codes cannot be renamed or deleted.</p><button type="reset" class="btn btn-outline-secondary">New option</button><button class="btn btn-primary" type="submit">Save configuration</button></div>
+        </form>
+    </details>
+    @else<p class="form-hint mt-3">Policy changes require Central access and the Manage school-wide discipline configuration permission.</p>@endif
+</section>

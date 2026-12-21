@@ -3,6 +3,7 @@ import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 
 const root=document.querySelector('[data-student-support]');
 if(root){
+    const setDateTime=(input,value)=>{if(input._supportDateTime)input._supportDateTime(value);else input.value=value;};
     const context={program:root.dataset.program,campus_id:root.dataset.campus,academic_year_id:root.dataset.academicYear};
     const urlFor=(base,params={})=>{const url=new URL(base,window.location.origin);Object.entries({...context,...params}).forEach(([key,value])=>{if(value!==''&&value!=null)url.searchParams.set(key,value);});return url;};
     const element=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
@@ -112,7 +113,7 @@ if(root){
     // A date cell pre-fills a new appointment; server validation still checks every resource.
     const bookAt=date=>{
         const modal=document.getElementById('supportAppointmentModal');if(!modal)return;
-        const form=modal.querySelector('form');form.elements.starts_at.value=date+'T09:00';form.elements.ends_at.value=date+'T09:30';Modal.getOrCreateInstance(modal).show();
+        const form=modal.querySelector('form');setDateTime(form.elements.starts_at,date+'T09:00');setDateTime(form.elements.ends_at,date+'T09:30');Modal.getOrCreateInstance(modal).show();
     };
     const calendar=root.querySelector('[data-support-calendar]');
     if(calendar){
@@ -141,7 +142,7 @@ if(root){
                     }
                 }else if(view.value==='day'){
                     const times=element('div','support-time-list');
-                    for(let hour=7;hour<=17;hour++){const row=element('div','support-calendar-hour'),time=element('button','btn btn-ghost-primary',String(hour).padStart(2,'0')+':00');time.type='button';time.addEventListener('click',()=>{bookAt(iso(start));const form=document.querySelector('#supportAppointmentModal form');if(form){form.elements.starts_at.value=iso(start)+'T'+String(hour).padStart(2,'0')+':00';form.elements.ends_at.value=iso(start)+'T'+String(hour).padStart(2,'0')+':30';}});row.append(time);events.filter(e=>Number(e.starts_at.slice(11,13))===hour).forEach(e=>row.append(eventNode(e)));times.append(row);}calendar.append(times);
+                    for(let hour=7;hour<=17;hour++){const row=element('div','support-calendar-hour'),time=element('button','btn btn-ghost-primary',String(hour).padStart(2,'0')+':00');time.type='button';time.addEventListener('click',()=>{bookAt(iso(start));const form=document.querySelector('#supportAppointmentModal form');if(form){setDateTime(form.elements.starts_at,iso(start)+'T'+String(hour).padStart(2,'0')+':00');setDateTime(form.elements.ends_at,iso(start)+'T'+String(hour).padStart(2,'0')+':30');}});row.append(time);events.filter(e=>Number(e.starts_at.slice(11,13))===hour).forEach(e=>row.append(eventNode(e)));times.append(row);}calendar.append(times);
                 }else{events.forEach(event=>{const row=element('div','support-agenda-row');row.append(element('strong','',new Date(event.starts_at.slice(0,10)+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})),eventNode(event));calendar.append(row);});}
                 message.textContent=events.length?`${events.length} appointment${events.length===1?'':'s'} in this period.`:'No appointments in this period. Select a date to book.';
             }catch(error){if(error.name!=='AbortError')message.textContent=error.message;}finally{if(ticket===sequence)calendar.removeAttribute('aria-busy');}

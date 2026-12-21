@@ -1,0 +1,6 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Discipline &amp; Counselling - Campus Summary</title><link rel="stylesheet" href="{{ ($pdf??false)?resource_path('css/pages/student-discipline-print.css'):Vite::asset('resources/css/pages/student-discipline-print.css') }}"></head><body>
+<header><div class="report-eyebrow">{{ strtoupper($report['program']) }} &middot; Student Affairs</div><h1>Discipline &amp; Counselling - Campus Summary</h1><p>{{ $report['academic_year_label'] }} &middot; {{ $report['from'] }} to {{ $report['to'] }} &middot; {{ ucfirst($report['case_type']) }} cases</p></header>
+@include('student-support.discipline-summary-table')
+<section class="report-legend"><h2>Consequence codes</h2>@foreach($report['codes'] as $code)<span><strong>{{ $code->code }}</strong>: {{ $code->name_en===$code->code?'Not configured':$code->name_en }}@if(!$code->active) (inactive)@endif</span>@endforeach</section>
+<footer><p>Prepared {{ now(\App\Services\StudentSupport::TIMEZONE)->format('d M Y H:i') }} &middot; {{ auth()->user()?->name }}</p><div class="signatures"><span>Prepared by: __________________</span><span>Reviewed by: __________________</span></div></footer>
+</body></html>

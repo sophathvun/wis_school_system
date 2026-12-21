@@ -78,14 +78,16 @@ class StudentSupport
         if($program==='wis'){
             $e=StudentEnrollment::with(['student','academicYear','grade','schoolClass'])->where('status',1)->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->findOrFail($id);
             return ['student_key'=>$e->student_id,'enrollment_id'=>$e->id,'student_code'=>$e->student->student_id,'student_name'=>$e->student->full_name_en,
-                'academic_label'=>$e->academicYear?->academic_year??'','class_label'=>trim(($e->grade?->grade_short_name??'').' '.($e->schoolClass?->class_name??''))];
+                'academic_label'=>$e->academicYear?->academic_year??'','class_label'=>trim(($e->grade?->grade_short_name??'').' '.($e->schoolClass?->class_name??'')),
+                'student_gender'=>$e->student->gender,'student_name_kh'=>$e->student->full_name_kh,'student_photo'=>$e->student->photo_path];
         }
         $e=GepEnrollment::with(['gepStudent.student','termAssignment.academicYear','termAssignment.term','level','schoolClass'])->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->findOrFail($id);
         $g=$e->gepStudent;$profile=$g->profile??[];
         return ['student_key'=>$g->id,'enrollment_id'=>$e->id,'student_code'=>$g->student_identifier?:$g->student?->student_id?:$g->gep_code,
             'student_name'=>$profile['full_name_en']??$profile['name_en']??$g->student?->full_name_en??$g->gep_code,
             'academic_label'=>($e->termAssignment?->academicYear?->year??$e->termAssignment?->academicYear?->academic_year??'').' / '.($e->termAssignment?->term?->term_name??''),
-            'class_label'=>trim(($e->level?->level_name??'').' '.($e->schoolClass?->class_name??''))];
+            'class_label'=>trim(($e->level?->level_name??'').' '.($e->schoolClass?->class_name??'')),
+            'student_gender'=>$profile['gender']??$g->student?->gender,'student_name_kh'=>$profile['full_name_kh']??$g->student?->full_name_kh,'student_photo'=>$g->photo_path?:$g->student?->photo_path];
     }
     public function candidates()
     {
@@ -189,7 +191,7 @@ class StudentSupport
                 $values=[...$student,'program'=>$program,'campus_id'=>$campus,'host_id'=>(int)$data['host_id'],'staff_ids'=>$staffIds,'case_id'=>$data['case_id']??null,'type'=>$data['type'],'title'=>$data['title'],
                     'starts_at'=>$from,'ends_at'=>$to,'room'=>$data['room'],'buffer_minutes'=>$buffer,'attendees'=>$data['attendees']??[],'invitation'=>$data['invitation']??null,
                     'status'=>'scheduled','reminder_minutes'=>(int)$data['reminder_minutes'],'reminder_at'=>$from->copy()->subMinutes((int)$data['reminder_minutes']),'reminded_at'=>null];
-                unset($values['academic_label'],$values['class_label']);
+                unset($values['academic_label'],$values['class_label'],$values['student_gender'],$values['student_name_kh'],$values['student_photo']);
                 if($existing){$existing->fill($values+['change_reason'=>$data['change_reason'],'version'=>$existing->version+1])->save();$meeting=$existing;}
                 else $meeting=StudentSupportAppointment::create($values+['created_by'=>$r->user()->id,'series_id'=>$series]);
                 $this->audit($r,$existing?'appointment.rescheduled':'appointment.created',meeting:$meeting,metadata:['before'=>$before,'starts_at'=>$from->toIso8601String(),'ends_at'=>$to->toIso8601String(),'reason'=>$data['change_reason']??null]);$created[]=$meeting;

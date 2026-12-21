@@ -35,7 +35,21 @@ Module screens are sidebar submenus under Discipline & Counselling in both WIS a
 
 Overview, Referrals & Requests, Discipline Cases, Counselling Cases, Appointments & Meetings, Calendar (month/week/day/agenda), Support & Follow-up, Reports & Documents, Settings & Availability.
 
-A case has Overview, Sessions & Notes, Actions & Plans, Documents and authorized History tabs. Appointment records support confirmation, check-in, completion, cancellation, no-show, attendance, outcomes, invitations, rescheduling and authorized schedule history.
+A case has Overview, Meetings & Decisions, Sessions & Notes, Actions & Plans, Documents and authorized History tabs. Appointment records support confirmation, check-in, completion, cancellation, no-show, attendance, outcomes, invitations, rescheduling and authorized schedule history.
+
+## Structured discipline workflow
+
+Apply `2026_12_21_000002_add_student_discipline_workflow.php` with the normal `php artisan migrate --force` deployment, then run `npm run build`. This migration is applied in the local development database. It creates configuration and meeting tables for both WIS and GEP and adds the Central policy permission without granting it automatically.
+
+In Settings & Availability, authorized Central staff can configure issue categories, their specific issues, disciplinary levels, consequences and involved/referral roles. Grant View, Settings and **Manage school-wide discipline configuration (Central)**. English and Khmer labels are supported. Codes remain fixed; retire options instead of deleting them. DO-01 through DO-07 start inactive because their official meanings were not supplied. Enter the school's official name and description before activating each code; set its allowed levels, approval and document requirements.
+
+In a case's Meetings & Decisions tab, record the incident and meeting dates, one category, multiple linked specific issues, the level and one consequence, involved staff/roles, parent contact, referral recipient, review date, notes and existing case documents. Parent contact via HR is labelled **Homeroom Teacher**. A parent-contact record does not send a notification, and a required parent meeting does not automatically book an appointment. Use Appointments & Meetings for scheduling. Referral recipients must already have case access; assign or hand over the case first when needed. Confidential session details belong in Confidential Notes.
+
+Meetings retain the selected policy labels and requirements at the time they were saved. A consequence moves from Pending to Approved/Rejected and then Applied; only Applied consequences count in the campus summary. Cancellation requires a reason and preserves the audit trail. Pending or approved consequences block case closure. Approval permission is separate from case management permission. Upload required documents before recording the decision.
+
+Reports & Documents includes the campus summary, filtered by academic year, campus, date range and case type. It counts distinct cases and students per campus, male/female/unknown totals, and each consequence code. A meeting date or application date in the range qualifies a case; consequence totals use application dates. A transferred student can count once at each campus. Print requires Print permission and PDF/Excel require Export permission for every selected campus. Excel row and column totals remain formulas. Confidential notes and meeting descriptions are excluded.
+
+Forms use the system's searchable selects, floating labels and premium date/time pickers with Today controls. Behaviour and styling live in separate JavaScript and CSS files.
 
 Student lookup searches current/non-deleted active or completed enrollment records and shows academic year/term/class so staff can select the correct placement. Case and appointment student information is snapshotted; subsequent enrollment changes do not erase historical records.
 

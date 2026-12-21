@@ -574,22 +574,38 @@ it('saves formatted G12 contact numbers and preserves them when an older request
 
 it('prints and downloads both Grade 12 blank contracts with separate format permissions',function(){
     foreach(['khmer','english'] as $language){
-        $print=$this->controller->blankContract(g12Request($this->admin,[]),$language);
-        $template='data:image/jpeg;base64,'.base64_encode(file_get_contents(resource_path('templates/g12-exam-language-contract-'.$language.'.jpg')));
+        $print=$this->controller->blankContract(g12Request($this->admin,['academic_year_id'=>1]),$language);
+        $template='data:image/png;base64,'.base64_encode(app(\App\Services\G12ExamLanguageContract::class)->image($language,'2026-2027'));
         expect($print->getContent())->toContain($template,'size:A4 portrait','Blank form')->not->toContain('CHAN SREYSOPHEA','00123');
-        $pdf=$this->controller->blankContract(g12Request($this->admin,['format'=>'pdf']),$language);
+        $pdf=$this->controller->blankContract(g12Request($this->admin,['format'=>'pdf','academic_year_id'=>1]),$language);
         expect($pdf->getContent())->toStartWith('%PDF')->and($pdf->headers->get('Content-Type'))->toBe('application/pdf');
         expect($pdf->headers->get('Content-Disposition'))->toContain('g12-exam-language-contract-'.$language.'.pdf');
         if(getenv('G12_CONTRACT_QA'))file_put_contents(storage_path('app/private/g12-contract-'.$language.'.pdf'),$pdf->getContent());
+        $excel=$this->controller->blankContract(g12Request($this->admin,['format'=>'excel','academic_year_id'=>1]),$language);
+        expect($excel->headers->get('Content-Type'))->toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $path=tempnam(sys_get_temp_dir(),'g12-contract-test-');file_put_contents($path,$excel->getContent());
+        try{
+            $zip=new ZipArchive;$zip->open($path);
+            expect('data:image/png;base64,'.base64_encode($zip->getFromName('xl/media/contract.png')))->toBe($template);
+            expect($zip->getFromName('xl/drawings/contract.xml'))->toContain('2026-2027');
+            $zip->close();
+        }finally{unlink($path);}
+        if(getenv('G12_CONTRACT_QA'))file_put_contents(storage_path('app/private/g12-contract-'.$language.'.xlsx'),$excel->getContent());
+        $previous=$this->controller->blankContract(g12Request($this->admin,['academic_year_id'=>2]),$language);
+        expect($previous->getContent())->not->toContain($template)
+            ->toContain('data:image/png;base64,'.base64_encode(app(\App\Services\G12ExamLanguageContract::class)->image($language,'2025-2026')));
     }
     $printOnly=g12ExamUser(['view','exam-language','exam-language-reports-print']);
-    expect($this->controller->blankContract(g12Request($printOnly,[]),'khmer')->status())->toBe(200);
-    expect(fn()=>$this->controller->blankContract(g12Request($printOnly,['format'=>'pdf']),'khmer'))->toThrow(HttpException::class);
+    expect($this->controller->blankContract(g12Request($printOnly,['academic_year_id'=>1]),'khmer')->status())->toBe(200);
+    expect(fn()=>$this->controller->blankContract(g12Request($printOnly,['format'=>'pdf','academic_year_id'=>1]),'khmer'))->toThrow(HttpException::class);
     DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
     $pdfOnly=g12ExamUser(['view','exam-language','exam-language-reports-pdf']);
-    expect($this->controller->blankContract(g12Request($pdfOnly,['format'=>'pdf']),'english')->status())->toBe(200);
-    expect(fn()=>$this->controller->blankContract(g12Request($pdfOnly,[]),'english'))->toThrow(HttpException::class);
-    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,[]),'invalid'))->toThrow(HttpException::class);
+    expect($this->controller->blankContract(g12Request($pdfOnly,['format'=>'pdf','academic_year_id'=>1]),'english')->status())->toBe(200);
+    expect(fn()=>$this->controller->blankContract(g12Request($pdfOnly,['academic_year_id'=>1]),'english'))->toThrow(HttpException::class);
+    expect(fn()=>$this->controller->blankContract(g12Request($pdfOnly,['format'=>'excel','academic_year_id'=>1]),'english'))->toThrow(HttpException::class);
+    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,[]),'khmer'))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,['academic_year_id'=>999]),'english'))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn()=>$this->controller->blankContract(g12Request($this->admin,['academic_year_id'=>1]),'invalid'))->toThrow(HttpException::class);
 });
 
 it('exports the MoEYS template only with campus language and stream selected',function(){

@@ -735,6 +735,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         ->whereIn('section',['preliminary-round','final-round','settings','import-export'])->name('wmi-management.section');
     });
     Route::prefix('student-discipline')->name('student-discipline.')->controller(\App\Http\Controllers\StudentSupportController::class)->group(function(){
+        Route::post('/discipline-options',[\App\Http\Controllers\StudentDisciplineController::class,'option'])->name('policy.save');
+        Route::post('/cases/{case}/encounters',[\App\Http\Controllers\StudentDisciplineController::class,'record'])->whereNumber('case')->name('encounters.store');
+        Route::post('/encounters/{encounter}/decision',[\App\Http\Controllers\StudentDisciplineController::class,'decision'])->whereNumber('encounter')->name('encounters.decision');
+        Route::get('/discipline-summary',[\App\Http\Controllers\StudentDisciplineController::class,'report'])->name('discipline.summary');
         Route::get('/','index')->middleware('permission:student-discipline.view')->name('index');
         Route::get('/students','students')->name('students');
         Route::get('/contacts','contacts')->name('contacts');

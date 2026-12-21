@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 beforeEach(function(){
     createG9ExamLanguageSchema($this);
     (require database_path('migrations/2026_12_18_000008_create_student_support_module.php'))->up();
+    (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
     ProgramWorkspace::registerMissing();
     Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
     Schema::create('hrm_staff',function(Blueprint $t){$t->id();foreach(['staff_code','name_en','name_kh','gender','photo_path','phone','work_email','email'] as $field)$t->string($field)->nullable();foreach(['position_id','department_id','primary_campus_id'] as $field)$t->integer($field)->nullable();$t->boolean('status')->default(true);$t->string('employment_status')->default('active');$t->softDeletes();});
@@ -237,11 +238,16 @@ it('generates realistic UI fixtures for desktop and mobile browser checks',funct
     ]);
     $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0777,true);
     $case=supportCase(['kind'=>'discipline','title'=>'Positive behaviour support']);
+    $consequence=enabledDisciplineConsequence();$level=app(\App\Services\StudentDiscipline::class)->options('wis')->firstWhere('code','LEVEL-1');
+    app(\App\Services\StudentDiscipline::class)->record(supportRequest($this->admin,disciplineMeeting(['consequence_id'=>$consequence->id,'level_id'=>$level->id])),$case);
+    $case->refresh();
     $this->service->book(supportRequest($this->admin),supportBooking());
     foreach(['dashboard','referrals','discipline','counselling','appointments','calendar','plans','reports','settings'] as $section){
         $html=$this->supportController->index(supportRequest($this->admin,['section'=>$section,'date'=>'2026-12-21']))->render();file_put_contents($directory.'/'.$section.'.html',$html);expect($html)->toContain('support-workspace');
     }
     file_put_contents($directory.'/case.html',$this->supportController->show(supportRequest($this->admin),$case)->render());
+    $disciplineSummary=app(\App\Services\StudentDisciplineReport::class)->build(supportRequest($this->admin,['campus_id'=>1]));
+    file_put_contents($directory.'/discipline-summary.xlsx',app(\App\Services\StudentDisciplineWorkbook::class)->create($disciplineSummary));
     $reportRows=$this->service->cases($this->admin,'wis')->with('assignee')->get();file_put_contents($directory.'/report.xlsx',app(\App\Services\StudentSupportWorkbook::class)->create($reportRows));
     file_put_contents($directory.'/meeting.html',$this->supportController->meeting(supportRequest($this->admin),StudentSupportAppointment::first())->render());
 });
@@ -346,3 +352,119 @@ it('lists active support staff once within the selected campus with matching gen
     expect($view->render())->toContain('Discipline &amp; School Counselling Staff','Gender not recorded: 1')->not->toContain('S7');
 });
 
+
+function disciplineMeeting(array $changes=[]): array
+{
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');
+    $category=$options->firstWhere('code','ACADEMIC');$issue=$options->firstWhere('code','ACADEMIC_1');
+    return array_replace(['program'=>'wis','version'=>1,'met_on'=>'2026-12-18','incident_on'=>'2026-12-17','category_id'=>$category->id,'specific_ids'=>[$issue->id],
+        'description'=>'Observed concern and agreed support.','parent_required'=>0,'parent_contacted'=>0,'parent_meeting'=>0],$changes);
+}
+function enabledDisciplineConsequence(bool $document=false): object
+{
+    DB::table('student_support_discipline_options')->where('program','wis')->where('code','DO-01')->update(['name_en'=>'School-approved response','description'=>'Official policy example for verification.','active'=>true,'requires_document'=>$document]);
+    return DB::table('student_support_discipline_options')->where('program','wis')->where('code','DO-01')->first();
+}
+
+it('seeds seven disabled consequence codes and keeps school-wide policy editing Central and permission restricted',function(){
+    $policy=app(App\Services\StudentDiscipline::class);$codes=$policy->options('wis')->where('kind','consequence');
+    expect($codes->count())->toBe(7)->and($codes->where('active',true)->count())->toBe(0);
+    $option=$codes->first();$data=['kind'=>'consequence','code'=>$option->code,'option_id'=>$option->id,'version'=>1,'name_en'=>$option->code,'active'=>1,'requires_approval'=>1,'requires_document'=>0,'sort_order'=>1];
+    expect(fn()=>$policy->saveOption(supportRequest($this->admin,$data),'wis',1))->toThrow(HttpException::class);
+    $data+=['description'=>'School policy'];$data['name_en']='School-approved response';
+    $policy->saveOption(supportRequest($this->admin,$data),'wis',1);
+    expect($policy->option('wis',$option->id,'consequence')->name_en)->toBe('School-approved response');
+    expect(fn()=>$policy->saveOption(supportRequest($this->admin,$data),'wis',1))->toThrow(HttpException::class);
+    $user=supportUser(['view','settings','policy']);
+    expect(fn()=>$policy->saveOption(supportRequest($user,array_replace($data,['version'=>2])),'wis',1))->toThrow(HttpException::class);
+});
+
+it('records multiple meetings on one case and counts cases students and applied consequences independently',function(){
+    $case=supportCase(['kind'=>'discipline','student_gender'=>'Male']);$service=app(App\Services\StudentDiscipline::class);$code=enabledDisciplineConsequence();
+    $level=$service->options('wis')->firstWhere('code','LEVEL-1');
+    $row=$service->record(supportRequest($this->admin,disciplineMeeting(['consequence_id'=>$code->id,'level_id'=>$level->id])),$case);
+    expect($row->status)->toBe('pending');
+    $service->record(supportRequest($this->admin,disciplineMeeting(['version'=>2])),$case);
+    $report=app(App\Services\StudentDisciplineReport::class);
+    $scope=['from'=>'2026-12-01','to'=>'2026-12-18','campus_id'=>1];
+    $before=$report->build(supportRequest($this->admin,$scope));
+    expect($before['totals'])->toMatchArray(['cases'=>1,'students'=>1,'male'=>1])->and($before['rows']->first()['consequences']['DO-01'])->toBe(0);
+    expect(fn()=>$service->decision(supportRequest($this->admin,['version'=>1,'action'=>'apply','applied_on'=>'2026-12-18','reason'=>'Applied']),$row))->toThrow(HttpException::class);
+    $approver=supportUser(['view','discipline','approve']);
+    $service->decision(supportRequest($approver,['version'=>1,'action'=>'approve','reason'=>'Reviewed school policy']),$row);
+    expect($row->fresh()->status)->toBe('approved');
+    $service->decision(supportRequest($this->admin,['version'=>2,'action'=>'apply','applied_on'=>'2026-12-18','reason'=>'Completed']),$row);
+    $after=$report->build(supportRequest($this->admin,$scope));
+    expect($after['rows']->first()['consequences']['DO-01'])->toBe(1)->and($after['totals']['cases'])->toBe(1);
+    $service->decision(supportRequest($this->admin,['version'=>3,'action'=>'cancel','reason'=>'Correction required']),$row);
+    expect($report->build(supportRequest($this->admin,$scope))['rows']->first()['consequences']['DO-01'])->toBe(0);
+});
+
+it('preserves decision policy snapshots when Central edits the current policy',function(){
+    $case=supportCase(['kind'=>'discipline']);$code=enabledDisciplineConsequence();$service=app(App\Services\StudentDiscipline::class);$level=$service->options('wis')->firstWhere('code','LEVEL-1');
+    $row=$service->record(supportRequest($this->admin,disciplineMeeting(['consequence_id'=>$code->id,'level_id'=>$level->id])),$case);
+    DB::table('student_support_discipline_options')->where('id',$code->id)->update(['name_en'=>'Changed policy name','requires_document'=>true,'active'=>false]);
+    expect($row->fresh()->data['consequence']['name_en'])->toBe('School-approved response')->and($row->fresh()->data['consequence']['requires_document'])->toBe(0);
+});
+
+it('rejects unrelated issues inactive codes invalid levels and counselling consequences',function(string $invalid){
+    $case=supportCase(['kind'=>$invalid==='counselling'?'counselling':'discipline']);$service=app(App\Services\StudentDiscipline::class);$options=$service->options('wis');$code=enabledDisciplineConsequence();$level=$options->firstWhere('code','LEVEL-1');
+    $changes=['consequence_id'=>$code->id,'level_id'=>$level->id];
+    if($invalid==='issue')$changes['specific_ids']=[$options->firstWhere('code','DEVICE_1')->id];
+    if($invalid==='inactive')DB::table('student_support_discipline_options')->where('id',$code->id)->update(['active'=>false]);
+    if($invalid==='level')DB::table('student_support_discipline_options')->where('id',$code->id)->update(['level_ids'=>json_encode([$options->firstWhere('code','LEVEL-2')->id])]);
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting($changes)),$case))->toThrow(HttpException::class);
+    expect(App\Models\StudentSupportEncounter::count())->toBe(0);
+})->with(['issue','inactive','level','counselling']);
+
+it('validates parent contact and excludes referrals to staff who cannot access the counselling case',function(){
+    $case=supportCase();$service=app(App\Services\StudentDiscipline::class);
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting(['parent_contacted'=>1])),$case))->toThrow(ValidationException::class);
+    $role=$service->options('wis')->firstWhere('code','COUNSELLOR');
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting(['referral_role_id'=>$role->id,'referral_user_id'=>2,'referral_reason'=>'Needs support'])),$case))->toThrow(HttpException::class);
+    expect(App\Models\StudentSupportEncounter::count())->toBe(0);
+});
+
+it('requires supporting documents before applying a consequence and rejects stale and closed case writes',function(){
+    $case=supportCase(['kind'=>'discipline']);$service=app(App\Services\StudentDiscipline::class);$code=enabledDisciplineConsequence(true);$level=$service->options('wis')->firstWhere('code','LEVEL-1');
+    $row=$service->record(supportRequest($this->admin,disciplineMeeting(['consequence_id'=>$code->id,'level_id'=>$level->id])),$case);
+    $service->decision(supportRequest($this->admin,['version'=>1,'action'=>'approve','reason'=>'Approved']),$row);
+    expect(fn()=>$service->decision(supportRequest($this->admin,['version'=>2,'action'=>'apply','reason'=>'Apply','applied_on'=>'2026-12-18']),$row))->toThrow(HttpException::class);
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting()),$case))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->updateCase(supportRequest($this->admin,['version'=>2,'status'=>'closed','closure_summary'=>'Complete','reason'=>'Close']),$case))->toThrow(HttpException::class);
+    $case->update(['status'=>'closed']);
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting(['version'=>2])),$case))->toThrow(HttpException::class);
+});
+
+it('keeps discipline reports campus and year scoped and exports numeric totals as Excel formulas',function(){
+    $case=supportCase(['kind'=>'discipline','student_gender'=>'Female']);$service=app(App\Services\StudentDiscipline::class);
+    $service->record(supportRequest($this->admin,disciplineMeeting()),$case);
+    $other=supportCase(['kind'=>'discipline','campus_id'=>2,'student_key'=>2,'student_gender'=>'Male']);$service->record(supportRequest($this->admin,disciplineMeeting()),$other);
+    $report=app(App\Services\StudentDisciplineReport::class)->build(supportRequest($this->admin,['campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18']));
+    expect($report['totals'])->toMatchArray(['cases'=>1,'students'=>1,'female'=>1,'male'=>0]);
+    $bytes=app(App\Services\StudentDisciplineWorkbook::class)->create($report);$file=tempnam(sys_get_temp_dir(),'discipline-check');file_put_contents($file,$bytes);
+    try{$zip=new ZipArchive;$zip->open($file);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('<f>SUM(C5:D5,F5)</f>','<f>SUM(B5:B5)</f>','DO-07')->not->toContain('Private support');$zip->close();}finally{unlink($file);}
+    $user=supportUser(['view','reports']);
+    expect(fn()=>app(App\Services\StudentDisciplineReport::class)->build(supportRequest($user,['campus_id'=>2])))->toThrow(HttpException::class);
+});
+
+it('renders discipline print and PDF summaries and enforces separate output permissions',function(){
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$report=app(App\Services\StudentDisciplineReport::class);
+    $scope=['campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
+    $print=$controller->report(supportRequest($this->admin,$scope+['format'=>'print']),$report);
+    expect($print->getContent())->toContain('Campus Summary','DO-07','2026-2027')->not->toContain('Private support');
+    $pdf=$controller->report(supportRequest($this->admin,$scope+['format'=>'pdf']),$report);
+    expect($pdf->getContent())->toStartWith('%PDF-');
+    file_put_contents(storage_path('app/private/student-support-check/discipline-summary.pdf'),$pdf->getContent());
+    $user=supportUser(['view','reports']);
+    foreach(['print','pdf','excel'] as $format)expect(fn()=>$controller->report(supportRequest($user,$scope+['format'=>$format]),$report))->toThrow(HttpException::class);
+});
+
+it('can safely resume the discipline migration without replacing configured options',function(){
+    $id=DB::table('student_support_discipline_options')->where('program','wis')->where('code','ACADEMIC')->value('id');
+    DB::table('student_support_discipline_options')->where('id',$id)->update(['name_en'=>'School academic policy']);
+    $count=DB::table('student_support_discipline_options')->count();
+    (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
+    expect(DB::table('student_support_discipline_options')->count())->toBe($count)
+        ->and(DB::table('student_support_discipline_options')->where('id',$id)->value('name_en'))->toBe('School academic policy');
+});

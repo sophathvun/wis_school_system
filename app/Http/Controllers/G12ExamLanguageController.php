@@ -14,21 +14,29 @@ class G12ExamLanguageController
     public function blankContract(Request $request,string $language)
     {
         abort_unless(in_array($language,['khmer','english'],true),404);
-        $request->validate(['format'=>'nullable|in:print,pdf']);$format=$request->input('format','print');
+        $request->validate(['format'=>'nullable|in:print,excel,pdf']);$format=$request->input('format','print');
         abort_unless(Access::allows($request->user(),'exam-language-reports-'.$format),403);
-        $path=resource_path('templates/g12-exam-language-contract-'.$language.'.jpg');
+        $request->validate(['academic_year_id'=>'required|integer|exists:tb_academic_year,id']);
+        $year=AcademicYear::regular()->findOrFail($request->integer('academic_year_id'));
+        $contract=app(\App\Services\G12ExamLanguageContract::class);
+        $image=$contract->image($language,$year->academic_year);
+        if($format==='excel')return response($contract->excel($image,$year->academic_year))
+            ->header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->header('Content-Disposition','attachment; filename="g12-exam-language-contract-'.$language.'.xlsx"')
+            ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
         if($format==='pdf'){
             $folder=storage_path('app/private/mpdf');if(!is_dir($folder))mkdir($folder,0775,true);
             $pdf=new \Mpdf\Mpdf(['format'=>'A4','tempDir'=>$folder,'margin_left'=>10,'margin_right'=>10,'margin_top'=>10,'margin_bottom'=>10]);
-            [$width,$height]=getimagesize($path);$scale=min(190/$width,277/$height);
-            $pdf->AddPage();$pdf->Image($path,10,10,$width*$scale,$height*$scale,'jpg');
+            [$width,$height]=getimagesizefromstring($image);$scale=min(190/$width,277/$height);
+            $pdf->imageVars['contract']=$image;
+            $pdf->AddPage();$pdf->Image('var:contract',10,10,$width*$scale,$height*$scale,'png');
             return response($pdf->Output('',\Mpdf\Output\Destination::STRING_RETURN))->header('Content-Type','application/pdf')
                 ->header('Content-Disposition','attachment; filename="g12-exam-language-contract-'.$language.'.pdf"')
                 ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
         }
         return response()->view('g9-national-exams.exam-language-contract-print',[
             'title'=>$language==='khmer'?'កិច្ចសន្យាប្រឡងភាសាខ្មែរ':'កិច្ចសន្យាប្រឡងភាសាអង់គ្លេស',
-            'image'=>'data:image/jpeg;base64,'.base64_encode(file_get_contents($path)),
+            'image'=>'data:image/png;base64,'.base64_encode($image),
         ])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
     }
     public function report(Request $request,string $type,string $format,G12ExamLanguageChoices $forms,\App\Services\G12ExamLanguageReports $reports)

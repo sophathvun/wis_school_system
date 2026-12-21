@@ -20,8 +20,9 @@ class StudentSupportPermissions
         'reports'=>'View aggregate student support statistics', 'print'=>'Print authorized case and appointment documents',
         'export'=>'Export identifiable reports to Excel and PDF', 'settings'=>'Configure campus rooms, categories and appointment settings',
         'audit'=>'View case and appointment audit history',
+        'policy'=>'Manage school-wide discipline configuration (Central)',
     ];
-    public const PARENTS=['refer'=>'referrals','assign'=>'referrals','discipline-manage'=>'discipline','approve'=>'discipline','counselling-manage'=>'counselling','counselling-all'=>'counselling','notes'=>'counselling','appointments-manage'=>'appointments','appointments-campus'=>'appointments','export'=>'reports'];
+    public const PARENTS=['refer'=>'referrals','assign'=>'referrals','discipline-manage'=>'discipline','approve'=>'discipline','counselling-manage'=>'counselling','counselling-all'=>'counselling','notes'=>'counselling','appointments-manage'=>'appointments','appointments-campus'=>'appointments','export'=>'reports','policy'=>'settings'];
     public const SECTIONS=[
         'dashboard'=>['Overview','ti-layout-dashboard',null], 'referrals'=>['Referrals & Requests','ti-inbox','referrals'],
         'discipline'=>['Discipline Cases','ti-shield-check','discipline'], 'counselling'=>['Counselling Cases','ti-heart-handshake','counselling'],

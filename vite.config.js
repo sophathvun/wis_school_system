@@ -16,6 +16,7 @@ export default defineConfig({
                 ...globSync("resources/css/pages/*.css"),
                 "resources/js/app.js",
                 "resources/js/studentSupport.js",
+                "resources/js/studentDiscipline.js",
                 "resources/js/academicYears.js",
                 "resources/js/gepAcademicYears.js",
                 "resources/js/gepEnrollment.js",

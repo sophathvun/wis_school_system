@@ -68,6 +68,9 @@ class StudentSupportController
             ->whereIn('student_support_appointments.id',$this->support->appointments($r->user(),$program)->select('id'))->where('student_support_appointments.program',$program)->where('student_support_appointments.campus_id',$campus)->whereIn('student_support_appointments.status',StudentSupport::ACTIVE)
             ->whereColumn('student_support_reminders.starts_at','student_support_appointments.starts_at')->where('student_support_appointments.ends_at','>=',now())->select('student_support_appointments.id','student_support_appointments.starts_at')->orderBy('student_support_appointments.starts_at')->limit(5)->get();
         $support=$this->support;
+        $discipline=app(\App\Services\StudentDiscipline::class);$disciplineOptions=$discipline->options($program);
+        $canConfigurePolicy=$discipline->central($r->user())&&$permissions['policy'];
+        if($section==='reports')$disciplineReport=app(\App\Services\StudentDisciplineReport::class)->build($r,[$campus]);
         return view('student-support.index',get_defined_vars());
     }
     public function students(Request $r)
@@ -108,6 +111,8 @@ class StudentSupportController
         $notes=$case->notes()->with('author')->when(!$permissions['notes'],fn($q)=>$q->where('type','!=','confidential'))->latest()->get();
         $events=$permissions['audit']?DB::table('student_support_events')->join('users','users.id','=','student_support_events.user_id')->where('case_id',$case->id)->select('student_support_events.*','users.name')->latest('student_support_events.id')->limit(100)->get():collect();
         $assignees=$this->support->candidates()->filter(fn($u)=>Access::allows($u,$case->kind.'-manage',$campus));
+        $discipline=app(\App\Services\StudentDiscipline::class);$disciplineOptions=$discipline->options($program);$caseStaff=$discipline->staff($campus);
+        $encounters=\App\Models\StudentSupportEncounter::where('case_id',$case->id)->with(['creator','reviewer'])->orderByDesc('met_on')->orderByDesc('id')->get();
         return view('student-support.case',get_defined_vars())->with('settings',$this->support->settings($program,$campus));
     }
     public function updateCase(Request $r,StudentSupportCase $case)
@@ -117,6 +122,7 @@ class StudentSupportController
         DB::transaction(function()use($r,$case,$d){$case=StudentSupportCase::whereKey($case->id)->lockForUpdate()->firstOrFail();$this->support->version($case,$d['version']);
             abort_unless($case->status!=='referred',422,'Assign this referral before managing the case.');
             if($d['status']==='closed')abort_if($case->actions()->where('status','!=','completed')->exists(),422,'Complete all follow-up actions before closing this case.');
+            if($d['status']==='closed')abort_if(\App\Models\StudentSupportEncounter::where('case_id',$case->id)->whereIn('status',['pending','approved'])->exists(),422,'Resolve pending or unapplied consequences before closing the case.');
             $before=$case->status;$case->fill(collect($d)->except(['version','reason'])->all()+['closed_at'=>$d['status']==='closed'?now():null,'version'=>$case->version+1])->save();$this->support->audit($r,'case.updated',$case,metadata:['from'=>$before,'to'=>$case->status,'reason'=>$d['reason']]);});
         return back()->with('success','Case updated.');
     }
