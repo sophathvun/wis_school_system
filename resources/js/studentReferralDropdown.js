@@ -24,7 +24,9 @@ export function setupReferralStudentDropdown(root,picker) {
             results.replaceChildren();
             for(const row of rows){
                 const option=document.createElement('button');option.type='button';option.className='location-combobox-option sd-student-option';option.setAttribute('role','option');option.setAttribute('aria-selected',String(value.value===String(row.id)));
-                const avatar=document.createElement('span');avatar.className='sd-student-option-icon';const icon=document.createElement('i');icon.className='ti ti-user';icon.setAttribute('aria-hidden','true');avatar.append(icon);
+                const avatar=document.createElement('span');avatar.className='sd-student-option-icon';
+                const fallback=()=>{const icon=document.createElement('i');icon.className='ti ti-user';icon.setAttribute('aria-hidden','true');avatar.replaceChildren(icon);};
+                if(row.photo_url){const image=document.createElement('img');image.src=row.photo_url;image.alt='';image.loading='lazy';image.decoding='async';image.addEventListener('error',fallback,{once:true});avatar.append(image);}else fallback();
                 const text=document.createElement('span');text.className='sd-student-option-text';
                 const parts=row.label.split(' | '),name=document.createElement('strong'),details=document.createElement('small');
                 name.textContent=parts[1]||row.label;details.textContent=[parts[0],...parts.slice(2)].filter(Boolean).join(' · ');text.append(name,details);

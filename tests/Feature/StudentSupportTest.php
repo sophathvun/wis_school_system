@@ -59,9 +59,13 @@ it('returns authorized referral student and parent information without exposing 
     Schema::table('tb_family_member',fn(Blueprint $t)=>$t->string('phone')->nullable());
     DB::table('tb_family_member')->insert(['id'=>9,'full_name_en'=>'Mother English','full_name_kh'=>'Mother Khmer','relationship_type'=>'mother','occupation_en'=>'Teacher','phone'=>'012345678']);
     DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>9,'relationship_type'=>'mother']);
+    DB::table('tb_student')->where('id',1)->update(['photo_path'=>'students/photos/referral-student.webp']);
     $lookup=app(App\Services\StudentReferralLookup::class);$user=supportUser(['view','referrals','refer']);
     $data=$lookup->detail(supportRequest($user,['campus_id'=>1,'enrollment_id'=>1]));
     expect($data['parents']['mother'])->toMatchArray(['name_en'=>'Mother English','occupation'=>'Teacher','phone'=>'012345678'])->and($data['student']['student_code'])->not->toBeEmpty();
+    expect($data['student']['photo_url'])->toBe(asset('storage/students/photos/referral-student.webp'));
+    $rows=$lookup->load(supportRequest($user,['academic_year_id'=>1,'campus_id'=>1,'q'=>$data['student']['student_code']]))['students'];
+    expect($rows->firstWhere('id',1)['photo_url'])->toBe($data['student']['photo_url']);
     expect(fn()=>$lookup->detail(supportRequest($user,['campus_id'=>2,'enrollment_id'=>2])))->toThrow(HttpException::class);
 });
 
