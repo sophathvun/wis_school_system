@@ -104,14 +104,22 @@ class StudentSupport
     {
         return $this->candidates()->filter(fn($u)=>(Access::allows($u,$action,$campus)||($action==='appointments-manage'&&Access::allows($u,'appointments-campus',$campus)))&&Access::allows($u,'appointments',$campus)&&(!$program||isset(ProgramWorkspace::available($u)[$program])))->values();
     }
-    public function directory(int $campus)
+    public function directory()
     {
         return \App\Models\Staff::query()->select(['id','staff_code','name_en','name_kh','gender','photo_path','phone','work_email','email','position_id','department_id','primary_campus_id'])
             ->where('status',true)->where('employment_status','active')
             ->whereHas('department',fn($department)=>$department->whereIn(DB::raw('LOWER(TRIM(name))'),['school counselling','school counselling department']))
-            ->where(fn($query)=>$query->where('primary_campus_id',$campus)->orWhereHas('campuses',fn($assigned)=>$assigned->where('tb_school_info.id',$campus)->where('hrm_staff_campuses.status',true)))
-            ->with(['position:id,name','department:id,name','campuses'=>fn($assigned)=>$assigned->where('tb_school_info.id',$campus)->where('hrm_staff_campuses.status',true)])
-            ->orderBy('name_en')->orderBy('id')->get();
+            ->with(['position:id,name','department:id,name','primaryCampus:id,campus_name_en','campuses'=>fn($assigned)=>$assigned->where('hrm_staff_campuses.status',true)->orderBy('campus_name_en')])
+            ->get()->each(function($person){
+                $person->directory_campus=$person->primaryCampus?->campus_name_en?:($person->campuses->first()?->campus_name_en?:'Campus not assigned');
+            })->sort(function($left,$right){
+                foreach(['directory_campus', 'position', 'name'] as $key){
+                    $a=match($key){'position'=>$left->position?->name??'','name'=>$left->name_en?:$left->name_kh,default=>$left->directory_campus};
+                    $b=match($key){'position'=>$right->position?->name??'','name'=>$right->name_en?:$right->name_kh,default=>$right->directory_campus};
+                    if($order=strnatcasecmp(trim($a??''),trim($b??'')))return $order;
+                }
+                return $left->id<=>$right->id;
+            })->values();
     }
     public function settings(string $program,int $campus): array
     {

@@ -333,7 +333,9 @@ it('shows upcoming active meetings in date order within campus year and access f
 });
 
 
-it('lists active support staff once within the selected campus with matching gender totals',function(){
+it('lists all active School Counselling staff sorted by campus position and name with matching totals',function(){
+    DB::table('tb_school_info')->where('id',1)->update(['campus_name_en'=>'A Campus']);
+    DB::table('tb_school_info')->where('id',2)->update(['campus_name_en'=>'B Campus']);
     DB::table('access_positions')->insert([['id'=>1,'name'=>'Student Affairs'],['id'=>2,'name'=>'Registrar'],['id'=>3,'name'=>'School Counsellor']]);
     DB::table('access_departments')->insert([['id'=>10,'name'=>'School Counselling'],['id'=>11,'name'=>' School Counselling Department '],['id'=>12,'name'=>'Discipline']]);
     foreach([
@@ -344,12 +346,16 @@ it('lists active support staff once within the selected campus with matching gen
         ['id'=>5,'gender'=>'M','position_id'=>1,'department_id'=>10,'primary_campus_id'=>2],
         ['id'=>6,'gender'=>null,'position_id'=>2,'department_id'=>11,'primary_campus_id'=>1],
         ['id'=>7,'gender'=>'Female','position_id'=>1,'department_id'=>10,'primary_campus_id'=>1,'deleted_at'=>now()],
+        ['id'=>8,'gender'=>'Female','position_id'=>1,'department_id'=>10,'primary_campus_id'=>1,'name_en'=>'Aaron Counsellor'],
     ] as $person)DB::table('hrm_staff')->insert(array_replace(['staff_code'=>'S'.$person['id'],'name_en'=>'Staff '.$person['id']],$person));
     DB::table('hrm_staff_campuses')->insert([['staff_id'=>1,'campus_id'=>1,'status'=>true],['staff_id'=>2,'campus_id'=>1,'status'=>true],['staff_id'=>5,'campus_id'=>1,'status'=>false]]);
     $view=$this->supportController->index(supportRequest($this->admin));
-    expect($view->getData()['directory']->pluck('id')->all())->toBe([1,2,6])
-        ->and($view->getData()['staffTotals'])->toBe(['total'=>3,'male'=>1,'female'=>1]);
-    expect($view->render())->toContain('Discipline &amp; School Counselling Staff','Gender not recorded: 1')->not->toContain('S7');
+    expect($view->getData()['directory']->pluck('id')->all())->toBe([6,8,1,2,5])
+        ->and($view->getData()['staffTotals'])->toBe(['total'=>5,'male'=>2,'female'=>2]);
+    expect($view->getData()['staffByCampus']->all())->toBe(['A Campus'=>['total'=>3,'male'=>1,'female'=>1],'B Campus'=>['total'=>2,'male'=>1,'female'=>1]]);
+    expect($view->render())->toContain('Discipline &amp; School Counselling Staff','Gender not recorded: 1','B Campus')->not->toContain('S7');
+    $other=$this->supportController->index(supportRequest($this->admin,['campus_id'=>2]));
+    expect($other->getData()['directory']->pluck('id')->all())->toBe([6,8,1,2,5]);
 });
 
 

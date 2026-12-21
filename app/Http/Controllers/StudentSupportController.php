@@ -53,9 +53,9 @@ class StudentSupportController
         $records=$section==='referrals'?$referrals->with('assignee')->latest()->paginate(20)->withQueryString():$cases->with('assignee')->latest()->paginate(20)->withQueryString();
         $meetingDate=$section==='dashboard'?$date:$r->input('date',$date);$r->validate(['date'=>'nullable|date_format:Y-m-d']);
         if($section==='dashboard'){
-            $directory=$this->support->directory($campus);
+            $directory=$this->support->directory();
             $staffTotals=['total'=>$directory->count(),'male'=>$directory->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['m','male'],true))->count(),'female'=>$directory->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['f','female'],true))->count()];
-            $directoryCampus=$campuses->firstWhere('id',$campus);
+            $staffByCampus=$directory->groupBy('directory_campus')->map(fn($people)=>['total'=>$people->count(),'male'=>$people->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['m','male'],true))->count(),'female'=>$people->filter(fn($person)=>in_array(strtolower(trim($person->gender??'')),['f','female'],true))->count()]);
             $upcomingQuery=(clone $meetings)->whereIn('status',StudentSupport::ACTIVE)->where('starts_at','>=',now());
             $upcomingTotal=(clone $upcomingQuery)->count();
             $upcomingAppointments=$upcomingQuery->with('host')->orderBy('starts_at')->orderBy('id')->limit(6)->get();
