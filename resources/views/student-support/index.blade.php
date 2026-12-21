@@ -4,6 +4,11 @@
 @section('content')
 @vite(['resources/css/pages/student-support.css','resources/css/pages/student-discipline.css','resources/js/studentSupport.js','resources/js/studentDiscipline.js'])
 <div class="support-workspace" data-student-support data-form-layout="stacked" data-program="{{ $program }}" data-campus="{{ $campus }}" data-academic-year="{{ request('academic_year_id') }}" data-students-url="{{ route('student-discipline.students') }}" data-contacts-url="{{ route('student-discipline.contacts') }}" data-calendar-url="{{ route('student-discipline.calendar') }}">
+    @php($supportHelpSlug=['dashboard'=>'guide','discipline'=>'cases'][$section]??$section)
+    <nav class="support-help-actions" aria-label="Discipline and counselling help">
+        <a class="btn btn-sm btn-outline-primary" href="{{ route('help.show','discipline-'.$supportHelpSlug) }}"><i class="ti ti-book me-1" aria-hidden="true"></i>Help Guide</a>
+        <a class="btn btn-sm btn-ghost-secondary" href="{{ route('help.index',['category'=>'student-support']) }}"><i class="ti ti-lifebuoy me-1" aria-hidden="true"></i>Help Center</a>
+    </nav>
     @if(session('success'))<div class="alert alert-success mt-3" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger mt-3" role="alert"><strong>Please check the form.</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @if($section==='discipline')

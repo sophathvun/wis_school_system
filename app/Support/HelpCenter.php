@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 class HelpCenter
 {
     public const CATEGORIES = [
+        'student-support' => ['label'=>'Discipline & Counselling','icon'=>'ti-heart-handshake','description'=>'Referrals, discipline and counselling cases, appointments, follow-up, reports, and settings.'],
         'gep-start' => ['label'=>'Getting started with GEP','icon'=>'ti-compass','description'=>'Choose a GEP task and understand campus access.'],
         'gep-students' => ['label'=>'GEP Students','icon'=>'ti-users','description'=>'Enrollment, promotion, graduation, transfers, withdrawal, re-entry, ID cards, and CSV data.'],
         'gep-attendance' => ['label'=>'GEP Attendance','icon'=>'ti-calendar-check','description'=>'Daily attendance, approved leave, reports, and school calendars.'],
@@ -27,6 +28,7 @@ class HelpCenter
     public function catalog(): array
     {
         return [
+            ...$this->studentSupportCatalog(),
             ...$this->gepCatalog(),
             'gep-reports-assign-signatories'=>['title'=>'Assign GEP report signatories','summary'=>'Select HRM preparers and approvers and check automatic positions for your campus.','category'=>'gep-reports','action'=>'assign-signatories','route'=>'gep.reports.section','route_params'=>['reportSection'=>'assign-signatories'],'keywords'=>'GEP report authorization prepared by approved by position HRM campus filter assign edit'],
             'gep-reports-graduated-certificates'=>['title'=>'Print GEP Graduation Certificates','summary'=>'Customize portrait certificates of completion and print confirmed GEP graduates.','category'=>'gep-reports','action'=>'graduated-certificates','route'=>'gep.reports.section','route_params'=>['reportSection'=>'graduated-certificates'],'keywords'=>'GEP graduation certificate completion frame portrait template course issue date number print PDF'],
@@ -127,9 +129,11 @@ class HelpCenter
     {
         $articles=[];
         foreach($this->catalog() as $slug=>$article){
-            if($program==='gep'&&!str_starts_with($article['category'],'gep-')&&$article['category']!=='profile')continue;
+            if($program==='gep'&&!str_starts_with($article['category'],'gep-')&&!in_array($article['category'],['profile','student-support'],true))continue;
             $permissions=match($article['category']){'g12'=>G12NationalExamPermissions::class,'attendance'=>AttendancePermissions::class,default=>G9NationalExamPermissions::class};
-            if($article['category']==='gep-start'){
+            if($article['category']==='student-support'){
+                if(!StudentSupportPermissions::campuses($user,$article['action']))continue;
+            }elseif($article['category']==='gep-start'){
                 if(!isset(ProgramWorkspace::available($user)['gep']))continue;
             }elseif($article['category']==='gep-students'){
                 if(!GepStudentPermissions::allows($user,$article['action']))continue;
@@ -149,7 +153,28 @@ class HelpCenter
                 if(!$this->settingsAllows($user,$article['action']))continue;
             }elseif($article['action']&&!$permissions::allows($user,$article['action']))continue;
             $body=file_get_contents(resource_path('help/'.$slug.'.md'));
-            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>str_starts_with($article['category'],'gep-')?'':match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
+            $articles[$slug]=$article+['slug'=>$slug,'body'=>$body,'route_prefix'=>str_starts_with($article['category'],'gep-')?'':match($article['category']){'g12'=>'g12-national-exams.','attendance'=>'attendance.','administrator','students','settings','profile','academic-reports','student-support'=>'',default=>'g9-national-exams.'},'minutes'=>max(1,(int)ceil(str_word_count($body)/180))];
+        }
+        return $articles;
+    }
+
+    private function studentSupportCatalog(): array
+    {
+        $guides=[
+            'guide'=>['Discipline & Counselling Help Guide','Start here: choose the right workflow and understand Overview filters.','view','dashboard','overview active academic year campus Central staff school counselling directory'],
+            'referrals'=>['Submit and assign a student referral','Find a student, record a concern, and send it for review.','referrals','referrals','new referral student photo parent guardian specific issues rich text attachments'],
+            'cases'=>['Manage Discipline Cases','Filter cases, review student details, record meetings, and follow decisions.','discipline','discipline','case number status review consequence approval apply close'],
+            'counselling'=>['Manage Counselling Cases and confidential notes','Work with assigned students and keep sensitive notes within authorized access.','counselling','counselling','confidential privacy assigned counsellor session notes'],
+            'appointments'=>['Book and manage appointments','Search students, link a related case, add co-hosts, and check availability.','appointments','appointments','booking parent guardian time conflict buffer repeat reminder SweetAlert'],
+            'calendar'=>['Use the appointment calendar','Navigate month, week, day, and agenda views and return to Today.','calendar','calendar','today calendar date staff meeting type status Cambodia time'],
+            'plans'=>['Track support and follow-up plans','Assign measurable actions and review progress against due dates.','plans','plans','support goal responsible staff due date completed overdue'],
+            'reports'=>['Print and export Discipline & Counselling reports','Choose the period and campus scope and understand report totals.','reports','reports','report documents campus summary consequences male female Excel PDF print'],
+            'settings'=>['Configure Settings & Availability','Manage personal hours, campus booking rules, and school-wide policy lists.','view','settings','issue categories specific issues levels consequences status toggle pagination display order'],
+            'access'=>['Understand campus access and troubleshoot missing actions','Check workspace, campus, permissions, and common save or booking problems.','view','dashboard','permission access missing button no students inactive consequence stale version errors'],
+        ];
+        $articles=[];
+        foreach($guides as $slug=>[$title,$summary,$action,$section,$keywords]){
+            $articles['discipline-'.$slug]=compact('title','summary','action','keywords')+['category'=>'student-support','route'=>'student-discipline.index','route_params'=>['section'=>$section]];
         }
         return $articles;
     }
