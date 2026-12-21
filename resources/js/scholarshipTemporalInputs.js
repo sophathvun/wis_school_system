@@ -51,7 +51,8 @@ export function enhanceSubjectTemporal(value,{onChange=()=>{}}={}) {
             Object.assign(popup.style,{position:'fixed',width:`${width}px`,maxWidth:`${width}px`,maxHeight:`${Math.max(0,bottom-top)}px`,overflowY:'auto',left:`${Math.max(12,Math.min(rect.left,innerWidth-width-12))}px`,top:'0px'});
             const height=popup.getBoundingClientRect().height;popup.style.top=`${Math.max(top,Math.min(rect.bottom+8+height<=bottom?rect.bottom+8:rect.top-height-8,bottom-height))}px`;
         };
-        const open=()=>{if(input.matches(':disabled'))return;const parsed=parse(input.value)||'08:00';[hour.value,minute.value]=parsed.split(':');document.body.append(popup);popup.classList.remove('d-none');wrapper.classList.add('is-open');toggle.setAttribute('aria-expanded','true');position();};
+        const open=()=>{if(input.matches(':disabled'))return;const parsed=parse(input.value)||'08:00';[hour.value,minute.value]=parsed.split(':');(input.closest('.modal')||document.body).append(popup);popup.classList.remove('d-none');wrapper.classList.add('is-open');toggle.setAttribute('aria-expanded','true');position();};
+        input.closest('.modal')?.addEventListener('hide.bs.modal',close,{signal});
         toggle.addEventListener('click',()=>popup.classList.contains('d-none')?open():close());
         input.addEventListener('input',()=>sync(false));input.addEventListener('blur',()=>sync());input.addEventListener('change',()=>sync());
         input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sync();close();}if(event.key==='ArrowDown'){event.preventDefault();open();hour.focus();}if(event.key==='Escape'){close();toggle.focus();}});

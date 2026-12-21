@@ -18,7 +18,9 @@ class StudentDisciplineController
     public function option(Request $r,StudentSupport $support,StudentDiscipline $discipline)
     {
         $program=$support->program($r);$r->validate(['campus_id'=>'required|integer']);$campus=$r->integer('campus_id');
-        $this->save(fn()=>$discipline->saveOption($r,$program,$campus));return back()->with('success','Discipline configuration saved. Existing decisions retain their original labels and requirements.');
+        $this->save(fn()=>$discipline->saveOption($r,$program,$campus));
+        if($r->expectsJson())return response()->json(['message'=>$r->filled('option_id')?'Configuration updated successfully.':'New configuration added successfully.']);
+        return back()->with('success','Discipline configuration saved. Existing decisions retain their original labels and requirements.');
     }
     public function status(Request $r,StudentSupport $support,StudentDiscipline $discipline)
     {

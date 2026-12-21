@@ -1,6 +1,9 @@
+import {renderPagination} from './helpers/pagination.js';
+import {setupAppointmentBooking} from './studentAppointmentBooking.js';
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {enhanceSubjectTemporal} from './scholarshipTemporalInputs.js';
-import {showError} from './helpers/sweet-alert2.js';
+import {setupSettingsFeedback} from './studentSettingsFeedback.js';
+import {showError,showSuccess} from './helpers/sweet-alert2.js';
 import {Modal} from 'bootstrap';
 import {setupReferralIntake} from './studentReferralIntake.js';
 
@@ -42,7 +45,7 @@ function initializeDiscipline() {
         if(!field)return;
         if(field.hasAttribute('data-premium-student-field')){field.classList.toggle('has-value',Boolean(field.querySelector('[data-student-value]').value));return;}
         const select=field.querySelector(':scope > select');
-        const input=field.querySelector(':scope > input:not([type=hidden]),:scope > textarea,:scope > .date-picker input:not([type=hidden]),:scope > .sd-datetime input:not([type=hidden])');
+        const input=field.querySelector(':scope > input:not([type=hidden]),:scope > .input-icon > input:not([type=hidden]),:scope > textarea,:scope > .date-picker input:not([type=hidden]),:scope > .sd-datetime input:not([type=hidden])');
         const hasValue=select?(select.multiple?select.selectedOptions.length>0:select.value!==''):Boolean(input?.value);
         field.classList.toggle('has-value',hasValue);field.dataset.sdValue=String(hasValue);
     };
@@ -116,6 +119,7 @@ function initializeDiscipline() {
         const missing=requiredSelects.find(select=>select.form===form&&select.dataset.disciplineRequired==='true'&&!select.disabled&&(select.multiple?!select.selectedOptions.length:!select.value));
         if(missing){event.preventDefault();showError('Required field','Please select '+missing.closest('.sd-field').querySelector('label').textContent.replace('*','').trim()+'.');combos.get(missing)?.toggle.focus();}
     }));
+    setupAppointmentBooking(root.querySelector('#supportAppointmentModal'));
     const filterForm=root.querySelector('[data-encounter-form]');
     if(filterForm){
         const category=filterForm.elements.category_id,issues=filterForm.querySelector('[name="specific_ids[]"]'),level=filterForm.elements.level_id,consequence=filterForm.elements.consequence_id;
@@ -150,8 +154,27 @@ function initializeDiscipline() {
         modal?.addEventListener('shown.bs.modal',()=>form.elements.name_en.focus());
         modal?.addEventListener('hidden.bs.modal',()=>opener?.focus());
         const kindButtons=root.querySelectorAll('[data-policy-kind]');
+        const paginatedKinds=['category','issue'];
+        const paginatePolicy=(kind,page=1)=>{
+            const rows=[...policy.querySelectorAll(`[data-policy-row="${kind}"]`)];
+            const perPage=Number(policy.querySelector(`#discipline-${kind}-page-size`).value)||25;
+            const total=rows.length,lastPage=Math.max(1,Math.ceil(total/perPage));
+            page=Math.max(1,Math.min(lastPage,Number(page)||1));
+            rows.forEach((row,index)=>row.hidden=index<(page-1)*perPage||index>=page*perPage);
+            renderPagination({current_page:page,last_page:lastPage,total,from:total?(page-1)*perPage+1:0,to:Math.min(page*perPage,total)},`discipline-${kind}-pagination`,`discipline-${kind}-page-size`,nextPage=>paginatePolicy(kind,nextPage));
+        };
+        paginatePolicy('category');
         const selectKind=kind=>{
+            policy.classList.toggle('sd-policy-category',kind==='category');
             activeKind=kind;policy.querySelectorAll('[data-policy-row]').forEach(row=>row.hidden=row.dataset.policyRow!==kind);
+            policy.querySelectorAll('[data-policy-number-column]').forEach(cell=>cell.hidden=!['category','issue'].includes(kind));
+            policy.querySelectorAll('[data-policy-issue-column]').forEach(cell=>cell.hidden=kind!=='issue');
+            policy.querySelectorAll('[data-policy-category-column]').forEach(cell=>cell.hidden=kind!=='category');
+            policy.querySelectorAll('[data-policy-other-column]').forEach(cell=>cell.hidden=['category','issue'].includes(kind));
+            paginatedKinds.forEach(type=>policy.querySelector(`#discipline-${type}-pagination`).hidden=kind!==type);
+            if(paginatedKinds.includes(kind))paginatePolicy(kind);
+            const columnLabels=[...policy.querySelectorAll('thead th')].filter(cell=>!cell.hidden).map(cell=>cell.textContent.trim());
+            policy.querySelectorAll(`[data-policy-row="${kind}"]`).forEach(row=>[...row.cells].forEach((cell,index)=>cell.dataset.columnLabel=columnLabels[index]));
             const button=[...kindButtons].find(button=>button.dataset.policyKind===kind);
             if(button)policy.querySelector('[data-policy-heading]').textContent=button.getAttribute('aria-label');
         };
@@ -180,6 +203,7 @@ function initializeDiscipline() {
                 const active=Boolean(result.active);button.dataset.status=active?'1':'0';button.dataset.version=String(result.version);button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',`Set ${button.dataset.optionName} status ${active?'inactive':'active'}`);button.querySelector('.status-toggle-label').textContent=active?'ON':'OFF';
                 const edit=button.closest('tr').querySelector('[data-policy-edit]');
                 if(edit){const option=JSON.parse(edit.dataset.option);option.active=active?1:0;option.version=result.version;edit.dataset.option=JSON.stringify(option);}
+                showSuccess('Status updated',`${button.dataset.optionName} is now ${active?'active':'inactive'}.`);
             }catch(error){showError('Status update failed',error.message||'Unable to update status.');}
             finally{button.disabled=false;button.removeAttribute('aria-busy');}
         }));
@@ -204,6 +228,7 @@ function initializeDiscipline() {
     });
     const settings=root.querySelector('[data-settings-layout]');
     if(settings){
+        setupSettingsFeedback(settings);
         const tabs=[...settings.querySelectorAll('[data-settings-tab]')],panels=[...settings.querySelectorAll('[data-settings-panel]')];
         const activate=tab=>{
             tabs.forEach(button=>{const active=button===tab;button.classList.toggle('is-active',active);button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});

@@ -103,6 +103,88 @@ it('stores referral images below 40 KB privately and keeps consequence proposals
     expect(fn()=>$service->create(supportRequest($this->admin,referralIntakeData(['intake_status'=>'closed','closure_summary'=>'Resolved','level_id'=>$options->firstWhere('code','LEVEL-1')->id,'consequence_id'=>$code->id])),'wis',1))->toThrow(ValidationException::class);
 });
 
+it('returns campus-scoped appointment student details for ID English and Khmer searches without requiring referral permission',function(){
+    $user=supportUser(['view','appointments','appointments-manage']);
+    DB::table('tb_student')->where('id',1)->update(['full_name_en'=>'Appointment Student','full_name_kh'=>json_decode('"\u179f\u17b7\u179f\u17d2\u179f\u178f\u17c1\u179f"'),'photo_path'=>'students/appointment.webp']);
+    foreach(['00123','Appointment',json_decode('"\u179f\u17b7\u179f\u17d2\u179f"')] as $term){
+        $rows=$this->supportController->students(supportRequest($user,['campus_id'=>1,'q'=>$term]))->getData(true);
+        $row=collect($rows)->firstWhere('id',1);
+        expect($row)->not->toBeNull()->and($row['student']['student_name'])->toBe('Appointment Student')->and($row['student']['academic_label'])->not->toBeEmpty()
+            ->and($row['student']['campus'])->not->toBeEmpty()->and($row['photo_url'])->toBe(asset('storage/students/appointment.webp'));
+    }
+    expect(fn()=>$this->supportController->students(supportRequest($user,['campus_id'=>2,'q'=>'Appointment'])))->toThrow(HttpException::class);
+});
+
+it('lists only accessible open cases for the selected appointment student and campus',function(){
+    $visible=supportCase(['kind'=>'discipline']);
+    supportCase(['kind'=>'discipline','student_key'=>2]);
+    supportCase(['kind'=>'discipline','status'=>'closed']);
+    supportCase(['kind'=>'discipline','campus_id'=>2]);
+    supportCase(['kind'=>'counselling','assigned_to'=>1]);
+    $user=supportUser(['view','appointments','appointments-manage','discipline']);
+    $response=$this->supportController->appointmentCases(supportRequest($user,['campus_id'=>1,'enrollment_id'=>1]));
+    $rows=$response->getData(true);
+    expect(array_column($rows,'id'))->toBe([$visible->id])->and($rows[0]['number'])->toBe('#'.$visible->id)->and($rows[0]['label'])->toContain('#'.$visible->id,'Discipline')
+        ->and($response->headers->get('Cache-Control'))->toContain('private','no-store');
+    expect(fn()=>$this->supportController->appointmentCases(supportRequest($user,['campus_id'=>2,'enrollment_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->appointmentCases(supportRequest($user,['campus_id'=>1,'enrollment_id'=>2])))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    $visible->update(['status'=>'closed']);
+    expect($this->supportController->appointmentCases(supportRequest($user,['campus_id'=>1,'enrollment_id'=>1]))->getData(true))->toBe([]);
+});
+
+it('returns JSON booking confirmation for appointment SweetAlert and still rejects conflicting bookings',function(){
+    $request=supportRequest($this->admin,supportBooking());$request->headers->set('Accept','application/json');
+    $response=$this->supportController->createAppointment($request);
+    expect($response)->toBeInstanceOf(\Illuminate\Http\JsonResponse::class)->and($response->getData(true)['message'])->toBe('Appointment booked.')
+        ->and($response->getData(true)['redirect'])->toContain('section=appointments')->and(StudentSupportAppointment::count())->toBe(1);
+    $duplicate=supportRequest($this->admin,supportBooking());$duplicate->headers->set('Accept','application/json');
+    expect(fn()=>$this->supportController->createAppointment($duplicate))->toThrow(ValidationException::class);
+    expect(StudentSupportAppointment::count())->toBe(1);
+});
+
+it('lets Central filter discipline cases across permitted campuses while keeping campus users scoped',function(){
+    $first=supportCase(['kind'=>'discipline','campus_id'=>1,'title'=>'Campus one discipline']);
+    $second=supportCase(['kind'=>'discipline','campus_id'=>2,'title'=>'Campus two discipline']);
+    supportCase(['kind'=>'counselling']);supportCase(['kind'=>'discipline','program'=>'gep']);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>'all']));
+    expect($view->getData()['records']->pluck('id')->all())->toEqualCanonicalizing([$first->id,$second->id]);
+    expect($view->render())->toContain('value="all" selected','All campuses','Campus two discipline');
+    $single=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]));
+    expect($single->getData()['records']->pluck('id')->all())->toBe([$first->id]);
+    $user=supportUser(['view','discipline']);
+    expect(fn()=>$this->supportController->index(supportRequest($user,['section'=>'discipline','campus_id'=>'all'])))->toThrow(HttpException::class);
+    $normal=$this->supportController->index(supportRequest($user,['section'=>'discipline','campus_id'=>1]));
+    expect($normal->getData()['records']->pluck('id')->all())->toBe([$first->id])->and($normal->render())->not->toContain('value="all"');
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'counselling','campus_id'=>'all'])))->toThrow(HttpException::class);
+    DB::table('users')->insert(['id'=>3,'name'=>'Central limited reader','is_global'=>true,'status'=>true,'active_campus_id'=>1]);
+    DB::table('access_roles')->insert(['id'=>3,'code'=>'limited-discipline','is_global'=>false,'status'=>true]);
+    DB::table('access_user_roles')->insert(['user_id'=>3,'role_id'=>3,'campus_id'=>1]);
+    foreach(['view','discipline'] as $action)DB::table('access_role_permissions')->insert(['role_id'=>3,'permission_id'=>DB::table('access_permissions')->where('code','student-discipline.'.$action)->value('id')]);
+    foreach(['program-workspaces.view','program-workspaces.wis.view'] as $code)DB::table('access_role_permissions')->insert(['role_id'=>3,'permission_id'=>DB::table('access_permissions')->where('code',$code)->value('id')]);
+    $limited=$this->supportController->index(supportRequest(User::find(3),['section'=>'discipline','campus_id'=>'all']));
+    expect($limited->getData()['records']->pluck('id')->all())->toBe([$first->id]);
+});
+
+it('filters discipline cases and student choices within the selected campus without exposing other cases',function(){
+    $first=supportCase(['kind'=>'discipline','campus_id'=>1,'student_key'=>1,'title'=>'First concern']);
+    $second=supportCase(['kind'=>'discipline','campus_id'=>1,'student_key'=>2,'student_code'=>'002','student_name'=>'Second Student','title'=>'Second concern']);
+    $other=supportCase(['kind'=>'discipline','campus_id'=>2,'student_key'=>1]);supportCase(['kind'=>'counselling']);
+    $base=['section'=>'discipline','campus_id'=>1];
+    $view=$this->supportController->index(supportRequest($this->admin,$base+['case_filter'=>$first->id]));
+    expect($view->getData()['records']->pluck('id')->all())->toBe([$first->id])
+        ->and($view->getData()['caseChoices']->pluck('id')->all())->toEqualCanonicalizing([$first->id,$second->id])
+        ->and($view->getData()['studentChoices']->pluck('student_key')->all())->toBe([1]);
+    expect($view->render())->toContain('name="case_filter"','name="student_filter"');
+    $student=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>'all','student_filter'=>1]));
+    expect($student->getData()['records']->pluck('id')->all())->toEqualCanonicalizing([$first->id,$other->id]);
+    $mismatch=$this->supportController->index(supportRequest($this->admin,$base+['case_filter'=>$first->id,'student_filter'=>2]));
+    expect($mismatch->getData()['records']->total())->toBe(0);
+    $user=supportUser(['view','discipline']);
+    $blocked=$this->supportController->index(supportRequest($user,$base+['case_filter'=>$other->id]));
+    expect($blocked->getData()['records']->total())->toBe(0)->and($blocked->getData()['caseChoices']->pluck('id')->all())->not->toContain($other->id)
+        ->and($blocked->getData()['studentChoices'])->toHaveCount(0);
+});
+
 it('cascades referral filters defaults to the active year and searches student names within the selection',function(){
     DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'pending']);
     DB::table('tb_academic_year')->where('id',2)->update(['lifecycle_status'=>'started']);
@@ -167,6 +249,30 @@ it('validates campus hours personal availability and assigned staff permissions'
     expect(fn()=>$this->service->book($r,supportBooking()))->toThrow(ValidationException::class);
     DB::table('student_support_availability')->where('user_id',1)->update(['data'=>json_encode(['days'=>[1,2,3,4,5],'opens'=>'07:00','closes'=>'16:00','unavailable_dates'=>['2026-12-21']])]);
     expect(fn()=>$this->service->book($r,supportBooking()))->toThrow(ValidationException::class);
+});
+
+it('books with availability weekdays saved as form strings and normalizes future availability saves',function(){
+    $data=['days'=>['1','2','3','4','5','6'],'opens'=>'07:00','closes'=>'17:30','unavailable_dates'=>[]];
+    DB::table('student_support_availability')->insert(['user_id'=>1,'data'=>json_encode($data)]);
+    $meetings=$this->service->book(supportRequest($this->admin),supportBooking());
+    expect($meetings)->toHaveCount(1);
+    $this->supportController->availability(supportRequest($this->admin,$data));
+    expect(json_decode(DB::table('student_support_availability')->where('user_id',1)->value('data'),true)['days'])->toBe([1,2,3,4,5,6]);
+});
+
+it('explains actual staff availability failures with the staff name date and permitted hours',function(){
+    $request=supportRequest($this->admin);$name=$this->admin->name;
+    $base=['days'=>['1','2','3','4','5'],'opens'=>'07:00','closes'=>'17:30','unavailable_dates'=>[]];
+    foreach([
+        ['change'=>['unavailable_dates'=>['2026-12-21']],'text'=>'marked Mon, 21 Dec 2026 as unavailable'],
+        ['change'=>['days'=>['2','3']],'text'=>'weekly schedule'],
+        ['change'=>['opens'=>'10:00'],'text'=>'10:00 to 17:30'],
+    ] as $scenario){
+        DB::table('student_support_availability')->updateOrInsert(['user_id'=>1],['data'=>json_encode(array_replace($base,$scenario['change']))]);
+        try{$this->service->book($request,supportBooking());test()->fail('Unavailable staff must block booking.');}
+        catch(ValidationException $e){expect(implode(' ', $e->errors()['starts_at']))->toContain($name,$scenario['text']);}
+    }
+    expect(StudentSupportAppointment::count())->toBe(0);
 });
 
 it('keeps counselling cases assigned and confidential notes separately authorized and encrypted',function(){
@@ -396,7 +502,7 @@ it('filters overview counts and cases by the selected enrollment academic year',
     $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1]));
     expect($view->getData()['stats']['open'])->toBe(1)->and($view->getData()['records']->total())->toBe(1);
     expect($view->render())->toContain('name="academic_year_id"','All academic years','data-support-select');
-    $all=$this->supportController->index(supportRequest($this->admin));
+    $all=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>'']));
     expect($all->getData()['stats']['open'])->toBe(2);
     expect(fn()=>$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>999])))->toThrow(HttpException::class);
 });
@@ -407,7 +513,7 @@ it('shows upcoming active meetings in date order within campus year and access f
     $rows[1]->update(['status'=>'cancelled']);
     foreach([['starts_at'=>'2026-12-17 02:00:00','ends_at'=>'2026-12-17 02:30:00'],['campus_id'=>2],['enrollment_id'=>2]] as $changes){$copy=$rows[0]->replicate();$copy->fill($changes);$copy->save();}
     DB::table('tb_student_enrollment')->where('id',2)->update(['academic_year_id'=>2]);
-    $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1]));
+    $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1,'campus_id'=>1]));
     expect($view->getData()['upcomingTotal'])->toBe(2)
         ->and($view->getData()['upcomingAppointments']->pluck('id')->all())->toBe([$rows[0]->id,$rows[2]->id])
         ->and($view->getData()['appointments']->total())->toBe(0);
@@ -575,4 +681,64 @@ it('can safely resume the discipline migration without replacing configured opti
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
     expect(DB::table('student_support_discipline_options')->count())->toBe($count)
         ->and(DB::table('student_support_discipline_options')->where('id',$id)->value('name_en'))->toBe('School academic policy');
+});
+
+it('defaults discipline cases to the active academic year while preserving explicit year choices',function(){
+    DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'pending']);
+    DB::table('tb_academic_year')->where('id',2)->update(['lifecycle_status'=>'started']);
+    $case=supportCase(['kind'=>'discipline']);
+    $defaultRequest=supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]);
+    $default=$this->supportController->index($defaultRequest)->getData();
+    expect($defaultRequest->integer('academic_year_id'))->toBe(2)
+        ->and($default['records']->total())->toBe(0)
+        ->and($default['caseChoices'])->toHaveCount(0);
+    $chosen=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1,'academic_year_id'=>1]))->getData();
+    expect($chosen['records']->pluck('id')->all())->toBe([$case->id]);
+    $allRequest=supportRequest($this->admin,['section'=>'discipline','campus_id'=>1,'academic_year_id'=>'']);
+    $all=$this->supportController->index($allRequest)->getData();
+    expect($allRequest->input('academic_year_id'))->toBe('')->and($all['records']->total())->toBe(1);
+});
+
+it('returns saved settings messages for SweetAlert requests and persists availability and campus settings',function(){
+    $hours=['days'=>[1,2,3,4,5],'opens'=>'07:00','closes'=>'17:30'];
+    $request=supportRequest($this->admin,$hours+['campus_id'=>1]);$request->headers->set('Accept','application/json');
+    $response=$this->supportController->availability($request);
+    expect($response->getStatusCode())->toBe(200)->and($response->getData(true)['message'])->toBe('Your availability saved.');
+    expect(DB::table('student_support_availability')->where('user_id',$this->admin->id)->exists())->toBeTrue();
+    $request=supportRequest($this->admin,$hours+['campus_id'=>1,'rooms'=>['Counselling Room'],'categories'=>['Academic'],'buffer'=>10,'invitation_template'=>'Please attend the meeting.']);$request->headers->set('Accept','application/json');
+    $response=$this->supportController->settings($request);
+    expect($response->getData(true)['message'])->toBe('Campus settings saved.');
+    expect(json_decode(DB::table('student_support_settings')->where('campus_id',1)->where('program','wis')->value('data'),true)['buffer'])->toBe(10);
+});
+
+it('defaults Overview to the active year and Central all campuses while keeping campus users scoped',function(){
+    DB::table('tb_academic_year')->where('id',2)->update(['lifecycle_status'=>'ended']);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['academic_year_id'=>2]);
+    $one=supportCase(['kind'=>'discipline','campus_id'=>1]);
+    $two=supportCase(['kind'=>'discipline','campus_id'=>2]);
+    supportCase(['kind'=>'discipline','campus_id'=>1,'enrollment_id'=>2]);
+    $meeting=$this->service->book(supportRequest($this->admin),supportBooking())[0];
+    $other=$meeting->replicate();$other->campus_id=2;$other->save();
+    $request=supportRequest($this->admin,['section'=>'dashboard']);
+    $view=$this->supportController->index($request);$data=$view->getData();
+    expect($request->integer('academic_year_id'))->toBe(1)->and($data['allCampuses'])->toBeTrue()
+        ->and($data['stats']['open'])->toBe(2)->and($data['upcomingTotal'])->toBe(2)
+        ->and($view->render())->toContain('value="all" selected');
+    $single=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','campus_id'=>2]))->getData();
+    expect($single['allCampuses'])->toBeFalse()->and($single['records']->pluck('id')->all())->toBe([$two->id])->and($single['upcomingTotal'])->toBe(1);
+    $allYears=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>'']))->getData();
+    expect($allYears['stats']['open'])->toBe(3);
+    $user=supportUser(['view','discipline','appointments']);
+    $campus=$this->supportController->index(supportRequest($user,['section'=>'dashboard']));
+    expect($campus->getData()['campus'])->toBe(1)->and($campus->getData()['allCampuses'])->toBeFalse()
+        ->and($campus->getData()['records']->pluck('id')->all())->toBe([$one->id])->and($campus->render())->not->toContain('value="all"');
+    expect(fn()=>$this->supportController->index(supportRequest($user,['section'=>'dashboard','campus_id'=>'all'])))->toThrow(HttpException::class);
+});
+
+it('renders discipline case student details photo and separate case columns',function(){
+    $case=supportCase(['kind'=>'discipline','student_name_kh'=>'Khmer student name','student_photo'=>'students/case-photo.webp']);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]));
+    $html=$view->render();
+    expect($html)->toContain('Student Information','Assigned To','students/case-photo.webp','Khmer student name','data-label="Case"','data-label="Concern"','sd-number-badge');
+    expect($view->getData()['casePlacements']->has($case->enrollment_id))->toBeTrue();
 });

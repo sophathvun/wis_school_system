@@ -15,5 +15,13 @@
     <input type="hidden" name="enrollment_id" data-student-value required>
 </div>
 @else
-<div class="support-span support-student-picker" data-student-picker><label class="form-label">Student enrollment<input class="form-control" type="search" data-student-query placeholder="Search by student ID or name (at least 2 characters)" autocomplete="off" aria-label="Search student enrollment"></label><input type="hidden" name="enrollment_id" data-student-value required><div class="support-search-results" role="listbox" aria-label="Student results" data-student-results hidden></div><small class="text-secondary" role="status" data-student-selected>Select the student's academic year and class from the results.</small></div>
+<div class="support-span support-student-picker support-appointment-student-search" data-student-picker>
+    <div class="sd-field"><label class="form-label" for="appointmentStudentSearch">Search student <span aria-hidden="true">*</span></label><input id="appointmentStudentSearch" class="form-control" type="search" data-student-query placeholder="Student ID, English or Khmer name" autocomplete="off" aria-label="Search student by ID or name" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="appointmentStudentResults"><i class="ti ti-search support-appointment-search-icon" aria-hidden="true"></i></div>
+    <input type="hidden" name="enrollment_id" data-student-value required>
+    <div class="support-search-results" role="listbox" aria-label="Student results" data-student-results id="appointmentStudentResults" hidden></div>
+    <small class="text-secondary" role="status" data-student-selected>Enter at least 2 characters, then select the student's academic year and class.</small>
+</div>
+<div class="support-span sr-appointment-student-card" data-appointment-student-card hidden aria-live="polite">
+    <div class="sr-student-main">@include('student-support.referral-card-wave')<div class="sr-student-photo" data-appointment-photo></div><div class="sr-student-identity"><span class="sd-kicker">Student information</span><span class="sr-student-id" data-appointment-info="student_code"></span><strong lang="km" data-appointment-info="student_name_kh"></strong><strong data-appointment-info="student_name"></strong><p data-appointment-placement></p><div class="sr-appointment-case-numbers" data-appointment-case-numbers></div></div></div>
+</div>
 @endif

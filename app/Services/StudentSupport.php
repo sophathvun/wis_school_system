@@ -173,7 +173,7 @@ class StudentSupport
             $personKey=$program==='wis'?(int)$student['student_key']:(int)DB::table('tb_gep_student')->where('id',$student['student_key'])->value('student_id');
             if($personKey)DB::table('tb_student')->where('id',$personKey)->lockForUpdate()->first();
             if($program==='gep')DB::table('tb_gep_student')->where('id',$student['student_key'])->lockForUpdate()->first();
-            User::whereIn('id',$staffIds)->orderBy('id')->lockForUpdate()->get();
+            $lockedStaff=User::whereIn('id',$staffIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             DB::table('tb_school_info')->where('id',$campus)->lockForUpdate()->first();
             if($existing){$existing=StudentSupportAppointment::whereKey($existing->id)->lockForUpdate()->firstOrFail();$this->version($existing,(int)$data['version']);$this->require(in_array($existing->status,['scheduled','confirmed'],true),'status','Only scheduled or confirmed appointments can be rescheduled.');}
             for($i=0;$i<$repeat;$i++){
@@ -183,7 +183,12 @@ class StudentSupport
                 $this->require(($local->toDateString()===$localEnd->toDateString())&&in_array($local->dayOfWeekIso,array_map('intval',$settings['days']),true)&&$local->format('H:i')>=$settings['opens']&&$localEnd->format('H:i')<=$settings['closes'],'starts_at','This appointment is outside campus opening hours.');
                 foreach($staffIds as $id){
                     $available=DB::table('student_support_availability')->where('user_id',$id)->value('data');
-                    if($available){$a=json_decode($available,true);$this->require(in_array($local->dayOfWeekIso,$a['days'],true)&&$local->format('H:i')>=$a['opens']&&$localEnd->format('H:i')<=$a['closes']&&!in_array($local->toDateString(),$a['unavailable_dates']??[],true),'starts_at','A staff member is unavailable during this time.');}
+                    if($available){
+                        $a=json_decode($available,true);$name=$lockedStaff->get($id)?->name??'Selected staff member';$date=$local->format('D, d M Y');
+                        $this->require(!in_array($local->toDateString(),$a['unavailable_dates']??[],true),'starts_at',"$name has marked $date as unavailable. Choose another date.");
+                        $this->require(in_array($local->dayOfWeekIso,array_map('intval',$a['days']),true),'starts_at',"$name is not available on $date according to their weekly schedule. Choose another day.");
+                        $this->require($local->format('H:i')>=$a['opens']&&$localEnd->format('H:i')<=$a['closes'],'starts_at',"$name is available from {$a['opens']} to {$a['closes']} on $date (Cambodia time). Choose a time within these hours.");
+                    }
                 }
                 $buffer=(int)$settings['buffer'];
                 // Candidate scan includes both appointments' buffers, including appointments in another workspace.

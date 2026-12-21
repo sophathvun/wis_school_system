@@ -745,6 +745,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/discipline-summary',[\App\Http\Controllers\StudentDisciplineController::class,'report'])->name('discipline.summary');
         Route::get('/','index')->middleware('permission:student-discipline.view')->name('index');
         Route::get('/students','students')->name('students');
+        Route::get('/appointment-cases','appointmentCases')->name('appointment-cases');
         Route::get('/contacts','contacts')->name('contacts');
         Route::get('/calendar-events','calendar')->name('calendar');
         Route::post('/cases','createCase')->name('cases.store');

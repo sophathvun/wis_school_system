@@ -12,28 +12,48 @@ use Carbon\Carbon;
 class StudentSupportController
 {
     public function __construct(private StudentSupport $support){}
-    private function context(Request $r): array
+    private function context(Request $r,bool $allCampuses=false): array
     {
         $program=$this->support->program($r);$ids=Access::campuses($r->user());abort_unless($ids,403);
-        $campus=(int)($r->input('campus_id')?:$r->user()->active_campus_id?:$ids[0]);abort_unless(in_array($campus,$ids,true),403);
+        $campus=(int)($allCampuses?$ids[0]:($r->input('campus_id')?:$r->user()->active_campus_id?:$ids[0]));abort_unless(in_array($campus,$ids,true),403);
         return [$program,$campus,$ids];
     }
     public function index(Request $r)
     {
-        [$program,$campus,$ids]=$this->context($r);
         $section=$r->input('section','dashboard');abort_unless(isset(Access::SECTIONS[$section]),404);
+        $canFilterAllCampuses=in_array($section,['dashboard','discipline'],true)&&app(\App\Services\StudentDiscipline::class)->central($r->user());
+        if($section==='dashboard'&&$r->missing('campus_id')&&$canFilterAllCampuses){$r->merge(['campus_id'=>'all']);$r->query->set('campus_id','all');}
+        $allCampuses=$r->input('campus_id')==='all';abort_if($allCampuses&&!$canFilterAllCampuses,403);
+        [$program,$campus,$ids]=$this->context($r,$allCampuses);
+        $caseCampuses=$allCampuses?($section==='dashboard'?$ids:Access::campuses($r->user(),'discipline')):[$campus];
         $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$action)=>[$action=>Access::allows($r->user(),$action,$campus)])->all();
-        if($permission=Access::SECTIONS[$section][2])abort_unless($permissions[$permission],403);
+        if($permission=Access::SECTIONS[$section][2])abort_unless($allCampuses?count($caseCampuses)>0:$permissions[$permission],403);
         $campuses=SchoolInfo::whereIn('id',$ids)->orderBy('campus_name_en')->get();
         $academicYears=$this->support->academicYears($program);
+        if(in_array($section,['dashboard','discipline'],true)&&$r->missing('academic_year_id')){
+            $yearModel=$program==='wis'?new \App\Models\AcademicYear:new \App\Models\GepAcademicYear;
+            if(\Illuminate\Support\Facades\Schema::hasColumn($yearModel->getTable(),'lifecycle_status')){
+                $activeYear=$yearModel->newQuery()->when($program==='wis',fn($q)=>$q->regular())->where('lifecycle_status','started')->orderByDesc('academic_year')->value('id');
+                if($activeYear){$r->merge(['academic_year_id'=>$activeYear]);$r->query->set('academic_year_id',$activeYear);}
+            }
+        }
         $settings=$this->support->settings($program,$campus);
-        $cases=$this->support->cases($r->user(),$program)->where('campus_id',$campus);
+        $cases=$this->support->cases($r->user(),$program)->whereIn('campus_id',$caseCampuses);
         $referrals=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->where('status','referred');
         if(!$permissions['assign'])$referrals->where(fn($q)=>$q->where('created_by',$r->user()->id)->orWhere('assigned_to',$r->user()->id));
         $this->support->filterAcademicYear($cases,$r,$program);
         $this->support->filterAcademicYear($referrals,$r,$program);
+        if($section==='discipline'){
+            $r->validate(['case_filter'=>'nullable|integer|min:1','student_filter'=>'nullable|integer|min:1']);
+            $choiceQuery=(clone $cases)->where('kind','discipline');
+            $caseChoices=(clone $choiceQuery)->latest('id')->get(['id','title','student_name','student_name_kh','student_code']);
+            if($r->filled('case_filter'))$choiceQuery->whereKey($r->integer('case_filter'));
+            $studentChoices=$choiceQuery->orderBy('student_name')->get(['student_key','student_code','student_name','student_name_kh'])->unique('student_key')->values();
+            if($r->filled('case_filter'))$cases->whereKey($r->integer('case_filter'));
+            if($r->filled('student_filter'))$cases->where('student_key',$r->integer('student_filter'));
+        }
         $date=Carbon::now(StudentSupport::TIMEZONE)->toDateString();
-        $meetings=$this->support->appointments($r->user(),$program)->where('campus_id',$campus);
+        $meetings=$this->support->appointments($r->user(),$program)->whereIn('campus_id',$allCampuses&&$section==='dashboard'?$ids:[$campus]);
         $this->support->filterAcademicYear($meetings,$r,$program);
         $stats=['open'=>(clone $cases)->where('status','!=','closed')->count(),'students'=>(clone $cases)->where('status','!=','closed')->distinct()->count('student_key'),
             'today'=>(clone $meetings)->whereBetween('starts_at',[Carbon::parse($date,StudentSupport::TIMEZONE)->utc(),Carbon::parse($date,StudentSupport::TIMEZONE)->endOfDay()->utc()])->count(),
@@ -51,6 +71,12 @@ class StudentSupportController
         if(in_array($section,['discipline','counselling']))$cases->where('kind',$section);
         if($r->filled('status'))$cases->where('status',$r->input('status'));
         $records=$section==='referrals'?$referrals->with('assignee')->latest()->paginate(20)->withQueryString():$cases->with('assignee')->latest()->paginate(20)->withQueryString();
+        if($section==='discipline'){
+            $enrollmentIds=$records->pluck('enrollment_id')->filter()->all();
+            $casePlacements=$program==='wis'
+                ?StudentEnrollment::with(['student','session','schoolGroup'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id')
+                :GepEnrollment::withTrashed()->with(['gepStudent.student','group'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id');
+        }
         $meetingDate=$section==='dashboard'?$date:$r->input('date',$date);$r->validate(['date'=>'nullable|date_format:Y-m-d']);
         if($section==='dashboard'){
             $directory=$this->support->directory();
@@ -79,8 +105,20 @@ class StudentSupportController
         [$program,$campus]=$this->context($r);$r->validate(['q'=>'required|string|min:2|max:100']);
         abort_unless(Access::allows($r->user(),'refer',$campus)||Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
         $term='%'.$r->input('q').'%';
-        if($program==='wis')$rows=StudentEnrollment::with(['student','academicYear','schoolClass'])->where('status',1)->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->whereHas('student',fn($q)=>$q->where('student_id','like',$term)->orWhere('full_name_en','like',$term)->orWhere('full_name_kh','like',$term))->latest('id')->limit(20)->get()->map(fn($e)=>['id'=>$e->id,'label'=>$e->student->student_id.' | '.$e->student->full_name_en.' | '.$e->academicYear?->academic_year.' | '.$e->schoolClass?->class_name]);
-        else $rows=GepEnrollment::with(['gepStudent.student','termAssignment.academicYear','schoolClass'])->where('campus_id',$campus)->whereIn('enrollment_status',['active','completed'])->whereHas('gepStudent',fn($q)=>$q->where('student_identifier','like',$term)->orWhere('profile->full_name_en','like',$term)->orWhereHas('student',fn($s)=>$s->where('student_id','like',$term)->orWhere('full_name_en','like',$term)))->latest('id')->limit(20)->get()->map(function($e)use($program,$campus){$s=$this->support->enrollment($program,$e->id,$campus);return ['id'=>$e->id,'label'=>$s['student_code'].' | '.$s['student_name'].' | '.$s['academic_label'].' | '.$s['class_label']];});
+        if($program==='wis')$query=StudentEnrollment::with(['student','academicYear','schoolClass','grade','campus','session','schoolGroup'])->where('status',1)->whereIn('enrollment_status',['active','completed'])->where('campus_id',$campus)->whereHas('student',fn($q)=>$q->where('student_id','like',$term)->orWhere('full_name_en','like',$term)->orWhere('full_name_kh','like',$term));
+        else $query=GepEnrollment::with(['gepStudent.student','termAssignment.academicYear','termAssignment.term','schoolClass','level','campus','group'])->where('campus_id',$campus)->whereIn('enrollment_status',['active','completed'])->whereHas('gepStudent',fn($q)=>$q->where('student_identifier','like',$term)->orWhere('profile->full_name_en','like',$term)->orWhere('profile->full_name_kh','like',$term)->orWhereHas('student',fn($s)=>$s->where('student_id','like',$term)->orWhere('full_name_en','like',$term)->orWhere('full_name_kh','like',$term)));
+        $rows=$query->latest('id')->limit(20)->get()->map(function($e)use($program){
+            $wis=$program==='wis';$g=$wis?null:$e->gepStudent;$student=$wis?$e->student:$g?->student;$profile=$g?->profile??[];
+            $photo=$wis?$student?->photo_path:($g?->photo_path?:$student?->photo_path);
+            $info=['student_code'=>$wis?$student?->student_id:($g?->student_identifier?:$student?->student_id?:$g?->gep_code),
+                'student_name'=>$wis?$student?->full_name_en:($profile['full_name_en']??$profile['name_en']??$student?->full_name_en??$g?->gep_code),
+                'student_name_kh'=>$wis?$student?->full_name_kh:($profile['full_name_kh']??$student?->full_name_kh),
+                'academic_label'=>$wis?$e->academicYear?->academic_year:trim(($e->termAssignment?->academicYear?->academic_year??'').' / '.($e->termAssignment?->term?->term_name??'')),
+                'campus'=>$e->campus?->campus_name_en,'class_label'=>trim(($wis?$e->grade?->grade_short_name:$e->level?->level_name).' '.($e->schoolClass?->class_name??'')),
+                'group'=>$wis?($e->session?->session_short_name?:$e->schoolGroup?->group_name):($e->group?->group_code?:$e->group?->session_name),
+                'photo_url'=>$photo?asset('storage/'.$photo):null];
+            return ['id'=>$e->id,'photo_url'=>$info['photo_url'],'student'=>$info,'label'=>implode(' | ',array_filter([$info['student_code'],$info['student_name'],$info['student_name_kh'],$info['academic_label'],$info['class_label']]))];
+        });
         return response()->json($rows)->header('Cache-Control','private, no-store');
     }
     public function referralFilters(Request $r)
@@ -97,6 +135,16 @@ class StudentSupportController
         abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id)&&$document->mime==='image/webp',403);
         return response()->file(Storage::disk('local')->path($document->path),['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
+    public function appointmentCases(Request $r)
+    {
+        [$program,$campus]=$this->context($r);
+        abort_unless(Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
+        $r->validate(['enrollment_id'=>'required|integer']);$student=$this->support->enrollment($program,$r->integer('enrollment_id'),$campus);
+        $cases=$this->support->cases($r->user(),$program)->where('campus_id',$campus)->where('student_key',$student['student_key'])->where('status','!=','closed')->latest('id')->get(['id','kind','status']);
+        return response()->json($cases->map(fn($case)=>['id'=>$case->id,'number'=>'#'.$case->id,'kind'=>$case->kind,'status'=>$case->status,
+            'label'=>'#'.$case->id.' ? '.ucfirst($case->kind).' ? '.ucfirst(str_replace('_',' ',$case->status))]))->header('Cache-Control','private, no-store');
+    }
+
     public function contacts(Request $r)
     {
         [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'appointments-manage',$campus)||Access::allows($r->user(),'appointments-campus',$campus),403);
@@ -213,8 +261,10 @@ class StudentSupportController
     }
     public function createAppointment(Request $r)
     {
-        $this->context($r);$data=$this->bookingValidation($r);$this->support->book($r,$data);
-        return redirect()->route('student-discipline.index',['section'=>'appointments','campus_id'=>$data['campus_id'],'date'=>substr($data['starts_at'],0,10)])->with('success','Appointment booked.');
+        $this->context($r);$data=$this->bookingValidation($r);$meetings=$this->support->book($r,$data);
+        $url=route('student-discipline.index',['section'=>'appointments','campus_id'=>$data['campus_id'],'date'=>substr($data['starts_at'],0,10)]);
+        if($r->expectsJson())return response()->json(['message'=>count($meetings)>1?count($meetings).' appointments booked.':'Appointment booked.','redirect'=>$url])->header('Cache-Control','private, no-store');
+        return redirect()->to($url)->with('success','Appointment booked.');
     }
     public function meeting(Request $r,StudentSupportAppointment $appointment)
     {
@@ -259,12 +309,16 @@ class StudentSupportController
         $d=$r->validate(['rooms'=>'required|array|min:1|max:30','rooms.*'=>'required|string|max:100|distinct','categories'=>'required|array|min:1|max:30','categories.*'=>'required|string|max:100|distinct',
             'days'=>'required|array|min:1|max:7','days.*'=>'integer|min:1|max:7|distinct','opens'=>'required|date_format:H:i','closes'=>'required|date_format:H:i|after:opens','buffer'=>'required|integer|min:0|max:60','invitation_template'=>'required|string|max:2000']);
         DB::table('student_support_settings')->updateOrInsert(['program'=>$program,'campus_id'=>$campus],['data'=>json_encode($d),'created_at'=>now(),'updated_at'=>now()]);
+        if($r->expectsJson())return response()->json(['message'=>'Campus settings saved.']);
         return back()->with('success','Campus settings saved.');
     }
     public function availability(Request $r)
     {
         $this->context($r);$d=$r->validate(['days'=>'required|array|min:1|max:7','days.*'=>'integer|min:1|max:7|distinct','opens'=>'required|date_format:H:i','closes'=>'required|date_format:H:i|after:opens','unavailable_dates'=>'nullable|array|max:100','unavailable_dates.*'=>'required|date_format:Y-m-d|distinct']);
-        DB::table('student_support_availability')->updateOrInsert(['user_id'=>$r->user()->id],['data'=>json_encode($d),'created_at'=>now(),'updated_at'=>now()]);return back()->with('success','Your availability saved.');
+        $d['days']=array_map('intval',$d['days']);
+        DB::table('student_support_availability')->updateOrInsert(['user_id'=>$r->user()->id],['data'=>json_encode($d),'created_at'=>now(),'updated_at'=>now()]);
+        if($r->expectsJson())return response()->json(['message'=>'Your availability saved.']);
+        return back()->with('success','Your availability saved.');
     }
     public function printRecord(Request $r,string $type,int $id)
     {
