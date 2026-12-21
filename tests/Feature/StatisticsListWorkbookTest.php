@@ -55,11 +55,38 @@ it('exports a campus template with dynamic class rows, formulas and only the sel
         }
         expect($zip->locateName('xl/sharedStrings.xml'))->toBeFalse();
         expect($zip->locateName('xl/drawings/drawing1.xml'))->not->toBeFalse();
+        $drawing = statisticsWorkbookXml($zip, 'xl/drawings/drawing1.xml');
+        expect($drawing->getElementsByTagName('pic')->length)->toBe(1);
+        foreach ([1, 2, 3] as $image) expect($zip->locateName('xl/media/image'.$image.'.png'))->toBeFalse();
+        expect($zip->locateName('xl/media/image4.png'))->not->toBeFalse();
         $movements = statisticsWorkbookXml($zip, 'xl/worksheets/sheet2.xml');
         expect($movements->textContent)->not->toContain('SMITH SREYNA SOFIA')->not->toContain('SOUS SEIREY');
         $zip->close();
     } finally { unlink($path); }
 });
+
+it('leaves zero group details blank while preserving numeric counts and total formulas', function (string $mode) {
+    $path = app(StatisticsListWorkbook::class)->create(statisticsWorkbookFixture(), $mode);
+    try {
+        $zip = new ZipArchive; $zip->open($path);
+        $doc = statisticsWorkbookXml($zip, 'xl/worksheets/'.($mode === 'campus' ? 'sheet1.xml' : 'sheet9.xml'));
+        $xp = new DOMXPath($doc); $xp->registerNamespace('s', StatisticsListTemplate::NS);
+        $first = $mode === 'campus' ? 11 : 12;
+        $startColumn = $mode === 'campus' ? 4 : 6;
+        $populated = StatisticsListTemplate::col($startColumn).$first;
+        expect($xp->evaluate('string(//s:c[@r="'.$populated.'"]/s:v)'))->toBe('1');
+        // First class has no M/A students; the second class has M boys and no girls.
+        foreach (range($startColumn + 2, $startColumn + 5) as $column) {
+            $address = StatisticsListTemplate::col($column).$first;
+            expect($xp->evaluate('count(//s:c[@r="'.$address.'"]/*)'))->toBe(0.0);
+        }
+        $female = StatisticsListTemplate::col($startColumn + 3).($first + 1);
+        expect($xp->evaluate('count(//s:c[@r="'.$female.'"]/*)'))->toBe(0.0);
+        $emptyGroup = StatisticsListTemplate::col($startColumn + 4);
+        expect($xp->evaluate('string(//s:c[@r="'.$emptyGroup.($first + 2).'"]/s:f)'))->toBe('SUM('.$emptyGroup.$first.':'.$emptyGroup.($first + 1).')');
+        expect($xp->evaluate('string(//s:c[@r="'.$emptyGroup.($first + 3).'"]/s:f)'))->toBe('SUM('.$emptyGroup.($first + 2).')');
+    } finally { $zip->close(); unlink($path); }
+})->with(['campus', 'central']);
 
 it('starts Transfer and Drop records immediately below the column header with correctly resized Excel tables', function () {
     $data = statisticsWorkbookFixture();

@@ -53,6 +53,8 @@ Forms use the system's searchable selects, floating labels and premium date/time
 
 Settings & Availability uses a left-hand tab panel with the selected form on the right: My Availability, Campus Settings (when permitted), Issue Categories, Specific Issues, Disciplinary Levels, Consequences and Involved / Referral Roles. Collapse the navigation to an icon rail and expand it again with the header control; the browser remembers this preference. Arrow Up/Down and Home/End navigate the tabs. The active tab stays selected when changing campus or academic year. On smaller screens, the navigation sits above the form.
 
+On a policy tab, select **Add New** to open a blank popup for that setting type. **Edit** opens the existing option in the same popup. The form shows category and consequence fields only when relevant. Cancel or Escape closes it; validation errors reopen the popup with the submitted values. These controls require the existing Central policy permission.
+
 Student lookup searches current/non-deleted active or completed enrollment records and shows academic year/term/class so staff can select the correct placement. Case and appointment student information is snapshotted; subsequent enrollment changes do not erase historical records.
 
 ## Verification

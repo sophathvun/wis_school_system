@@ -1,6 +1,7 @@
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {enhanceSubjectTemporal} from './scholarshipTemporalInputs.js';
 import {showError} from './helpers/sweet-alert2.js';
+import {Modal} from 'bootstrap';
 
 function initializeDiscipline() {
     const root=document.querySelector('[data-student-support]');if(!root)return;
@@ -101,6 +102,16 @@ function initializeDiscipline() {
     }
     root.querySelectorAll('[data-discipline-policy]').forEach(policy=>{
         const form=policy.querySelector('[data-policy-form]');let activeKind='category';
+        const modal=policy.querySelector('[data-policy-modal]');let opener;
+        const labels={category:'issue category',issue:'specific issue',level:'disciplinary level',consequence:'consequence',role:'involved / referral role'};
+        const openEditor=(editing,button)=>{
+            if(!modal)return;opener=button;
+            modal.querySelector('[data-policy-modal-title]').textContent=(editing?'Edit ':'Add new ')+(labels[form.elements.kind.value]||'option');
+            modal.querySelector('[data-policy-submit]').textContent=editing?'Save changes':'Add new';
+            Modal.getOrCreateInstance(modal).show();
+        };
+        modal?.addEventListener('shown.bs.modal',()=>form.elements.name_en.focus());
+        modal?.addEventListener('hidden.bs.modal',()=>opener?.focus());
         const kindButtons=root.querySelectorAll('[data-policy-kind]');
         const selectKind=kind=>{
             activeKind=kind;policy.querySelectorAll('[data-policy-row]').forEach(row=>row.hidden=row.dataset.policyRow!==kind);
@@ -122,12 +133,20 @@ function initializeDiscipline() {
             const option=JSON.parse(button.dataset.option);form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;form.elements.option_id.value=option.id;form.elements.version.value=option.version;
             for(const name of ['kind','code','name_en','name_kh','description','parent_id','sort_order','active','requires_approval','requires_document'])if(form.elements[name])form.elements[name].value=option[name]??'';
             const levels=JSON.parse(option.level_ids||'[]');[...form.querySelector('[name="level_ids[]"]').options].forEach(value=>value.selected=levels.includes(Number(value.value)));
-            form.elements.code.readOnly=true;form.dataset.lockedKind=option.kind;selectKind(option.kind);refresh();form.closest('details').open=true;form.scrollIntoView({behavior:'smooth',block:'center'});form.elements.name_en.focus();
+            form.elements.code.readOnly=true;form.dataset.lockedKind=option.kind;selectKind(option.kind);refresh();openEditor(true,button);
         }));
+        policy.querySelector('[data-policy-add]')?.addEventListener('click',event=>{
+            form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;delete form.dataset.lockedKind;
+            for(const name of ['option_id','version','code','name_en','name_kh','description','parent_id'])form.elements[name].value='';
+            form.elements.kind.value=activeKind;form.elements.sort_order.value='1';form.elements.active.value='0';form.elements.requires_approval.value='1';form.elements.requires_document.value='0';form.elements.code.readOnly=false;
+            [...form.querySelector('[name="level_ids[]"]').options].forEach(option=>option.selected=false);
+            refresh();openEditor(false,event.currentTarget);
+        });
         form?.elements.kind.addEventListener('change',()=>{if(form.dataset.lockedKind)form.elements.kind.value=form.dataset.lockedKind;[...kindButtons].find(button=>button.dataset.policyKind===form.elements.kind.value)?.click();refresh();});
         form?.elements.active.addEventListener('change',refresh);
         form?.addEventListener('reset',()=>{if(form.dataset.hydrating)return;delete form.dataset.lockedKind;setTimeout(()=>{form.elements.option_id.value='';form.elements.version.value='';form.elements.code.readOnly=false;form.elements.kind.value=activeKind;refresh();},0);});
         if(form?.elements.option_id.value){form.dataset.lockedKind=form.elements.kind.value;form.elements.code.readOnly=true;selectKind(form.elements.kind.value);}refresh();
+        if(modal?.hasAttribute('data-policy-reopen'))setTimeout(()=>openEditor(Boolean(form.elements.option_id.value),policy.querySelector('[data-policy-add]')),0);
     });
     const settings=root.querySelector('[data-settings-layout]');
     if(settings){

@@ -17,6 +17,7 @@ class StatisticsListWorkbook
         $path = $directory.'/'.bin2hex(random_bytes(16)).'.xlsx';
         try {
             $book = new Template(resource_path('report-templates/statistics-list/'.$mode.'.xlsx'), $path);
+            $book->removeFooterPictures();
             return $mode === 'campus' ? $this->campus($book, $data) : $this->central($book, $data);
         } catch (\Throwable $e) {
             if (isset($book)) $book->zip->close();
@@ -55,6 +56,7 @@ class StatisticsListWorkbook
     private function campus(Template $book, array $data): string
     {
         $sheet = 'STATISTICS'; $campus = $data['campuses']->first();
+        $book->standardValueColors($sheet, ['D', 'E', 'F', 'G', 'H', 'I', 'N', 'O']);
         $date = CarbonImmutable::parse($data['date'])->format('F d, Y');
         $book->set($sheet, 'A8', $campus->campus_name_en.' Campus');
         $book->set($sheet, 'D8', 'Student Statistics for '.$this->rangeLabel($data).' — '.$data['year']->academic_year);
@@ -67,7 +69,7 @@ class StatisticsListWorkbook
             $start = $r;
             foreach ($classes as $class) {
                 $values = ['A' => ++$number, 'B' => 1, 'C' => $class['label']];
-                foreach ($this->groupCounts($class) as $i => $count) $values[Template::col(4 + $i)] = $count;
+                foreach ($this->groupCounts($class) as $i => $count) $values[Template::col(4 + $i)] = $count ?: null;
                 $values += ['J' => $this->formula("SUM(D$r,F$r,H$r)"), 'K' => $this->formula("SUM(E$r,G$r,I$r)"),
                     'L' => $this->formula("J$r-M$r"), 'M' => $class['new'], 'N' => $class['monthly'], 'O' => $class['cumulative']];
                 $rows[] = $book->copyRow($sheet, 11, $r++, $values);
@@ -150,6 +152,7 @@ class StatisticsListWorkbook
     private function central(Template $book, array $data): string
     {
         $sheet = self::MAIN;
+        $book->standardValueColors($sheet, ['F', 'G', 'H', 'I', 'J', 'K', 'S', 'T']);
         $book->set($sheet, 'B8', 'Student Statistics for Academic Year '.$data['year']->academic_year);
         $book->set($sheet, 'B9', $this->rangeLabel($data));
         if (!empty($data['dateFrom'])) $book->set($sheet, 'S10', 'Period Drop-Out');
@@ -165,7 +168,7 @@ class StatisticsListWorkbook
                 foreach ($group as $class) {
                     $values = ['C' => ++$classNumber, 'D' => 1, 'E' => $class['label']];
                     if ($r === $first) $values['B'] = $campus->campus_name_en;
-                    foreach ($this->groupCounts($class) as $i => $count) $values[Template::col(6 + $i)] = $count;
+                    foreach ($this->groupCounts($class) as $i => $count) $values[Template::col(6 + $i)] = $count ?: null;
                     $values += ['L' => $this->formula("SUM(F$r,H$r,J$r)"), 'M' => $this->formula("SUM(G$r,I$r,K$r)"),
                         'P' => $this->formula("L$r-R$r"), 'R' => $class['new'], 'S' => $class['monthly'], 'T' => $class['cumulative']];
                     if ($r === $gradeFirst) foreach (['N' => 'L', 'O' => 'M', 'Q' => 'P'] as $target => $source) $values[$target] = $this->formula("SUM($source$gradeFirst:$source$gradeLast)");

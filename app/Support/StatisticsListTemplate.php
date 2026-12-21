@@ -46,6 +46,84 @@ class StatisticsListTemplate
         }
     }
 
+    /** The supplied approval stamps/signatures sit below the header; keep logos and charts. */
+    public function removeFooterPictures(): void
+    {
+        $drawingPaths = [];
+        for ($i = 0; $i < $this->zip->numFiles; $i++) {
+            $path = $this->zip->getNameIndex($i);
+            if (preg_match('#^xl/drawings/[^/]+\.xml$#', $path)) $drawingPaths[] = $path;
+        }
+        $removedMedia = [];
+        foreach ($drawingPaths as $path) {
+            $doc = self::xml($this->zip->getFromName($path));
+            $xp = new DOMXPath($doc);
+            $xp->registerNamespace('d', 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing');
+            $xp->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+            $removedIds = [];
+            foreach (iterator_to_array($xp->query('/d:wsDr/*[d:from/d:row >= 10 and d:pic]')) as $anchor) {
+                foreach ($xp->query('.//a:blip', $anchor) as $image) $removedIds[] = $image->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+                $anchor->parentNode->removeChild($anchor);
+            }
+            if (!$removedIds) continue;
+            $this->zip->addFromString($path, $doc->saveXML());
+            $relPath = dirname($path).'/_rels/'.basename($path).'.rels';
+            $rels = self::xml($this->zip->getFromName($relPath));
+            foreach (iterator_to_array($rels->documentElement->childNodes) as $rel) {
+                if ($rel instanceof DOMElement && in_array($rel->getAttribute('Id'), $removedIds, true)) {
+                    $removedMedia[] = basename($rel->getAttribute('Target'));
+                    $rel->parentNode->removeChild($rel);
+                }
+            }
+            $this->zip->addFromString($relPath, $rels->saveXML());
+        }
+        if (!$removedMedia) return;
+        // Commit relationship edits before checking for images still used elsewhere.
+        $this->zip->close();
+        if ($this->zip->open($this->path) !== true) throw new RuntimeException('Unable to reopen the report workbook.');
+        $referenced = [];
+        for ($i = 0; $i < $this->zip->numFiles; $i++) {
+            $path = $this->zip->getNameIndex($i);
+            if (!str_ends_with($path, '.rels')) continue;
+            $rels = self::xml($this->zip->getFromName($path));
+            foreach ($rels->documentElement->childNodes as $rel) if ($rel instanceof DOMElement) $referenced[] = basename($rel->getAttribute('Target'));
+        }
+        foreach (array_diff(array_unique($removedMedia), $referenced) as $name) $this->zip->deleteName('xl/media/'.$name);
+    }
+
+    /** Replace template warning-red value fonts without changing white total/header text. */
+    public function standardValueColors(string $sheet, array $columns): void
+    {
+        $styles = self::xml($this->zip->getFromName('xl/styles.xml'));
+        $fonts = $styles->getElementsByTagName('fonts')->item(0);
+        $formats = $styles->getElementsByTagName('cellXfs')->item(0);
+        $mapped = [];
+        foreach ($this->sheets[$sheet]->getElementsByTagName('c') as $cell) {
+            if (!in_array(preg_replace('/\d/', '', $cell->getAttribute('r')), $columns, true)) continue;
+            $index = (int) $cell->getAttribute('s');
+            if (!array_key_exists($index, $mapped)) {
+                $mapped[$index] = $index;
+                $format = $formats->getElementsByTagName('xf')->item($index);
+                $font = $fonts->getElementsByTagName('font')->item((int) $format->getAttribute('fontId'));
+                $color = $font->getElementsByTagName('color')->item(0);
+                if (!$color || !(strtoupper(substr($color->getAttribute('rgb'), -6)) === 'FF0000' || $color->getAttribute('indexed') === '10')) continue;
+                $font = $font->cloneNode(true);
+                $color = $font->getElementsByTagName('color')->item(0);
+                while ($color->attributes->length) $color->removeAttributeNode($color->attributes->item(0));
+                $color->setAttribute('theme', '1');
+                $format = $format->cloneNode(true);
+                $format->setAttribute('fontId', (string) $fonts->getElementsByTagName('font')->length);
+                $format->setAttribute('applyFont', '1');
+                $mapped[$index] = $formats->getElementsByTagName('xf')->length;
+                $fonts->appendChild($font); $formats->appendChild($format);
+            }
+            $cell->setAttribute('s', (string) $mapped[$index]);
+        }
+        $fonts->setAttribute('count', (string) $fonts->getElementsByTagName('font')->length);
+        $formats->setAttribute('count', (string) $formats->getElementsByTagName('xf')->length);
+        $this->zip->addFromString('xl/styles.xml', $styles->saveXML());
+    }
+
     private function expandSharedFormulas(DOMDocument $doc): void
     {
         $masters = [];
