@@ -635,6 +635,8 @@
 .wmi-preregistration-list .wmi-list-actions .btn{min-width:0;max-width:100%;font-size:inherit;padding:.4em .5em;white-space:normal}
 .wmi-preregistration-list .wmi-list-contact{gap:6px}
 .wmi-preregistration-list .wmi-list-contact>i{font-size:1.2em}
+.wmi-preregistration-list .wmi-list-email>a{display:block;flex:1;white-space:nowrap;overflow-wrap:normal;font-size:var(--wmi-email-size,.85em)}
+.wmi-preregistration-list .wmi-list-registration-pair{display:flex;flex-wrap:nowrap;gap:12px}
 .wmi-preregistration-list td[data-label="Registration"]{font-size:clamp(.6rem,1.2cqi,.9rem)}
 .wmi-preregistration-list td[data-label="Registration"] .wmi-list-line{white-space:nowrap;overflow-wrap:normal;overflow-x:auto;max-width:100%;scrollbar-width:thin}
 @media(max-width:767.98px){.wmi-preregistration-list td[data-label="Registration"]{grid-column:1 / -1;font-size:clamp(.65rem,2.5cqi,.9rem)}}

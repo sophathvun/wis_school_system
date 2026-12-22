@@ -103,29 +103,51 @@ class DatabaseBackupService
             throw new \RuntimeException('Database backups currently support MySQL and MariaDB only.');
         }
 
-        $filename = ($settings['database'] ?? 'school_system').'_'.now('Asia/Phnom_Penh')->format('Ymd_His').'.sql';
+        $timeout = max(1, (int) config('backups.timeout', 1800));
+        // PHP must allow the dump process to finish and leave time for cleanup.
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($timeout + 60);
+        }
+
+        $filename = ($settings['database'] ?? 'school_system').'_'.now('Asia/Phnom_Penh')->format('Ymd_His_u').'_'.bin2hex(random_bytes(4)).'.sql';
         $safeFilename = preg_replace('/[^A-Za-z0-9_.-]/', '_', $filename);
         $path = $this->directory().DIRECTORY_SEPARATOR.$safeFilename;
-        $binary = env('DB_DUMP_BINARY') ?: $this->findBinary();
+        $temporaryPath = $path.'.partial';
+        $binary = config('backups.binary') ?: $this->findBinary();
         $arguments = [
             $binary,
             '--host='.($settings['host'] ?? '127.0.0.1'),
             '--port='.($settings['port'] ?? 3306),
             '--user='.($settings['username'] ?? 'root'),
             '--single-transaction', '--routines', '--triggers', '--events',
-            '--result-file='.$path,
+            '--result-file='.$temporaryPath,
             $settings['database'],
         ];
-        $process = new Process($arguments, base_path(), ['MYSQL_PWD' => (string) ($settings['password'] ?? '')], 300);
-        $process->run();
-        if (!$process->isSuccessful() || !is_file($path) || filesize($path) === 0) {
-            if (is_file($path)) unlink($path);
-            throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'The database backup command failed.');
+        $process = $this->dumpProcess($arguments, (string) ($settings['password'] ?? ''), $timeout);
+        try {
+            $process->run();
+            clearstatcache(true, $temporaryPath);
+            if (!$process->isSuccessful() || !is_file($temporaryPath) || filesize($temporaryPath) === 0) {
+                throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'The database backup command failed.');
+            }
+            if (!rename($temporaryPath, $path)) {
+                throw new \RuntimeException('Unable to finalize the database backup file.');
+            }
+        } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $exception) {
+            throw new \RuntimeException("The database backup exceeded the {$timeout}-second limit. Ask the server administrator to increase DB_BACKUP_TIMEOUT or run php artisan database:backup from the server terminal.", 0, $exception);
+        } finally {
+            if (is_file($temporaryPath)) {
+                unlink($temporaryPath);
+            }
+            $this->clearStorageUsageCache();
         }
 
-        $this->clearStorageUsageCache();
-
         return ['path' => 'backups/'.basename($path), 'filename' => basename($path), 'size' => filesize($path), 'created_at' => now('Asia/Phnom_Penh')];
+    }
+
+    protected function dumpProcess(array $arguments, string $password, int $timeout): Process
+    {
+        return new Process($arguments, base_path(), ['MYSQL_PWD' => $password], input: null, timeout: $timeout);
     }
 
     private function findBinary(): string

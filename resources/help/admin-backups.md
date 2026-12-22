@@ -17,6 +17,10 @@ Check the storage information, existing backup count, dates, and file sizes. Con
 
 If backup creation fails, read the displayed error and ask the server administrator to investigate it. Do not assume that clicking Backup Now created a usable file without checking the result.
 
+Large databases can take several minutes. The dump timeout defaults to 30 minutes and can be configured with `DB_BACKUP_TIMEOUT` (seconds). The server administrator must also allow sufficient time in PHP-FPM and the web server or proxy, or run `php artisan database:backup` from the server terminal to avoid HTTP request limits. Refresh Laravel's configuration cache after changing this setting.
+
+New backups are written to a temporary `.partial` file and only appear as SQL downloads after the dump finishes successfully. Failed attempts remove their temporary file. SQL files left by older failed attempts may be incomplete; have the server administrator verify them before relying on them for recovery.
+
 ## Download a copy
 
 Use **Download** for the intended backup. Keep an approved copy on another secure computer or drive, as the page recommends. A server-only copy may be unavailable if the server itself fails.

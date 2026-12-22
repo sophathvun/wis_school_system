@@ -49,7 +49,7 @@
                     <td data-label="Contact Info">
                         <div class="wmi-list-contact"><i class="ti ti-phone" aria-hidden="true"></i><span class="visually-hidden">Phone Number: </span>@if($record->phone_number)<a href="tel:{{ $record->phone_number }}">{{ $record->phone_number }}</a>@else<span>?</span>@endif</div>
                         <div class="wmi-list-contact"><i class="ti ti-brand-telegram" aria-hidden="true"></i><span class="visually-hidden">Telegram: </span><span>{{ $record->telegram_number?:'?' }}</span></div>
-                        <div class="wmi-list-contact"><i class="ti ti-mail" aria-hidden="true"></i><span class="visually-hidden">Email: </span>@if($record->email_address)<a href="mailto:{{ $record->email_address }}">{{ $record->email_address }}</a>@else<span>?</span>@endif</div>
+                        <div class="wmi-list-contact wmi-list-email"><i class="ti ti-mail" aria-hidden="true"></i><span class="visually-hidden">Email: </span>@if($record->email_address)<a href="mailto:{{ $record->email_address }}">{{ $record->email_address }}</a>@else<span>?</span>@endif</div>
                     </td>
                     <td data-label="Study Information">
                         <strong>{{ $record->student_source==='western'?'WESTERN INTERNATIONAL SCHOOL':$record->school?->name_en }}</strong>
@@ -59,8 +59,12 @@
                     </td>
                     <td data-label="Registration">
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
+                        @if($tab==='pre-registration')
+                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span><span><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</span></div>
+                        @else
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</div><div class="wmi-list-line"><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</div>
+                        @endif
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registered_by_label }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered Date:</span> {{ $record->created_at?->format('d-M-Y')?:'?' }}</div>
                     </td>
