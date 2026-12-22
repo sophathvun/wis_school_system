@@ -19,6 +19,12 @@ class WmiOnlineApplicationReport
             $record->setRelation('school',new WmiSchool(['name_en'=>$info['school_name']??'','school_type'=>$info['school_type']??'Private']));
             return $record;
         });
-        return app(WmiRegistrationReport::class)->data($records,'all',true)+['reportTitle'=>'Online Application List','reportSubtitle'=>'Online Application List of WMI','emptyMessage'=>'No online applications match the selected filters.'];
+        $data=app(WmiRegistrationReport::class)->data($records,'all',true,true);
+        $data['summary']['reviewStatuses']=[];
+        foreach(['confirmed'=>'Confirmed','pending_review'=>'Payment Review','payment_verified'=>'IR Review'] as $status=>$label){
+            $count=$applications->where('status',$status)->count();
+            $data['summary']['reviewStatuses'][]=['label'=>$label,'count'=>$count,'percent'=>$applications->isNotEmpty()?round($count*100/$applications->count(),1):0];
+        }
+        return $data+['reportTitle'=>'Online Application List','reportSubtitle'=>'Online Application List of WMI','emptyMessage'=>'No online applications match the selected filters.'];
     }
 }

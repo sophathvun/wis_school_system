@@ -27,7 +27,7 @@ class WmiRegistrationMetrics
     public static function excelCards(array $m): array
     {
         return ["Candidates\nTotal: {$m['total']}\nM: {$m['male']} | F: {$m['female']}",
-            "Registration\nOnline: {$m['online']} ({$m['onlinePercent']}%)\nOnsite: {$m['onsite']} ({$m['onsitePercent']}%)",
+            "Registration\nOnline: {$m['online']} ({$m['onlinePercent']}%)\n".(isset($m['reviewStatuses'])?collect($m['reviewStatuses'])->map(fn($status)=>$status['label'].': '.$status['count'].' ('.$status['percent'].'%)')->join(' | '):"Onsite: {$m['onsite']} ({$m['onsitePercent']}%)"),
             "Schools\nTotal: {$m['schools']}\nPrivate: {$m['private']} ({$m['privatePercent']}%) | Public: {$m['public']} ({$m['publicPercent']}%)"];
     }
 }

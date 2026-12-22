@@ -8,19 +8,20 @@ class WmiRegistrationReport
     public const TYPES=['all'=>'Registration List (All)','by-register'=>'Registration List (By Register)',
         'statistics-centers'=>'Statistics (by Exam Center)','statistics-detail'=>'Statistics (Detail)','statistics-summary'=>'Statistics (Summary)'];
 
-    public function data(Collection $records,string $type,bool $packGrades=false): array
+    public function data(Collection $records,string $type,bool $packGrades=false,bool $groupByDate=false): array
     {
         if(str_starts_with($type,'statistics-'))return app(WmiRegistrationStatistics::class)->data($records,$type);
         $pages=[];$number=0;
-        $groups=$records->groupBy(fn($r)=>$r->wmi_year_id.':'.($type==='all'?$r->grade_contest:($r->registered_by??'online').':'.$r->registration_channel.':'.$r->created_at?->format('Y-m-d')))
-            ->sort(function($a,$b)use($type){
+        $groups=$records->groupBy(fn($r)=>$r->wmi_year_id.':'.($groupByDate?$r->created_at?->format('Y-m-d'):($type==='all'?$r->grade_contest:($r->registered_by??'online').':'.$r->registration_channel.':'.$r->created_at?->format('Y-m-d'))))
+            ->sort(function($a,$b)use($type,$groupByDate){
                 $x=$a->first();$y=$b->first();
+                if($groupByDate)return strcmp($y->created_at?->format('Y-m-d')??'',$x->created_at?->format('Y-m-d')??'');
                 return ($y->year->year<=>$x->year->year)?:($type==='all'
                     ?(($x->grade_contest==='K'?0:(int)$x->grade_contest)<=>($y->grade_contest==='K'?0:(int)$y->grade_contest))
                     :(strcasecmp($x->registered_by_label,$y->registered_by_label)?:strcmp($x->created_at?->format('Y-m-d')??'',$y->created_at?->format('Y-m-d')??'')));
             });
         foreach($groups as $group){
-            $first=$group->first();$rows=$group->sort(fn($a,$b)=>strcasecmp($a->student_name,$b->student_name)?:$a->id<=>$b->id)->values();
+            $first=$group->first();$rows=$group->sort(fn($a,$b)=>($groupByDate?($b->created_at<=>$a->created_at):0)?:strcasecmp($a->student_name,$b->student_name)?:$a->id<=>$b->id)->values();
             $offset=0;
             while($offset<$rows->count()){
                 $capacity=$type==='all'?($pages?8:6):5;
@@ -39,7 +40,7 @@ class WmiRegistrationReport
                     'schoolType'=>$r->school?->school_type??'Private','campus'=>$r->campus_study,'grade'=>$r->current_grade,
                     'center'=>$r->center?->name??'—','contestGrade'=>$r->grade_contest,'registeredCampus'=>$r->campus_registered,
                     'registrar'=>$r->registered_by_label,'date'=>$r->created_at?->format('d-M-Y')??'—'];});
-                $pages[]=['year'=>$first->year->year,'label'=>$type==='all'?'Grade Contest: '.$first->grade_contest:($first->created_at?->format('d-M-Y')??'Date not recorded'),
+                $pages[]=['year'=>$first->year->year,'label'=>$groupByDate?'Registered Date: '.($first->created_at?->format('d-M-Y')??'Not recorded'):($type==='all'?'Grade Contest: '.$first->grade_contest:($first->created_at?->format('d-M-Y')??'Date not recorded')),
                     'groupTotal'=>$rows->count(),'registrar'=>$type==='by-register'?$first->registered_by_label:null,'students'=>$students];
             }
         }
@@ -83,6 +84,17 @@ class WmiRegistrationReport
         return max(21,$nameHeight,$contactHeight,$schoolHeight,$registrationHeight);
     }
 
+    private function excelRowHeight(array $cells): float
+    {
+        $capacity=[9,25,33,33,44];$max=1;
+        foreach($cells as $column=>$cell){
+            $lines=0;
+            foreach(explode("\n",(string)($cell['value']??'')) as $line)$lines+=max(1,(int)ceil(mb_strlen($line)/$capacity[$column]));
+            $max=max($max,$lines);
+        }
+        return $max*12+8;
+    }
+
     public function pdf(array $data): string
     {
         if(str_starts_with($data['type'],'statistics-'))return app(WmiRegistrationStatistics::class)->pdf($data);
@@ -104,11 +116,11 @@ class WmiRegistrationReport
             $start=count($rows)+1;
             if($index===0){
             $rows[]=['height'=>48,'cells'=>[null,$cell('WMI '.$page['year'].' - Preliminary Round - Cambodia',1)]];$merges[]='B'.$start.':D'.$start;
-            if($data['schoolLogo'])$images[]=['src'=>$data['schoolLogo'],'row'=>$start-1,'column'=>0,'width'=>100,'height'=>100];
-            $images[]=['src'=>$data['wmiLogo'],'row'=>$start-1,'column'=>4,'width'=>100,'height'=>100];
+            if($data['schoolLogo'])$images[]=['src'=>$data['schoolLogo'],'row'=>$start-1,'column'=>0,'width'=>54,'height'=>72];
+            $images[]=['src'=>$data['wmiLogo'],'row'=>$start-1,'column'=>4,'width'=>72,'height'=>72];
             $rows[]=['height'=>28,'cells'=>[null,$cell(($data['reportSubtitle']??'Registration List of WMI').' '.$page['year'],11)]];$merges[]='B'.($start+1).':D'.($start+1);
             [$candidates,$registration,$schools]=WmiRegistrationMetrics::excelCards($data['summary']);
-            $rows[]=['height'=>48,'cells'=>[$cell($candidates,15),null,$cell($registration,15),$cell($schools,15)]];
+            $rows[]=['height'=>isset($data['summary']['reviewStatuses'])?65:48,'cells'=>[$cell($candidates,15),null,$cell($registration,15),$cell($schools,15)]];
             $merges[]='A'.count($rows).':B'.count($rows);$merges[]='D'.count($rows).':E'.count($rows);
             }
             $rows[]=['height'=>28,'cells'=>array_map(fn($v)=>$cell($v,16),['YEAR',"STUDENT'S NAME",'Contact Information','Study Information','Registration'])];
@@ -122,6 +134,7 @@ class WmiRegistrationReport
                 $cell('Phone No.: '.$r['phone']."\nTelegram: ".$r['telegram']."\nEmail: ".$r['email']),
                 $cell($r['school']."\nType: ".$r['schoolType'].'   Campus: '.$r['campus']."\nGrade: ".$r['grade']),
                 $cell('Exam Center: '.$r['center']."\nGrade Contest: ".$r['contestGrade'].'   Campus Reg.: '.$r['registeredCampus']."\nRegister by: ".$r['registrar']."\nDate: ".$r['date'])]];
+            $rows[$firstRow]['height']=max($rows[$firstRow]['height'],$this->excelRowHeight($rows[$firstRow]['cells']));
             if($striped)foreach($rows[$firstRow]['cells'] as &$value)$value['style']=$value['style']===3?13:14;
             unset($value);
             }
@@ -139,7 +152,7 @@ class WmiRegistrationReport
             // SpreadsheetML requires rowBreaks before drawing, even when the XML is well formed.
             if($xml)$sheet=preg_replace('~(?=<drawing\b|</worksheet>)~','<rowBreaks count="'.count($breaks).'" manualBreakCount="'.count($breaks).'">'.$xml.'</rowBreaks>',$sheet,1);
             $zip->addFromString('xl/worksheets/sheet1.xml',WmiReportSpreadsheet::worksheet($sheet,6));
-            $zip->addFromString('xl/styles.xml',WmiReportSpreadsheet::styles($zip->getFromName('xl/styles.xml')));
+            $zip->addFromString('xl/styles.xml',WmiReportSpreadsheet::styles($zip->getFromName('xl/styles.xml'),false,true));
             $book=$zip->getFromName('xl/workbook.xml');$book=preg_replace('~<definedName name="_xlnm.Print_Titles".*?</definedName>~','',$book);
             $zip->addFromString('xl/workbook.xml',str_replace('Attendance Record',$data['reportTitle']??'Registration List',$book));
             $zip->close();return file_get_contents($path);

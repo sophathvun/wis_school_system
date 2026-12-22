@@ -13,12 +13,13 @@ class WmiReportSpreadsheet
         return preg_replace('~<pane\b[^>]*/>~','',$xml);
     }
 
-    public static function styles(string $xml, bool $statistics=false): string
+    public static function styles(string $xml, bool $statistics=false,bool $latinBody=false): string
     {
         $doc=new \DOMDocument;$doc->loadXML($xml);
         foreach($doc->getElementsByTagName('font') as $index=>$font){
             $font->getElementsByTagName('sz')->item(0)->setAttribute('val',match($index){1=>'20',6=>'14',default=>'9'});
         }
+        if($latinBody)$doc->getElementsByTagName('font')->item(3)->getElementsByTagName('name')->item(0)->setAttribute('val','Calibri');
         foreach([2=>$statistics?'DAE4F2':'DCE5F2',3=>'DEEBF7',6=>'FFF2CC'] as $index=>$color){
             $doc->getElementsByTagName('fills')->item(0)->childNodes->item($index)->getElementsByTagName('fgColor')->item(0)->setAttribute('rgb','FF'.$color);
         }
@@ -37,9 +38,11 @@ class WmiReportSpreadsheet
         // Stable WMI styles: 12 blue total, 13/14 striped cells, 15 summary, 16 column header.
         foreach([[2,$blue,$whiteId],[3,$stripe,null],[4,$stripe,null],[4,$summary,null],[3,2,null]] as [$base,$fillId,$fontId]){
             $xf=$xfs->childNodes->item($base)->cloneNode(true);$xf->setAttribute('fillId',$fillId);
+            if($latinBody&&in_array($base,[3,4],true))$xf->getElementsByTagName('alignment')->item(0)->setAttribute('vertical','top');
             if($fontId!==null)$xf->setAttribute('fontId',$fontId);
             $xfs->appendChild($xf);
         }
+        if($latinBody)foreach([3,4] as $index)$xfs->childNodes->item($index)->getElementsByTagName('alignment')->item(0)->setAttribute('vertical','top');
         $xfs->setAttribute('count',$xfs->childNodes->length);
         return $doc->saveXML();
     }

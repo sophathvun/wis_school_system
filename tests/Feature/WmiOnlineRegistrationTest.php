@@ -519,9 +519,11 @@ it('exports filtered online application lists as print Excel and PDF without reg
     if(getenv('WMI_ONLINE_REPORT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/online-applications.html'),$list->getContent());
     $print=$this->get(route('wmi-management.online.export',['format'=>'print',...$query]))->assertOk()->assertSee('Online Application List of WMI 2027')->assertSee('ONLINE STUDENT')->assertDontSee('OTHER STUDENT')->assertSee('23-Dec-2026');
     expect($print->viewData('total'))->toBe(1)->and($print->viewData('summary')['online'])->toBe(1);
+    expect($print->viewData('summary')['reviewStatuses'])->toBe([['label'=>'Confirmed','count'=>0,'percent'=>0.0],['label'=>'Payment Review','count'=>1,'percent'=>100.0],['label'=>'IR Review','count'=>0,'percent'=>0.0]]);
+    $print->assertSee('Payment Review:')->assertSee('wmi-summary-status-1',false)->assertDontSee('Onsite:');
     $excel=$this->get(route('wmi-management.online.export',['format'=>'excel',...$query]))->assertOk()->assertHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     $file=tempnam(sys_get_temp_dir(),'wmi-online-export-');
-    try{file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect($xml)->toContain('Online Application List of WMI 2027','ONLINE STUDENT','23-Dec-2026')->not->toContain('OTHER STUDENT');$zip->close();}finally{unlink($file);}
+    try{file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect($xml)->toContain('Online Application List of WMI 2027','ONLINE STUDENT','23-Dec-2026','Confirmed: 0 (0%)','Payment Review: 1 (100%)','IR Review: 0 (0%)')->not->toContain('OTHER STUDENT');$zip->close();}finally{unlink($file);}
     $pdf=$this->get(route('wmi-management.online.export',['format'=>'pdf',...$query]))->assertOk()->assertHeader('Content-Type','application/pdf');expect($pdf->getContent())->toStartWith('%PDF-');
     if(getenv('WMI_ONLINE_REPORT_QA')){file_put_contents(storage_path('app/private/wmi-seat-check/online-list.pdf'),$pdf->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-list.html'),$print->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-list.xlsx'),$excel->getContent());}
     $this->get(route('wmi-management.online.export',['format'=>'print',...$query,'q'=>'NOT FOUND']))->assertOk()->assertSee('No online applications match');
@@ -564,22 +566,25 @@ it('records the phone contact option for confirmed applications',function(){
 });
 
 
-it('packs online application grade groups into shared A4 pages for print Excel and PDF',function(){
+it('packs online application date groups newest first into shared A4 pages for print Excel and PDF',function(){
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
     ($this->submit)()->assertRedirect();$original=WmiOnlineApplication::sole();
     foreach([2,4,4,5,6,7,8,9,10] as $i=>$grade){
-        $record=$i===0?$original:$original->replicate();$record->reference='PACKED-'.$i;$record->token_hash=hash('sha256','packed-token-'.$i);$record->identity_hash=hash('sha256','packed-student-'.$i);
-        $record->information=array_replace($original->information,['student_name'=>'PACKED STUDENT '.$i,'grade_contest'=>(string)$grade,'current_grade'=>$grade.'A','student_code'=>'230000'.$i,'phone_number'=>'012 345 678','email_address'=>'parent@example.com','school_name'=>'WESTERN INTERNATIONAL SCHOOL']);$record->save();
+        $record=$i===0?$original:$original->replicate();$record->created_at='2026-12-'.($i<3?'20':($i<6?'21':'22')).' 18:00:00';$record->reference='PACKED-'.$i;$record->token_hash=hash('sha256','packed-token-'.$i);$record->identity_hash=hash('sha256','packed-student-'.$i);
+        $record->information=array_replace($original->information,['student_name'=>$i===8?'A VERY LONG STUDENT NAME THAT MUST REMAIN FULLY VISIBLE':'PACKED STUDENT '.$i,'grade_contest'=>(string)$grade,'current_grade'=>$grade.'A','student_code'=>'230000'.$i,'phone_number'=>'012 345 678','email_address'=>'parent@example.com','school_name'=>'WESTERN INTERNATIONAL SCHOOL']);$record->save();
     }
     $this->actingAs($this->actor);$params=['wmi_year_id'=>$this->year->id];
     $print=$this->get(route('wmi-management.online.export',['format'=>'print',...$params]))->assertOk();$pages=$print->viewData('pages');
     expect(count($pages))->toBe(2)->and(count($pages[0]['groups']))->toBeGreaterThan(1)->and(collect($pages)->sum(fn($page)=>$page['students']->count()))->toBe(9);
     expect(collect($pages)->flatMap(fn($page)=>$page['students'])->pluck('number')->all())->toBe(range(1,9));
+    expect(collect($pages)->flatMap(fn($page)=>$page['groups'])->pluck('label')->unique()->values()->all())->toBe(['Registered Date: 23-Dec-2026','Registered Date: 22-Dec-2026','Registered Date: 21-Dec-2026']);
     $pdf=$this->get(route('wmi-management.online.export',['format'=>'pdf',...$params]))->assertOk();
     expect(preg_match_all('~/Type\s*/Page\b~',$pdf->getContent()))->toBe(count($pages));
     $excel=$this->get(route('wmi-management.online.export',['format'=>'excel',...$params]))->assertOk();
     $path=tempnam(sys_get_temp_dir(),'packed-online-');
-    try{file_put_contents($path,$excel->getContent());$zip=new \ZipArchive;$zip->open($path);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect(substr_count($xml,'<brk '))->toBe(count($pages)-1);foreach([2,4,5,6,7,8,9,10] as $grade)expect($xml)->toContain('Grade Contest: '.$grade);$zip->close();}finally{unlink($path);}
+    try{file_put_contents($path,$excel->getContent());$zip=new \ZipArchive;$zip->open($path);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect(substr_count($xml,'<brk '))->toBe(count($pages)-1);foreach(['23-Dec-2026','22-Dec-2026','21-Dec-2026'] as $date)expect($xml)->toContain('Registered Date: '.$date);
+        $styles=$zip->getFromName('xl/styles.xml');$styleDoc=new \DOMDocument;$styleDoc->loadXML($styles);expect($styleDoc->getElementsByTagName('font')->item(3)->getElementsByTagName('name')->item(0)->getAttribute('val'))->toBe('Calibri');
+        $sheetDoc=new \DOMDocument;$sheetDoc->loadXML($xml);$longRow=null;foreach($sheetDoc->getElementsByTagName('row') as $row)if(str_contains($row->textContent,'A VERY LONG STUDENT NAME'))$longRow=$row;expect($longRow)->not->toBeNull()->and((float)$longRow->getAttribute('ht'))->toBeGreaterThanOrEqual(80);$zip->close();}finally{unlink($path);}
     if(getenv('WMI_ONLINE_REPORT_QA')){file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.pdf'),$pdf->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.html'),$print->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.xlsx'),$excel->getContent());}
 });
 
