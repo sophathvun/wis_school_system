@@ -68,6 +68,7 @@ beforeEach(function(){
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
+    (require database_path('migrations/2026_12_22_000007_add_wmi_confirmation_contact.php'))->up();
     (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     (require database_path('migrations/2026_12_08_000023_add_wmi_online_payment_qr.php'))->up();
     $this->receiptResult=['status'=>'receipt_like','manual_review_required'=>false,'reason'=>'receipt_text_found','sha256'=>str_repeat('f',64)];
@@ -482,4 +483,82 @@ it('accepts reference PDFs without converting or changing their contents',functi
     $application=WmiOnlineApplication::sole();$document=$application->information['reference_documents'][0];
     expect($document['name'])->toBe('birth-certificate.pdf')->and(Storage::disk('local')->get($document['path']))->toBe($contents);
     $this->actingAs($this->actor)->get(route('wmi-management.online.reference-document',[$application,0]))->assertOk()->assertDownload('reference-document-1.pdf');
+});
+
+
+it('displays online submission payment IR and activity timestamps in Cambodia time without changing stored UTC values',function(){
+    config(['app.timezone'=>'UTC']);
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-22 17:57:35','UTC'));
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
+    $submitted=$application->getRawOriginal('created_at');
+    $this->actingAs($this->actor);
+    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('23-Dec-2026 00:57')->assertSee('Cambodia time (UTC+7)');
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-22 18:34:08','UTC'));
+    $review=route('wmi-management.online.review',$application);
+    $this->post($review,['stage'=>'accountant','action'=>'verify'])->assertRedirect();
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-22 19:05:12','UTC'));
+    $this->post($review,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
+    $before=$application->fresh()->getAttributes();
+    $this->get(route('wmi-management.online.show',$application))->assertOk()->assertSee('23-Dec-2026 01:34')->assertSee('23-Dec-2026 02:05')->assertSee('23-Dec-2026 01:34:08')->assertSee('23-Dec-2026 02:05:12')->assertSee('23-Dec-2026 00:57:35');
+    expect($application->fresh()->getRawOriginal('created_at'))->toBe($submitted)
+        ->and($application->fresh()->getRawOriginal('payment_verified_at'))->toBe('2026-12-22 18:34:08')
+        ->and($application->fresh()->getRawOriginal('confirmed_at'))->toBe('2026-12-22 19:05:12')
+        ->and($application->fresh()->getAttributes())->toBe($before);
+    $this->travelBack();
+});
+
+
+it('exports filtered online application lists as print Excel and PDF without registering candidates',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-22 18:15:00','UTC'));
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
+    $copy=$application->replicate();$copy->reference='EXCLUDE-ME';$copy->identity_hash=hash('sha256','other-student');$copy->token_hash=hash('sha256','other-token');$copy->status='rejected';$copy->information=array_replace($application->information,['student_name'=>'OTHER STUDENT']);$copy->save();
+    $this->actingAs($this->actor);
+    $query=['wmi_year_id'=>$this->year->id,'status'=>'pending_review','q'=>'ONLINE STUDENT'];
+    $list=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications',...$query]))->assertOk()->assertSee('Online Application List')->assertSee('wmi-candidate-export-menu',false);
+    if(getenv('WMI_ONLINE_REPORT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/online-applications.html'),$list->getContent());
+    $print=$this->get(route('wmi-management.online.export',['format'=>'print',...$query]))->assertOk()->assertSee('Online Application List of WMI 2027')->assertSee('ONLINE STUDENT')->assertDontSee('OTHER STUDENT')->assertSee('23-Dec-2026');
+    expect($print->viewData('total'))->toBe(1)->and($print->viewData('summary')['online'])->toBe(1);
+    $excel=$this->get(route('wmi-management.online.export',['format'=>'excel',...$query]))->assertOk()->assertHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $file=tempnam(sys_get_temp_dir(),'wmi-online-export-');
+    try{file_put_contents($file,$excel->getContent());$zip=new \ZipArchive;$zip->open($file);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect($xml)->toContain('Online Application List of WMI 2027','ONLINE STUDENT','23-Dec-2026')->not->toContain('OTHER STUDENT');$zip->close();}finally{unlink($file);}
+    $pdf=$this->get(route('wmi-management.online.export',['format'=>'pdf',...$query]))->assertOk()->assertHeader('Content-Type','application/pdf');expect($pdf->getContent())->toStartWith('%PDF-');
+    if(getenv('WMI_ONLINE_REPORT_QA')){file_put_contents(storage_path('app/private/wmi-seat-check/online-list.pdf'),$pdf->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-list.html'),$print->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-list.xlsx'),$excel->getContent());}
+    $this->get(route('wmi-management.online.export',['format'=>'print',...$query,'q'=>'NOT FOUND']))->assertOk()->assertSee('No online applications match');
+    expect(WmiRegistration::count())->toBe(0)->and(WmiOnlineApplication::count())->toBe(2);$this->travelBack();
+});
+
+it('requires separate online application export permissions',function(){
+    $this->actingAs($this->actor);
+    $this->mock(WmiPermissions::class)->shouldReceive('check')->andReturnUsing(fn($user,$code)=>!in_array($code,['wmi-management.preliminary-round.online-applications.print','wmi-management.preliminary-round.online-applications.excel','wmi-management.preliminary-round.online-applications.pdf'],true));
+    foreach(['print','excel','pdf'] as $format)$this->get(route('wmi-management.online.export',['format'=>$format]))->assertForbidden();
+    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications']))->assertOk()->assertDontSee('/wmi-management/online-application-reports/',false);
+});
+
+
+it('lets IR record a confirmation contact once and replaces the selector with a purple badge',function(){
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();$this->actingAs($this->actor);
+    $url=route('wmi-management.online.confirmation-contact',$application);
+    $this->postJson($url,['method'=>'telegram'])->assertConflict();
+    $application->update(['status'=>'confirmed']);
+    $list=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications']);
+    $view=$this->get($list)->assertOk()->assertSee('data-confirmation-contact',false)->assertSee('Confirmed-Telegram')->assertSee('Confirmed-Phone Call');
+    if(getenv('WMI_CONTACT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/contact-list.html'),$view->getContent());
+    $this->postJson($url,['method'=>'email'])->assertUnprocessable();
+    $this->grants['confirm']=false;$this->postJson($url,['method'=>'telegram'])->assertForbidden();
+    $this->get($list)->assertOk()->assertDontSee('data-confirmation-contact',false);$this->grants['confirm']=true;
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-22 07:00:15','UTC'));
+    $this->postJson($url,['method'=>'telegram'])->assertOk()->assertJsonPath('label','Confirmed-Telegram')->assertJsonPath('recorded_by','Accountant / IR')->assertJsonPath('recorded_at','22-Dec-2026, 2:00:15pm');
+    expect($application->fresh()->confirmation_contact)->toBe('telegram')->and($application->fresh()->confirmation_contact_by)->toBe($this->actor->id)->and($application->fresh()->confirmation_contact_at)->not->toBeNull();
+    $this->get($list)->assertOk()->assertSee('wmi-confirmation-contact-badge',false)->assertSeeInOrder(['Confirmed-Telegram','by: Accountant / IR','22-Dec-2026, 2:00:15pm'])->assertDontSee('data-confirmation-contact',false);
+    $this->postJson($url,['method'=>'phone'])->assertConflict();
+    expect($application->fresh()->confirmation_contact)->toBe('telegram')->and($application->events()->where('action','confirmation_contact')->count())->toBe(1);
+    $this->get(route('wmi-management.online.show',$application))->assertOk()->assertSee('Confirmed-Telegram');
+    $this->travelBack();
+});
+
+it('records the phone contact option for confirmed applications',function(){
+    ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();$application->update(['status'=>'confirmed']);$this->actingAs($this->actor);
+    $this->postJson(route('wmi-management.online.confirmation-contact',$application),['method'=>'phone'])->assertOk()->assertJsonPath('label','Confirmed-Phone Call');
+    expect($application->fresh()->confirmation_contact)->toBe('phone');
 });

@@ -572,3 +572,22 @@
 .wmi-awards-table th:nth-child(5){width:18%}
 #wmiAwardModal .modal-dialog{width:calc(100% - 2rem);max-width:520px;margin-inline:auto}
 @media(max-width:600px){.wmi-award-percent{display:block}.wmi-awards-table thead th{font-size:.6rem;letter-spacing:0}.wmi-awards-table th,.wmi-awards-table td{padding:.65rem .3rem;font-size:.72rem}.wmi-awards-table .status-toggle{transform:scale(.75);transform-origin:left center}.wmi-awards-table .wmi-year-number{min-width:24px;width:24px;height:28px;padding:0}.wmi-awards-table .btn{font-size:.7rem;padding:.3rem}}
+
+.wmi-top-scorer-badge{display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:4px 7px;border-radius:8px;background:#fff2cb;color:#795513;font-size:.7rem;font-weight:600}
+#wmiTopScorersModal .modal-dialog{width:calc(100% - 2rem);max-width:680px;margin-inline:auto}
+.wmi-top-scorer-options{display:grid;gap:8px;max-height:42vh;overflow:auto}
+.wmi-top-scorer-option{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--tblr-border-color);border-radius:12px;cursor:pointer;background:var(--tblr-bg-surface)}
+.wmi-top-scorer-option:has(input:checked){border-color:var(--tblr-primary);background:color-mix(in srgb,var(--tblr-primary) 7%,var(--tblr-bg-surface))}
+.wmi-top-scorer-option>span{min-width:0;overflow-wrap:anywhere}.wmi-top-scorer-option small{display:block;margin-top:4px;color:var(--tblr-secondary-color)}
+.wmi-top-scorer-option .form-check-input{flex-shrink:0}.wmi-top-scorer-option[hidden]{display:none}
+
+.wmi-confirmation-contact{max-width:260px}
+.wmi-confirmation-contact .form-select{background-color:color-mix(in srgb,#e76b7a 13%,var(--tblr-bg-surface));border-color:color-mix(in srgb,#e76b7a 35%,var(--tblr-border-color));color:var(--tblr-body-color);border-radius:9px;min-height:40px;font-size:.78rem}
+.wmi-confirmation-contact-badge{background:color-mix(in srgb,#9262db 17%,var(--tblr-bg-surface));color:#7950b8;white-space:normal;text-align:left;line-height:1.4}
+[data-bs-theme="dark"] .wmi-confirmation-contact-badge{color:#c9a6ff}
+
+.wmi-content .wmi-online-applications-card>.card-header{background:#27395b;color:#fff;gap:12px;flex-wrap:wrap}
+.wmi-online-applications-card>.card-header .card-title{color:inherit}
+.wmi-online-applications-card>.card-header .page-pretitle{color:#c6d5ef}
+
+.wmi-confirmation-contact-meta{margin-top:4px;font-size:.75rem;line-height:1.5;color:var(--tblr-secondary-color);overflow-wrap:anywhere}

@@ -16,7 +16,7 @@
     </form></div>
 </section>
 <section class="card wmi-years-card wmi-scoring-card">
-    <div class="card-header"><span class="wmi-content-icon me-3"><i class="ti ti-pencil-check" aria-hidden="true"></i></span><h2 class="card-title mb-0">Scoring List</h2></div>
+    <div class="card-header"><span class="wmi-content-icon me-3"><i class="ti ti-pencil-check" aria-hidden="true"></i></span><h2 class="card-title mb-0">Scoring List</h2>@if(request("wmi_year_id") && \App\Support\WmiPermissions::current("preliminary-round.scoring.top-scorers"))<button type="button" class="btn btn-primary ms-auto" data-bs-toggle="modal" data-bs-target="#wmiTopScorersModal"><i class="ti ti-trophy me-2" aria-hidden="true"></i>Select Top Scorer(s)</button>@endif</div>
     <div class="table-responsive"><table class="table table-vcenter mb-0 wmi-scoring-table"><thead><tr>
         @foreach(\App\Http\Controllers\WmiScoringController::COLUMNS as $key=>$label)
         <th scope="col" aria-sort="{{ $sort===$key?($direction==='asc'?'ascending':'descending'):'none' }}"><button type="button" class="table-sort-button" data-scoring-sort="{{ $key }}"><span class="wmi-scoring-heading">@foreach(explode("|",match($key){"room_no"=>"Room|Number","seat_no"=>"Seat|Number","score_a"=>"Score|SEC. A","score_b"=>"Score|SEC. B","total_score"=>"Total|Score",default=>$label}) as $line)<span>{{ $line }}</span>@endforeach</span> <span class="table-sort-indicator" aria-hidden="true">{{ $sort===$key?($direction==='asc'?'↑':'↓'):'↕' }}</span></button></th>
@@ -27,7 +27,7 @@
             <td data-label="No."><span class="wmi-year-number">{{ $scoringRecords->firstItem()+$loop->index }}</span></td><td data-label="Room Number">{{ $record->room_no??'—' }}</td><td data-label="Seat Number">{{ $record->seat_no??'—' }}</td><td data-label="Student Name"><strong>{{ $record->student_name }}</strong></td><td data-label="Gender">{{ $record->gender }}</td><td data-label="Grade Contest">{{ $record->grade_contest }}</td>
             @foreach(['score_a'=>'A','score_b'=>'B'] as $field=>$section)<td class="wmi-score-value" data-label="Score SEC. {{ $section }}">@if(\App\Support\WmiPermissions::current('preliminary-round.scoring.update'))<input class="form-control wmi-score-input" type="number" min="0" max="100" step="0.01" data-inline-score="{{ $field }}" value="{{ $record->$field }}" aria-label="Score section {{ $section }} for {{ $record->student_name }}">@else{{ $record->$field===null?'—':(float)$record->$field }}@endif</td>@endforeach
             <td class="wmi-score-value" data-label="Total Score" data-inline-total>{{ $record->total_score===null?'—':(float)$record->total_score }}</td>
-            <td data-label="Award">{{ $record->award??'—' }}</td><td data-label="School / Campus">{{ $record->school_name??'—' }}<div class="text-secondary mt-1">{{ $record->campus_study }}</div></td>
+            <td data-label="Award">{{ $record->award??'—' }}@if($topScorerIds->contains($record->id))<span class="wmi-top-scorer-badge"><i class="ti ti-trophy" aria-hidden="true"></i>{{ $topScorerIds->count()>1?'Joint Top Scorer':'Top Scorer' }}</span>@endif</td><td data-label="School / Campus">{{ $record->school_name??'—' }}<div class="text-secondary mt-1">{{ $record->campus_study }}</div></td>
             <td data-label="Action">@if(\App\Support\WmiPermissions::current('preliminary-round.scoring.update'))<button type="button" class="btn btn-sm btn-primary mb-1" data-scoring-save>Save scores</button> <button type="button" class="btn btn-sm btn-outline-primary" data-scoring-edit data-record="{{ json_encode($record->only(['id','student_name','score_a','score_b','award','award_id','score_version']),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) }}" data-url="{{ route('wmi-management.scoring.update',$record) }}">Edit scores</button>@else<span class="text-secondary">View only</span>@endif</td>
         </tr>
     @empty<tr><td colspan="12" class="text-center py-5">{{ request('wmi_year_id')?'No candidates match these filters.':'Select a WMI Year to display candidates.' }}</td></tr>@endforelse
@@ -44,6 +44,18 @@
     </div><p class="mt-3 mb-0">Total Score: <strong data-scoring-total>—</strong></p></div>
     <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save scores</button></div>
     </form>
+</div></div></div>
+@endif
+@if(request('wmi_year_id') && \App\Support\WmiPermissions::current('preliminary-round.scoring.top-scorers'))
+<div class="modal modal-blur fade" id="wmiTopScorersModal" tabindex="-1" aria-labelledby="wmiTopScorersTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content wmi-year-modal">
+<div class="modal-header"><h2 class="modal-title" id="wmiTopScorersTitle">Select Top Scorer(s) &middot; WMI {{ $scoringYears->firstWhere('id',request('wmi_year_id'))?->year }}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<form data-top-scorers-form action="{{ route('wmi-management.scoring.top-scorers',request('wmi_year_id')) }}">@csrf
+<div class="modal-body"><p class="text-secondary">Awarded students across all grades and exam centers, highest total first. Select multiple students with equal totals for joint recognition.</p>
+<div class="wmi-modal-field mb-3"><label class="form-label" for="wmiTopScorerSearch">Search student, grade or award</label><input type="search" class="form-control" id="wmiTopScorerSearch" autocomplete="off" data-top-scorer-search></div>
+<p class="text-secondary" data-top-scorer-count role="status"></p><div class="wmi-top-scorer-options">
+@foreach($topScorerCandidates as $candidate)<label class="wmi-top-scorer-option" data-top-scorer-option><input type="checkbox" class="form-check-input" name="students[]" value="{{ $candidate->id }}" @checked($topScorerIds->contains($candidate->id))><span><strong>{{ $candidate->student_name }}</strong><small>Grade {{ $candidate->grade_contest }} &middot; {{ $candidate->award }}</small><small>SEC. A: {{ (float)$candidate->score_a }} &middot; SEC. B: {{ (float)$candidate->score_b }}</small></span><strong class="ms-auto">{{ (float)$candidate->total_score }}</strong></label>@endforeach
+</div><p class="text-secondary text-center py-3" data-top-scorer-empty @if($topScorerCandidates->isNotEmpty()) hidden @endif>No matching awarded students with complete scores.</p></div>
+<div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save selection</button></div></form>
 </div></div></div>
 @endif
 </div>

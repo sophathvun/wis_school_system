@@ -13,6 +13,7 @@ class EnsureWmiPermission
         $name=str_replace('wmi-management.','',(string)$request->route()?->getName());
         $suffix=match($name){
             'awards.status'=>'settings.assign-award.update',
+            'scoring.top-scorers'=>'preliminary-round.scoring.top-scorers',
             'scoring.update'=>'preliminary-round.scoring.update',
             'registrations.store'=>'preliminary-round.pre-registration.create',
             'registrations.update'=>'preliminary-round.pre-registration.update',
@@ -25,6 +26,8 @@ class EnsureWmiPermission
             'candidate-reports'=>'preliminary-round.candidates.'.(string)$request->route('format'),
             'registration-reports'=>'preliminary-round.pre-registration.'.(string)$request->route('format'),
             'date-time.update'=>'settings.date-time.update',
+            'online.confirmation-contact'=>'preliminary-round.online-applications.confirm',
+            'online.export'=>'preliminary-round.online-applications.'.(string)$request->route('format'),
             'online.settings'=>'settings.online-registration.update',
             'online.qr'=>'settings.online-registration',
             'online.show','online.receipt'=>'preliminary-round.online-applications',

@@ -17,12 +17,29 @@ class WmiOnlineController
         $years=WmiYear::orderByDesc('year')->get();$year=$request->filled('wmi_year_id')?$years->firstWhere('id',$request->integer('wmi_year_id')):$years->first();
         $result=['onlineYears'=>$years,'onlineYear'=>$year,'onlineSetting'=>$year?WmiOnlineSetting::where('wmi_year_id',$year->id)->first():null,
             'onlineStatuses'=>WmiOnlineRegistration::STATUSES,
-            'applications'=>$tab==='online-applications'?WmiOnlineApplication::with('year')->when($year,fn($q)=>$q->where('wmi_year_id',$year->id))->when(!$year,fn($q)=>$q->whereRaw('1=0'))
-                ->when($request->filled('status'),fn($q)=>$q->where('status',$request->query('status')))
-                ->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('reference','like','%'.$request->query('q').'%')->orWhere('information->student_name','like','%'.$request->query('q').'%')))
-                ->latest('id')->paginate(20)->withQueryString():null];
+            'applications'=>$tab==='online-applications'?$this->applicationQuery($request)->latest('id')->paginate(20)->withQueryString():null];
         $result['onlineDuplicateMatches']=\App\Support\WmiOnlineDuplicateReview::matches($result['applications']?->getCollection()??collect());
         return $result;
+    }
+    public function applicationQuery(Request $request)
+    {
+        $request->validate(['wmi_year_id'=>'nullable|integer|exists:wmi_years,id','status'=>['nullable',Rule::in(array_keys(WmiOnlineRegistration::STATUSES))],'q'=>'nullable|string|max:100']);
+        $year=$request->filled('wmi_year_id')?$request->integer('wmi_year_id'):WmiYear::orderByDesc('year')->value('id');
+        return WmiOnlineApplication::with(['year','contactRecorder'])->where('wmi_year_id',$year)
+            ->when($request->filled('status'),fn($q)=>$q->where('status',$request->query('status')))
+            ->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('reference','like','%'.$request->query('q').'%')->orWhere('information->student_name','like','%'.$request->query('q').'%')));
+    }
+    public function export(Request $request,string $format)
+    {
+        abort_unless(in_array($format,['print','excel','pdf'],true),404);
+        $query=$this->applicationQuery($request);
+        abort_if((clone $query)->count()>5000,422,'Select filters to export up to 5,000 online applications.');
+        $data=app(\App\Support\WmiOnlineApplicationReport::class)->data($query->get());
+        $report=app(\App\Support\WmiRegistrationReport::class);
+        if($format==='print')return response()->view('wmi.registration-report-print',$data)->header('Cache-Control','private, no-store');
+        return response($format==='pdf'?$report->pdf($data):$report->xlsx($data),200,[
+            'Content-Type'=>$format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition'=>'attachment; filename="WMI-Online-Application-List.'.($format==='pdf'?'pdf':'xlsx').'"','Cache-Control'=>'private, no-store']);
     }
     public function settings(Request $request,WmiYear $year)
     {
@@ -191,6 +208,22 @@ class WmiOnlineController
         $document=$application->information['reference_documents'][$index]??null;
         abort_unless($document&&Storage::disk('local')->exists($document['path']),404);
         return $this->reviewFile($request,$document['path'],'reference-document-'.($index+1));
+    }
+    public function confirmationContact(Request $request,WmiOnlineApplication $application)
+    {
+        abort_unless(WmiPermissions::current('preliminary-round.online-applications.confirm'),403);
+        $data=$request->validate(['method'=>['required',Rule::in(array_keys(WmiOnlineApplication::CONTACT_METHODS))]]);
+        DB::transaction(function()use($request,$application,$data){
+            $record=WmiOnlineApplication::whereKey($application->id)->lockForUpdate()->firstOrFail();
+            abort_unless($record->status==='confirmed',409,'IR must confirm this application before recording contact.');
+            abort_if($record->confirmation_contact!==null,409,'A confirmation contact method has already been recorded. Refresh the list.');
+            $record->update(['confirmation_contact'=>$data['method'],'confirmation_contact_by'=>$request->user()->id,'confirmation_contact_at'=>now()]);
+            $record->events()->create(['action'=>'confirmation_contact','user_id'=>$request->user()->id,'note'=>WmiOnlineApplication::CONTACT_METHODS[$data['method']],'details'=>['method'=>$data['method']]]);
+        });
+        $application->refresh()->load('contactRecorder');
+        return response()->json(['message'=>'Confirmation contact saved.','label'=>WmiOnlineApplication::CONTACT_METHODS[$data['method']],
+            'recorded_by'=>$application->contactRecorder?->name??'Unknown user',
+            'recorded_at'=>$application->confirmation_contact_at?->copy()->timezone('Asia/Phnom_Penh')->format('d-M-Y, g:i:sa')]);
     }
     public function review(Request $request,WmiOnlineApplication $application,WmiOnlineRegistration $service)
     {

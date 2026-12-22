@@ -15,10 +15,10 @@ class WmiPermissions
         return [
             'preliminary-round.pre-registration'=>['create'=>'Register Students (all campuses)','update'=>'Edit Student Registrations','delete'=>'Delete Student Registrations',
                 'print'=>'Print Registration Lists and Statistics (all campuses)','excel'=>'Export Registration Lists and Statistics to Excel (all campuses)','pdf'=>'Download Registration Lists and Statistics as PDF (all campuses)'],
-            'preliminary-round.online-applications'=>['payment'=>'Review / Verify Online Payments (Accountant)','confirm'=>'Review / Confirm Online Students (IR)'],
+            'preliminary-round.online-applications'=>['print'=>'Print Online Application List','excel'=>'Export Online Application List to Excel','pdf'=>'Download Online Application List as PDF','payment'=>'Review / Verify Online Payments (Accountant)','confirm'=>'Review / Confirm Online Students (IR)'],
             'settings.online-registration'=>['update'=>'Publish Online Registration and QR Code'],
             'preliminary-round.candidates'=>['print'=>'Print Candidate Reports','excel'=>'Export Candidate Reports to Excel','pdf'=>'Download Candidate Reports as PDF'],
-            'preliminary-round.scoring'=>['update'=>'Enter / Update Scores'],
+            'preliminary-round.scoring'=>['update'=>'Enter / Update Scores','top-scorers'=>'Select Top Scorers'],
             'preliminary-round.result'=>['print'=>'Print Results','excel'=>'Export Results to Excel','pdf'=>'Download Results as PDF'],
             'preliminary-round.certificates'=>['issue'=>'Issue Certificates','print'=>'Print Certificates','pdf'=>'Download Certificates as PDF'],
             'settings.academic-year'=>['create'=>'Create WMI Years','update'=>'Edit WMI Years','delete'=>'Delete WMI Years'],

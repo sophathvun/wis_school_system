@@ -299,6 +299,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
     (require database_path('migrations/2026_12_22_000003_add_wmi_award_sort_order.php'))->up();
     (require database_path('migrations/2026_12_22_000004_link_wmi_scoring_awards.php'))->up();
+    (require database_path('migrations/2026_12_22_000005_add_wmi_top_scorers.php'))->up();
     (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     \Illuminate\Support\Facades\Schema::table('wmi_registrations',fn(\Illuminate\Database\Schema\Blueprint $table)=>$table->string('registration_channel',20)->default('staff'));
     $this->actingAs((new User(['name'=>'Registrar']))->forceFill(['id'=>1]));
@@ -1080,4 +1081,35 @@ it('preserves assigned WMI awards during score edits and retains historical name
     expect($score->award)->toBe('Gold')->and($score->award_id)->toBeNull();
     $this->putJson($url,['score_a'=>92,'score_b'=>95,'award_id'=>null,'version'=>3])->assertOk();
     expect(DB::table('wmi_scores')->where('registration_id',$candidate->id)->value('award'))->toBeNull();
+});
+
+
+it('selects joint WMI top scorers from awarded students across grades and centers',function(){
+    $otherYear=WmiYear::create(['year'=>2027]);
+    $award=\App\Models\WmiAward::create(['name'=>'Gold','name_key'=>'gold','discount'=>0,'sort_order'=>1,'status'=>true]);
+    $center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Other Center','name_key'=>'other center','location'=>'Province']);
+    $make=function($ref,$changes=[])use($award){
+        $student=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>$ref,'student_name'=>$ref,'campus_study'=>'Other','campus_registered'=>'Online'],$changes));
+        DB::table('wmi_scores')->insert(['registration_id'=>$student->id,'score_a'=>100,'score_b'=>90,'award'=>'Gold','award_id'=>$award->id,'version'=>1,'created_at'=>now(),'updated_at'=>now()]);return $student;
+    };
+    $a=$make('TOP ALPHA',['grade_contest'=>'1']);$b=$make('TOP BETA',['grade_contest'=>'12','wmi_exam_center_id'=>$center->id]);$foreign=$make('OTHER YEAR',['wmi_year_id'=>$otherYear->id]);$unawarded=$make('NO AWARD');
+    DB::table('wmi_scores')->where('registration_id',$unawarded->id)->update(['award'=>null,'award_id'=>null]);
+    $url=route('wmi-management.scoring.top-scorers',$this->year);
+    $this->putJson($url,['students'=>[$a->id,$b->id]])->assertOk();
+    expect(DB::table('wmi_scores')->where('top_scorer',true)->count())->toBe(2);
+    $view=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'scoring','wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id]))->assertOk()->assertSee('Joint Top Scorer');
+    expect($view->viewData('topScorerCandidates')->pluck('id')->all())->toBe([$a->id,$b->id]);
+    if(getenv('WMI_TOP_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/top-scorers.html'),$view->getContent());
+    foreach([[$foreign->id],[$unawarded->id],[$a->id,$a->id],[99999]] as $ids)$this->putJson($url,['students'=>$ids])->assertUnprocessable();
+    DB::table('wmi_scores')->where('registration_id',$b->id)->update(['score_b'=>89]);
+    $this->putJson($url,['students'=>[$a->id,$b->id]])->assertUnprocessable();
+    expect(DB::table('wmi_scores')->where('top_scorer',true)->count())->toBe(2);
+    $this->putJson($url,['students'=>[$a->id]])->assertOk();
+    expect(DB::table('wmi_scores')->where('top_scorer',true)->pluck('registration_id')->all())->toBe([$a->id]);
+    $this->putJson(route('wmi-management.scoring.update',$a),['score_a'=>99,'score_b'=>90,'version'=>1])->assertOk();
+    expect(DB::table('wmi_scores')->where('registration_id',$a->id)->value('top_scorer'))->toBe(0);
+    $this->putJson($url,['students'=>[]])->assertOk();
+    $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturnUsing(fn($user,$code)=>$code!=='wmi-management.preliminary-round.scoring.top-scorers');
+    $this->putJson($url,['students'=>[$a->id]])->assertForbidden();
+    expect(DB::table('wmi_scores')->where('top_scorer',true)->count())->toBe(0);
 });

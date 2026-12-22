@@ -64,7 +64,7 @@ class WmiRegistrationReport
         if(str_starts_with($data['type'],'statistics-'))return app(WmiRegistrationStatistics::class)->pdf($data);
         $dir=storage_path('app/private/wmi-registration-pdf');if(!is_dir($dir))mkdir($dir,0755,true);
         $pdf=new \Mpdf\Mpdf(['format'=>'A4-L','tempDir'=>$dir,'margin_left'=>6,'margin_right'=>6,'margin_top'=>6,'margin_bottom'=>6,'default_font'=>'dejavusans']);
-        $pdf->SetTitle(self::TYPES[$data['type']]);
+        $pdf->SetTitle($data['reportTitle']??self::TYPES[$data['type']]);
         $pdf->WriteHTML(file_get_contents(resource_path('css/pages/wmi-registration-report-layout.css')),\Mpdf\HTMLParserMode::HEADER_CSS);
         $pdf->WriteHTML(file_get_contents(resource_path('css/pages/wmi-report-summary.css')),\Mpdf\HTMLParserMode::HEADER_CSS);
         $pdf->WriteHTML(view('wmi.registration-report-print',$data+['pdfExport'=>true])->render());
@@ -82,7 +82,7 @@ class WmiRegistrationReport
             $rows[]=['height'=>48,'cells'=>[null,$cell('WMI '.$page['year'].' - Preliminary Round - Cambodia',1)]];$merges[]='B'.$start.':D'.$start;
             if($data['schoolLogo'])$images[]=['src'=>$data['schoolLogo'],'row'=>$start-1,'column'=>0,'width'=>100,'height'=>100];
             $images[]=['src'=>$data['wmiLogo'],'row'=>$start-1,'column'=>4,'width'=>100,'height'=>100];
-            $rows[]=['height'=>28,'cells'=>[null,$cell('Registration List of WMI '.$page['year'],11)]];$merges[]='B'.($start+1).':D'.($start+1);
+            $rows[]=['height'=>28,'cells'=>[null,$cell(($data['reportSubtitle']??'Registration List of WMI').' '.$page['year'],11)]];$merges[]='B'.($start+1).':D'.($start+1);
             [$candidates,$registration,$schools]=WmiRegistrationMetrics::excelCards($data['summary']);
             $rows[]=['height'=>48,'cells'=>[$cell($candidates,15),null,$cell($registration,15),$cell($schools,15)]];
             $merges[]='A'.count($rows).':B'.count($rows);$merges[]='D'.count($rows).':E'.count($rows);
@@ -115,7 +115,7 @@ class WmiRegistrationReport
             $zip->addFromString('xl/worksheets/sheet1.xml',WmiReportSpreadsheet::worksheet($sheet,6));
             $zip->addFromString('xl/styles.xml',WmiReportSpreadsheet::styles($zip->getFromName('xl/styles.xml')));
             $book=$zip->getFromName('xl/workbook.xml');$book=preg_replace('~<definedName name="_xlnm.Print_Titles".*?</definedName>~','',$book);
-            $zip->addFromString('xl/workbook.xml',str_replace('Attendance Record','Registration List',$book));
+            $zip->addFromString('xl/workbook.xml',str_replace('Attendance Record',$data['reportTitle']??'Registration List',$book));
             $zip->close();return file_get_contents($path);
         }finally{if(is_file($path))unlink($path);}
     }
