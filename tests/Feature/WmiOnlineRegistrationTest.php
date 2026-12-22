@@ -605,3 +605,16 @@ it('filters IR contact completion consistently in lists and exports',function(){
     $this->get(route('wmi-management.section',[...$params,'contact_status'=>'completed','status'=>'pending_review']))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->total()===0);
     $this->getJson(route('wmi-management.section',[...$params,'contact_status'=>'bad']))->assertUnprocessable();
 });
+
+
+it('paginates online applications like enrollment with continuous numbering and selectable page sizes',function(){
+    ($this->submit)()->assertRedirect();$original=WmiOnlineApplication::sole();
+    for($i=1;$i<28;$i++){$copy=$original->replicate();$copy->reference='PAGE-'.$i;$copy->identity_hash=hash('sha256','page-'.$i);$copy->token_hash=hash('sha256','page-token-'.$i);$copy->save();}
+    $this->actingAs($this->actor);$params=['section'=>'preliminary-round','tab'=>'online-applications','status'=>'pending_review','wmi_year_id'=>$this->year->id];
+    $this->get(route('wmi-management.section',$params))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->perPage()===25&&$rows->count()===25)->assertSee('premium-pagination',false)->assertSee('data-label="No."',false);
+    $view=$this->get(route('wmi-management.section',[...$params,'page'=>2]))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->firstItem()===26&&$rows->count()===3)->assertSee('>26</span>',false)->assertSee('status=pending_review',false);
+    foreach([25,50,75,100] as $size)$this->get(route('wmi-management.section',[...$params,'per_page'=>$size]))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->perPage()===$size);
+    $this->get(route('wmi-management.section',[...$params,'per_page'=>'all','page'=>2]))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->count()===28&&$rows->currentPage()===1)->assertSee('data-pagination-goto',false);
+    $this->getJson(route('wmi-management.section',[...$params,'per_page'=>999]))->assertUnprocessable();
+    if(getenv('WMI_PAGINATION_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/contact-list.html'),$view->getContent());
+});

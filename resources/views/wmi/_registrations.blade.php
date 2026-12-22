@@ -22,7 +22,7 @@
         </div></article>
     </div>
     @endif
-    <section class="card wmi-years-card wmi-registration-list">
+    <section class="card wmi-years-card wmi-registration-list {{ $tab==='pre-registration'?'wmi-preregistration-list':'' }}">
         <div class="card-header gap-3 flex-wrap"><span class="wmi-content-icon"><i class="ti ti-user-plus" aria-hidden="true"></i></span><div><div class="page-pretitle">Preliminary Round</div><h2 class="card-title mb-0">{{ $tab==='candidates'?'List of Candidates':'Pre Registration' }}</h2></div>
             @if($tab==='candidates')
                 @include('wmi._candidate-export-menu')
@@ -60,7 +60,7 @@
                     <td data-label="Registration">
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
-                        <div class="wmi-list-inline"><span><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span><span><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</span></div>
+                        <div class="wmi-list-line"><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</div><div class="wmi-list-line"><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registered_by_label }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered Date:</span> {{ $record->created_at?->format('d-M-Y')?:'?' }}</div>
                     </td>

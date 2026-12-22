@@ -595,7 +595,7 @@
 .wmi-online-applications-card{container-type:inline-size;min-width:0}
 .wmi-online-applications-table{width:100%;min-width:0;table-layout:fixed}
 .wmi-online-applications-table th,.wmi-online-applications-table td{padding:clamp(8px,1.1cqi,18px);font-size:clamp(.7rem,1.05cqi,.95rem);white-space:normal;overflow-wrap:anywhere;line-height:1.55}
-.wmi-online-applications-table th:nth-child(1){width:26%}.wmi-online-applications-table th:nth-child(2){width:20%}.wmi-online-applications-table th:nth-child(3){width:19%}.wmi-online-applications-table th:nth-child(4){width:26%}.wmi-online-applications-table th:nth-child(5){width:9%}
+.wmi-online-applications-table th:nth-child(1){width:5%}.wmi-online-applications-table th:nth-child(2){width:23%}.wmi-online-applications-table th:nth-child(3){width:19%}.wmi-online-applications-table th:nth-child(4){width:18%}.wmi-online-applications-table th:nth-child(5){width:26%}.wmi-online-applications-table th:nth-child(6){width:9%}
 .wmi-online-applications-table .school-profile-khmer{font-size:1.12em;line-height:1.8}
 .wmi-online-applications-table .badge{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.5;font-size:.9em}
 .wmi-online-applications-table .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:inherit;padding:.4em .6em}
@@ -608,7 +608,7 @@
     .wmi-online-applications-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px;border:1px solid var(--tblr-border-color);border-radius:12px;overflow:hidden}
     .wmi-online-applications-table tbody td{display:block;min-width:0;padding:12px;font-size:.84rem;border-bottom:1px solid var(--tblr-border-color)}
     .wmi-online-applications-table tbody td[data-label]::before{content:attr(data-label);display:block;margin-bottom:6px;font-size:.7rem;font-weight:600;color:var(--tblr-secondary-color)}
-    .wmi-online-applications-table tbody td:first-child,.wmi-online-applications-table tbody td[data-label="Status"],.wmi-online-applications-table tbody td:last-child,.wmi-online-applications-table tbody td[colspan]{grid-column:1 / -1}
+    .wmi-online-applications-table tbody td:first-child,.wmi-online-applications-table tbody td[data-label="Reference / Submitted"],.wmi-online-applications-table tbody td[data-label="Status"],.wmi-online-applications-table tbody td:last-child,.wmi-online-applications-table tbody td[colspan]{grid-column:1 / -1}
     .wmi-online-applications-table tbody td:last-child{border-bottom:0}
     .wmi-online-applications-table .wmi-confirmation-contact .form-select{font-size:.75rem}
 }
@@ -617,3 +617,29 @@
 .wmi-online-application-filters .wmi-picker-options{overflow-x:auto}
 .wmi-online-application-filters .wmi-picker-option{min-width:max-content}
 .wmi-online-application-filters .wmi-picker-option>span{white-space:nowrap}
+
+.wmi-online-applications-table .wmi-year-number{min-width:24px;width:clamp(24px,2.5cqi,34px);height:clamp(28px,2.5cqi,34px);padding:0;font-size:inherit}
+
+.wmi-preregistration-list{container-type:inline-size;min-width:0}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(1){width:4%}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(2){width:20%}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(3){width:16%}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(4){width:20%}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(5){width:34%}
+.wmi-preregistration-list .wmi-registration-table th:nth-child(6){width:6%}
+.wmi-preregistration-list td[data-label="Registration"]{font-size:clamp(.6rem,1.2cqi,.9rem)}
+.wmi-preregistration-list td[data-label="Registration"] .wmi-list-line{white-space:nowrap;overflow-wrap:normal;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+@media(max-width:767.98px){.wmi-preregistration-list td[data-label="Registration"]{grid-column:1 / -1;font-size:clamp(.65rem,2.5cqi,.9rem)}}
+
+@container(max-width:700px){
+    .wmi-preregistration-list .wmi-registration-table-wrap{padding:12px}
+    .wmi-preregistration-list .wmi-registration-table,.wmi-preregistration-list .wmi-registration-table tbody{display:block}
+    .wmi-preregistration-list .wmi-registration-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .wmi-preregistration-list .wmi-registration-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px;margin-bottom:12px;border:1px solid var(--tblr-border-color);border-radius:14px}
+    .wmi-preregistration-list .wmi-registration-table td{display:block;min-width:0;width:auto;padding:0;border:0;font-size:.82rem}
+    .wmi-preregistration-list .wmi-registration-table td::before{content:attr(data-label);display:block;color:var(--tblr-primary);font-size:.72rem;font-weight:700;margin-bottom:7px}
+    .wmi-preregistration-list .wmi-registration-table td:first-child,.wmi-preregistration-list .wmi-registration-table td:last-child,.wmi-preregistration-list td[data-label="Registration"]{grid-column:1 / -1}
+    .wmi-preregistration-list .wmi-registration-table td:first-child::before{display:none}
+    .wmi-preregistration-list .wmi-registration-table td[data-label="Registration"]{font-size:clamp(.65rem,2.5cqi,.9rem)}
+}
+@container(max-width:450px){.wmi-preregistration-list .wmi-registration-table tr{grid-template-columns:minmax(0,1fr)}}

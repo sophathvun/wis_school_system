@@ -15,9 +15,15 @@ class WmiOnlineController
     {
         $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id'],'status'=>['nullable',Rule::in(array_keys(WmiOnlineRegistration::STATUSES))],'q'=>['nullable','string','max:100']]);
         $years=WmiYear::orderByDesc('year')->get();$year=$request->filled('wmi_year_id')?$years->firstWhere('id',$request->integer('wmi_year_id')):$years->first();
+        $request->validate(['per_page'=>'nullable|in:15,all,25,50,75,100']);
+        $applications=null;
+        if($tab==='online-applications'){
+            $query=$this->applicationQuery($request)->latest('id');$size=(string)$request->input('per_page','25');
+            $applications=$query->paginate($size==='all'?max(1,(clone $query)->count()):(int)$size,['*'],'page',$size==='all'?1:null)->withQueryString();
+        }
         $result=['onlineYears'=>$years,'onlineYear'=>$year,'onlineSetting'=>$year?WmiOnlineSetting::where('wmi_year_id',$year->id)->first():null,
             'onlineStatuses'=>WmiOnlineRegistration::STATUSES,
-            'applications'=>$tab==='online-applications'?$this->applicationQuery($request)->latest('id')->paginate(20)->withQueryString():null];
+            'applications'=>$applications];
         $result['onlineDuplicateMatches']=\App\Support\WmiOnlineDuplicateReview::matches($result['applications']?->getCollection()??collect());
         return $result;
     }

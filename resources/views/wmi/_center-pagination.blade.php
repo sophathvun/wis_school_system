@@ -1,7 +1,7 @@
 @php
     $lastPage=$records->lastPage();
     $currentPage=$records->currentPage();
-    $pageSize=(string)(request('per_page')??'15');
+    $pageSize=(string)(request('per_page')??($defaultPageSize??'15'));
     $pages=$lastPage<=5?range(1,$lastPage):($currentPage<=3?[1,2,3,'ellipsis',$lastPage]:($currentPage>=$lastPage-2?array_merge([1,'ellipsis'],range($lastPage-2,$lastPage)):[1,'ellipsis',$currentPage-1,$currentPage,$currentPage+1,'ellipsis',$lastPage]));
 @endphp
 <div class="premium-pagination">
@@ -24,7 +24,7 @@
     <div class="premium-pagination-controls">
         <label class="premium-pagination-select">
             <select class="form-select form-select-sm" aria-label="Entries per page" data-pagination-per-page>
-                @foreach(['all','15','50','75','100'] as $size)
+                @foreach(($pageSizes??['all','15','50','75','100']) as $size)
                     <option value="{{ $size }}" @selected($pageSize===$size)>{{ $size==='all'?'All':$size.' / page' }}</option>
                 @endforeach
             </select>

@@ -843,10 +843,11 @@ it('renders the grouped registration list and deletes a registration without del
     DB::table('users')->insert(['id'=>1,'name'=>'Registration Staff']);$this->actingAs(User::findOrFail(1));
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['phone_number'=>'012345678','telegram_number'=>'098765432','email_address'=>'parent@example.com']))->assertCreated();
     $record=WmiRegistration::sole();
-    $this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
+    $view=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'pre-registration']))->assertOk()
         ->assertSee('Student Name')->assertSee('Contact Info')->assertSee('Study Information')->assertSee('Registration Staff')
         ->assertSee('012345678')->assertSee('098765432')->assertSee('parent@example.com')->assertSee($record->created_at->format('d-M-Y'))
         ->assertSee('ti-brand-telegram',false)->assertSee('data-wmi-registration-delete',false)->assertSee('Registered Date:');
+    if(getenv('WMI_PREREG_LAYOUT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/prereg-list.html'),$view->getContent());
     auth()->logout();$this->deleteJson(route('wmi-management.registrations.destroy',$record))->assertUnauthorized();
     $this->actingAs(User::findOrFail(1));
     $this->deleteJson(route('wmi-management.registrations.destroy',$record))->assertOk();
