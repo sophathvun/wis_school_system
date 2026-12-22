@@ -46,12 +46,22 @@ it('clears pending receipt warnings after payment verification and labels confir
     $this->actingAs($this->actor);
     $list=route('wmi-management.section',['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$application->wmi_year_id]);
     $detail=route('wmi-management.online.show',$application);$review=route('wmi-management.online.review',$application);
-    $this->get($list)->assertOk()->assertSee('Receipt needs review')->assertSee('>Review</a>',false);
+    $statusText=static function($response){
+        $document=new DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath=new DOMXPath($document);
+        return $xpath->evaluate('normalize-space(//*[contains(concat(" ", normalize-space(@class), " "), " wmi-online-status ")])');
+    };
+    $pending=$this->get($list)->assertOk()->assertSee('Receipt needs review')->assertSee('>Review</a>',false)->assertDontSee('@else');
+    expect($statusText($pending))->toBe('Pending payment review');
     $this->get($detail)->assertOk()->assertSee('Receipt Requires Manual Review');
     $this->post($review,['stage'=>'accountant','action'=>'verify'])->assertRedirect();
-    $this->get($list)->assertOk()->assertDontSee('Receipt needs review')->assertSee('>Review</a>',false);
+    $verified=$this->get($list)->assertOk()->assertDontSee('Receipt needs review')->assertSee('>Review</a>',false)->assertDontSee('@else')
+        ->assertSee('<span class="text-green">Payment verified</span>',false);
+    expect($statusText($verified))->toBe('Payment verified | IR review');
     $this->post($review,['stage'=>'ir','action'=>'confirm'])->assertRedirect();
-    $this->get($list)->assertOk()->assertSee('Confirmed')->assertDontSee('Receipt needs review')->assertSee('>View</a>',false)->assertDontSee('>Review</a>',false);
+    $confirmed=$this->get($list)->assertOk()->assertSee('Confirmed')->assertDontSee('Receipt needs review')->assertSee('>View</a>',false)->assertDontSee('>Review</a>',false)->assertDontSee('@else');
+    expect($statusText($confirmed))->toBe('Confirmed');
     $this->get($detail)->assertOk()->assertDontSee('Receipt Requires Manual Review')->assertSee('Payment verified.')->assertSee('Registration confirmed.');
     expect($application->fresh()->information['receipt_check']['manual_review_requested'])->toBeTrue();
 });

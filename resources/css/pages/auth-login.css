@@ -9,8 +9,8 @@
 @keyframes auth-snow-fall-far{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(-8px,71.628px,0)}100%{transform:translate3d(0,143.256px,0)}}
 @media(prefers-reduced-motion:reduce){.auth-christmas-snow::before,.auth-christmas-snow::after{animation:none;will-change:auto}}
 .auth-christmas .auth-flip-card{border-color:#bdcfc3;box-shadow:0 24px 80px #163d3029}
-.auth-season-greeting{width:min(100%,260px);margin:0 auto .8rem}
-.auth-season-greeting img{display:block;width:100%;height:auto}
+.auth-season-greeting{width:min(100%,220px);margin:0 auto .65rem}
+.auth-season-greeting img{display:block;width:100%;height:auto;max-height:52px;object-fit:contain}
 .auth-christmas .auth-switch-panel{background:radial-gradient(ellipse at top right,#2e7256,transparent 70%),linear-gradient(145deg,#164b3d,#0d302b)}
 .auth-christmas .auth-submit{background:#a82f46;border-color:#a82f46}
 .auth-christmas .auth-submit:hover{box-shadow:0 8px 20px #a82f4633}
