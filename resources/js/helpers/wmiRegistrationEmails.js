@@ -1,5 +1,5 @@
 export function setupWmiRegistrationEmails() {
-    document.querySelectorAll('.wmi-preregistration-list .wmi-list-email').forEach(row => {
+    document.querySelectorAll('.wmi-registration-list .wmi-list-email').forEach(row => {
         const link = row.querySelector('a');
         if (!link) return;
         const fit = () => {

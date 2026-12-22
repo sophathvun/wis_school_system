@@ -2,9 +2,6 @@
 @section('title','WMI · '.$config['label'])
 @section('content')
 @vite(['resources/css/pages/wmi-management.css','resources/js/wmiManagement.js'])
-@unless($section==='preliminary-round' && $tab==='pre-registration')
-<section class="card wmi-heading mb-3"><div class="card-body d-flex align-items-center gap-3"><img src="{{ asset('images/wmi_logo.png') }}" alt="WMI" width="56" height="56"><div><div class="page-pretitle">WMI Management</div><h1 class="page-title">{{ $config['label'] }}</h1></div></div></section>
-@endunless
 <div class="wmi-workspace {{ empty($config['tabs']) ? 'wmi-workspace-single' : '' }} {{ $section==='settings' ? 'wmi-settings' : '' }} {{ $section==='preliminary-round' ? 'wmi-preliminary' : '' }}" data-wmi-workspace>
     @if($config['tabs'])
     <aside class="card wmi-navigation">
@@ -19,6 +16,8 @@
     <div class="wmi-content">
         @if($section==='preliminary-round' && $tab==='scoring')
             @include('wmi._scoring')
+        @elseif($section==='preliminary-round' && $tab==='result')
+            @include('wmi._result')
         @elseif($section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true))
             @include('wmi._registrations')
         @elseif($section==='settings' && $tab==='online-registration')
@@ -60,6 +59,9 @@
     @include('wmi._seat-modal')
 @endif
 @if($section==='import-export')
+    @if(\App\Support\WmiPermissions::current('preliminary-round.scoring.update'))
+        @include('wmi._score-import')
+    @endif
     @include('wmi._id-import-modal')
     @include('wmi._student-import-modal')
 @endif

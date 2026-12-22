@@ -9,6 +9,21 @@ use Illuminate\Validation\Rule;
 class WmiScoringController
 {
     public const COLUMNS=['number'=>'No.','room_no'=>'Room Number','seat_no'=>'Seat Number','student_name'=>'Student Name','gender'=>'Gender','grade_contest'=>'Grade Contest','score_a'=>'Score SEC. A','score_b'=>'Score SEC. B','total_score'=>'Total Score','award'=>'Award','school_name'=>'School Name','action'=>'Action'];
+    public function template()
+    {
+        return response()->streamDownload(function(){
+            $out=fopen('php://output','wb');fwrite($out,"\xEF\xBB\xBF");
+            foreach([\App\Services\WmiScoreCsv::HEADERS,['REPLACE-WITH-REFERENCE-1','SAMPLE STUDENT ONE',95,98,'Gold','Yes'],['REPLACE-WITH-REFERENCE-2','SAMPLE STUDENT TWO',85,90,'Silver','No']] as $row)fputcsv($out,$row,',','"','');
+            fclose($out);
+        },'WMI-Scores-Results-Sample.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
+    }
+
+    public function import(Request $request,\App\Services\WmiScoreCsv $csv)
+    {
+        $data=$request->validate(['wmi_year_id'=>'required|integer|exists:wmi_years,id','file'=>'required|file|mimes:csv,txt|max:5120','confirm'=>'accepted']);
+        $count=$csv->import($request->file('file')->getRealPath(),(int)$data['wmi_year_id'],$request->user()->id,\App\Support\WmiPermissions::current('preliminary-round.scoring.top-scorers'));
+        return response()->json(['message'=>"Imported {$count} scores and results successfully."]);
+    }
     public function pageData(Request $r): array
     {
         $r->validate(['wmi_year_id'=>'nullable|integer|exists:wmi_years,id','wmi_exam_center_id'=>'nullable|integer|exists:wmi_exam_centers,id','room_no'=>'nullable|integer|min:1','seat_no'=>'nullable|integer|min:1','candidate_id'=>'nullable|integer|exists:wmi_registrations,id','per_page'=>['nullable',Rule::in(['all',15,50,75,100])],'sort'=>['nullable',Rule::in(array_keys(self::COLUMNS))],'direction'=>'nullable|in:asc,desc']);

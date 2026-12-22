@@ -15,6 +15,7 @@ class EnsureWmiPermission
             'awards.status'=>'settings.assign-award.update',
             'scoring.top-scorers'=>'preliminary-round.scoring.top-scorers',
             'scoring.update'=>'preliminary-round.scoring.update',
+            'scoring.import','scoring.template'=>'preliminary-round.scoring.update',
             'registrations.store'=>'preliminary-round.pre-registration.create',
             'registrations.update'=>'preliminary-round.pre-registration.update',
             'registrations.destroy'=>'preliminary-round.pre-registration.delete',

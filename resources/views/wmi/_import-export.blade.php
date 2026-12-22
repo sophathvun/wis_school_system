@@ -1,6 +1,12 @@
 <section class="card" data-wmi-registration-tools data-import-url="{{ route('wmi-management.registrations.import-ids',[],false) }}" data-student-import-url="{{ route('wmi-management.students.import',[],false) }}">
     <div class="card-header gap-3"><span class="wmi-content-icon"><i class="ti ti-file-import" aria-hidden="true"></i></span><div><div class="page-pretitle">WMI Management</div><h2 class="card-title mb-0">Import/Export Data</h2></div></div>
     <div class="card-body">
+        @if(\App\Support\WmiPermissions::current('preliminary-round.scoring.update'))
+        <h3>Import Scores &amp; Results</h3>
+        <p class="text-secondary">Upload the WMI Committee's Score A, Score B, Award and Top Scorer results. Download the CSV template with two sample rows in the import form. Imported results remain editable in Scoring.</p>
+        <button type="button" class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#wmiScoreImportModal" @disabled($registrationYears->isEmpty())><i class="ti ti-file-import me-2" aria-hidden="true"></i>Import Scores &amp; Results</button>
+        <hr>
+        @endif
         <h3>Import/Export Students</h3>
         <p class="text-secondary">Import historical WMI registrations from the old system. Download the CSV template with two sample records, replace the samples with your data, and import one WMI year at a time.</p>
         <form method="GET" action="{{ route('wmi-management.students.export') }}" class="wmi-registration-filters mb-3" data-tools-export>

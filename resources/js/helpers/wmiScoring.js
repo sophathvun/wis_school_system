@@ -10,6 +10,12 @@ export function setupWmiScoring(){
         if(index>=0)names.slice(index+1).forEach(name=>filters.elements[name].value='');
     },true);
     setupWmiRegistrationFilters(root);
+    root.addEventListener('keydown',event=>{
+        if(event.key!=='Tab'||event.altKey||event.ctrlKey||event.metaKey||!event.target.matches('[data-inline-score]'))return;
+        const scores=Array.from(root.querySelectorAll('[data-inline-score]')).filter(input=>!input.disabled&&!input.readOnly&&input.getClientRects().length);
+        const index=scores.indexOf(event.target),next=scores[index+(event.shiftKey?-1:1)];
+        if(next){event.preventDefault();next.focus();next.select();}
+    });
     root.querySelectorAll('[data-scoring-sort]').forEach(button=>button.addEventListener('click',()=>{
         const sort=filters.elements.sort,direction=filters.elements.direction;
         direction.value=sort.value===button.dataset.scoringSort&&direction.value==='asc'?'desc':'asc';sort.value=button.dataset.scoringSort;filters.requestSubmit();
@@ -22,6 +28,11 @@ export function setupWmiScoring(){
     const modal=bootstrap.Modal.getOrCreateInstance(modalElement),form=modalElement.querySelector('form');let busy=false;
     const awardSelect=form.elements.award_id,awardPicker=setupWmiYearPicker(awardSelect,'Award','ti-medal');
     root.querySelectorAll('[data-scoring-row]').forEach(row=>{
+        const inlineAward=row.querySelector('[data-inline-award]');
+        if(inlineAward){
+            inlineAward.id=`scoring-award-${row.querySelector('[data-scoring-edit]').dataset.url.split('/').pop()}`;
+            setupWmiYearPicker(inlineAward,'Award','ti-medal');
+        }
         const inputs=Array.from(row.querySelectorAll('[data-inline-score]'));
         row.addEventListener('input',()=>{
             row.querySelector('[data-inline-total]').textContent=inputs.every(input=>input.value!==''&&input.validity.valid)?String(Math.round(inputs.reduce((sum,input)=>sum+Number(input.value),0)*100)/100):'\u2014';
@@ -30,6 +41,8 @@ export function setupWmiScoring(){
             if(inputs.some(input=>!input.reportValidity()))return;
             const button=event.currentTarget,edit=row.querySelector('[data-scoring-edit]'),record=JSON.parse(edit.dataset.record);
             const body=new FormData(form);body.set('version',record.score_version??0);body.delete('award_id');
+            const award=row.querySelector('[data-inline-award]');
+            if(award&&award.value!=='__legacy__')body.set('award_id',award.value);
             inputs.forEach(input=>body.set(input.dataset.inlineScore,input.value));button.disabled=true;
             const options={heightAuto:false,customClass:{container:'wmi-scoring-alert'},confirmButtonColor:'var(--tblr-primary)'};
             Swal.fire({...options,title:'Saving scores',showConfirmButton:false,allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});
@@ -51,7 +64,7 @@ export function setupWmiScoring(){
         const record=JSON.parse(button.dataset.record);form.action=button.dataset.url;
         for(const name of ['score_a','score_b'])form.elements[name].value=button.closest('[data-scoring-row]').querySelector(`[data-inline-score="${name}"]`)?.value??record[name]??'';
         awardSelect.querySelectorAll('[data-current-award]').forEach(option=>option.remove());
-        const awardValue=record.award_id?String(record.award_id):(record.award?'__legacy__':'');
+        const awardValue=button.closest('[data-scoring-row]').querySelector('[data-inline-award]')?.value??(record.award_id?String(record.award_id):(record.award?'__legacy__':''));
         if(awardValue&&!Array.from(awardSelect.options).some(option=>option.value===awardValue)){
             const option=new Option(`${record.award} (current)`,awardValue);option.dataset.currentAward='true';awardSelect.append(option);
         }

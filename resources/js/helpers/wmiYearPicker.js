@@ -17,14 +17,34 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
     const list=document.createElement('div');list.className='wmi-picker-options';
     const status=document.createElement('div');status.className='wmi-picker-status';status.setAttribute('role','status');
     panel.append(search,list,status);wrapper.append(trigger,panel);
-    const close=()=>{panel.hidden=true;trigger.setAttribute('aria-expanded','false');};
+    const inlineAward=select.hasAttribute('data-inline-award');
+    if(inlineAward){panel.setAttribute('popover','manual');panel.classList.add('wmi-inline-award-panel');trigger.setAttribute('aria-label',select.getAttribute('aria-label')||searchLabel);}
+    const close=()=>{if(inlineAward&&panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;trigger.setAttribute('aria-expanded','false');};
     const positionCandidateMenu=()=>{
-        if(!select.closest('[data-candidate-filters],[data-wmi-scoring],.wmi-online-application-filters')||panel.hidden)return;
+        if(inlineAward&&!panel.hidden){
+            const rect=trigger.getBoundingClientRect(),width=Math.min(300,innerWidth-24);
+            panel.style.width=`${width}px`;panel.style.left=`${Math.max(12,Math.min(rect.left,innerWidth-width-12))}px`;
+            const height=panel.getBoundingClientRect().height;
+            panel.style.top=`${Math.max(12,rect.bottom+height+8<=innerHeight?rect.bottom+8:rect.top-height-8)}px`;
+            return;
+        }
+        if(!select.closest('[data-candidate-filters],[data-wmi-scoring],[data-wmi-results],.wmi-online-application-filters')||panel.hidden)return;
         panel.style.left='0px';panel.style.right='auto';
         const bounds=panel.getBoundingClientRect();
         panel.style.left=`${Math.max(12-bounds.left,Math.min(0,innerWidth-12-bounds.right))}px`;
     };
     const decorate=(container,option)=>{
+        if(select.matches('[data-inline-award],#score-award')&&option?.value){
+            const name=option.textContent.trim();
+            const awardType=/\bgold\b/i.test(name)?'gold':/\bsilver\b/i.test(name)?'silver':/\bbronze\b/i.test(name)?'bronze':/\bmerit\b/i.test(name)?'merit':/\bpa(?:rt|t)icipation\b/i.test(name)?'participation':null;
+            if(awardType){
+                const icon=document.createElement('i');
+                icon.className=`ti ${awardType==='merit'?'ti-rosette-discount-check':awardType==='participation'?'ti-certificate':'ti-medal'} wmi-award-icon wmi-award-icon-${awardType}`;
+                icon.setAttribute('aria-hidden','true');
+                const text=document.createElement('span');text.textContent=name;
+                container.classList.add('wmi-award-label');container.replaceChildren(icon,text);return;
+            }
+        }
         const path=option?.dataset.flag;
         if(!path&&!option?.dataset.primaryLabel)return;
         const text=document.createElement('span');text.textContent=option.dataset.primaryLabel||container.textContent;
@@ -43,7 +63,7 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
         decorate(label,select.selectedOptions[0]);
         const floatingField=select.closest('.wmi-modal-field,.wmi-filter-field');
         if(floatingField){
-            label.textContent=select.value||select.closest('[data-candidate-filters],[data-wmi-scoring],.wmi-online-application-filters')?(select.hasAttribute('data-picker-primary-only')?(select.selectedOptions[0]?.dataset.primaryLabel||label.textContent):label.textContent):'';
+            label.textContent=select.value||select.closest('[data-candidate-filters],[data-wmi-scoring],[data-wmi-results],.wmi-online-application-filters')?(select.hasAttribute('data-picker-primary-only')?(select.selectedOptions[0]?.dataset.primaryLabel||label.textContent):label.textContent):'';
             floatingField.classList.toggle('wmi-has-value',Boolean(select.value)||Boolean(select.closest('[data-wmi-scoring]')));
         }
         trigger.disabled=select.disabled;if(select.disabled)close();
@@ -58,15 +78,16 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
             const icon=document.createElement('i');icon.className=`ti ${optionIcon}`;icon.setAttribute('aria-hidden','true');
             const text=document.createElement('span');text.textContent=option.textContent;
             decorate(text,option);
-            const check=document.createElement('i');check.className='ti ti-check wmi-picker-check';check.setAttribute('aria-hidden','true');item.append(icon,text,check);
+            const check=document.createElement('i');check.className='ti ti-check wmi-picker-check';check.setAttribute('aria-hidden','true');if(text.classList.contains('wmi-award-label'))item.append(text,check);else item.append(icon,text,check);
             item.addEventListener('click',()=>{select.value=option.value;sync();close();trigger.focus();select.dispatchEvent(new Event('change',{bubbles:true}));});
             list.append(item);
         });
         status.textContent=options.length?'':`No matching ${searchLabel.toLowerCase()}`;status.hidden=options.length>0;
         positionCandidateMenu();
     };
-    trigger.addEventListener('click',()=>{if(!panel.hidden){close();return;}search.value='';render();panel.hidden=false;positionCandidateMenu();trigger.setAttribute('aria-expanded','true');search.focus();});
-    if(select.closest('[data-candidate-filters],[data-wmi-scoring],.wmi-online-application-filters'))window.addEventListener('resize',positionCandidateMenu);
+    trigger.addEventListener('click',()=>{if(!panel.hidden){close();return;}search.value='';render();panel.hidden=false;if(inlineAward)panel.showPopover();positionCandidateMenu();trigger.setAttribute('aria-expanded','true');search.focus();});
+    if(inlineAward)document.addEventListener('scroll',positionCandidateMenu,true);
+    if(select.closest('[data-candidate-filters],[data-wmi-scoring],[data-wmi-results],.wmi-online-application-filters'))window.addEventListener('resize',positionCandidateMenu);
     bindDropdownSearch(search,render);
     document.addEventListener('pointerdown',event=>{if(!wrapper.contains(event.target))close();});
     wrapper.addEventListener('focusout',event=>{if(!wrapper.contains(event.relatedTarget))close();});

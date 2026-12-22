@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\{WmiRegistration,WmiYear,WmiExamCenter};
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class WmiResultController
+{
+    public const COLUMNS=['number'=>'No.','student_name'=>'Student Name','room_no'=>'Room','seat_no'=>'Seat','award'=>'Award','school_name'=>'School Name'];
+
+    public function pageData(Request $request): array
+    {
+        $request->validate(['wmi_year_id'=>'nullable|integer|exists:wmi_years,id','wmi_exam_center_id'=>'nullable|integer|exists:wmi_exam_centers,id',
+            'grade_contest'=>['nullable',Rule::in(WmiRegistrationController::GRADES)],'campus_study'=>'nullable|string|max:255',
+            'room_no'=>'nullable|integer|min:1','seat_no'=>'nullable|integer|min:1','candidate_id'=>'nullable|integer|exists:wmi_registrations,id',
+            'per_page'=>'nullable|in:all,25,50,75,100','sort'=>['nullable',Rule::in(array_keys(self::COLUMNS))],'direction'=>'nullable|in:asc,desc']);
+        $resultYears=WmiYear::orderByDesc('year')->get();
+        if(!$request->filled('wmi_year_id')&&$resultYears->isNotEmpty())$request->query->set('wmi_year_id',(string)$resultYears->first()->id);
+        $scope=WmiRegistration::where('wmi_year_id',$request->integer('wmi_year_id'))->whereExists(fn($q)=>$q->selectRaw('1')->from('wmi_scores')->whereColumn('wmi_scores.registration_id','wmi_registrations.id'));
+        $resultCenters=WmiExamCenter::where('wmi_year_id',$request->integer('wmi_year_id'))->orderBy('name')->get();
+        if($request->filled('wmi_exam_center_id'))$scope->where('wmi_exam_center_id',$request->integer('wmi_exam_center_id'));
+        $resultGrades=(clone $scope)->distinct()->pluck('grade_contest')->sortBy(fn($g)=>$g==='K'?0:(int)$g)->values();
+        if($request->filled('grade_contest'))$scope->where('grade_contest',$request->input('grade_contest'));
+        $resultCampuses=(clone $scope)->distinct()->orderBy('campus_study')->pluck('campus_study')->filter();
+        if($request->filled('campus_study'))$scope->where('campus_study',$request->input('campus_study'));
+        $resultRooms=(clone $scope)->whereNotNull('room_no')->distinct()->orderBy('room_no')->pluck('room_no');
+        if($request->filled('room_no'))$scope->where('room_no',$request->integer('room_no'));
+        $resultSeats=(clone $scope)->whereNotNull('seat_no')->distinct()->orderBy('seat_no')->pluck('seat_no');
+        if($request->filled('seat_no'))$scope->where('seat_no',$request->integer('seat_no'));
+        $resultStudents=(clone $scope)->orderBy('student_name')->orderBy('id')->get(['id','student_name','student_code']);
+        if($request->filled('candidate_id'))$scope->where('wmi_registrations.id',$request->integer('candidate_id'));
+        $scope->join('wmi_scores','wmi_scores.registration_id','=','wmi_registrations.id')->leftJoin('wmi_schools','wmi_schools.id','=','wmi_registrations.wmi_school_id')
+            ->select('wmi_registrations.*','wmi_scores.award','wmi_scores.top_scorer')
+            ->selectRaw("CASE WHEN student_source = 'western' THEN 'WESTERN INTERNATIONAL SCHOOL' ELSE wmi_schools.name_en END AS school_name");
+        $sort=$request->input('sort','room_no');$direction=$request->input('direction','asc');
+        $column=match($sort){'number'=>'wmi_registrations.id','award'=>'wmi_scores.award','school_name'=>'school_name',default=>'wmi_registrations.'.$sort};
+        if(in_array($sort,['room_no','seat_no']))$scope->orderByRaw("{$column} IS NULL");
+        $scope->orderBy($column,$direction)->orderBy('wmi_registrations.room_no')->orderBy('wmi_registrations.seat_no')->orderBy('wmi_registrations.id');
+        $size=(string)$request->input('per_page','25');
+        $resultRecords=$scope->paginate($size==='all'?max(1,(clone $scope)->count()):(int)$size,['*'],'page',$size==='all'?1:null)->withQueryString();
+        return compact('resultYears','resultCenters','resultGrades','resultCampuses','resultRooms','resultSeats','resultStudents','resultRecords','sort','direction');
+    }
+}

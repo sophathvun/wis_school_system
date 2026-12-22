@@ -47,6 +47,7 @@ class WmiManagementController
         $tab=$requested??array_key_first($config['tabs']);
         abort_if(($hadTabs&&$tab===null)||($tab!==null&&!isset($config['tabs'][$tab])),403);
         $scoringData=$section==='preliminary-round'&&$tab==='scoring'?app(WmiScoringController::class)->pageData($request):[];
+        if($section==='preliminary-round'&&$tab==='result')$scoringData=app(WmiResultController::class)->pageData($request);
         $awards=null;
         if($section==='settings'&&$tab==='assign-award'){
             $request->validate(['per_page'=>'nullable|in:all,15,50,75,100']);

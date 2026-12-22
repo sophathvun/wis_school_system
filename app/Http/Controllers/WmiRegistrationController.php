@@ -49,6 +49,10 @@ class WmiRegistrationController
     public function pageData(Request $request): array
     {
         $query=$this->query($request);$size=(string)($request->query('per_page')??'15');
+        if($request->query('tab')==='candidates'){
+            $query->reorder()->orderByRaw('room_no IS NULL')->orderBy('room_no')
+                ->orderByRaw('seat_no IS NULL')->orderBy('seat_no')->orderBy('student_name')->orderBy('id');
+        }
         if($request->query('tab')==='candidates' && !$request->filled('wmi_year_id'))$query->whereRaw('1 = 0');
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
         // Registration belongs to the user's assigned campus, even when a global

@@ -715,6 +715,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::post('/wmi-management/students/import', [\App\Http\Controllers\WmiStudentCsvController::class,'import'])->name('wmi-management.students.import');
     Route::get('/wmi-management/registrations/enrollments', [\App\Http\Controllers\WmiRegistrationController::class,'enrollments'])->name('wmi-management.registrations.enrollments');
     Route::get('/wmi-management/registrations/export', [\App\Http\Controllers\WmiRegistrationController::class,'export'])->name('wmi-management.registrations.export');
+    Route::get('/wmi-management/scoring/csv/template',[\App\Http\Controllers\WmiScoringController::class,'template'])->name('wmi-management.scoring.template');
+    Route::post('/wmi-management/scoring/csv/import',[\App\Http\Controllers\WmiScoringController::class,'import'])->name('wmi-management.scoring.import');
     Route::put('/wmi-management/scoring/top-scorers/{year}',[\App\Http\Controllers\WmiScoringController::class,'topScorers'])->whereNumber('year')->name('wmi-management.scoring.top-scorers');
     Route::put('/wmi-management/scoring/{registration}',[\App\Http\Controllers\WmiScoringController::class,'update'])->whereNumber('registration')->name('wmi-management.scoring.update');
     Route::get('/wmi-management/candidate-reports/{format}', [\App\Http\Controllers\WmiCandidateReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.candidate-reports');

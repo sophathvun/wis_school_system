@@ -22,7 +22,7 @@
         </div></article>
     </div>
     @endif
-    <section class="card wmi-years-card wmi-registration-list {{ $tab==='pre-registration'?'wmi-preregistration-list':'' }}">
+    <section class="card wmi-years-card wmi-registration-list {{ $tab==='pre-registration'?'wmi-preregistration-list':'wmi-candidate-list' }}">
         <div class="card-header gap-3 flex-wrap"><span class="wmi-content-icon"><i class="ti ti-user-plus" aria-hidden="true"></i></span><div><div class="page-pretitle">Preliminary Round</div><h2 class="card-title mb-0">{{ $tab==='candidates'?'List of Candidates':'Pre Registration' }}</h2></div>
             @if($tab==='candidates')
                 @include('wmi._candidate-export-menu')
@@ -58,15 +58,18 @@
                         <div class="wmi-list-inline"><span><span class="wmi-list-label">Campus:</span> {{ $record->campus_study }}</span><span><span class="wmi-list-label">Grade:</span> {{ $record->current_grade }}</span></div>
                     </td>
                     <td data-label="Registration">
-                        <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         @if($tab==='pre-registration')
-                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Grade Contest:</span> <span class="badge bg-blue-lt">{{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span></span><span><span class="wmi-list-label">Campus Reg.:</span> <span class="badge bg-purple-lt">{{ $record->campus_registered }}</span></span></div>
+                        <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         @else
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
-                        <div class="wmi-list-line"><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</div><div class="wmi-list-line"><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</div>
                         @endif
+                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Grade Contest:</span> <span class="badge bg-blue-lt">{{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span></span>@if($tab==='pre-registration')<span><span class="wmi-list-label">Campus Reg.:</span> <span class="badge bg-purple-lt">{{ $record->campus_registered }}</span></span>@endif</div>
+                        @if($tab==='candidates')
+                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Room:</span> <span class="badge bg-blue-lt">{{ $record->room_no ?? '—' }}</span></span><span aria-hidden="true">|</span><span><span class="wmi-list-label">Seat:</span> <span class="badge bg-purple-lt">{{ $record->seat_no ?? '—' }}</span></span></div>
+                        @else
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered by:</span> {{ $record->registered_by_label }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Registered Date:</span> {{ $record->created_at?->format('d-M-Y')?:'?' }}</div>
+                        @endif
                     </td>
                     <td data-label="Action"><div class="wmi-list-actions">
                         <button type="button" class="btn btn-sm btn-outline-primary" @disabled(!\App\Support\WmiPermissions::current('preliminary-round.pre-registration.update')) data-wmi-registration-edit data-registration='@json($payload)' aria-label="Edit {{ $record->student_name }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit</button>

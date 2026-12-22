@@ -1,3 +1,5 @@
+import {setupWmiScoreImport} from './helpers/wmiScoreImport.js';
+import {setupWmiResults} from './helpers/wmiResults.js';
 import {setupWmiConfirmationContact} from './helpers/wmiConfirmationContact.js';
 import {setupWmiTopScorers} from './helpers/wmiTopScorers.js';
 import {setupWmiAwards} from './helpers/wmiAwards.js';
@@ -37,6 +39,8 @@ setupWmiAwards();
 setupWmiConfirmationContact();
 setupWmiTopScorers();
 setupWmiScoring();
+setupWmiResults();
+setupWmiScoreImport();
 setupWmiYears();
 setupWmiExamCenters();
 setupWmiSchools();
