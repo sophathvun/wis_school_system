@@ -12,6 +12,8 @@ class EnsureWmiPermission
     {
         $name=str_replace('wmi-management.','',(string)$request->route()?->getName());
         $suffix=match($name){
+            'awards.status'=>'settings.assign-award.update',
+            'scoring.update'=>'preliminary-round.scoring.update',
             'registrations.store'=>'preliminary-round.pre-registration.create',
             'registrations.update'=>'preliminary-round.pre-registration.update',
             'registrations.destroy'=>'preliminary-round.pre-registration.delete',
@@ -32,8 +34,8 @@ class EnsureWmiPermission
         if($name==='registrations.enrollments'){
             abort_unless(WmiPermissions::current('preliminary-round.pre-registration.create')||WmiPermissions::current('preliminary-round.pre-registration.update'),403);
         }else{
-            foreach(['years'=>'academic-year','centers'=>'exam-centers','schools'=>'schools'] as $prefix=>$tab){
-                if(str_starts_with($name,$prefix.'.'))$suffix='settings.'.$tab.'.'.match(substr($name,strlen($prefix)+1)){'store'=>'create','update'=>'update','destroy'=>'delete'};
+            foreach(['years'=>'academic-year','centers'=>'exam-centers','schools'=>'schools','awards'=>'assign-award'] as $prefix=>$tab){
+                if(str_starts_with($name,$prefix.'.'))$suffix='settings.'.$tab.'.'.match(substr($name,strlen($prefix)+1)){'store'=>'create','update','status'=>'update','destroy'=>'delete'};
             }
             if($name==='section'){
                 $suffix=(string)$request->route('section');

@@ -1,3 +1,5 @@
+import {setupWmiAwards} from './helpers/wmiAwards.js';
+import {setupWmiScoring} from './helpers/wmiScoring.js';
 import {setupWmiNavigation} from './helpers/wmiNavigation.js';
 import {setupWmiYears} from './helpers/wmiYears.js';
 import {setupWmiExamCenters} from './helpers/wmiExamCenters.js';
@@ -28,6 +30,8 @@ document.querySelectorAll('[data-registration-report="by-register"]').forEach(li
 });
 const workspace=document.querySelector('[data-wmi-workspace]');
 if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'));
+setupWmiAwards();
+setupWmiScoring();
 setupWmiYears();
 setupWmiExamCenters();
 setupWmiSchools();

@@ -13,6 +13,7 @@ class WmiCandidateWorkbook
 
     public function xlsx(array $data): string
     {
+        if(in_array($data['type'],['seat-labels','room-plan'],true))return app(ScholarshipSeatWorkbook::class)->generate($data);
         if($data['type']==='exam-card')return app(WmiExamCards::class)->xlsx($data);
         $path = tempnam(sys_get_temp_dir(), 'wmi-report-');
         file_put_contents($path, app(AttendanceRecordExport::class)->tableXlsx('', '', [''], [], [10], $data['schoolLogo']));

@@ -216,7 +216,7 @@ it('renders all report types as downloadable PDFs', function (string $type) {
         expect(substr_count($html,'class="attendance-signature-row"'))->toBe(4)
             ->and($html)->toContain('NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE');
     }
-    expect(preg_match_all('~/Type\s*/Page\b~',$response->getContent()))->toBe($type==='exam-card'?7:1);
+    expect(preg_match_all('~/Type\s*/Page\b~',$response->getContent()))->toBe(match($type){'exam-card'=>7,'seat-labels'=>2,default=>1});
 })->with(array_keys(\App\Support\WmiCandidateReport::TYPES));
 
 it('exports four exam cards per A4 page with valid image workbooks and an empty state',function(){
@@ -295,6 +295,10 @@ beforeEach(function () {
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
+    (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
+    (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
+    (require database_path('migrations/2026_12_22_000003_add_wmi_award_sort_order.php'))->up();
+    (require database_path('migrations/2026_12_22_000004_link_wmi_scoring_awards.php'))->up();
     (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     \Illuminate\Support\Facades\Schema::table('wmi_registrations',fn(\Illuminate\Database\Schema\Blueprint $table)=>$table->string('registration_channel',20)->default('staff'));
     $this->actingAs((new User(['name'=>'Registrar']))->forceFill(['id'=>1]));
@@ -912,3 +916,168 @@ it('removes only a reviewed online test application after backup and preserves s
             ->and($snapshot['events'])->toHaveCount(1)->and($snapshot['actor_email'])->toBe('cleanup@example.com');
     }
 })->with(['preview','apply','wrong-name','missing-actor','exam-data','assigned-room','backup-failure']);
+
+it('exports WMI sticker and A4 seat plans with saved seats filters and shared Scholarship layouts',function(string $type){
+    $this->withHeader('Accept','application/json');
+    $logo='data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/wmi_logo.png')));
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn($logo);
+    $base=['wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'student_source'=>'other','student_name'=>'SEATED STUDENT','gender'=>'F','current_grade'=>'K','grade_contest'=>'K','campus_study'=>'Other','campus_registered'=>'Online','room_no'=>1];
+    for($seat=1;$seat<=26;$seat++)WmiRegistration::create($base+['reference'=>'SEAT-REPORT-'.$seat,'seat_no'=>$seat]);
+    WmiRegistration::create(array_replace($base,['reference'=>'NO-SEAT','student_name'=>'UNASSIGNED STUDENT','seat_no'=>null]));
+    WmiRegistration::create(array_replace($base,['reference'=>'ROOM-2','student_name'=>'OTHER ROOM STUDENT','room_no'=>2,'seat_no'=>1]));
+    $center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Other Center','name_key'=>'other center','location'=>'Province']);
+    WmiRegistration::create(array_replace($base,['reference'=>'CENTER-2','student_name'=>'OTHER CENTER STUDENT','wmi_exam_center_id'=>$center->id,'seat_no'=>1]));
+    $year=WmiYear::create(['year'=>2027]);
+    $nextCenter=WmiExamCenter::create(['wmi_year_id'=>$year->id,'name'=>'Next Year Center','name_key'=>'next year center','location'=>'Province']);
+    WmiRegistration::create(array_replace($base,['wmi_exam_center_id'=>$nextCenter->id,'reference'=>'YEAR-2','student_name'=>'OTHER YEAR STUDENT','wmi_year_id'=>$year->id,'seat_no'=>1]));
+    $scope=['report'=>$type,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$this->center->id,'room_no'=>1,'per_page'=>15];
+    $print=$this->get(route('wmi-management.candidate-reports',['format'=>'print',...$scope]))->assertOk()
+        ->assertSee('WMI 2026')->assertSee('February 7, 2026')
+        ->assertDontSee('OTHER ROOM STUDENT')->assertDontSee('OTHER CENTER STUDENT')->assertDontSee('OTHER YEAR STUDENT')->assertDontSee('UNASSIGNED STUDENT')
+        ->assertSee('1 candidates without an assigned room or seat are excluded.');
+    $data=$print->original->getData();expect($data['pages'])->toHaveCount(2);
+    if($type==='room-plan'){
+        $print->assertDontSee('WMI Year: 2026')->assertSee('Preliminary Round - Cambodia')->assertSee('Exam Date:')->assertSee('Exam Center:')->assertSee('WMI Logo');
+        expect(array_column($data['pages'][0]['rows'][0]['cells'],'role'))->toBe(['wmi-western-logo','wmi-report-title','wmi-report-logo']);
+    }
+    if($type==='seat-labels'){
+        $print->assertSee('Western Logo 2')->assertSee('WMI Logo')->assertSee('Preliminary Round - Cambodia');
+        $label=collect($data['pages'][0]['rows'])->flatMap(fn($row)=>$row['cells'])->firstWhere('style','label');
+        expect($label['dual_logos'])->toBeTrue()->and($label['lines'][0]['text'])->toBe('WMI 2026')->and($label['lines'][0]['color'])->toBe('#203c65')->and($label['sticker_note'])->toBe('Preliminary Round - Cambodia');
+        expect($label['lines'][2]['space_after'])->toBe(3)->and($label['lines'][3]['runs'][1])->toBe(['text'=>'K','size'=>12,'bold'=>true,'color'=>'#ed1c24']);
+    }
+    $cells=collect($data['pages'])->flatMap(fn($page)=>$page['rows'])->flatMap(fn($row)=>$row['cells']);
+    $occupied=$cells->where('style',$type==='seat-labels'?'label':'desk')->values();
+    expect($occupied)->toHaveCount(26);
+    $savedSeats=$occupied->map(fn($cell)=>$type==='seat-labels'?(int)$cell['lines'][1]['runs'][1]['text']:(int)$cell['lines'][0]['text'])->sort()->values()->all();
+    expect($savedSeats)->toBe(range(1,26));
+    if($type==='room-plan')expect($occupied->take(5)->map(fn($cell)=>(int)$cell['lines'][0]['text'])->all())->toBe([1,10,11,20,21]);
+    $excel=$this->get(route('wmi-management.candidate-reports',['format'=>'excel',...$scope]))->assertOk();
+    $path=tempnam(sys_get_temp_dir(),'wmi-seat-test-');
+    try{
+        file_put_contents($path,$excel->getContent());$zip=new \ZipArchive;expect($zip->open($path))->toBeTrue();
+        for($i=0;$i<$zip->numFiles;$i++){if(str_ends_with($zip->getNameIndex($i),'.xml')||str_ends_with($zip->getNameIndex($i),'.rels'))expect((new \DOMDocument)->loadXML($zip->getFromIndex($i)))->toBeTrue();}
+        $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->toContain('WMI 2026','SEATED STUDENT','paperSize="9"','orientation="portrait"','rowBreaks')->not->toContain('UNASSIGNED STUDENT');
+        expect($zip->getFromName('xl/workbook.xml'))->toContain('WMI Seat Plan','Print_Area');
+        if($type==='room-plan'){expect($sheet)->not->toContain('WMI Year: 2026');expect($sheet)->toContain('Preliminary Round - Cambodia','Exam Date:','Exam Center:');expect($zip->getFromName('xl/drawings/drawing1.xml'))->toContain('rId2','<xdr:col>53</xdr:col>');}
+        if($type==='seat-labels'){expect($zip->getFromName('xl/media/secondary-logo.png'))->not->toBeFalse();expect($zip->getFromName('xl/drawings/drawing1.xml'))->toContain('rId2','WMI Logo','<xdr:col>16</xdr:col>');expect($sheet)->toContain('FF203c65');}
+        $zip->close();
+    }finally{unlink($path);}
+    $pdf=$this->get(route('wmi-management.candidate-reports',['format'=>'pdf',...$scope]))->assertOk()->assertHeader('Content-Type','application/pdf');
+    expect($pdf->getContent())->toStartWith('%PDF-');preg_match_all('~/Type\s*/Page\b~',$pdf->getContent(),$pages);expect($pages[0])->toHaveCount(2);
+    $this->get(route('wmi-management.candidate-reports',['format'=>'print',...$scope,'q'=>'NO MATCH']))->assertOk()->assertSee('No candidates with assigned rooms and seats match the selected filters.');
+    if(getenv('WMI_SEAT_QA')){
+        $directory=storage_path('app/private/wmi-seat-check');if(!is_dir($directory))mkdir($directory,0755,true);
+        file_put_contents($directory.'/'.$type.'.html',$print->getContent());file_put_contents($directory.'/'.$type.'.pdf',$pdf->getContent());file_put_contents($directory.'/'.$type.'.xlsx',$excel->getContent());
+    }
+})->with(['seat-labels','room-plan']);
+
+it('keeps WMI seat rooms separate across centers and years without allocating seats',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
+    $center=WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'Second Center','name_key'=>'second center','location'=>'Province']);
+    foreach([$this->center,$center] as $index=>$item)WmiRegistration::create(['reference'=>'SEPARATE-'.$index,'wmi_year_id'=>$this->year->id,'wmi_exam_center_id'=>$item->id,'student_source'=>'other','student_name'=>'ROOM STUDENT','gender'=>'M','current_grade'=>'5','grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online','room_no'=>1,'seat_no'=>7]);
+    $before=WmiRegistration::orderBy('id')->get()->toArray();
+    foreach(['seat-labels','room-plan'] as $type){
+        $response=$this->get(route('wmi-management.candidate-reports',['format'=>'print','report'=>$type]))->assertOk();
+        expect($response->viewData('pages'))->toHaveCount(2)->and(collect($response->viewData('pages'))->pluck('center')->all())->toEqualCanonicalizing(['Stadium','Second Center']);
+    }
+    expect(WmiRegistration::orderBy('id')->get()->toArray())->toBe($before);
+});
+
+it('filters and sorts WMI scoring across all pages and saves scores with version checks',function(){
+    $one=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['campus_study'=>'Other','campus_registered'=>'Online','reference'=>'SCORE-1','student_name'=>'ALPHA','room_no'=>1,'seat_no'=>1,'grade_contest'=>'10']));
+    $two=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['campus_study'=>'Other','campus_registered'=>'Online','reference'=>'SCORE-2','student_name'=>'BETA','room_no'=>2,'seat_no'=>1,'grade_contest'=>'2']));
+    $url=fn($extra=[])=>route('wmi-management.section',['section'=>'preliminary-round','tab'=>'scoring','wmi_year_id'=>$this->year->id,...$extra]);
+    $merit=\App\Models\WmiAward::create(['name'=>'Merit','name_key'=>'merit','sort_order'=>1,'discount'=>10,'status'=>true]);
+    $view=$this->get($url())->assertOk()->assertSee('Scoring Filters')->assertSee('SEC. A')->assertSee('Total Score');
+    expect($view->viewData('scoringRecords')->pluck('id')->all())->toBe([$one->id,$two->id]);
+    $this->get($url(['room_no'=>2]))->assertOk()->assertViewHas('scoringRecords',fn($rows)=>$rows->pluck('id')->all()===[$two->id]);
+    $this->get($url(['candidate_id'=>$one->id]))->assertOk()->assertViewHas('scoringRecords',fn($rows)=>$rows->pluck('id')->all()===[$one->id]);
+    foreach(\App\Http\Controllers\WmiScoringController::COLUMNS as $key=>$label)$this->get($url(['sort'=>$key,'direction'=>'desc']))->assertOk();
+    $this->get($url(['sort'=>'grade_contest']))->assertViewHas('scoringRecords',fn($rows)=>$rows->pluck('id')->all()===[$two->id,$one->id]);
+    $save=route('wmi-management.scoring.update',$one);
+    $this->putJson($save,['score_a'=>12.5,'score_b'=>0,'award_id'=>$merit->id,'version'=>0])->assertOk();
+    expect(DB::table('wmi_scores')->where('registration_id',$one->id)->value('award'))->toBe('Merit');
+    $this->get($url(['sort'=>'total_score','direction'=>'desc']))->assertViewHas('scoringRecords',fn($rows)=>(float)$rows->first()->total_score===12.5);
+    $this->putJson($save,['score_a'=>99,'version'=>0])->assertConflict();
+    $this->putJson($save,['score_a'=>20,'award'=>'Unconfigured','version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_a'=>20,'award_id'=>999999,'version'=>1])->assertUnprocessable();
+    $inactive=\App\Models\WmiAward::create(['name'=>'Inactive','name_key'=>'inactive','sort_order'=>2,'discount'=>0,'status'=>false]);
+    $this->putJson($save,['score_a'=>20,'award_id'=>$inactive->id,'version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_a'=>-1,'version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_a'=>1.234,'version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_a'=>100.01,'version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_b'=>101,'version'=>1])->assertUnprocessable();
+    $this->putJson($save,['score_a'=>100,'score_b'=>100,'version'=>1])->assertOk();
+    $this->get($url(['candidate_id'=>$one->id]))->assertViewHas('scoringRecords',fn($rows)=>(float)$rows->first()->total_score===200.0);
+    $this->putJson($save,['score_a'=>null,'score_b'=>null,'award_id'=>null,'version'=>2])->assertOk();
+    $this->get($url(['candidate_id'=>$one->id]))->assertViewHas('scoringRecords',fn($rows)=>$rows->first()->total_score===null);
+    $this->getJson($url(['sort'=>'invalid']))->assertUnprocessable();
+    if(getenv('WMI_SCORING_QA')){file_put_contents(storage_path('app/private/wmi-seat-check/scoring.html'),$view->getContent());}
+});
+
+it('requires the scoring update permission without changing candidate scores',function(){
+    $candidate=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['campus_study'=>'Other','campus_registered'=>'Online','reference'=>'SCORE-DENIED']));
+    $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->withArgs(fn($user,$code)=>$code==='wmi-management.preliminary-round.scoring.update')->andReturn(false);
+    $this->putJson(route('wmi-management.scoring.update',$candidate),['score_a'=>10,'version'=>0])->assertForbidden();
+    expect(DB::table('wmi_scores')->count())->toBe(0);
+});
+
+
+it('manages WMI award names discounts and active status',function(){
+    $url=route('wmi-management.awards.store');
+    $this->postJson($url,['name'=>'  Gold   Award  ','sort_order'=>2,'discount'=>25.5,'status'=>true])->assertCreated();
+    $award=\App\Models\WmiAward::sole();
+    expect($award->name)->toBe('Gold Award')->and($award->discount)->toBe('25.50')->and($award->status)->toBeTrue();
+    $this->postJson($url,['name'=>'gold award','sort_order'=>2,'discount'=>5,'status'=>true])->assertUnprocessable();
+    $this->putJson($url.'/'.$award->id,['name'=>'Silver Award','sort_order'=>2,'discount'=>100,'status'=>true])->assertOk();
+    foreach([-1,100.01,1.234] as $discount)$this->putJson($url.'/'.$award->id,['name'=>'Silver Award','sort_order'=>2,'discount'=>$discount,'status'=>true])->assertUnprocessable();
+    $this->putJson($url.'/'.$award->id,['name'=>'Silver Award','discount'=>20,'status'=>true,'sort_order'=>0])->assertUnprocessable();
+    expect($award->fresh()->sort_order)->toBe(2);
+    $this->patchJson($url.'/'.$award->id.'/status',['status'=>false])->assertOk()->assertJsonPath('status',false);
+    expect($award->fresh()->status)->toBeFalse()->and($award->fresh()->discount)->toBe('100.00');
+    $view=$this->get(route('wmi-management.section',['section'=>'settings','tab'=>'assign-award']))->assertOk()->assertSee('Silver Award')->assertSee('data-award-status',false);
+    if(getenv('WMI_AWARD_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/awards.html'),$view->getContent());
+    $this->deleteJson($url.'/'.$award->id)->assertOk();expect(\App\Models\WmiAward::count())->toBe(0);
+});
+
+it('enforces separate WMI award permissions on every endpoint',function(){
+    $award=\App\Models\WmiAward::create(['name'=>'Gold','name_key'=>'gold','sort_order'=>2,'discount'=>20,'status'=>true]);
+    $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturnUsing(fn($user,$code)=>!str_starts_with($code,'wmi-management.settings.assign-award'));
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'assign-award']))->assertForbidden();
+    $url=route('wmi-management.awards.store');
+    $this->postJson($url,[])->assertForbidden();$this->putJson($url.'/'.$award->id,[])->assertForbidden();
+    $this->patchJson($url.'/'.$award->id.'/status',['status'=>false])->assertForbidden();$this->deleteJson($url.'/'.$award->id)->assertForbidden();
+    expect($award->fresh()->status)->toBeTrue()->and(\App\Models\WmiAward::count())->toBe(1);
+    $catalog=\App\Support\WmiPermissions::catalog();$parents=\App\Support\WmiPermissions::parents();
+    foreach(['','create','update','delete'] as $action){$key='wmi-management.settings.assign-award'.($action?'.'.$action:'');expect($catalog)->toHaveKey($key);expect($parents[$key])->toBe($action?'wmi-management.settings.assign-award':'wmi-management.settings');}
+});
+
+
+it('lists WMI awards by order with name as the tie breaker',function(){
+    $alpha=\App\Models\WmiAward::create(['name'=>'Alpha','name_key'=>'alpha','discount'=>0,'status'=>true,'sort_order'=>3]);
+    $zulu=\App\Models\WmiAward::create(['name'=>'Zulu','name_key'=>'zulu','discount'=>0,'status'=>true,'sort_order'=>1]);
+    $url=route('wmi-management.section',['section'=>'settings','tab'=>'assign-award']);
+    $this->get($url)->assertOk()->assertViewHas('awards',fn($rows)=>$rows->pluck('id')->all()===[$zulu->id,$alpha->id]);
+    $this->putJson(route('wmi-management.awards.update',$alpha),['name'=>'Alpha','discount'=>0,'status'=>true,'sort_order'=>1])->assertOk();
+    $this->get($url)->assertOk()->assertViewHas('awards',fn($rows)=>$rows->pluck('id')->all()===[$alpha->id,$zulu->id]);
+});
+
+
+it('preserves assigned WMI awards during score edits and retains historical names',function(){
+    $candidate=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'AWARDED','student_name'=>'AWARDED STUDENT','campus_study'=>'Other','campus_registered'=>'Online']));
+    $award=\App\Models\WmiAward::create(['name'=>'Gold','name_key'=>'gold','sort_order'=>1,'discount'=>20,'status'=>true]);
+    $url=route('wmi-management.scoring.update',$candidate);
+    $this->putJson($url,['score_a'=>90,'score_b'=>95,'award_id'=>$award->id,'version'=>0])->assertOk();
+    $award->update(['status'=>false]);
+    $this->putJson($url,['score_a'=>91,'score_b'=>95,'version'=>1])->assertOk();
+    $score=DB::table('wmi_scores')->where('registration_id',$candidate->id)->first();
+    expect($score->award)->toBe('Gold')->and($score->award_id)->toBe($award->id);
+    $this->putJson($url,['score_a'=>92,'score_b'=>95,'award_id'=>$award->id,'version'=>2])->assertOk();
+    $award->delete();
+    $score=DB::table('wmi_scores')->where('registration_id',$candidate->id)->first();
+    expect($score->award)->toBe('Gold')->and($score->award_id)->toBeNull();
+    $this->putJson($url,['score_a'=>92,'score_b'=>95,'award_id'=>null,'version'=>3])->assertOk();
+    expect(DB::table('wmi_scores')->where('registration_id',$candidate->id)->value('award'))->toBeNull();
+});

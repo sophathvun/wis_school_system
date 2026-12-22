@@ -2,9 +2,9 @@ import {setupWmiYearPicker} from './wmiYearPicker.js';
 import {initPremiumDatePicker} from '../premiumDatePicker.js';
 
 export function setupWmiRegistrationFilters(root) {
-    const filterYear=document.getElementById('wmiRegistrationYearFilter');
+    const filterYear=root.querySelector('[name=wmi_year_id]');
     const syncFilterLabels=()=>root.querySelectorAll('.wmi-filter-field').forEach(field=>{
-        field.classList.toggle('wmi-has-value',Boolean(field.querySelector('input,select')?.value?.trim()));
+        field.classList.toggle('wmi-has-value',root.hasAttribute('data-wmi-scoring')||Boolean(field.querySelector('input,select')?.value?.trim()));
     });
     const filters=root.querySelector('[data-registration-filters]');
     const registeredDatePicker=filters.querySelector('[data-premium-date-picker]');

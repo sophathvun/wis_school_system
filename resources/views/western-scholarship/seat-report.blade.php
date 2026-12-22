@@ -55,8 +55,9 @@
 @if($pdfExport)body{background:white}.report-page{margin:0;width:100%;min-height:0;page-break-after:auto}.page-number{display:none}
 @endif
 
+{!! file_get_contents(resource_path('css/pages/wmi-seat-stickers.css')) !!}
 </style></head><body>
-@if(!$pdfExport)<div class="report-toolbar"><button onclick="window.print()" type="button">Print</button><span>{{ $title }}</span></div>
+@if(!$pdfExport)<div class="report-toolbar"><button onclick="window.print()" type="button">Print</button><span>{{ $title }}</span>@if(!empty($reportNotice))<span>{{ $reportNotice }}</span>@endif</div>
 @endif
 
 @php
@@ -108,20 +109,30 @@
         @php
             $style=$styles[$cell['style']];
             $border=isset($style['border'])?(($cell['style']==='label'?'.6mm':'.25mm').' solid '.$style['border']):'0';
-            $alignment=(($cell['logo']??false) && $cell['style']==='body')?'left':$style['align'];
+            $alignment=$cell['align']??((($cell['logo']??false) && $cell['style']==='body')?'left':$style['align']);
             $contactClass=$contactTable && in_array($cell['style'],['cover-table-head','cover-table-body'],true)?($loop->index===1?' contact-left':' contact-right'):'';
             $headerRoom=($cell['role']??'')==='sticker-header-room';
             $cellWidth=($cell['role']??'')==='sticker-subtitle'?48:$cell['span'];
             $cellHeight=$headerRoom?12:$row['height'];
         @endphp
-        <td class="{{ $cell['style'].$contactClass }}" @if($headerRoom)rowspan="2"@endif @if(isset($cell['role'])) data-report-role="{{ $cell['role'] }}" @endif style="@if($cell['style']==='label')line-height:1;padding:.2mm .6mm .6mm;vertical-align:top;@endif width:{{ $cellWidth/60*100 }}%;height:{{ $cellHeight }}mm;text-align:{{ $alignment }};font-size:{{ $style['size'] }}pt;font-weight:{{ ($style['bold']??false)?'bold':'normal' }};color:{{ $style['color']??'#000' }};background:{{ $style['fill']??'#fff' }};border:{{ $border }};@if(isset($cell['padding_y']))padding-top:{{ $cell['padding_y'] }}mm;padding-bottom:{{ $cell['padding_y'] }}mm;@endif @if(isset($cell['offset_y']))padding-top:{{ max(0,$cell['offset_y']*2) }}mm;padding-bottom:{{ max(0,-$cell['offset_y']*2) }}mm;@endif">
+        <td class="{{ $cell['style'].$contactClass }}" @if($headerRoom)rowspan="2"@endif @if(isset($cell['role'])) data-report-role="{{ $cell['role'] }}" @endif style="@if(isset($cell['vertical_align']))vertical-align:{{ $cell['vertical_align'] }};@endif @if($cell['style']==='label')line-height:1;padding:.2mm .6mm .6mm;vertical-align:top;@endif width:{{ $cellWidth/60*100 }}%;height:{{ $cellHeight }}mm;text-align:{{ $alignment }};font-size:{{ $style['size'] }}pt;font-weight:{{ ($style['bold']??false)?'bold':'normal' }};color:{{ $style['color']??'#000' }};background:{{ $style['fill']??'#fff' }};border:{{ $border }};@if(isset($cell['padding_y']))padding-top:{{ $cell['padding_y'] }}mm;padding-bottom:{{ $cell['padding_y'] }}mm;@endif @if(isset($cell['offset_y']))padding-top:{{ max(0,$cell['offset_y']*2) }}mm;padding-bottom:{{ max(0,-$cell['offset_y']*2) }}mm;@endif">
             @if(isset($cell['sticker_title']))
                 <table class="sticker-heading"><tr>
                     <td class="sticker-logo" style="width:100%;height:{{ ($cell['logo_height']??14)-1 }}mm;padding:0;border:0;text-align:center;vertical-align:top">
+                        @if(!empty($cell['dual_logos']))
+                        <table class="sticker-dual-logos" style="width:100%;table-layout:fixed;border-collapse:collapse"><tr>
+                            <td class="sticker-western-logo" style="width:22%;height:11mm;padding:0;border:0;text-align:left;vertical-align:top">@if($logoSrc)<img src="{{ $pdfExport?$logoSrc:($logoUrl??$logoSrc) }}" style="width:{{ min(11,$cell['logo_width']) }}mm;max-height:11mm;margin:0" alt="Western Logo 2">@endif</td>
+                            <td class="sticker-title" style="width:56%;height:11mm;padding:0;border:0;text-align:center;vertical-align:middle;font-size:{{ $cell['lines'][0]['size'] }}pt;font-weight:bold;color:{{ $cell['lines'][0]['color']??'#203c65' }};line-height:1.1">{{ $cell['lines'][0]['text'] }}<div class="sticker-round-note" style="font-size:6pt;font-weight:normal;line-height:1.3;margin-top:1mm;color:#203c65">{{ $cell['sticker_note'] }}</div></td>
+                            <td class="sticker-wmi-logo" style="width:22%;height:11mm;padding:0;border:0;text-align:right;vertical-align:top">@if(!empty($secondaryLogoSrc))<img src="{{ $secondaryLogoSrc }}" style="display:inline-block;width:11mm;height:11mm;margin:0" alt="WMI Logo">@endif</td>
+                        </tr></table>
+                        @else
                         @if($logoSrc)<img src="{{ $pdfExport?$logoSrc:($logoUrl??$logoSrc) }}" style="width:{{ $cell['logo_width'] }}mm;max-height:{{ $cell['logo_height']??14 }}mm;margin:-.5mm auto -1mm" alt="{{ $logoLabel??'School Logo 1' }}">@endif
+                        @endif
                     </td>
-                </tr><tr><td class="sticker-title" style="height:auto;padding:0 0 1mm;border:0;text-align:center;font-size:{{ $cell['lines'][0]['size'] }}pt;font-weight:bold;line-height:1">{{ $cell['lines'][0]['text'] }}</td></tr>
+                </tr>@if(empty($cell['dual_logos']))<tr><td class="sticker-title" style="height:auto;padding:0 0 1mm;border:0;text-align:center;font-size:{{ $cell['lines'][0]['size'] }}pt;font-weight:bold;line-height:1;color:{{ $cell['lines'][0]['color']??'#000000' }}">{{ $cell['lines'][0]['text'] }}</td></tr>@endif
                 <tr><td style="height:auto;padding:0;border:0;text-align:center;line-height:1">
+            @elseif(!empty($cell['secondary_logo']) && !empty($secondaryLogoSrc))
+                <img src="{{ $secondaryLogoSrc }}" style="width:{{ $cell['logo_width'] }}mm;max-height:{{ max(6,$row['height']-2) }}mm" alt="WMI Logo">
             @elseif(($cell['logo']??false) && $logoSrc)
                 <img src="{{ $pdfExport?$logoSrc:($logoUrl??$logoSrc) }}" style="width:{{ $cell['logo_width'] }}mm;max-height:{{ max(6,$row['height']-2) }}mm;@if(isset($cell['logo_offset_y']))margin-top:{{ $cell['logo_offset_y'] }}mm;margin-bottom:-{{ $cell['logo_offset_y'] }}mm;@endif" alt="Western International School">
             @endif
@@ -159,7 +170,7 @@
 @endif
 
 </section>
-@empty<div class="report-page empty">No confirmed candidates available.</div>@endforelse
+@empty<div class="report-page empty">{{ $emptyMessage??'No confirmed candidates available.' }}</div>@endforelse
 @if(!$pdfExport && in_array($document,['candidates','attendance'],true) && count($pages))
 <script>
 window.addEventListener('load',async()=>{

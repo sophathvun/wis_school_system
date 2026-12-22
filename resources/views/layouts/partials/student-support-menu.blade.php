@@ -25,8 +25,8 @@
             @foreach($supportMenuSections as $supportSection=>[$supportLabel,$supportIcon])
             <a class="dropdown-item {{ $supportMenuActive&&$supportMenuCurrent===$supportSection?'active':'' }}" href="{{ route('student-discipline.index',['section'=>$supportSection,'campus_id'=>$supportMenuCampus]) }}" @if($supportMenuActive&&$supportMenuCurrent===$supportSection) aria-current="page" @endif><i class="ti {{ $supportIcon }} me-2" aria-hidden="true"></i>{{ $supportLabel }}</a>
             @endforeach
-            <a class="dropdown-item {{ $supportHelpActive&&request()->routeIs('help.show')?'active':'' }}" href="{{ route('help.show','discipline-guide') }}"><i class="ti ti-book me-2" aria-hidden="true"></i>Help Guide</a>
-            <a class="dropdown-item {{ $supportHelpActive&&request()->routeIs('help.index')?'active':'' }}" href="{{ route('help.index',['category'=>'student-support']) }}"><i class="ti ti-lifebuoy me-2" aria-hidden="true"></i>Help Center</a>
+            <a class="dropdown-item {{ $supportHelpActive&&request()->routeIs('help.show')?'active':'' }}" href="{{ route('help.show','discipline-guide') }}" @if($supportHelpActive&&request()->routeIs('help.show')) aria-current="page" @endif><i class="ti ti-book me-2" aria-hidden="true"></i>Help Guide</a>
+            <a class="dropdown-item {{ $supportHelpActive&&request()->routeIs('help.index')?'active':'' }}" href="{{ route('help.index',['category'=>'student-support']) }}" @if($supportHelpActive&&request()->routeIs('help.index')) aria-current="page" @endif><i class="ti ti-lifebuoy me-2" aria-hidden="true"></i>Help Center</a>
         </div></div>
     </div>
 </li>

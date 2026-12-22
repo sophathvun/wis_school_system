@@ -469,7 +469,8 @@ it('places student support sections in permission-scoped sidebar submenus',funct
     $route=app('router')->getRoutes()->match($request);$request->setRouteResolver(fn()=>$route);
     $menu=view('layouts.partials.student-support-menu')->render();
     foreach(SupportAccess::SECTIONS as [$label])expect($menu)->toContain(e($label));
-    expect(substr_count($menu,'class="dropdown-item'))->toBe(9);
+    expect(substr_count($menu,'class="dropdown-item'))->toBe(count(SupportAccess::SECTIONS)+2);
+    expect($menu)->toContain('Help Guide','Help Center',route('help.show','discipline-guide'),route('help.index',['category'=>'student-support']));
     $dom=new DOMDocument;@$dom->loadHTML($menu);$xpath=new DOMXPath($dom);
     expect($xpath->query('//a[@aria-current="page"]')->length)->toBe(1)
         ->and(trim($xpath->query('//a[@aria-current="page"]')->item(0)->textContent))->toBe('Calendar');

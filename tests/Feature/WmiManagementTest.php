@@ -12,7 +12,11 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_18_000004_create_wmi_schools.php'))->up();
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
     (require database_path('migrations/2026_11_18_000006_create_wmi_registrations.php'))->up();
+    (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
     \Illuminate\Support\Facades\Schema::create('access_permissions',function(\Illuminate\Database\Schema\Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
+    (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
+    (require database_path('migrations/2026_12_22_000003_add_wmi_award_sort_order.php'))->up();
+    (require database_path('migrations/2026_12_22_000004_link_wmi_scoring_awards.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
 });
@@ -39,7 +43,8 @@ it('renders all preliminary sections in two columns with the selected tab highli
         $html=$view->render();
         expect($view->getData()['tab'])->toBe($key)
             ->and($html)->toContain('wmi-navigation','wmi-content','aria-current="page"','data-wmi-toggle');
-        foreach(['Pre Registration','List of Candidates','Exam Card','Scoring','Result','Certificates'] as $label)expect($html)->toContain($label);
+        foreach(['Pre Registration','List of Candidates','Scoring','Result','Certificates'] as $label)expect($html)->toContain($label);
+        expect($html)->not->toContain('tab=exam-card');
     }
 });
 
@@ -53,7 +58,7 @@ it('renders settings navigation and the final round landing page',function () {
 });
 
 it('rejects unknown sections and tabs',function () {
-    foreach([['invalid',[]],['settings',['tab'=>'bad-tab']],['preliminary-round',['tab'=>['bad']]]] as [$section,$query]){
+    foreach([['invalid',[]],['settings',['tab'=>'bad-tab']],['preliminary-round',['tab'=>['bad']]],['preliminary-round',['tab'=>'exam-card']]] as [$section,$query]){
         expect(fn()=>(new WmiManagementController)->section(Request::create('/wmi-management/'.$section,'GET',$query),$section))
             ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
     }

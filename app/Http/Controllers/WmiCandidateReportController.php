@@ -19,7 +19,7 @@ class WmiCandidateReportController
         abort_if((clone $query)->count() > 5000, 422, 'Select a WMI year or exam center to export up to 5,000 candidates.');
         $report = app(WmiCandidateReport::class);
         $data = $report->data($query->get(), $request->string('report')->toString());
-        if ($format === 'print') return response()->view('wmi.candidate-report-print', $data);
+        if ($format === 'print') return response()->view(in_array($data['type'],['seat-labels','room-plan'],true)?'western-scholarship.seat-report':'wmi.candidate-report-print', $data);
         $filename = 'WMI-'.($data['pages'][0]['year'] ?? 'Candidates').'-'.$data['type'];
         $bytes = $format === 'pdf' ? $report->pdf($data) : app(\App\Support\WmiCandidateWorkbook::class)->xlsx($data);
         return response($bytes, 200, [

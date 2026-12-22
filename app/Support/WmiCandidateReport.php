@@ -14,10 +14,13 @@ class WmiCandidateReport
         'envelope' => 'Cover Exam Envelop',
         'room-label' => 'Exam Room Label',
         'exam-card' => 'Exam Card',
+        'seat-labels' => 'Seat Plan (Sticker)',
+        'room-plan' => 'Seat Plan',
     ];
 
     public function data(Collection $records, string $type): array
     {
+        if(in_array($type,['seat-labels','room-plan'],true))return app(WmiSeatReports::class)->data($records,$type);
         if($type==='exam-card')return app(WmiExamCards::class)->data($records);
         $pages = [];
         $groups = $records->groupBy(fn ($r) => $r->wmi_year_id.':'.$r->wmi_exam_center_id.':'.($r->room_no ?? 'unassigned'))
@@ -61,6 +64,7 @@ class WmiCandidateReport
 
     public function pdf(array $data): string
     {
+        if(in_array($data['type'],['seat-labels','room-plan'],true))return app(ScholarshipSeatReports::class)->pdf($data);
         $temp = storage_path('app/private/wmi-report-pdf');
         if (!is_dir($temp)) mkdir($temp, 0755, true);
         $pdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => $data['orientation'] === 'portrait' ? 'A4' : 'A4-L',

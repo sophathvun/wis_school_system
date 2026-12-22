@@ -11,7 +11,6 @@ class WmiManagementController
             'pre-registration'=>['Pre Registration','ti-user-plus','Prepare student registrations for the preliminary round.'],
             'online-applications'=>['Online Applications','ti-world','Review online registrations, verify payment and confirm candidates.'],
             'candidates'=>['List of Candidates','ti-users','Review the candidates registered for the preliminary round.'],
-            'exam-card'=>['Exam Card','ti-id-badge','Prepare candidate examination cards.'],
             'scoring'=>['Scoring','ti-pencil-check','Manage preliminary examination scores.'],
             'result'=>['Result','ti-chart-bar','Review preliminary round results.'],
             'certificates'=>['Certificates','ti-certificate','Prepare certificates for the preliminary round.'],
@@ -24,6 +23,7 @@ class WmiManagementController
             'room-seats'=>['Assign Rooms & Seats','ti-armchair','Allocate rooms and seats to registered candidates.'],
             'date-time'=>['Assign Date/Time','ti-clock','Plan examination dates and times.'],
             'online-registration'=>['Online Registration','ti-qrcode','Publish the public registration link and QR code.'],
+            'assign-award'=>['Assign Award','ti-medal','Manage award names, discounts and availability.'],
             'awarding-ceremony'=>['Awarding Ceremony','ti-award','Plan the WMI awarding ceremony.'],
         ]],
         'import-export'=>['label'=>'Import/Export Data','icon'=>'ti-file-import','tabs'=>[]],
@@ -46,6 +46,13 @@ class WmiManagementController
         $config['tabs']=array_filter($config['tabs'],fn($key)=>\App\Support\WmiPermissions::current($section.'.'.$key),ARRAY_FILTER_USE_KEY);
         $tab=$requested??array_key_first($config['tabs']);
         abort_if(($hadTabs&&$tab===null)||($tab!==null&&!isset($config['tabs'][$tab])),403);
+        $scoringData=$section==='preliminary-round'&&$tab==='scoring'?app(WmiScoringController::class)->pageData($request):[];
+        $awards=null;
+        if($section==='settings'&&$tab==='assign-award'){
+            $request->validate(['per_page'=>'nullable|in:all,15,50,75,100']);
+            $size=(string)$request->input('per_page','15');$query=\App\Models\WmiAward::orderBy('sort_order')->orderBy('name')->orderBy('id');
+            $awards=$query->paginate($size==='all'?max(1,(clone $query)->count()):(int)$size)->withQueryString();
+        }
         $years=null; $linkedYearIds=[];
         if ($section==='settings' && $tab==='academic-year') {
             $years=\App\Models\WmiYear::orderByDesc('year')->paginate(25)->withQueryString();
@@ -90,7 +97,8 @@ class WmiManagementController
         if($section==='import-export'||($section==='settings'&&$tab==='room-seats')){
             $registrationData=['registrationYears'=>\App\Models\WmiYear::orderByDesc('year')->get(),'registrationCenters'=>\App\Models\WmiExamCenter::orderBy('name')->get()];
         }
-        return view('wmi-management',array_merge($registrationData,[
+        return view('wmi-management',array_merge($registrationData,$scoringData,[
+            'awards'=>$awards,
             'schools'=>$schools,'schoolProvinces'=>$schoolProvinces,'assignedSchoolProvinces'=>$assignedSchoolProvinces,'linkedSchoolIds'=>$linkedSchoolIds,
             'examCenters'=>$examCenters,'centerYears'=>$centerYears,'linkedCenterIds'=>$linkedCenterIds,
             'years'=>$years,'linkedYearIds'=>$linkedYearIds,

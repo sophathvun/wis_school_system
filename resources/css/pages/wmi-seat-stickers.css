@@ -1,0 +1,6 @@
+.sticker-heading .sticker-dual-logos{width:100%;table-layout:fixed;border-collapse:collapse}
+.sticker-heading .sticker-dual-logos td{height:11mm;padding:0;border:0;vertical-align:top}
+.sticker-heading .sticker-dual-logos .sticker-western-logo{text-align:left}
+.sticker-heading .sticker-dual-logos .sticker-wmi-logo{text-align:right}
+.sticker-dual-logos .sticker-western-logo img{display:block;width:11mm;max-height:11mm;margin:0 auto 0 0}
+.sticker-dual-logos .sticker-wmi-logo img{display:block;width:11mm;height:11mm;margin:0 0 0 auto}

@@ -713,6 +713,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::post('/wmi-management/students/import', [\App\Http\Controllers\WmiStudentCsvController::class,'import'])->name('wmi-management.students.import');
     Route::get('/wmi-management/registrations/enrollments', [\App\Http\Controllers\WmiRegistrationController::class,'enrollments'])->name('wmi-management.registrations.enrollments');
     Route::get('/wmi-management/registrations/export', [\App\Http\Controllers\WmiRegistrationController::class,'export'])->name('wmi-management.registrations.export');
+    Route::put('/wmi-management/scoring/{registration}',[\App\Http\Controllers\WmiScoringController::class,'update'])->whereNumber('registration')->name('wmi-management.scoring.update');
     Route::get('/wmi-management/candidate-reports/{format}', [\App\Http\Controllers\WmiCandidateReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.candidate-reports');
     Route::get('/wmi-management/registration-reports/{format}', [\App\Http\Controllers\WmiRegistrationReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.registration-reports');
     Route::put('/wmi-management/date-time/{year}', [\App\Http\Controllers\WmiDateTimeController::class,'update'])->whereNumber('year')->name('wmi-management.date-time.update');
@@ -728,6 +729,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::post('/wmi-management/exam-centers', [\App\Http\Controllers\WmiExamCenterController::class,'store'])->name('wmi-management.centers.store');
     Route::put('/wmi-management/exam-centers/{center}', [\App\Http\Controllers\WmiExamCenterController::class,'update'])->whereNumber('center')->name('wmi-management.centers.update');
     Route::delete('/wmi-management/exam-centers/{center}', [\App\Http\Controllers\WmiExamCenterController::class,'destroy'])->whereNumber('center')->name('wmi-management.centers.destroy');
+    Route::post('/wmi-management/awards', [\App\Http\Controllers\WmiAwardController::class,'store'])->name('wmi-management.awards.store');
+    Route::put('/wmi-management/awards/{award}', [\App\Http\Controllers\WmiAwardController::class,'update'])->whereNumber('award')->name('wmi-management.awards.update');
+    Route::patch('/wmi-management/awards/{award}/status', [\App\Http\Controllers\WmiAwardController::class,'status'])->whereNumber('award')->name('wmi-management.awards.status');
+    Route::delete('/wmi-management/awards/{award}', [\App\Http\Controllers\WmiAwardController::class,'destroy'])->whereNumber('award')->name('wmi-management.awards.destroy');
     Route::post('/wmi-management/years', [\App\Http\Controllers\WmiYearController::class,'store'])->name('wmi-management.years.store');
     Route::put('/wmi-management/years/{year}', [\App\Http\Controllers\WmiYearController::class,'update'])->whereNumber('year')->name('wmi-management.years.update');
     Route::delete('/wmi-management/years/{year}', [\App\Http\Controllers\WmiYearController::class,'destroy'])->whereNumber('year')->name('wmi-management.years.destroy');

@@ -78,7 +78,7 @@ it('documents every Academic Reports tab with a matching direct link',function()
     $user=User::find(1);$this->actingAs($user);
     $before=DB::table('access_permissions')->count();
     $articles=collect(app(HelpCenter::class)->articles($user))->where('category','academic-reports');
-    expect($articles)->toHaveCount(16);
+    expect($articles)->toHaveCount(count(\App\Support\AcademicReportPermissions::REPORTS)+1);
     $this->get('/help?category=academic-reports')->assertOk()->assertSee('Find the right Academic Report')->assertSee('Use G12 Certificate (WIS)');
     foreach(\App\Support\AcademicReportPermissions::REPORTS as $type=>$report){
         $article=$articles['reports-'.$type];
@@ -247,4 +247,34 @@ it('covers every Student submenu and restricts its guides to workspace permissio
     $this->get('/help/students-skipping')->assertOk();
     $this->get('/help/students-placement')->assertNotFound();
     $this->get('/help/students-data-transfer')->assertNotFound();
+});
+
+it('provides searchable Discipline and Counselling guides with direct page links in WIS and GEP',function(){
+    $this->actingAs(User::find(1));
+    $articles=collect(app(HelpCenter::class)->articles(User::find(1)))->where('category','student-support');
+    expect($articles)->toHaveCount(10);
+    $this->get('/help?category=student-support')->assertOk()->assertSee('Discipline &amp; Counselling Help Guide',false)->assertSee('Configure Settings &amp; Availability',false);
+    foreach($articles as $article){
+        $this->get('/help/'.$article['slug'])->assertOk()->assertSee(route('student-discipline.index',$article['route_params']),false);
+        expect($article['route_prefix'])->toBe('')->and($article['body'])->not->toBeEmpty();
+    }
+    $this->get('/help?q=co-hosts&category=student-support')->assertOk()->assertSee('Book and manage appointments')->assertDontSee('Manage Discipline Cases');
+    $this->withSession(['selected_program'=>'gep'])->get('/help?category=student-support')->assertOk()->assertSee('GEP Help Center')->assertSee('Discipline &amp; Counselling Help Guide',false);
+    $this->get('/help/discipline-guide')->assertOk()->assertSee('active academic year')->assertSee('All campuses');
+});
+
+it('restricts student support help articles by module and section permissions',function(){
+    foreach(\App\Support\StudentSupportPermissions::ACTIONS as $action=>$name)\App\Models\Permission::firstOrCreate(['code'=>'student-discipline.'.$action],['module'=>'student-discipline','action'=>$action,'name'=>$name]);
+    $user=User::find(2);$this->actingAs($user);
+    $this->get('/help/discipline-guide')->assertNotFound();
+    $this->get('/help/discipline-cases')->assertNotFound();
+    $grant=function($action){DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>DB::table('access_permissions')->where('code','student-discipline.'.$action)->value('id'),'allowed'=>true]);};
+    $grant('view');
+    $this->get('/help/discipline-guide')->assertOk();
+    $this->get('/help/discipline-settings')->assertOk();
+    $this->get('/help/discipline-cases')->assertNotFound();
+    $grant('discipline');
+    $this->get('/help/discipline-cases')->assertOk();
+    $this->get('/help/discipline-counselling')->assertNotFound();
+    $this->get('/help/discipline-reports')->assertNotFound();
 });

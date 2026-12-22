@@ -17,7 +17,9 @@
     </aside>
     @endif
     <div class="wmi-content">
-        @if($section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true))
+        @if($section==='preliminary-round' && $tab==='scoring')
+            @include('wmi._scoring')
+        @elseif($section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true))
             @include('wmi._registrations')
         @elseif($section==='settings' && $tab==='online-registration')
             @include('wmi._online-settings')
@@ -27,6 +29,8 @@
             @include('wmi._years')
         @elseif($section==='settings' && $tab==='exam-centers')
             @include('wmi._exam-centers')
+        @elseif($section==='settings' && $tab==='assign-award')
+            @include('wmi._awards')
         @elseif($section==='settings' && $tab==='schools')
             @include('wmi._schools')
         @elseif($section==='settings' && $tab==='room-seats')

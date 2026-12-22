@@ -220,6 +220,7 @@ class HelpCenter
             'attendance-list'=>'Prepare monthly class attendance sheets for printing and export.',
             'student-statistics'=>'Compare student totals and new students by campus and grade.',
             'student-statistics-detail'=>'Review monthly class, session, gender, and withdrawal statistics.',
+            'statistics-list-reports'=>'Export campus or Central statistics, transfer/drop records, and student lists for the selected period.',
             'withdrawn-students'=>'Filter withdrawal records by academic year, campus, and approval status.',
             'student-id-books-moeys'=>'Prepare MoEYS student ID books, covers, and saved list codes.',
             'moeys-sikkhakarik-book'=>'Prepare primary or secondary transcript covers and content.',

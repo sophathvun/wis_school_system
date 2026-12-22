@@ -11,6 +11,7 @@ class ScholarshipSeatWorkbook
     private const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     private const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private array $images=[];
+    private ?array $secondaryLogo=null;
 
     private function xml(mixed $text): string {return htmlspecialchars((string)$text,ENT_XML1|ENT_QUOTES,'UTF-8');}
     private function col(int $index): string
@@ -20,7 +21,9 @@ class ScholarshipSeatWorkbook
     {
         $entries=[];$sheets='';$areas='';$relationships=[];$hasDrawing=false;
         $styles=ScholarshipSeatReports::styles()+match($data['document']){'score-list'=>ScholarshipScoreReports::styles(),'result-list'=>ScholarshipResultReports::styles(),default=>[]};$styleIds=array_flip(array_keys($styles));
+        if(!empty($data['secondaryLogoSrc'])){$styles['wmi-label']=$styles['label']+['vertical'=>'top'];$styleIds=array_flip(array_keys($styles));}
         $logo=$data['logoSrc']?$this->logo($data['logoSrc']):null;
+        $this->secondaryLogo=!empty($data['secondaryLogoSrc'])?$this->logo($data['secondaryLogoSrc']):null;
         $types='<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>';
         foreach($this->worksheets($data) as $index=>$worksheet){
             $number=$index+1;
@@ -39,8 +42,13 @@ class ScholarshipSeatWorkbook
         $entries['xl/styles.xml']=$this->styles($styles);
         foreach(['workbook'=>'sheet.main','styles'=>'styles'] as $part=>$type)$types.='<Override PartName="/xl/'.$part.'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'.$type.'+xml"/>';
         if($hasDrawing){
-            $entries['xl/media/logo.'.$logo['ext']]=$logo['bytes'];
-            $types.='<Default Extension="'.$logo['ext'].'" ContentType="'.$logo['mime'].'"/>';
+            $extensions=[];
+            foreach(['logo'=>$logo,'secondary-logo'=>$this->secondaryLogo] as $name=>$asset){
+                if(!$asset)continue;
+                $entries['xl/media/'.$name.'.'.$asset['ext']]=$asset['bytes'];
+                if(!isset($extensions[$asset['ext']]))$types.='<Default Extension="'.$asset['ext'].'" ContentType="'.$asset['mime'].'"/>';
+                $extensions[$asset['ext']]=true;
+            }
         }
         $entries['[Content_Types].xml']=$types.'</Types>';
         $path=tempnam(sys_get_temp_dir(),'scholarship-seat-');if($path===false)throw new RuntimeException('Unable to prepare the Excel report.');
@@ -55,7 +63,7 @@ class ScholarshipSeatWorkbook
     private function worksheets(array $data): array
     {
         if($data['document']==='result-list')return collect($data['pages'])->groupBy('grade')->map(fn($pages,$grade)=>['name'=>'Grade '.$grade,'pages'=>$pages->values()->all()])->values()->all();
-        if(!in_array($data['document'],['attendance','score-list'],true)||!$data['pages'])return [['name'=>'Scholarship Report','pages'=>$data['pages']]];
+        if(!in_array($data['document'],['attendance','score-list'],true)||!$data['pages'])return [['name'=>$data['worksheet_name']??'Scholarship Report','pages'=>$data['pages']]];
         $groups=[];$roomCounts=[];
         foreach($data['pages'] as $page){
             $key=json_encode([$page['center_id']??$page['center'],$page['room']],JSON_THROW_ON_ERROR);
@@ -90,7 +98,8 @@ class ScholarshipSeatWorkbook
                 $rowNumber++;$column=0;
                 $sheet.='<row r="'.$rowNumber.'" ht="'.round($row['height']*72/25.4,2).'" customHeight="1">';
                 foreach($row['cells'] as $cell){
-                    $style=$styles[$cell['style']];$id=$styleIds[$cell['style']];$start=$column;
+                    $styleKey=!empty($cell['dual_logos'])?'wmi-label':$cell['style'];
+                    $style=$styles[$styleKey];$id=$styleIds[$styleKey];$start=$column;
                     if(!($cell['covered']??false)&&($cell['span']>1||($cell['rowspan']??1)>1))$merges[]=$this->col($start).$rowNumber.':'.$this->col($start+$cell['span']-1).($rowNumber+($cell['rowspan']??1)-1);
                     for($i=0;$i<$cell['span'];$i++,$column++){
                         $cellStyle=$id;
@@ -108,7 +117,13 @@ class ScholarshipSeatWorkbook
                         }
                         $sheet.='<c r="'.$this->col($column).$rowNumber.'" s="'.$cellStyle.'"';
                         if($i>0){$sheet.='/>';continue;}
-                        $lines=$cell['lines'];$single=count($lines)===1?$lines[0]['text']:null;
+                        $lines=$cell['lines'];
+                        if(!empty($cell['dual_logos'])){
+                            if(($cell['lines'][2]['space_after']??0)>1)array_splice($lines,3,0,[['text'=>'','size'=>round($cell['lines'][2]['space_after']*72/25.4,2)]]);
+                            array_splice($lines,1,0,[['text'=>$cell['sticker_note'],'size'=>6,'color'=>'#203c65'],['text'=>'','size'=>8]]);
+                            array_unshift($lines,['text'=>'','size'=>3]);
+                        }
+                        $single=count($lines)===1?$lines[0]['text']:null;
                         if(is_int($single)||is_float($single)){$sheet.='><v>'.$single.'</v></c>';continue;}
                         $sheet.=' t="inlineStr"><is>';
                         if(!$lines)$sheet.='<t></t>';
@@ -121,13 +136,20 @@ class ScholarshipSeatWorkbook
                         }
                         $sheet.='</is></c>';
                     }
+                    if(!empty($cell['dual_logos'])){
+                        if($logo)$this->images[]=['row'=>$rowNumber-1,'column'=>$start,'max_width'=>11,'max_height'=>11,'offset_y'=>0];
+                        if($this->secondaryLogo)$this->images[]=['row'=>$rowNumber-1,'column'=>$start+16,'max_width'=>11,'max_height'=>11,'offset_y'=>0,'source'=>'secondary'];
+                    }elseif(!empty($cell['secondary_logo']) && $this->secondaryLogo){
+                        $this->images[]=['row'=>$rowNumber-1,'column'=>$start+3,'max_width'=>$cell['logo_width'],'max_height'=>$row['height']-2,'offset_y'=>0,'source'=>'secondary'];
+                    }else{
                     if(($cell['logo']??false)&&$data['logoSrc'])$this->images[]=['row'=>$rowNumber-1,'column'=>$start,'max_width'=>$cell['logo_width'],'max_height'=>$row['height']-2,'offset_y'=>$cell['logo_offset_y']??0];
+                    }
                 }
                 $sheet.='</row>';
             }
         }
-        if(!$rowNumber){$rowNumber=1;$sheet='<row r="1"><c r="A1" t="inlineStr"><is><t>No confirmed candidates available.</t></is></c></row>';}
-        $entries=[];$drawing=(bool)($logo&&$this->images);
+        if(!$rowNumber){$rowNumber=1;$sheet='<row r="1"><c r="A1" t="inlineStr"><is><t>'.$this->xml($data['emptyMessage']??'No confirmed candidates available.').'</t></is></c></row>';}
+        $entries=[];$drawing=(bool)($this->images&&($logo||$this->secondaryLogo));
         $mergeXml=implode('',array_map(fn($ref)=>'<mergeCell ref="'.$ref.'"/>',$merges));
         $breakXml=$breaks?'<rowBreaks count="'.count($breaks).'" manualBreakCount="'.count($breaks).'">'.implode('',array_map(fn($row)=>'<brk id="'.$row.'" min="0" max="16383" man="1"/>',$breaks)).'</rowBreaks>':'';
         $footer=in_array($data['document'],['room-plan','score-list','result-list'],true)?'':'<headerFooter><oddFooter>&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>';
@@ -135,12 +157,17 @@ class ScholarshipSeatWorkbook
         $entries['xl/worksheets/sheet'.$number.'.xml']='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="'.self::NS.'" xmlns:r="'.self::REL.'"><sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><dimension ref="A1:BH'.$rowNumber.'"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="60" width="'.$columnWidth.'" customWidth="1"/></cols><sheetData>'.$sheet.'</sheetData>'.($merges?'<mergeCells count="'.count($merges).'">'.$mergeXml.'</mergeCells>':'').'<printOptions horizontalCentered="1"/><pageMargins left="0.315" right="0.315" top="0.315" bottom="0.315" header="0.1" footer="0.1"/><pageSetup paperSize="9" orientation="'.$orientation.'" scale="95"/>'.$footer.$breakXml.($drawing?'<drawing r:id="rId1"/>':'').'</worksheet>';
         if($drawing){
             $entries['xl/worksheets/_rels/sheet'.$number.'.xml.rels']=$this->rels([['rId1','drawing','../drawings/drawing'.$number.'.xml']]);
-            $entries['xl/drawings/_rels/drawing'.$number.'.xml.rels']=$this->rels([['rId1','image','../media/logo.'.$logo['ext']]]);
+            $imageRelationships=[];
+            if($logo)$imageRelationships[]=['rId1','image','../media/logo.'.$logo['ext']];
+            if($this->secondaryLogo)$imageRelationships[]=['rId2','image','../media/secondary-logo.'.$this->secondaryLogo['ext']];
+            $entries['xl/drawings/_rels/drawing'.$number.'.xml.rels']=$this->rels($imageRelationships);
             $xml='';
             foreach($this->images as $i=>$image){
-                $scale=min($image['max_width']/$logo['width'],$image['max_height']/$logo['height']);
-                $width=(int)round($logo['width']*$scale*36000);$height=(int)round($logo['height']*$scale*36000);
-                $xml.='<xdr:oneCellAnchor><xdr:from><xdr:col>'.$image['column'].'</xdr:col><xdr:colOff>36000</xdr:colOff><xdr:row>'.$image['row'].'</xdr:row><xdr:rowOff>'.((1+$image['offset_y'])*36000).'</xdr:rowOff></xdr:from><xdr:ext cx="'.$width.'" cy="'.$height.'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'.($i+1).'" name="'.$this->xml($data['logoLabel']??'School Logo 1').'"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'.$width.'" cy="'.$height.'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+                $secondary=($image['source']??null)==='secondary';$asset=$secondary?$this->secondaryLogo:$logo;
+                $relationship=$secondary?'rId2':'rId1';
+                $scale=min($image['max_width']/$asset['width'],$image['max_height']/$asset['height']);
+                $width=(int)round($asset['width']*$scale*36000);$height=(int)round($asset['height']*$scale*36000);
+                $xml.='<xdr:oneCellAnchor><xdr:from><xdr:col>'.$image['column'].'</xdr:col><xdr:colOff>36000</xdr:colOff><xdr:row>'.$image['row'].'</xdr:row><xdr:rowOff>'.((1+$image['offset_y'])*36000).'</xdr:rowOff></xdr:from><xdr:ext cx="'.$width.'" cy="'.$height.'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'.($i+1).'" name="'.$this->xml($secondary?'WMI Logo':($data['logoLabel']??'School Logo 1')).'"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="'.$relationship.'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'.$width.'" cy="'.$height.'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
             }
             $entries['xl/drawings/drawing'.$number.'.xml']='<?xml version="1.0"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="'.self::REL.'">'.$xml.'</xdr:wsDr>';
         }
@@ -186,7 +213,7 @@ class ScholarshipSeatWorkbook
                 if(!isset($numberFormats[$style['number_format']]))$numberFormats[$style['number_format']]=164+count($numberFormats);
                 $numberFormat=$numberFormats[$style['number_format']];
             }
-            $xfs.='<xf numFmtId="'.$numberFormat.'" fontId="'.$index.'" fillId="'.$fill.'" borderId="'.$border.'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'.$style['align'].'" vertical="center" wrapText="1"/></xf>';
+            $xfs.='<xf numFmtId="'.$numberFormat.'" fontId="'.$index.'" fillId="'.$fill.'" borderId="'.$border.'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'.$style['align'].'" vertical="'.($style['vertical']??'center').'" wrapText="1"/></xf>';
         }
         $formats='';foreach($numberFormats as $code=>$id)$formats.='<numFmt numFmtId="'.$id.'" formatCode="'.$this->xml($code).'"/>';
         return '<?xml version="1.0"?><styleSheet xmlns="'.self::NS.'">'.($formats?'<numFmts count="'.count($numberFormats).'">'.$formats.'</numFmts>':'').'<fonts count="'.count($styles).'">'.$fonts.'</fonts><fills count="'.$fillId.'">'.$fills.'</fills><borders count="'.$borderId.'">'.$borders.'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'.count($styles).'">'.$xfs.'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';

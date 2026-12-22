@@ -19,8 +19,6 @@ class ScholarshipSeatReports
         abort_unless(isset(self::DOCUMENTS[$document]),404);
         $logoNumber=1;
         $logo=app(ScholarshipExport::class)->reportLogo($logoNumber);
-        $stickerLogoWidth=$logo && $document==='seat-labels'?$this->stickerLogoWidth($logo):40;
-        $stickerTitleSize=$document==='seat-labels'?$this->stickerTitleSize($exam->examinationTitle()):12;
         $exam->loadMissing('academicYear','subjects');
         $candidates->each->loadMissing('student');
         $signatures=ScholarshipSeatPrintSetting::whereIn('exam_center_id',$exam->centers()->select('id'))->get()->keyBy('exam_center_id');
@@ -123,69 +121,124 @@ class ScholarshipSeatReports
                         $pages[]=$meta+['subject'=>$subject->name,'session'=>$subjectIndex+1,'rows'=>$rows];
                     }
                 }
-            }elseif($document==='seat-labels'){
-                foreach(array_chunk($students,18) as $chunk){
-                    $rows=$this->heading($exam,$document,$meta,false,true);
-                    $rows[]=$this->row(3,[$this->cell(60,'')]);
-                    foreach(array_chunk($chunk,3) as $line){
-                        $cells=[];
-                        foreach($line as $student){
-                            $seat=$this->line('Seat No. '.$student['seat'],26);
-                            $seat['role']='sticker-seat';
-                            $seat['runs']=[$this->line('Seat No. ',6),$this->line($student['seat'],26,true,'#ed1c24')];
-                            $cell=$this->cell(20,[
-                                $this->line($exam->examinationTitle(),$stickerTitleSize,true),$seat,
-                                $this->line($student['name'],$this->stickerTextSize($student['name'],10.5),true)+['space_after'=>1],
-                                $this->line('Grade: '.$student['grade_number'].'   ·   Room: '.$meta['room'],8),
-                            ],'label');
-                            $cell['logo']=true;$cell['logo_width']=$stickerLogoWidth;$cell['logo_height']=14;$cell['sticker_title']=true;$cells[]=$cell;
-                        }
-                        while(count($cells)<3)$cells[]=$this->cell(20,'');
-                        $rows[]=$this->row(40,$cells);
-                        $rows[]=$this->row(1.5,[$this->cell(60,'')]);
-                    }
-                    $pages[]=$meta+['rows'=>$rows];
-                }
-            }else{
-                foreach(array_chunk($students,25) as $index=>$chunk){
-                    $rows=$this->heading($exam,$document,$meta,false);
-                    $planStart=count($rows);
-                    $planSuffix='   |   Grade: '.$meta['grade'].(count($students)>25?'   |   Part '.($index+1):'');
-                    $planTitle=$this->line('Room: '.$meta['room'].$planSuffix,12,true,'#203c65');
-                    $planTitle['runs']=[
-                        $this->line('Room: ',12,true,'#203c65'),
-                        $this->line($meta['room'],20,true,'#ed1c24'),
-                        $this->line($planSuffix,12,true,'#203c65'),
-                    ];
-                    $rows[]=$this->row(10,[$this->cell(60,[$planTitle],'room')]);
-                    $board=$this->cell(60,'Whiteboard','classroom-symbol')+['role'=>'classroom-whiteboard','illustration'=>'whiteboard','illustration_width'=>130,'illustration_height'=>10];
-                    $rows[]=$this->row(16,[$board]);
-                    $rows[]=$this->row(20,[$this->cell(60,'')]);
-                    // Alternate down and up without changing saved seat numbers.
-                    for($r=0;$r<5;$r++){
-                        $cells=[$this->cell(1,'')];
-                        for($c=0;$c<5;$c++){
-                            $student=$chunk[$c*5+($c%2===0?$r:4-$r)]??null;
-                            $cells[]=$this->cell(10,$student?[
-                                $this->line($student['seat'],22,true,'#ed1c24')+['space_after'=>1.5],
-                                $this->line($student['name'],$this->stickerTextSize($student['name'],8.5,30),true)+['space_after'=>1.5],
-                                $this->line('Grade: '.$student['grade_number'],8),
-                            ]:[],$student?'desk':'empty-desk');
-                            if($c<4)$cells[]=$this->cell(2,'');
-                        }
-                        $cells[]=$this->cell(1,'');
-                        $rows[]=$this->row(27,$cells);
-                        if($r<4)$rows[]=$this->row(3,[$this->cell(60,'')]);
-                    }
-                    $rows[]=$this->row(4,[$this->cell(60,'')]);
-                    foreach($rows as $rowIndex=>&$row)if($rowIndex>=$planStart)$row['area']='classroom';unset($row);
-                    $pages[]=$meta+['rows'=>$rows];
-                }
+            }elseif(in_array($document,['seat-labels','room-plan'],true)){
+                $pages=[...$pages,...$this->seatPages($meta+['title'=>$exam->examinationTitle(),'academic_year'=>$exam->academicYear?->academic_year,'heading_date'=>$exam->exam_date->format('F j, Y')],$students,$document,$logo)];
             }
         }
         $logoPath=$logo?\App\Models\BrandingSetting::current()->getAttribute('report_logo_'.$logoNumber.'_path'):null;
         return ['title'=>self::DOCUMENTS[$document],'document'=>$document,'pages'=>$pages,'logoSrc'=>$logo,
             'logoLabel'=>'School Logo '.$logoNumber,'logoUrl'=>$logoPath?asset('storage/'.ltrim($logoPath,'/\\')):null,'pdfExport'=>false];
+    }
+
+    /** Shared A4 stickers and classroom layouts; callers supply saved seats and report metadata. */
+    public function seatPages(array $meta,array $students,string $document,?string $logo): array
+    {
+        abort_unless(in_array($document,['seat-labels','room-plan'],true),404);
+        $pages=[];
+        $stickerLogoWidth=$logo?$this->stickerLogoWidth($logo):40;
+        $stickerTitleSize=$this->stickerTitleSize($meta['title']);
+        if($document==='seat-labels'){
+            foreach(array_chunk($students,18) as $chunk){
+                $rows=$this->seatHeading($meta,$document);
+                $rows[]=$this->row(3,[$this->cell(60,'')]);
+                foreach(array_chunk($chunk,3) as $line){
+                    $cells=[];
+                    foreach($line as $student){
+                        $seat=$this->line('Seat No. '.$student['seat'],26);
+                        $seat['role']='sticker-seat';
+                        $seat['runs']=[$this->line('Seat No. ',6),$this->line($student['seat'],26,true,'#ed1c24')];
+                        $cell=$this->cell(20,[
+                            $this->line($meta['title'],$stickerTitleSize,true),$seat,
+                            $this->line($student['name'],$this->stickerTextSize($student['name'],10.5),true)+['space_after'=>1],
+                            $this->line('Grade: '.$student['grade_number'].'   ·   Room: '.$meta['room'],8),
+                        ],'label');
+                        $cell['logo']=true;$cell['logo_width']=$stickerLogoWidth;$cell['logo_height']=14;$cell['sticker_title']=true;$cells[]=$cell;
+                    }
+                    while(count($cells)<3)$cells[]=$this->cell(20,'');
+                    $rows[]=$this->row(40,$cells);
+                    $rows[]=$this->row(1.5,[$this->cell(60,'')]);
+                }
+                $pages[]=$meta+['rows'=>$rows];
+            }
+        }else{
+            foreach(array_chunk($students,25) as $index=>$chunk){
+                $rows=$this->seatHeading($meta,$document);
+                $planStart=count($rows);
+                $planSuffix='   |   Grade: '.$meta['grade'].(count($students)>25?'   |   Part '.($index+1):'');
+                $planTitle=$this->line('Room: '.$meta['room'].$planSuffix,12,true,'#203c65');
+                $planTitle['runs']=[
+                    $this->line('Room: ',12,true,'#203c65'),
+                    $this->line($meta['room'],20,true,'#ed1c24'),
+                    $this->line($planSuffix,12,true,'#203c65'),
+                ];
+                $rows[]=$this->row(10,[$this->cell(60,[$planTitle],'room')]);
+                $board=$this->cell(60,'Whiteboard','classroom-symbol')+['role'=>'classroom-whiteboard','illustration'=>'whiteboard','illustration_width'=>130,'illustration_height'=>10];
+                $rows[]=$this->row(16,[$board]);
+                $rows[]=$this->row(20,[$this->cell(60,'')]);
+                // Alternate down and up without changing saved seat numbers.
+                for($r=0;$r<5;$r++){
+                    $cells=[$this->cell(1,'')];
+                    for($c=0;$c<5;$c++){
+                        $student=$chunk[$c*5+($c%2===0?$r:4-$r)]??null;
+                        $cells[]=$this->cell(10,$student?[
+                            $this->line($student['seat'],22,true,'#ed1c24')+['space_after'=>1.5],
+                            $this->line($student['name'],$this->stickerTextSize($student['name'],8.5,30),true)+['space_after'=>1.5],
+                            $this->line('Grade: '.$student['grade_number'],8),
+                        ]:[],$student?'desk':'empty-desk');
+                        if($c<4)$cells[]=$this->cell(2,'');
+                    }
+                    $cells[]=$this->cell(1,'');
+                    $rows[]=$this->row(27,$cells);
+                    if($r<4)$rows[]=$this->row(3,[$this->cell(60,'')]);
+                }
+                $rows[]=$this->row(4,[$this->cell(60,'')]);
+                foreach($rows as $rowIndex=>&$row)if($rowIndex>=$planStart)$row['area']='classroom';unset($row);
+                $pages[]=$meta+['rows'=>$rows];
+            }
+        }
+        return $pages;
+    }
+
+    private function seatHeading(array $meta,string $document): array
+    {
+        $rows=[];
+        $examDate=$meta['heading_date']??$meta['exam_date'];
+        if($document==='seat-labels'){
+            $title=$meta['title'];
+            $titleCell=$this->cell(48,[$this->line($title,mb_strlen($title)>60?12:16,true)],'small');
+            $titleCell['role']='title';$titleCell['padding_y']=0;
+            $room=$this->line('Room: '.$meta['room'],18);
+            $room['runs']=[$this->line('Room: ',18),$this->line($meta['room'],18,true,'#ed1c24')];
+            $roomCell=$this->cell(12,[$room,$this->line('Grade: '.$meta['grade'],10)],'sticker-header-room');$roomCell['role']='sticker-header-room';$roomCell['padding_y']=0;
+            $rows[]=$this->row(7,[$titleCell,$roomCell]);
+            $prefix=($meta['period_label']??'Academic Year').': '.$meta['academic_year'].' | Exam Center: '.$meta['center'].' | Exam Date: '.$examDate.' | Number of Candidates: ';
+            $text=$prefix.$meta['total'];
+            $numberWidth=$this->reportTextWidth((string)$meta['total'],true);
+            $size=$this->stickerTextSize($prefix,10,137-$numberWidth,false);
+            $subtitle=$this->line($text,$size);
+            $subtitle['runs']=[
+                $this->line($prefix,$size),$this->line($meta['total'],12,true,'#ed1c24'),
+            ];
+            $cell=$this->cell(60,[$subtitle],'small');$cell['role']='sticker-subtitle';$cell['padding_y']=0;
+            $rows[]=$this->row(5,[$cell]);
+            return $rows;
+        }
+        $logo=$this->cell(60,'');$logo['logo']=true;$logo['logo_width']=60;
+        $rows[]=$this->row(24,[$logo]);
+        $title=$meta['title'];
+        $rows[]=$this->row(10,[$this->cell(60,[$this->line($title,mb_strlen($title)>60?16:20,true)],'title')]);
+        foreach([
+            ['academic-year',($meta['period_label']??'Academic Year').': '.$meta['academic_year']],
+            ['exam-date','Exam Date: '.$examDate],
+            ['exam-center','Exam Center: '.$meta['center']],
+        ] as [$role,$text]){
+            $cell=$this->cell(60,$text,'subtitle');$cell['role']=$role;$cell['padding_y']=0;
+            $rows[]=$this->row(5,[$cell]);
+        }
+        $rows[]=$this->row(3,[$this->cell(60,'')]);
+        $label=$this->cell(60,[$this->line('Seat Plan',16,true,'#203c65')],'title');$label['role']='seat-plan-label';$label['padding_y']=0;
+        $rows[]=$this->row(10,[$label]);
+        return $rows;
     }
 
     /** Preserve the artwork's proportions within the sticker's 40 x 14 mm logo area. */
@@ -264,45 +317,6 @@ class ScholarshipSeatReports
             }
             return $rows;
         }
-        if($document==='seat-labels'){
-            $title=$exam->examinationTitle();
-            $titleCell=$this->cell(48,[$this->line($title,mb_strlen($title)>60?12:16,true)],'small');
-            $titleCell['role']='title';$titleCell['padding_y']=0;
-            $room=$this->line('Room: '.$meta['room'],18);
-            $room['runs']=[$this->line('Room: ',18),$this->line($meta['room'],18,true,'#ed1c24')];
-            $roomCell=$this->cell(12,[$room,$this->line('Grade: '.$meta['grade'],10)],'sticker-header-room');$roomCell['role']='sticker-header-room';$roomCell['padding_y']=0;
-            $rows[]=$this->row(7,[$titleCell,$roomCell]);
-            $prefix='Academic Year: '.$exam->academicYear?->academic_year.' | Exam Center: '.$meta['center'].' | Exam Date: '.$exam->exam_date->format('F j, Y').' | Number of Candidates: ';
-            $text=$prefix.$meta['total'];
-            $numberWidth=$this->reportTextWidth((string)$meta['total'],true);
-            $size=$this->stickerTextSize($prefix,10,137-$numberWidth,false);
-            $subtitle=$this->line($text,$size);
-            $subtitle['runs']=[
-                $this->line($prefix,$size),$this->line($meta['total'],12,true,'#ed1c24'),
-            ];
-            $cell=$this->cell(60,[$subtitle],'small');$cell['role']='sticker-subtitle';$cell['padding_y']=0;
-            $rows[]=$this->row(5,[$cell]);
-            return $rows;
-        }
-        $rows[]=$this->row($compact?12:($document==='room-plan'?24:28),[$logo]);
-        $title=$exam->examinationTitle();
-        $titleSize=$compact?11:(mb_strlen($title)>60?12:16);
-        if($document==='room-plan')$titleSize=mb_strlen($title)>60?16:20;
-        $rows[]=$this->row($compact?6:10,[$this->cell(60,[$this->line($title,$titleSize,true)],$compact?'compact-title':'title')]);
-        if($document==='room-plan'){
-            foreach([
-                ['academic-year','Academic Year: '.$exam->academicYear?->academic_year],
-                ['exam-date','Exam Date: '.$exam->exam_date->format('F j, Y')],
-                ['exam-center','Exam Center: '.$meta['center']],
-            ] as [$role,$text]){
-                $cell=$this->cell(60,$text,'subtitle');$cell['role']=$role;$cell['padding_y']=0;
-                $rows[]=$this->row(5,[$cell]);
-            }
-            $rows[]=$this->row(3,[$this->cell(60,'')]);
-            $label=$this->cell(60,[$this->line('Seat Plan',16,true,'#203c65')],'title');$label['role']='seat-plan-label';$label['padding_y']=0;
-            $rows[]=$this->row(10,[$label]);
-            return $rows;
-        }
         $details='Academic Year: '.$exam->academicYear?->academic_year.'   ·   Exam Date: '.$meta['exam_date'];
         $rows[]=$this->row($compact?5:7,[$this->cell(60,$details,$compact?'small':'subtitle')]);
         $rows[]=$this->row($compact?5:7,[$this->cell(60,'Exam Center: '.$meta['center'],$compact?'small':'subtitle')]);
@@ -378,6 +392,10 @@ class ScholarshipSeatReports
         if($data['logoSrc']){
             $pdf->imageVars['schoolLogo']=base64_decode(explode(',',$data['logoSrc'],2)[1]);
             $data['logoSrc']='var:schoolLogo';
+        }
+        if(!empty($data['secondaryLogoSrc'])){
+            $pdf->imageVars['secondaryLogo']=base64_decode(explode(',',$data['secondaryLogoSrc'],2)[1]);
+            $data['secondaryLogoSrc']='var:secondaryLogo';
         }
         // Feed one page at a time; repeated sticker logos and large exams must
         // not exceed mPDF's HTML parser limit.
