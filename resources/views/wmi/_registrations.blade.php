@@ -60,7 +60,7 @@
                     <td data-label="Registration">
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam At:</span> {{ $record->center->location }}</div>
                         @if($tab==='pre-registration')
-                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span><span><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</span></div>
+                        <div class="wmi-list-line wmi-list-registration-pair"><span><span class="wmi-list-label">Grade Contest:</span> <span class="badge bg-blue-lt">{{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</span></span><span><span class="wmi-list-label">Campus Reg.:</span> <span class="badge bg-purple-lt">{{ $record->campus_registered }}</span></span></div>
                         @else
                         <div class="wmi-list-line"><span class="wmi-list-label">Exam Center:</span> {{ $record->center->name }}</div>
                         <div class="wmi-list-line"><span class="wmi-list-label">Grade Contest:</span> {{ $record->grade_contest==='K'?'Kindergarten':$record->grade_contest }}</div><div class="wmi-list-line"><span class="wmi-list-label">Campus Reg.:</span> {{ $record->campus_registered }}</div>
