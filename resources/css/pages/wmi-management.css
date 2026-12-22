@@ -591,3 +591,24 @@
 .wmi-online-applications-card>.card-header .page-pretitle{color:#c6d5ef}
 
 .wmi-confirmation-contact-meta{margin-top:4px;font-size:.75rem;line-height:1.5;color:var(--tblr-secondary-color);overflow-wrap:anywhere}
+
+.wmi-online-applications-card{container-type:inline-size;min-width:0}
+.wmi-online-applications-table{width:100%;min-width:0;table-layout:fixed}
+.wmi-online-applications-table th,.wmi-online-applications-table td{padding:clamp(8px,1.1cqi,18px);font-size:clamp(.7rem,1.05cqi,.95rem);white-space:normal;overflow-wrap:anywhere;line-height:1.55}
+.wmi-online-applications-table th:nth-child(1){width:26%}.wmi-online-applications-table th:nth-child(2){width:20%}.wmi-online-applications-table th:nth-child(3){width:19%}.wmi-online-applications-table th:nth-child(4){width:26%}.wmi-online-applications-table th:nth-child(5){width:9%}
+.wmi-online-applications-table .school-profile-khmer{font-size:1.12em;line-height:1.8}
+.wmi-online-applications-table .badge{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.5;font-size:.9em}
+.wmi-online-applications-table .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:inherit;padding:.4em .6em}
+.wmi-online-applications-table .wmi-confirmation-contact{width:100%;max-width:none}
+.wmi-online-applications-table .wmi-confirmation-contact .form-select{width:100%;min-width:0;font-size:.9em;padding:.55em 2em .55em .65em;background-position:right .5em center}
+.wmi-online-applications-table .wmi-confirmation-contact-meta{font-size:.86em}
+@container(max-width:620px){
+    .wmi-online-applications-table,.wmi-online-applications-table tbody{display:block}
+    .wmi-online-applications-table thead{display:none}
+    .wmi-online-applications-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px;border:1px solid var(--tblr-border-color);border-radius:12px;overflow:hidden}
+    .wmi-online-applications-table tbody td{display:block;min-width:0;padding:12px;font-size:.84rem;border-bottom:1px solid var(--tblr-border-color)}
+    .wmi-online-applications-table tbody td[data-label]::before{content:attr(data-label);display:block;margin-bottom:6px;font-size:.7rem;font-weight:600;color:var(--tblr-secondary-color)}
+    .wmi-online-applications-table tbody td:first-child,.wmi-online-applications-table tbody td:last-child,.wmi-online-applications-table tbody td[colspan]{grid-column:1 / -1}
+    .wmi-online-applications-table tbody td:last-child{border-bottom:0}
+    .wmi-online-applications-table .wmi-confirmation-contact .form-select{font-size:.75rem}
+}
