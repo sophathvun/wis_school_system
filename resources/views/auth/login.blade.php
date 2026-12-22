@@ -18,7 +18,7 @@
                     @if ($loginLogo)
                         <div class="auth-brand-logo"><img src="{{ asset('storage/' . $loginLogo) }}" alt="School logo"></div>
                     @endif
-                    @if($isChristmas)<div class="auth-season-greeting"><i class="ti ti-sparkles" aria-hidden="true"></i> Merry Christmas <span>&amp; happy holidays</span></div>@endif
+                    @if($isChristmas)<div class="auth-season-greeting"><img src="{{ asset('images/auth/merry-christmas-gold.webp') }}" alt="Merry Christmas" width="600" height="307" decoding="async"></div>@endif
                     <h1 id="authTitle">Username Login</h1>
                     <p id="authSubtitle">Sign in with your school system username.</p>
                     @if (session('success'))

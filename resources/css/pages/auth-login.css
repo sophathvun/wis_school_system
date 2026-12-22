@@ -9,8 +9,8 @@
 @keyframes auth-snow-fall-far{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(-8px,71.628px,0)}100%{transform:translate3d(0,143.256px,0)}}
 @media(prefers-reduced-motion:reduce){.auth-christmas-snow::before,.auth-christmas-snow::after{animation:none;will-change:auto}}
 .auth-christmas .auth-flip-card{border-color:#bdcfc3;box-shadow:0 24px 80px #163d3029}
-.auth-season-greeting{display:flex;justify-content:center;align-items:center;gap:.35rem;flex-wrap:wrap;margin:0 0 .8rem;color:#8e3044;font-size:.78rem;font-weight:700;letter-spacing:.02em}
-.auth-season-greeting span{font-weight:400;color:var(--tblr-secondary-color)}
+.auth-season-greeting{width:min(100%,260px);margin:0 auto .8rem}
+.auth-season-greeting img{display:block;width:100%;height:auto}
 .auth-christmas .auth-switch-panel{background:radial-gradient(ellipse at top right,#2e7256,transparent 70%),linear-gradient(145deg,#164b3d,#0d302b)}
 .auth-christmas .auth-submit{background:#a82f46;border-color:#a82f46}
 .auth-christmas .auth-submit:hover{box-shadow:0 8px 20px #a82f4633}
@@ -31,7 +31,7 @@
 .auth-christmas .auth-switch-button:hover{color:#164b3d;background:#fff}
 [data-bs-theme="dark"] .auth-flip-page.auth-christmas{background:radial-gradient(ellipse at top left,#204f40,transparent 65%),linear-gradient(135deg,#0b201d,#142e2b)}
 [data-bs-theme="dark"] .auth-christmas .auth-flip-card{border-color:#426356}
-[data-bs-theme="dark"] .auth-season-greeting,[data-bs-theme="dark"] .auth-christmas .auth-passkey-button{color:#f2aab5}
+[data-bs-theme="dark"] .auth-christmas .auth-passkey-button{color:#f2aab5}
 @media(max-width:767.98px){.auth-christmas .auth-christmas-art{display:none}.auth-christmas .auth-switch-panel{background:var(--tblr-bg-surface,var(--tblr-body-bg,#fff))}.auth-christmas .auth-form-panel{border-top:4px solid #377a60}.auth-christmas .auth-switch-button{border-color:#377a60;color:#377a60}.auth-christmas .auth-switch-button:hover{background:#164b3d;color:#fff}.auth-christmas .auth-form-content{position:relative}}
 @media(prefers-reduced-motion:reduce){.auth-christmas .auth-form-panel,.auth-christmas .auth-passkey-button.is-loading .ti{animation:none!important}.auth-christmas .auth-submit{transition:none}}
 

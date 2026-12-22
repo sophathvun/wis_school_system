@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 class WmiReceiptCheck
 {
-    public const VERSION='v7';
+    public const VERSION='v8';
 
     public function inspect(UploadedFile $file,bool $fresh=false): array
     {
@@ -111,9 +111,16 @@ class WmiReceiptCheck
         $time=(bool)preg_match('/\b\d{1,2}[:.]\d{2}\s*(?:AM|PM)\b/i',$text);
         $date=(bool)preg_match('/\b20\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+20\d{2}/i',$text);
         $bankLayout=$currencyAmount&&$account&&$transactionNumber&&(($time&&$date)||$accountNumber);
-        $recognized=($payment&&$amount&&$details)||$bankLayout;
+        // Chip Mong's Khmer merchant receipts have no English transfer/savings heading.
+        // Require the bank footer, long transaction ID, account/reference number and date/time.
+        $chipMong=(bool)preg_match('/\bChip\s*Mong\s*Bank\b/i',$text);
+        $merchantTransaction=(bool)preg_match('/(?<!\d)\b\d{17,20}\b(?!\d)/',$text);
+        $merchantAccount=(bool)preg_match('/(?<!\d)\b\d{8}\b(?!\d)/',$text);
+        $receiptDate=(bool)preg_match('/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+20\d{2}\b|\b\d{1,2}[-\/]\d{1,2}[-\/]20\d{2}\b|\b20\d{2}[-\/]\d{1,2}[-\/]\d{1,2}\b/i',$text);
+        $merchantLayout=$chipMong&&$currencyAmount&&$merchantTransaction&&$merchantAccount&&$time&&$receiptDate;
+        $recognized=($payment&&$amount&&$details)||$bankLayout||$merchantLayout;
         return ['status'=>$recognized?'receipt_like':'needs_review','manual_review_required'=>!$recognized,'reason'=>$recognized?'receipt_text_found':'receipt_not_recognized',
-            'signals'=>['payment_word'=>$payment,'currency_amount'=>$currencyAmount,'savings_label'=>$account,'account_number'=>$accountNumber,'transaction_number'=>$transactionNumber,'time'=>$time,'date'=>$date]];
+            'signals'=>['payment_word'=>$payment,'currency_amount'=>$currencyAmount,'savings_label'=>$account,'account_number'=>$accountNumber||($chipMong&&$merchantAccount),'transaction_number'=>$transactionNumber||($chipMong&&$merchantTransaction),'time'=>$time,'date'=>$date,'chip_mong_bank'=>$chipMong]];
     }
 
     public static function message(array $result): string

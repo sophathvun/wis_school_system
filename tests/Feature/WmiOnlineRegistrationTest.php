@@ -394,6 +394,46 @@ it('reports receipt evidence without exposing extracted bank text',function(){
     expect(json_encode($result))->not->toContain('111 222 333')->not->toContain('65450455846');
 });
 
+it('recognizes Chip Mong Khmer merchant receipts without English payment headings',function(){
+    $checker=new \App\Services\WmiReceiptCheck;
+    $sample="WESTERN BOEUNG KAK\n25.00 USD\n26356163721009439\n487518712\nDec 22, 2026 | 04:37 PM\n25.00 USD\nTEST SENDER | 10227926\nWESTERN BOEUNG KAK | 10057007\nCHIP MONG BANK";
+    foreach([$sample,str_replace('CHIP MONG BANK','CHIPMONGBANK',$sample)] as $text){
+        $result=$checker->classify($text);
+        expect($result['status'])->toBe('receipt_like')->and($result['manual_review_required'])->toBeFalse()
+            ->and($result['signals']['payment_word'])->toBeFalse()
+            ->and($result['signals']['chip_mong_bank'])->toBeTrue()
+            ->and($result['signals']['transaction_number'])->toBeTrue()
+            ->and($result['signals']['account_number'])->toBeTrue();
+        expect(json_encode($result))->not->toContain('26356163721009439')->not->toContain('10057007');
+        expect(\App\Services\WmiReceiptCheck::message($result))->toContain('accountant will still verify');
+    }
+    foreach([
+        str_replace('CHIP MONG BANK','',$sample),
+        str_replace('26356163721009439','',$sample),
+        str_replace('04:37 PM','',$sample),
+        str_replace('Dec 22, 2026','2026',$sample),
+        str_replace('25.00 USD','',$sample),
+        str_replace(['10227926','10057007'],'',$sample),
+        str_replace('26356163721009439','263561637210094390123',$sample),
+        'CHIP MONG BANK WESTERN BOEUNG KAK 25.00 USD',
+    ] as $incomplete)expect($checker->classify($incomplete)['manual_review_required'])->toBeTrue();
+});
+
+it('accepts recognized Chip Mong receipt uploads for accountant review only',function(){
+    $this->mock(\App\Services\WmiReceiptFaceCheck::class)->shouldReceive('portrait')->andReturn(false);
+    $checker=new class extends \App\Services\WmiReceiptCheck {
+        protected function readText(string $path,int $mode=11,?string $language=null): ?string {
+            return "WESTERN BOEUNG KAK\n25.00 USD\n26356163721009439\nDec 22, 2026 | 04:37 PM\nTEST SENDER | 10227926\nWESTERN BOEUNG KAK | 10057007\nCHIP MONG BANK";
+        }
+    };
+    $this->app->instance(\App\Services\WmiReceiptCheck::class,$checker);
+    $this->postJson(route('wmi-public.receipt-check',$this->setting->public_token),['receipt'=>UploadedFile::fake()->image('chip-mong-receipt.png',974,1280)])
+        ->assertOk()->assertJsonPath('status','receipt_like')->assertJsonPath('manual_review_required',false)->assertJsonMissingPath('sha256');
+    ($this->submit)(['receipt'=>UploadedFile::fake()->image('chip-mong-receipt.png',974,1280)])->assertRedirect()->assertSessionHasNoErrors();
+    expect(WmiOnlineApplication::sole()->status)->toBe('pending_review')->and(WmiRegistration::count())->toBe(0);
+    expect(glob(storage_path('app/private/wmi-ocr-tmp/*.png'))?:[])->toBeEmpty();
+});
+
 
 it('retries faint portrait receipt values without relaxing receipt requirements',function(){
     $this->mock(\App\Services\WmiReceiptFaceCheck::class)->shouldReceive('portrait')->andReturn(false);
@@ -406,7 +446,7 @@ it('retries faint portrait receipt values without relaxing receipt requirements'
     };
     $result=$checker->inspect(UploadedFile::fake()->image('faint-receipt.png',576,1280),true);
     expect($checker->calls)->toBe(4)->and($result['status'])->toBe('receipt_like')
-        ->and($result['diagnostics']['version'])->toBe('v7')
+        ->and($result['diagnostics']['version'])->toBe('v8')
         ->and($result['diagnostics']['passes']['receipt_values']['signals']['savings_label'])->toBeTrue();
     expect(glob(storage_path('app/private/wmi-ocr-tmp/*.png'))?:[])->toBeEmpty();
 });
