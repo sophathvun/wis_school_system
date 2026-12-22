@@ -48,7 +48,7 @@ document.querySelectorAll('.wmi-online-application-filters').forEach(form=>{
     const apply=()=>{clearTimeout(timer);form.requestSubmit();};
     form.addEventListener('submit',()=>clearTimeout(timer));
     form.querySelectorAll('select').forEach(select=>{
-        setupWmiYearPicker(select,select.id==='application-year'?'WMI Year':'Status',select.id==='application-year'?'ti-calendar':'ti-filter');
+        setupWmiYearPicker(select,select.id==='application-year'?'WMI Year':(select.id==='application-contact-status'?'Confirmation Contact':'Status'),select.id==='application-year'?'ti-calendar':'ti-filter');
         select.addEventListener('change',apply);
     });
     const search=form.querySelector('#application-search');

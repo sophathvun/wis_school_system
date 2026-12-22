@@ -8,7 +8,7 @@ class WmiRegistrationReport
     public const TYPES=['all'=>'Registration List (All)','by-register'=>'Registration List (By Register)',
         'statistics-centers'=>'Statistics (by Exam Center)','statistics-detail'=>'Statistics (Detail)','statistics-summary'=>'Statistics (Summary)'];
 
-    public function data(Collection $records,string $type): array
+    public function data(Collection $records,string $type,bool $packGrades=false): array
     {
         if(str_starts_with($type,'statistics-'))return app(WmiRegistrationStatistics::class)->data($records,$type);
         $pages=[];$number=0;
@@ -43,8 +43,32 @@ class WmiRegistrationReport
                     'groupTotal'=>$rows->count(),'registrar'=>$type==='by-register'?$first->registered_by_label:null,'students'=>$students];
             }
         }
+        if($packGrades)$pages=$this->packGradePages($pages);
         return ['type'=>$type,'pages'=>$pages,'total'=>$records->count(),'summary'=>WmiRegistrationMetrics::build($records),'schoolLogo'=>app(ScholarshipExport::class)->reportLogo(2),
             'wmiLogo'=>'data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/wmi_logo.png')))];
+    }
+
+    /** Share a physical page between grade groups, retaining a heading on continuation pages. */
+    private function packGradePages(array $source): array
+    {
+        $pages=[];$page=null;$used=0;
+        foreach($source as $group){
+            foreach($group['students'] as $student){
+                $last=$page?array_key_last($page['groups']):null;
+                $newGroup=$last===null||$page['groups'][$last]['label']!==$group['label'];
+                $height=$student['heightMm']+($newGroup?6:0);
+                $budget=count($pages)===0?132:168;
+                if($page&&($page['year']!==$group['year']||$used+$height>$budget)){
+                    $pages[]=$page;$page=null;$used=0;$newGroup=true;
+                }
+                if(!$page)$page=['year'=>$group['year'],'registrar'=>null,'students'=>collect(),'groups'=>[]];
+                if($newGroup)$page['groups'][]=['label'=>$group['label'],'groupTotal'=>$group['groupTotal'],'students'=>collect()];
+                $last=array_key_last($page['groups']);$page['groups'][$last]['students']->push($student);$page['students']->push($student);
+                $used+=$student['heightMm']+($newGroup?6:0);
+            }
+        }
+        if($page)$pages[]=$page;
+        return $pages;
     }
 
     /** Reserve space for wrapped values instead of assuming every candidate has four short lines. */
@@ -88,8 +112,9 @@ class WmiRegistrationReport
             $merges[]='A'.count($rows).':B'.count($rows);$merges[]='D'.count($rows).':E'.count($rows);
             }
             $rows[]=['height'=>28,'cells'=>array_map(fn($v)=>$cell($v,16),['YEAR',"STUDENT'S NAME",'Contact Information','Study Information','Registration'])];
-            $rows[]=['height'=>16,'cells'=>[$cell($page['label'],4),null,null,null,$cell($page['groupTotal'],3)]];$merges[]='A'.count($rows).':D'.count($rows);
-            foreach($page['students'] as $studentIndex=>$r){
+            foreach($page['groups']??[$page] as $group){
+            $rows[]=['height'=>16,'cells'=>[$cell($group['label'],4),null,null,null,$cell($group['groupTotal'],3)]];$merges[]='A'.count($rows).':D'.count($rows);
+            foreach($group['students'] as $studentIndex=>$r){
             $firstRow=count($rows);$striped=$studentIndex%2===1;
             $rows[]=['height'=>ceil(($r['heightMm']??21)*72/25.4),'cells'=>[
                 $cell('WMI '.$r['year']."\n\n".$r['number'],3),
@@ -100,10 +125,11 @@ class WmiRegistrationReport
             if($striped)foreach($rows[$firstRow]['cells'] as &$value)$value['style']=$value['style']===3?13:14;
             unset($value);
             }
+            }
             $rows[]=['height'=>25,'cells'=>[null,$cell('Page '.($index+1).' of '.count($data['pages']),0),null,null,$cell($page['registrar']?'Registered by: '.$page['registrar']:'',0)]];
             $merges[]='B'.count($rows).':D'.count($rows);$breaks[]=count($rows);
         }
-        if(!$rows)$rows[]=['height'=>30,'cells'=>[$cell('No registrations match the selected filters.')]];
+        if(!$rows)$rows[]=['height'=>30,'cells'=>[$cell($data['emptyMessage']??'No registrations match the selected filters.')]];
         $bytes=app(AttendanceRecordExport::class)->structuredXlsx($rows,$merges,[8.5,27,34.7,34.7,45.5],$images);
         $path=tempnam(sys_get_temp_dir(),'wmi-reg-');
         try{

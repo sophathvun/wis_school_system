@@ -562,3 +562,41 @@ it('records the phone contact option for confirmed applications',function(){
     $this->postJson(route('wmi-management.online.confirmation-contact',$application),['method'=>'phone'])->assertOk()->assertJsonPath('label','Confirmed-Phone Call');
     expect($application->fresh()->confirmation_contact)->toBe('phone');
 });
+
+
+it('packs online application grade groups into shared A4 pages for print Excel and PDF',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    ($this->submit)()->assertRedirect();$original=WmiOnlineApplication::sole();
+    foreach([2,4,4,5,6,7,8,9,10] as $i=>$grade){
+        $record=$i===0?$original:$original->replicate();$record->reference='PACKED-'.$i;$record->token_hash=hash('sha256','packed-token-'.$i);$record->identity_hash=hash('sha256','packed-student-'.$i);
+        $record->information=array_replace($original->information,['student_name'=>'PACKED STUDENT '.$i,'grade_contest'=>(string)$grade,'current_grade'=>$grade.'A','student_code'=>'230000'.$i,'phone_number'=>'012 345 678','email_address'=>'parent@example.com','school_name'=>'WESTERN INTERNATIONAL SCHOOL']);$record->save();
+    }
+    $this->actingAs($this->actor);$params=['wmi_year_id'=>$this->year->id];
+    $print=$this->get(route('wmi-management.online.export',['format'=>'print',...$params]))->assertOk();$pages=$print->viewData('pages');
+    expect(count($pages))->toBe(2)->and(count($pages[0]['groups']))->toBeGreaterThan(1)->and(collect($pages)->sum(fn($page)=>$page['students']->count()))->toBe(9);
+    expect(collect($pages)->flatMap(fn($page)=>$page['students'])->pluck('number')->all())->toBe(range(1,9));
+    $pdf=$this->get(route('wmi-management.online.export',['format'=>'pdf',...$params]))->assertOk();
+    expect(preg_match_all('~/Type\s*/Page\b~',$pdf->getContent()))->toBe(count($pages));
+    $excel=$this->get(route('wmi-management.online.export',['format'=>'excel',...$params]))->assertOk();
+    $path=tempnam(sys_get_temp_dir(),'packed-online-');
+    try{file_put_contents($path,$excel->getContent());$zip=new \ZipArchive;$zip->open($path);$xml=$zip->getFromName('xl/worksheets/sheet1.xml');expect(substr_count($xml,'<brk '))->toBe(count($pages)-1);foreach([2,4,5,6,7,8,9,10] as $grade)expect($xml)->toContain('Grade Contest: '.$grade);$zip->close();}finally{unlink($path);}
+    if(getenv('WMI_ONLINE_REPORT_QA')){file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.pdf'),$pdf->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.html'),$print->getContent());file_put_contents(storage_path('app/private/wmi-seat-check/online-packed.xlsx'),$excel->getContent());}
+});
+
+
+it('filters IR contact completion consistently in lists and exports',function(){
+    $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
+    ($this->submit)()->assertRedirect();$original=WmiOnlineApplication::sole();$ids=[];
+    foreach([['confirmed',null],['confirmed','telegram'],['confirmed','phone'],['pending_review',null]] as $i=>[$status,$contact]){
+        $record=$i===0?$original:$original->replicate();$record->reference='CONTACT-FILTER-'.$i;$record->identity_hash=hash('sha256','contact-'.$i);$record->token_hash=hash('sha256','token-'.$i);$record->status=$status;$record->confirmation_contact=$contact;$record->save();$ids[]=$record->id;
+    }
+    $this->actingAs($this->actor);$params=['section'=>'preliminary-round','tab'=>'online-applications','wmi_year_id'=>$this->year->id];
+    $this->get(route('wmi-management.section',$params))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->total()===4);
+    foreach(['pending'=>[$ids[0]],'completed'=>[$ids[1],$ids[2]]] as $filter=>$expected){
+        $view=$this->get(route('wmi-management.section',[...$params,'contact_status'=>$filter]))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->pluck('id')->sort()->values()->all()===$expected)->assertSee('contact_status='.$filter,false);
+        $this->get(route('wmi-management.online.export',['format'=>'print','wmi_year_id'=>$this->year->id,'contact_status'=>$filter]))->assertOk()->assertViewHas('total',count($expected));
+        if(getenv('WMI_CONTACT_FILTER_QA')&&$filter==='pending')file_put_contents(storage_path('app/private/wmi-seat-check/contact-list.html'),$view->getContent());
+    }
+    $this->get(route('wmi-management.section',[...$params,'contact_status'=>'completed','status'=>'pending_review']))->assertOk()->assertViewHas('applications',fn($rows)=>$rows->total()===0);
+    $this->getJson(route('wmi-management.section',[...$params,'contact_status'=>'bad']))->assertUnprocessable();
+});

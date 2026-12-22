@@ -23,9 +23,11 @@ class WmiOnlineController
     }
     public function applicationQuery(Request $request)
     {
-        $request->validate(['wmi_year_id'=>'nullable|integer|exists:wmi_years,id','status'=>['nullable',Rule::in(array_keys(WmiOnlineRegistration::STATUSES))],'q'=>'nullable|string|max:100']);
+        $request->validate(['wmi_year_id'=>'nullable|integer|exists:wmi_years,id','status'=>['nullable',Rule::in(array_keys(WmiOnlineRegistration::STATUSES))],'contact_status'=>'nullable|in:pending,completed','q'=>'nullable|string|max:100']);
         $year=$request->filled('wmi_year_id')?$request->integer('wmi_year_id'):WmiYear::orderByDesc('year')->value('id');
         return WmiOnlineApplication::with(['year','contactRecorder'])->where('wmi_year_id',$year)
+            ->when($request->input('contact_status')==='pending',fn($q)=>$q->where('status','confirmed')->whereNull('confirmation_contact'))
+            ->when($request->input('contact_status')==='completed',fn($q)=>$q->where('status','confirmed')->whereIn('confirmation_contact',array_keys(WmiOnlineApplication::CONTACT_METHODS)))
             ->when($request->filled('status'),fn($q)=>$q->where('status',$request->query('status')))
             ->when($request->filled('q'),fn($q)=>$q->where(fn($q)=>$q->where('reference','like','%'.$request->query('q').'%')->orWhere('information->student_name','like','%'.$request->query('q').'%')));
     }
