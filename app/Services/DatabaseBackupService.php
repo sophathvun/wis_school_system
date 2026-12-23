@@ -95,6 +95,30 @@ class DatabaseBackupService
         Cache::forget(self::STORAGE_USAGE_CACHE_KEY);
     }
 
+    public function zip(string $source): string
+    {
+        if(!class_exists(\ZipArchive::class))throw new \RuntimeException('ZIP downloads require the PHP ZIP extension.');
+        if(function_exists('set_time_limit'))@set_time_limit(max(1,(int)config('backups.timeout',1800))+60);
+        $directory=storage_path('app/private/backup-downloads');
+        if(!is_dir($directory)&&!mkdir($directory,0700,true)&&!is_dir($directory))throw new \RuntimeException('Unable to create the temporary download directory.');
+        $temporary=tempnam($directory,'backup-');
+        if($temporary===false)throw new \RuntimeException('Unable to create the temporary ZIP file.');
+        @chmod($temporary,0600);
+        $zip=new \ZipArchive;
+        try{
+            if($zip->open($temporary,\ZipArchive::OVERWRITE)!==true)throw new \RuntimeException('Unable to open the backup ZIP file.');
+            if(!$zip->addFile($source,basename($source)))throw new \RuntimeException('Unable to add the SQL backup to the ZIP file.');
+            $zip->setCompressionName(basename($source),\ZipArchive::CM_DEFLATE,6);
+            if(!$zip->close())throw new \RuntimeException('Unable to finish compressing the backup. Check available disk space.');
+            return $temporary;
+        }catch(\Throwable $exception){
+            // close may still be needed when adding the source failed.
+            try{$zip->close();}catch(\Throwable){}
+            if(is_file($temporary))unlink($temporary);
+            throw $exception;
+        }
+    }
+
     public function create(): array
     {
         $connection = config('database.default');

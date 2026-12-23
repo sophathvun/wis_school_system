@@ -25,6 +25,8 @@ New backups are written to a temporary `.partial` file and only appear as SQL do
 
 Use **Download** for the intended backup. Keep an approved copy on another secure computer or drive, as the page recommends. A server-only copy may be unavailable if the server itself fails.
 
+Choose **Download ZIP** to receive a compressed archive containing the SQL backup, or **SQL** for the original file. ZIP compression happens on the server and may take several minutes for large databases. The original SQL backup stays unchanged; the temporary archive is removed after streaming the download. The server requires the PHP ZIP extension and enough free disk space for the compressed archive. Extract the SQL file from the ZIP before restoring.
+
 An SQL database backup should not be assumed to include every uploaded student photo, certificate file, or server configuration. Coordinate a complete recovery plan with the server administrator when those files are also required.
 
 ## Delete an old backup

@@ -43,6 +43,24 @@ class DatabaseBackupController
         abort_unless(basename($filename) === $filename && preg_match('/^[A-Za-z0-9_.-]+\.sql$/', $filename), 404);
         $path = 'backups/'.$filename;
         abort_unless(Storage::disk('local')->exists($path), 404);
+        $request->validate(['format'=>'nullable|in:sql,zip']);
+        if($request->input('format')==='zip'){
+            try{
+                $archive=$this->backups->zip(Storage::disk('local')->path($path));
+            }catch(\Throwable $exception){
+                report($exception);
+                return back()->withErrors(['backup'=>'ZIP download failed: '.$exception->getMessage()]);
+            }
+            return response()->streamDownload(function()use($archive){
+                try{
+                    $stream=fopen($archive,'rb');
+                    if($stream===false)throw new \RuntimeException('Unable to read the ZIP download.');
+                    try{fpassthru($stream);}finally{fclose($stream);}
+                }finally{
+                    if(is_file($archive))unlink($archive);
+                }
+            },pathinfo($filename,PATHINFO_FILENAME).'.zip',['Content-Type'=>'application/zip','Cache-Control'=>'private, no-store']);
+        }
         return Storage::disk('local')->download($path, $filename, ['Content-Type' => 'application/sql']);
     }
 
