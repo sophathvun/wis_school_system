@@ -4,7 +4,7 @@
     $awardIcon=match($awardType){'merit'=>'ti-rosette-discount-check','participation'=>'ti-certificate',default=>'ti-medal'};
 @endphp
 @if($awardName!=='')
-<span class="wmi-result-award"><i class="ti {{ $awardIcon }} wmi-award-icon wmi-award-icon-{{ $awardType }}" aria-hidden="true"></i><span>{{ $awardName }}</span></span>
+<span class="badge wmi-result-award wmi-result-award-{{ $awardType }}"><i class="ti {{ $awardIcon }} wmi-award-icon wmi-award-icon-{{ $awardType }}" aria-hidden="true"></i><span>{{ $awardName }}</span></span>
 @else
 <span class="text-secondary">—</span>
 @endif

@@ -16,6 +16,7 @@
             @endforeach
         </form></div>
     </section>
+    @include('wmi._result-summary')
     <section class="card wmi-years-card wmi-result-card">
         <div class="card-header"><span class="wmi-content-icon me-3"><i class="ti ti-chart-bar" aria-hidden="true"></i></span><h2 class="card-title mb-0">Result List</h2></div>
         <div class="table-responsive"><table class="table table-vcenter mb-0 wmi-result-table"><thead><tr>
@@ -32,7 +33,7 @@
                 <td data-label="Seat">{{ $record->seat_no??'—' }}</td>
                 <td data-label="Award">@include('wmi._award-label',['awardName'=>$record->award])
                     @if($record->top_scorer)
-                    <span class="wmi-top-scorer-badge"><i class="ti ti-trophy" aria-hidden="true"></i>Top Scorer</span>
+                    <span class="badge wmi-top-scorer-badge wmi-result-champion-badge"><i class="ti ti-trophy" aria-hidden="true"></i>Top Scorer</span>
                     @endif
                 </td>
                 <td data-label="School Name"><strong>{{ $record->school_name??'—' }}</strong><div class="text-secondary mt-1">{{ $record->campus_study?:'—' }} | {{ $record->current_grade?:'—' }}</div></td>

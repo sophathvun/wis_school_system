@@ -267,12 +267,16 @@ it('matches the portrait attendance and envelope samples using saved year settin
 it('saves date and time settings by year and uses them in reports instead of URL overrides',function(){
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->andReturn(null);
     $next=WmiYear::create(['year'=>2027]);
-    $values=['contest_date'=>'2027-02-06','candidates_list_date'=>'2027-01-20','exam_start'=>'13:00','exam_end'=>'14:20'];
+    $values=['contest_date'=>'2027-02-06','candidates_list_date'=>'2027-01-20','issue_exam_result_date'=>'2027-03-15','exam_start'=>'13:00','exam_end'=>'14:20'];
     $this->put(route('wmi-management.date-time.update',$next),$values)->assertRedirect(route('wmi-management.section',['section'=>'settings','tab'=>'date-time','wmi_year_id'=>$next->id]))->assertSessionHas('wmi_date_time_saved');
     expect($next->fresh()->contest_date->format('Y-m-d'))->toBe('2027-02-06')->and($this->year->fresh()->contest_date->format('Y-m-d'))->toBe('2026-02-07');
     $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'date-time','wmi_year_id'=>$next->id]))->assertOk()->assertSee('value="2027-02-06"',false)->assertSee('value="13:00"',false);
-    foreach([['exam_end'=>'12:00'],['exam_start'=>'25:00'],['contest_date'=>'31-Feb-2027'],['candidates_list_date'=>'']] as $invalid)
+    expect($next->fresh()->issue_exam_result_date->format('Y-m-d'))->toBe('2027-03-15')->and($this->year->fresh()->issue_exam_result_date)->toBeNull();
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'date-time','wmi_year_id'=>$next->id]))->assertOk()->assertSee('Issue Exam Result Date')->assertSee('value="2027-03-15"',false);
+    foreach([['exam_end'=>'12:00'],['exam_start'=>'25:00'],['contest_date'=>'31-Feb-2027'],['candidates_list_date'=>''],['issue_exam_result_date'=>'2027-02-30']] as $invalid)
         $this->putJson(route('wmi-management.date-time.update',$next),array_replace($values,$invalid))->assertUnprocessable();
+    $this->put(route('wmi-management.date-time.update',$next),array_replace($values,['issue_exam_result_date'=>'']))->assertRedirect();
+    expect($next->fresh()->issue_exam_result_date)->toBeNull();
     $this->postJson(route('wmi-management.registrations.store'),$this->data)->assertCreated();
     $center=WmiExamCenter::create(['wmi_year_id'=>$next->id,'name'=>'Next Center','name_key'=>'next center','location'=>'Province']);
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['wmi_year_id'=>$next->id,'wmi_exam_center_id'=>$center->id]))->assertCreated();
@@ -295,6 +299,7 @@ beforeEach(function () {
     foreach(['000002_create_wmi_years','000003_create_wmi_exam_centers','000004_create_wmi_schools','000005_make_wmi_school_details_optional','000006_create_wmi_registrations'] as $migration)
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
+    (require database_path('migrations/2026_12_23_000002_add_issue_exam_result_date_to_wmi_years.php'))->up();
     (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
@@ -1002,6 +1007,45 @@ it('keeps WMI seat rooms separate across centers and years without allocating se
     expect(WmiRegistration::orderBy('id')->get()->toArray())->toBe($before);
 });
 
+it('summarizes all filtered WMI results by absence medal and contest grade',function(){
+    foreach([['K','Gold','present','BCH'],['1','Gold Medal','present','BCH'],['12','Silver','present','STD'],['3','Bronze','present','STD'],['4',null,'absent','BCH'],['5','Merit','present','STD']] as $i=>[$grade,$award,$attendance,$campus]){
+        $record=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'SUMMARY-'.$i,'student_name'=>'SUMMARY '.$i,'grade_contest'=>$grade,'campus_study'=>$campus,'campus_registered'=>'Online']));
+        DB::table('wmi_scores')->insert(['registration_id'=>$record->id,'attendance'=>$attendance,'score_a'=>$attendance==='absent'?null:90,'score_b'=>$attendance==='absent'?null:95,'award'=>$award,'top_scorer'=>false,'version'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    }
+    $base=['section'=>'preliminary-round','tab'=>'result','wmi_year_id'=>$this->year->id];
+    $response=$this->get(route('wmi-management.section',$base))->assertOk()->assertSee('Gold Awards')->assertSee('Silver Awards')->assertSee('Bronze Awards')->assertSee('G12:');
+    $summary=$response->viewData('resultSummary');
+    expect($summary['total'])->toBe(6)->and($summary['absent'])->toBe(1)->and($summary['merit'])->toBe(1)->and($summary['participation'])->toBe(0)
+        ->and($summary['awards']['gold']['total'])->toBe(2)->and($summary['awards']['gold']['grades']['K'])->toBe(1)
+        ->and($summary['awards']['gold']['grades'][1])->toBe(1)->and($summary['awards']['silver']['grades'][12])->toBe(1)
+        ->and($summary['awards']['bronze']['grades'][3])->toBe(1);
+    if(getenv('WMI_RESULT_LAYOUT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/result-list.html'),$response->getContent());
+    $filtered=$this->get(route('wmi-management.section',[...$base,'campus_study'=>'BCH']))->assertOk()->viewData('resultSummary');
+    expect($filtered['total'])->toBe(3)->and($filtered['absent'])->toBe(1)->and($filtered['awards']['gold']['total'])->toBe(2)->and($filtered['awards']['silver']['total'])->toBe(0);
+    $empty=$this->get(route('wmi-management.section',[...$base,'campus_study'=>'NONE']))->assertOk()->viewData('resultSummary');
+    expect($empty['total'])->toBe(0)->and($empty['absent'])->toBe(0)->and($empty['awards']['gold']['total'])->toBe(0);
+});
+
+it('ranks WMI results by award then ascending contest grade and descending numeric total with absent candidates last',function(){
+    $expected=[];
+    foreach([['ABSENT',null,'absent',null,null],['SILVER','Silver','present',100,100],['GOLD LOW','Gold','present',80,80],['PARTICIPATION','Participation','present',90,90],['MERIT','Merit','present',90,95],['BRONZE','Bronze','present',98,98],['GOLD HIGH','Gold Medal','present',95,96]] as $i=>[$name,$award,$attendance,$a,$b]){
+        $record=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'RANK-'.$i,'student_name'=>$name,'grade_contest'=>'5','campus_study'=>'Other','campus_registered'=>'Online']));
+        DB::table('wmi_scores')->insert(['registration_id'=>$record->id,'score_a'=>$a,'score_b'=>$b,'award'=>$award,'attendance'=>$attendance,'version'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    }
+    foreach([['GOLD K','K',10,10],['GOLD G2','2',50,50],['GOLD G10','10',100,100]] as $i=>[$name,$grade,$a,$b]){
+        $record=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'RANK-GRADE-'.$i,'student_name'=>$name,'grade_contest'=>$grade,'campus_study'=>'Other','campus_registered'=>'Online']));
+        DB::table('wmi_scores')->insert(['registration_id'=>$record->id,'score_a'=>$a,'score_b'=>$b,'award'=>'Gold','attendance'=>'present','version'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    }
+    $base=['section'=>'preliminary-round','tab'=>'result','wmi_year_id'=>$this->year->id];
+    $view=$this->get(route('wmi-management.section',$base))->assertOk();
+    expect($view->viewData('resultRecords')->pluck('student_name')->all())->toBe(['GOLD K','GOLD G2','GOLD HIGH','GOLD LOW','GOLD G10','SILVER','BRONZE','MERIT','PARTICIPATION','ABSENT']);
+    DB::table('wmi_scores')->where('registration_id',WmiRegistration::where('student_name','SILVER')->value('id'))->update(['top_scorer'=>true]);
+    $top=$this->get(route('wmi-management.section',$base))->assertOk();
+    expect($top->viewData('resultRecords')->pluck('student_name')->all())->toBe(['SILVER','GOLD K','GOLD G2','GOLD HIGH','GOLD LOW','GOLD G10','BRONZE','MERIT','PARTICIPATION','ABSENT']);
+    $reversed=$this->get(route('wmi-management.section',[...$base,'sort'=>'award','direction'=>'asc']))->assertOk();
+    expect($reversed->viewData('resultRecords')->first()->student_name)->toBe('SILVER')->and($reversed->viewData('resultRecords')->getCollection()->get(1)->student_name)->toBe('ABSENT');
+});
+
 it('filters sorts and paginates saved WMI results with awards and top scorer recognition',function(){
     for($i=1;$i<=27;$i++){
         $record=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'RESULT-LIST-'.$i,'student_name'=>sprintf('STUDENT %02d',$i),'campus_study'=>$i===1?'BCH':'STD','campus_registered'=>'Online','room_no'=>$i,'seat_no'=>1]));
@@ -1010,7 +1054,8 @@ it('filters sorts and paginates saved WMI results with awards and top scorer rec
     $base=['section'=>'preliminary-round','tab'=>'result'];
     $first=$this->get(route('wmi-management.section',$base))->assertOk()->assertSee('Result Filters')->assertSee('Top Scorer')->assertSee('wmi-award-icon-gold',false)->assertSee('table-sort-icon',false)->assertSee('25 / page');
     expect($first->viewData('resultRecords')->count())->toBe(25)->and($first->viewData('resultRecords')->total())->toBe(27)
-        ->and($first->viewData('resultRecords')->first()->room_no)->toBe(1);
+        ->and($first->viewData('resultRecords')->first()->room_no)->toBe(1)
+        ->and($first->viewData('resultSummary')['awards']['gold']['total'])->toBe(27);
     if(getenv('WMI_RESULT_LAYOUT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/result-list.html'),$first->getContent());
     $second=$this->get(route('wmi-management.section',[...$base,'page'=>2]))->assertOk();
     expect($second->viewData('resultRecords')->count())->toBe(2)->and($second->viewData('resultRecords')->firstItem())->toBe(26);
@@ -1021,7 +1066,8 @@ it('filters sorts and paginates saved WMI results with awards and top scorer rec
     $this->get(route('wmi-management.section',[...$base,'candidate_id'=>$id]))->assertOk()->assertViewHas('resultRecords',fn($r)=>$r->total()===1&&$r->first()->id===$id);
     foreach(\App\Http\Controllers\WmiResultController::COLUMNS as $key=>$label)$this->get(route('wmi-management.section',[...$base,'sort'=>$key,'direction'=>'desc']))->assertOk();
     $descending=$this->get(route('wmi-management.section',[...$base,'sort'=>'room_no','direction'=>'desc']))->assertOk();
-    expect($descending->viewData('resultRecords')->first()->room_no)->toBe(27);
+    expect($descending->viewData('resultRecords')->first()->room_no)->toBe(1)
+        ->and($descending->viewData('resultRecords')->getCollection()->get(1)->room_no)->toBe(27);
     $this->get(route('wmi-management.section',[...$base,'sort'=>'invalid']))->assertSessionHasErrors('sort');
     $this->get(route('wmi-management.section',[...$base,'per_page'=>15]))->assertSessionHasErrors('per_page');
     $other=WmiYear::create(['year'=>2031]);

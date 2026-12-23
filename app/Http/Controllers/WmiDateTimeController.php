@@ -12,6 +12,7 @@ class WmiDateTimeController
         $year->update($request->validate([
             'contest_date'=>['required','date_format:Y-m-d'],
             'candidates_list_date'=>['required','date_format:Y-m-d'],
+            'issue_exam_result_date'=>['nullable','date_format:Y-m-d'],
             'exam_start'=>['required','date_format:H:i'],
             'exam_end'=>['required','date_format:H:i','after:exam_start'],
         ]));
