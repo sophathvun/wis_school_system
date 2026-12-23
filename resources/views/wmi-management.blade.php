@@ -18,6 +18,8 @@
             @include('wmi._scoring')
         @elseif($section==='preliminary-round' && $tab==='result')
             @include('wmi._result')
+        @elseif($section==='preliminary-round' && $tab==='certificates')
+            @include('wmi._certificates')
         @elseif($section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true))
             @include('wmi._registrations')
         @elseif($section==='settings' && $tab==='online-registration')
@@ -36,6 +38,8 @@
             @include('wmi._room-seats')
         @elseif($section==='settings' && $tab==='date-time')
             @include('wmi._date-time')
+        @elseif($section==='settings' && $tab==='certificate-templates')
+            @include('wmi._certificate-templates')
         @elseif($section==='import-export')
             @include('wmi._import-export')
         @else

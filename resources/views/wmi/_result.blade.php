@@ -6,7 +6,7 @@
             @foreach([
                 ['wmi_year_id','WMI Year',$resultYears->map(fn($y)=>['id'=>$y->id,'name'=>'WMI '.$y->year]),'Select WMI Year'],
                 ['wmi_exam_center_id','Exam Center',$resultCenters->map(fn($c)=>['id'=>$c->id,'name'=>$c->name]),'All Exam Centers'],
-                ['grade_contest','Grade Contest',$resultGrades->map(fn($g)=>['id'=>$g,'name'=>$g==='K'?'Kindergarten':$g]),'All Grades'],
+                ['grade_contest','Grade Contest',collect([['id'=>'all','name'=>'All Contest Grades']])->concat($resultGrades->map(fn($g)=>['id'=>$g,'name'=>$g==='K'?'Kindergarten':$g])),'Select Grade Contest'],
                 ['campus_study','Campus',$resultCampuses->map(fn($c)=>['id'=>$c,'name'=>$c]),'All Campuses'],
                 ['room_no','Room',$resultRooms->map(fn($r)=>['id'=>$r,'name'=>'Room '.$r]),'All Rooms'],
                 ['seat_no','Seat',$resultSeats->map(fn($s)=>['id'=>$s,'name'=>'Seat '.$s]),'All Seats'],
@@ -18,7 +18,7 @@
     </section>
     @include('wmi._result-summary')
     <section class="card wmi-years-card wmi-result-card">
-        <div class="card-header"><span class="wmi-content-icon me-3"><i class="ti ti-chart-bar" aria-hidden="true"></i></span><h2 class="card-title mb-0">Result List</h2></div>
+        <div class="card-header gap-3 flex-wrap"><span class="wmi-content-icon"><i class="ti ti-chart-bar" aria-hidden="true"></i></span><h2 class="card-title mb-0">Result List</h2>@include('wmi._result-export-menu')</div>
         <div class="table-responsive"><table class="table table-vcenter mb-0 wmi-result-table"><thead><tr>
             @foreach(\App\Http\Controllers\WmiResultController::COLUMNS as $key=>$label)
             @php($nextDirection=$sort===$key&&$direction==='asc'?'desc':'asc')

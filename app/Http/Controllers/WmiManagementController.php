@@ -24,6 +24,7 @@ class WmiManagementController
             'date-time'=>['Assign Date/Time','ti-clock','Plan examination dates and times.'],
             'online-registration'=>['Online Registration','ti-qrcode','Publish the public registration link and QR code.'],
             'assign-award'=>['Assign Award','ti-medal','Manage award names, discounts and availability.'],
+            'certificate-templates'=>['Certificate Templates','ti-certificate','Upload certificate backgrounds by award and WMI year.'],
             'awarding-ceremony'=>['Awarding Ceremony','ti-award','Plan the WMI awarding ceremony.'],
         ]],
         'import-export'=>['label'=>'Import/Export Data','icon'=>'ti-file-import','tabs'=>[]],
@@ -48,6 +49,7 @@ class WmiManagementController
         abort_if(($hadTabs&&$tab===null)||($tab!==null&&!isset($config['tabs'][$tab])),403);
         $scoringData=$section==='preliminary-round'&&$tab==='scoring'?app(WmiScoringController::class)->pageData($request):[];
         if($section==='preliminary-round'&&$tab==='result')$scoringData=app(WmiResultController::class)->pageData($request);
+        if($section==='preliminary-round'&&$tab==='certificates')$scoringData=app(WmiCertificateController::class)->pageData($request);
         $awards=null;
         if($section==='settings'&&$tab==='assign-award'){
             $request->validate(['per_page'=>'nullable|in:all,15,50,75,100']);
@@ -90,6 +92,7 @@ class WmiManagementController
         $registrationData=$section==='preliminary-round' && in_array($tab,['pre-registration','candidates'],true)?app(WmiRegistrationController::class)->pageData($request):[];
         if(($section==='settings'&&$tab==='online-registration')||($section==='preliminary-round'&&$tab==='online-applications'))
             $registrationData=app(WmiOnlineController::class)->pageData($request,$tab);
+        if($section==='settings'&&$tab==='certificate-templates')$registrationData=app(WmiCertificateTemplateController::class)->pageData($request);
         if($section==='settings' && $tab==='date-time'){
             $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id']]);
             $scheduleYears=\App\Models\WmiYear::orderByDesc('year')->get();

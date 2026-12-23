@@ -115,6 +115,31 @@ it('registers pre registration report actions through the deployment migration w
     expect($tree['wmi-management']['modules']['wmi-management.preliminary-round']['tabs']['pre-registration']['actions']->pluck('code')->all())->toContain(...$codes);
 });
 
+it('separates WMI certificate template viewing uploading and certificate printing permissions',function(){
+    (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
+    $url=route('wmi-management.certificate-templates.save',[$this->year,'gold']);
+    $this->actingAs(grantWmiPermissions(['wmi-management.settings.certificate-templates']));
+    $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'certificate-templates']))->assertOk()->assertSee('Gold Certificate')->assertDontSee('Save Gold Template');
+    $this->postJson($url,[])->assertForbidden();
+    $this->getJson(route('wmi-management.certificates.export',['format'=>'pdf']))->assertForbidden();
+    $this->actingAs(grantWmiPermissions(['wmi-management.settings.certificate-templates.update']));
+    $this->postJson($url,[])->assertUnprocessable();
+    $this->getJson(route('wmi-management.certificates.export',['format'=>'print']))->assertForbidden();
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.certificates.pdf']));
+    $this->getJson(route('wmi-management.certificates.export',['format'=>'pdf','wmi_year_id'=>'invalid']))->assertUnprocessable();
+    $this->getJson(route('wmi-management.certificates.export',['format'=>'print']))->assertForbidden();
+});
+
+it('requires each result export action separately from viewing the result list',function(){
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.result']));
+    foreach(['print','excel','pdf'] as $format){
+        $url=route('wmi-management.result-reports',['format'=>$format,'report'=>'invalid']);
+        $this->getJson($url)->assertForbidden();
+        $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.result.'.$format]));
+        $this->getJson($url)->assertUnprocessable()->assertJsonValidationErrors('report');
+    }
+});
+
 it('lets date time viewers read settings and requires the update action to save them',function(){
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
     $this->actingAs(grantWmiPermissions(['wmi-management.settings.date-time']));

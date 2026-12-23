@@ -16,6 +16,7 @@ class WmiCandidateReport
         'exam-card' => 'Exam Card',
         'seat-labels' => 'Seat Plan (Sticker)',
         'room-plan' => 'Seat Plan',
+        'room-assignment' => 'Room Assignment',
     ];
 
     public function data(Collection $records, string $type): array

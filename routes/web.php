@@ -720,8 +720,12 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::put('/wmi-management/scoring/top-scorers/{year}',[\App\Http\Controllers\WmiScoringController::class,'topScorers'])->whereNumber('year')->name('wmi-management.scoring.top-scorers');
     Route::put('/wmi-management/scoring/{registration}',[\App\Http\Controllers\WmiScoringController::class,'update'])->whereNumber('registration')->name('wmi-management.scoring.update');
     Route::get('/wmi-management/candidate-reports/{format}', [\App\Http\Controllers\WmiCandidateReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.candidate-reports');
+    Route::get('/wmi-management/result-reports/{format}', [\App\Http\Controllers\WmiResultController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.result-reports');
     Route::get('/wmi-management/registration-reports/{format}', [\App\Http\Controllers\WmiRegistrationReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.registration-reports');
     Route::put('/wmi-management/date-time/{year}', [\App\Http\Controllers\WmiDateTimeController::class,'update'])->whereNumber('year')->name('wmi-management.date-time.update');
+    Route::post('/wmi-management/certificate-templates/{year}/{type}',[\App\Http\Controllers\WmiCertificateTemplateController::class,'save'])->whereNumber('year')->name('wmi-management.certificate-templates.save');
+    Route::get('/wmi-management/certificates/{format}',[\App\Http\Controllers\WmiCertificateController::class,'export'])->whereIn('format',['print','pdf'])->name('wmi-management.certificates.export');
+    Route::get('/wmi-management/certificate-templates/{year}/{type}',[\App\Http\Controllers\WmiCertificateTemplateController::class,'preview'])->whereNumber('year')->name('wmi-management.certificate-templates.preview');
     Route::post('/wmi-management/registrations/import-ids', [\App\Http\Controllers\WmiRegistrationController::class,'importIds'])->name('wmi-management.registrations.import-ids');
     Route::post('/wmi-management/registrations/allocate', [\App\Http\Controllers\WmiRegistrationController::class,'allocate'])->name('wmi-management.registrations.allocate');
     Route::post('/wmi-management/registrations', [\App\Http\Controllers\WmiRegistrationController::class,'store'])->name('wmi-management.registrations.store');

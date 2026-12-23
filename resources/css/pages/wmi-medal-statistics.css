@@ -1,0 +1,24 @@
+body{margin:0;font-family:Arial,sans-serif;color:#111;font-size:11pt}
+.medal-heading{width:100%;border-collapse:collapse;margin-bottom:3mm}
+.medal-heading td{padding:0;vertical-align:bottom;text-align:center}
+.medal-heading h1{margin:0 0 2mm;color:#435c77;font-size:23pt}
+.medal-grid{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12pt}
+.medal-grid th,.medal-grid td{border:.25mm solid #111;text-align:center;padding:1.2mm .5mm;line-height:1.15}
+.medal-grid th{background:#fbe5d5;font-weight:bold}
+.medal-total td{background:#e2efd9}
+.medal-stripe td{background:#f1f1f1}
+.medal-students td{background:#fbe5d5}
+.medal-percentages td{background:#dce5f2}
+.medal-footer-layout{width:100%;border-collapse:collapse;margin-top:3mm}
+.medal-footer-layout>tbody>tr>td{padding:0}
+.medal-footer{width:100%;border-collapse:collapse;font-size:13pt}
+.medal-footer td,.medal-footer th{border:.25mm solid #111;padding:1.3mm;text-align:center;line-height:1.15}
+/* Preview */
+@page{size:A4 landscape;margin:6mm}
+*{box-sizing:border-box}
+.medal-preview{background:#edf1f6;padding:16px}
+.medal-preview .medal-page{width:297mm;margin:0 auto;background:white;padding:6mm}
+.medal-page-break{height:16px;break-before:page;page-break-before:always}
+.medal-toolbar{max-width:297mm;display:flex;align-items:center;justify-content:space-between;margin:0 auto 16px;padding:12px 18px;background:#27395b;color:white;border-radius:12px}
+.medal-toolbar button{padding:8px 18px;border:0;border-radius:8px;margin-left:8px;cursor:pointer}
+@media print{body.medal-preview{padding:0;background:white}.medal-preview .medal-page{width:auto;padding:0;margin:0}.medal-toolbar{display:none}.medal-page-break{height:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

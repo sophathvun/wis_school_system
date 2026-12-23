@@ -27,6 +27,7 @@ class WmiPermissions
             'settings.schools'=>['create'=>'Add Schools','update'=>'Edit Schools','delete'=>'Delete Schools'],
             'settings.room-seats'=>['assign'=>'Assign Rooms and Seats'],
             'settings.date-time'=>['update'=>'Manage Exam and Issue Dates / Times'],
+            'settings.certificate-templates'=>['update'=>'Upload / Replace Certificate Templates'],
             'settings.awarding-ceremony'=>['update'=>'Manage Awarding Ceremony'],
             'import-export'=>['export-candidates'=>'Export Candidate Data','import-ids'=>'Import Committee WMI IDs','import-students'=>'Import Student History','export-students'=>'Export Students CSV'],
         ];

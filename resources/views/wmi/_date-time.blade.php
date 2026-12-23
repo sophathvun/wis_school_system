@@ -2,17 +2,19 @@
     <div class="card-header gap-3"><span class="wmi-content-icon"><i class="ti ti-calendar-time" aria-hidden="true"></i></span><div><div class="page-pretitle">Settings</div><h2 class="card-title mb-0">Assign Date/Time</h2></div></div>
     <div class="card-body">
         <p class="text-secondary">Set the contest date, candidates list date, issue exam result date, and exam time for each WMI year. Candidate reports use these saved settings automatically.</p>
-        @if(session('wmi_date_time_saved'))<div class="alert alert-success" role="status">{{ session('wmi_date_time_saved') }}</div>@endif
-        @if(isset($errors) && $errors->any())<div class="alert alert-danger" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+        @if(session('wmi_date_time_saved'))<div class="alert alert-success" role="status" data-wmi-date-time-feedback="success" data-message="{{ session('wmi_date_time_saved') }}">{{ session('wmi_date_time_saved') }}</div>@endif
+        @if(isset($errors) && $errors->any())<div class="alert alert-danger" role="alert" data-wmi-date-time-feedback="error" data-message="{{ implode(' ', $errors->all()) }}">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
         @if($scheduleYears->isEmpty())
             <div class="alert alert-info mb-0">Create a WMI year in Settings &gt; WMI Year first.</div>
         @else
             <form method="get" action="{{ route('wmi-management.section','settings') }}" class="mb-4" style="max-width:320px">
                 <input type="hidden" name="tab" value="date-time">
+                <div class="wmi-filter-field premium-form-field wmi-schedule-year-field">
                 <label class="form-label" for="wmiScheduleYear">WMI Year</label>
                 <select class="form-select" id="wmiScheduleYear" name="wmi_year_id" data-wmi-schedule-year>
                     @foreach($scheduleYears as $year)<option value="{{ $year->id }}" @selected($scheduleYear?->id===$year->id)>{{ $year->year }}</option>@endforeach
                 </select>
+                </div>
                 <noscript><button class="btn btn-primary mt-2">Select Year</button></noscript>
             </form>
             <form method="post" action="{{ route('wmi-management.date-time.update',$scheduleYear) }}" data-wmi-date-time>

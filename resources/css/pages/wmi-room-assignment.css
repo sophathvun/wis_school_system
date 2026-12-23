@@ -1,0 +1,23 @@
+body{margin:0;font-family:Arial,sans-serif;color:#111;font-size:8pt}
+.room-assignment-heading{width:100%;border-collapse:collapse;margin-bottom:1mm}
+.room-assignment-heading td{vertical-align:bottom;text-align:center;padding:0;font-size:6pt}
+.room-assignment-heading h1{margin:0 0 1mm;font-size:13pt;line-height:1.15}
+.room-assignment-grid{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.5pt}
+.room-assignment-grid th,.room-assignment-grid td{border:.15mm solid #444;padding:.2mm .4mm;text-align:center;line-height:1.1;height:3.9mm}
+.room-assignment-grid th{background:#fbe5d5;font-weight:bold;height:3mm}
+.room-assignment-grid .assignment-center td{text-align:left;font-weight:bold;background:#dce5f2;height:4.4mm}
+.room-assignment-grid .assignment-total td{background:#dce5f2;font-weight:bold;height:4.4mm}
+.room-assignment-grid .assignment-grand td{background:#fbe5d5;font-weight:bold;height:4.4mm}
+.room-assignment-grid .assignment-remarks{font-size:6pt}
+.room-assignment-signature{width:44%;margin-top:2mm;border-collapse:collapse;font-size:8pt}
+.room-assignment-signature td{border:.15mm solid #444;text-align:center;padding:1mm}
+.room-assignment-signature tr:first-child td{background:#5999cd;color:#fff}
+/* Preview */
+@page{size:A4 portrait;margin:6mm}
+*{box-sizing:border-box}
+.room-assignment-preview{padding:16px;background:#edf1f6}
+.room-assignment-preview .room-assignment-page{width:210mm;margin:0 auto;background:#fff;padding:6mm}
+.room-assignment-break{height:16px;break-before:page;page-break-before:always}
+.room-assignment-toolbar{max-width:210mm;display:flex;justify-content:space-between;align-items:center;margin:0 auto 16px;padding:12px 16px;border-radius:12px;background:#27395b;color:white}
+.room-assignment-toolbar button{padding:8px 18px;border:0;border-radius:8px;margin-left:8px;cursor:pointer}
+@media print{body.room-assignment-preview{padding:0;background:white}.room-assignment-preview .room-assignment-page{width:auto;margin:0;padding:0}.room-assignment-toolbar{display:none}.room-assignment-break{height:0}.room-assignment-grid tr{break-inside:avoid;page-break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

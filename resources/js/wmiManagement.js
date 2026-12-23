@@ -17,6 +17,7 @@ import {setupWmiTimePickers} from './helpers/wmiTimePicker.js';
 import {setupWmiOnlineSchedule} from './helpers/wmiOnlineSchedule.js';
 import {setupWmiReceiptViewer} from './helpers/wmiReceiptViewer.js';
 import Swal from 'sweetalert2';
+import {setupWmiCertificateTemplates} from './helpers/wmiCertificateTemplates.js';
 
 document.querySelectorAll('[data-registration-report="by-register"]').forEach(link=>{
     link.addEventListener('click',async event=>{
@@ -36,6 +37,7 @@ document.querySelectorAll('[data-registration-report="by-register"]').forEach(li
 const workspace=document.querySelector('[data-wmi-workspace]');
 if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'));
 setupWmiAwards();
+setupWmiCertificateTemplates();
 setupWmiConfirmationContact();
 setupWmiTopScorers();
 setupWmiScoring();
@@ -65,11 +67,30 @@ document.querySelectorAll('.wmi-online-application-filters').forEach(form=>{
     search.addEventListener('search',apply);
 });
 const scheduleYear=document.querySelector('[data-wmi-schedule-year]');
+const scheduleFeedback=document.querySelector('[data-wmi-date-time-feedback="error"]')||document.querySelector('[data-wmi-date-time-feedback="success"]');
+if(scheduleFeedback){
+    const success=scheduleFeedback.dataset.wmiDateTimeFeedback==='success';
+    scheduleFeedback.hidden=true;
+    Swal.fire({icon:success?'success':'error',title:success?'Date/time settings saved':'Settings not saved',text:scheduleFeedback.dataset.message,confirmButtonText:'OK'});
+}
 if(scheduleYear){
     setupWmiYearPicker(scheduleYear,'WMI Year','ti-calendar');
     scheduleYear.addEventListener('change',()=>scheduleYear.form.requestSubmit());
     document.querySelectorAll('[data-wmi-date-time] [data-premium-date-picker]').forEach(picker=>initPremiumDatePicker(picker));
     setupWmiTimePickers(document.querySelector('[data-wmi-date-time]'));
+    const scheduleForm=document.querySelector('[data-wmi-date-time]');
+    scheduleForm?.addEventListener('submit',()=>{
+        const submit=scheduleForm.querySelector('button[type="submit"]');
+        if(submit)submit.disabled=true;
+        Swal.fire({title:'Saving settings',text:'Please wait while the dates and exam time are saved.',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
+    });
+    window.addEventListener('pageshow',event=>{
+        if(event.persisted){
+            const submit=scheduleForm?.querySelector('button[type="submit"]');
+            if(submit)submit.disabled=false;
+            Swal.close();
+        }
+    });
 }
 // Synchronize programmatically filled edit forms as well as typing and resets.
 document.querySelectorAll('.wmi-year-modal').forEach(form=>{
