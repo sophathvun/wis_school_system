@@ -1,9 +1,11 @@
 import Swal from 'sweetalert2';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
+import {setupWmiCertificatePreview} from './wmiCertificatePreview.js';
 
 export function setupWmiCertificateTemplates(){
     const certificates=document.querySelector('[data-wmi-certificates]');
     if(certificates){
+        setupWmiCertificatePreview(certificates);
         certificates.querySelectorAll('[data-certificate-filter]').forEach(select=>{
             setupWmiYearPicker(select,select.dataset.certificateFilter,'ti-filter');
             select.addEventListener('change',()=>select.form.requestSubmit());
@@ -16,7 +18,13 @@ export function setupWmiCertificateTemplates(){
             if(preview)preview.opener=null;
             Swal.fire({title:'Preparing certificates',text:'Please wait while certificate pages are generated.',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
             try{
-                const response=await fetch(link.href,{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+                const exportUrl=new URL(link.href);
+                const filters=certificates.querySelector('[data-certificate-filters]');
+                for(const key of ['wmi_year_id','award_type','grade_contest','campus_study','q']){
+                    const value=new FormData(filters).get(key);
+                    if(value)exportUrl.searchParams.set(key,value);else exportUrl.searchParams.delete(key);
+                }
+                const response=await fetch(exportUrl,{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
                 if(!response.ok){
                     const data=await response.json();throw Error(Object.values(data.errors||{}).flat().join('\n')||data.message||'Unable to prepare certificates.');
                 }

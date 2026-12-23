@@ -31,6 +31,7 @@ class EnsureWmiPermission
             'certificate-templates.save'=>'settings.certificate-templates.update',
             'certificate-templates.preview'=>'settings.certificate-templates',
             'certificates.export'=>'preliminary-round.certificates.'.(string)$request->route('format'),
+            'certificates.candidate'=>'preliminary-round.certificates'.($request->route('format')==='preview'?'':'.'.$request->route('format')),
             'online.confirmation-contact'=>'preliminary-round.online-applications.confirm',
             'online.export'=>'preliminary-round.online-applications.'.(string)$request->route('format'),
             'online.settings'=>'settings.online-registration.update',

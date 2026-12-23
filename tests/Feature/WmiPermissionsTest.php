@@ -117,6 +117,8 @@ it('registers pre registration report actions through the deployment migration w
 
 it('separates WMI certificate template viewing uploading and certificate printing permissions',function(){
     (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
+    (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
+    (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     $url=route('wmi-management.certificate-templates.save',[$this->year,'gold']);
     $this->actingAs(grantWmiPermissions(['wmi-management.settings.certificate-templates']));
     $this->get(route('wmi-management.section',['section'=>'settings','tab'=>'certificate-templates']))->assertOk()->assertSee('Gold Certificate')->assertDontSee('Save Gold Template');
@@ -128,6 +130,14 @@ it('separates WMI certificate template viewing uploading and certificate printin
     $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.certificates.pdf']));
     $this->getJson(route('wmi-management.certificates.export',['format'=>'pdf','wmi_year_id'=>'invalid']))->assertUnprocessable();
     $this->getJson(route('wmi-management.certificates.export',['format'=>'print']))->assertForbidden();
+    $record=WmiRegistration::create(['reference'=>'CERT-PERMISSION','campus_study'=>'Other','campus_registered'=>'Online',...collect($this->data)->except('reference_documents')->all()]);
+    $this->getJson(route('wmi-management.certificates.candidate',[$record,'pdf']))->assertUnprocessable();
+    $this->getJson(route('wmi-management.certificates.candidate',[$record,'print']))->assertForbidden();
+    DB::table('access_role_permissions')->where('permission_id',Permission::where('code','wmi-management.preliminary-round.certificates.pdf')->value('id'))->delete();
+    $this->actingAs(grantWmiPermissions(['wmi-management.preliminary-round.certificates']));
+    $this->getJson(route('wmi-management.certificates.candidate',[$record,'preview']))->assertUnprocessable();
+    $this->getJson(route('wmi-management.certificates.candidate',[$record,'pdf']))->assertForbidden();
+    $this->getJson(route('wmi-management.certificates.candidate',[$record,'print']))->assertForbidden();
 });
 
 it('requires each result export action separately from viewing the result list',function(){

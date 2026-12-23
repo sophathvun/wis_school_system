@@ -14,7 +14,7 @@
             <div class="col-xl-6"><article class="card h-100"><div class="card-body">
                 <div class="d-flex align-items-center justify-content-between mb-3"><h3 class="mb-0">{{ $label }} Certificate</h3><span class="badge bg-{{ $template?'green':'yellow' }}-lt">{{ $template?'Uploaded':'Template needed' }}</span></div>
                 @if($template)
-                <p class="text-secondary text-break mb-2">{{ $template->original_name }} · {{ $template->width_mm }} × {{ $template->height_mm }} mm</p>
+                <p class="text-secondary text-break mb-2">{{ $template->original_name }} · {{ number_format($template->width_mm, 1) }} × {{ number_format($template->height_mm, 1) }} mm</p>
                 <div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="{{ route('wmi-management.certificate-templates.preview',[$certificateYear,$type]) }}">View Template</a><a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="{{ route('wmi-management.certificate-templates.preview',['year'=>$certificateYear,'type'=>$type,'sample'=>1]) }}">Sample Preview</a></div>
                 @endif
                 <form action="{{ route('wmi-management.certificate-templates.save',[$certificateYear,$type]) }}" method="post" enctype="multipart/form-data" data-certificate-template-form>

@@ -13,9 +13,9 @@ class WmiCertificates
 
     public static function defaults(): array
     {
-        return ['student'=>['x'=>64,'y'=>141,'width'=>137,'size'=>16],
-            'category'=>['x'=>64,'y'=>154.5,'width'=>137,'size'=>16],
-            'school'=>['x'=>64,'y'=>168,'width'=>137,'size'=>13]];
+        return ['student'=>['x'=>64,'y'=>139,'width'=>137,'size'=>16],
+            'category'=>['x'=>64,'y'=>152.5,'width'=>137,'size'=>16],
+            'school'=>['x'=>64,'y'=>166,'width'=>137,'size'=>13]];
     }
 
     public static function awardType(?string $award): ?string

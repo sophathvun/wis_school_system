@@ -281,6 +281,13 @@ it('stores five certificate templates per WMI year and prints the matching templ
     }
     $absent=WmiRegistration::create([...$values,'reference'=>'CERT-ABSENT','student_name'=>'ABSENT CERTIFICATE']);
     DB::table('wmi_scores')->insert(['registration_id'=>$absent->id,'attendance'=>'absent','award'=>'Gold','version'=>1,'updated_by'=>1,'created_at'=>now(),'updated_at'=>now()]);
+    $gold=WmiRegistration::where('reference','CERT-gold')->sole();
+    foreach(['preview','print','pdf'] as $format){
+        $individual=$this->get(route('wmi-management.certificates.candidate',[$gold,$format]))->assertOk()->assertHeader('Cache-Control','no-store, private');
+        expect(preg_match_all('~/Type\s*/Page\b~',$individual->getContent()))->toBe(1);
+    }
+    $this->getJson(route('wmi-management.certificates.candidate',[$absent,'preview']))->assertUnprocessable()->assertJsonValidationErrors('certificate');
+    $this->getJson(route('wmi-management.certificates.candidate',[999999,'preview']))->assertNotFound();
     $settings=$this->get(route('wmi-management.section',['section'=>'settings','tab'=>'certificate-templates','wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('Gold Certificate')->assertSee('Sample Preview');
     $list=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'certificates','wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('CERTIFICATE Gold')->assertDontSee('ABSENT CERTIFICATE');
     expect($list->viewData('certificateRows')->total())->toBe(5);
@@ -299,6 +306,7 @@ it('stores five certificate templates per WMI year and prints the matching templ
     $this->postJson(route('wmi-management.certificate-templates.save',[$other,'gold']),['version'=>0,'layout'=>$layout])->assertUnprocessable()->assertJsonValidationErrors('template');
     $this->postJson($url,['version'=>2,'layout'=>$layout,'template'=>UploadedFile::fake()->createWithContent('bad.pdf','not a PDF')])->assertUnprocessable();
     $missing=WmiRegistration::create([...$values,'reference'=>'CERT-NO-AWARD','student_name'=>'AWAITING AWARD']);
+    $this->getJson(route('wmi-management.certificates.candidate',[$missing,'preview']))->assertUnprocessable()->assertJsonValidationErrors('certificate');
     $this->getJson(route('wmi-management.certificates.export',['format'=>'pdf','wmi_year_id'=>$this->year->id]))->assertUnprocessable()->assertJsonValidationErrors('certificate');
     $this->getJson(route('wmi-management.certificates.export',['format'=>'pdf','wmi_year_id'=>$this->year->id,'award_type'=>'gold']))->assertOk();
     if(getenv('WMI_CERTIFICATES_QA')){

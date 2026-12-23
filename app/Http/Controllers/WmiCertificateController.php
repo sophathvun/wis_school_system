@@ -17,7 +17,7 @@ class WmiCertificateController
         $certificateYears=WmiYear::orderByDesc('year')->get();
         $certificateYear=$request->filled('wmi_year_id')?$certificateYears->firstWhere('id',$request->integer('wmi_year_id')):$certificateYears->first();
         if($certificateYear)$request->query->set('wmi_year_id',(string)$certificateYear->id);
-        $query=WmiRegistration::with(['year','school'])->where('wmi_year_id',$certificateYear?->id??0)
+        $query=WmiRegistration::with(['year','school','center'])->where('wmi_year_id',$certificateYear?->id??0)
             ->leftJoin('wmi_scores','wmi_scores.registration_id','=','wmi_registrations.id')
             ->where(fn($q)=>$q->whereNull('wmi_scores.attendance')->orWhere('wmi_scores.attendance','!=','absent'))
             ->select('wmi_registrations.*','wmi_scores.award','wmi_scores.attendance');
@@ -48,5 +48,16 @@ class WmiCertificateController
         $data=$this->records($request);
         $bytes=app(WmiCertificates::class)->pdf($data['records']);
         return response($bytes,200,['Content-Type'=>'application/pdf','Content-Disposition'=>($format==='print'?'inline':'attachment').'; filename="WMI-'.$data['certificateYear']?->year.'-Certificates.pdf"','Cache-Control'=>'private, no-store']);
+    }
+
+    public function candidate(WmiRegistration $registration,string $format)
+    {
+        abort_unless(in_array($format,['preview','print','pdf'],true),404);
+        $registration->load(['year','school']);
+        $score=\Illuminate\Support\Facades\DB::table('wmi_scores')->where('registration_id',$registration->id)->first();
+        $registration->setAttribute('award',$score?->award);
+        $registration->setAttribute('attendance',$score?->attendance);
+        $bytes=app(WmiCertificates::class)->pdf(collect([$registration]));
+        return response($bytes,200,['Content-Type'=>'application/pdf','Content-Disposition'=>($format==='pdf'?'attachment':'inline').'; filename="WMI-Certificate-'.$registration->id.'.pdf"','Cache-Control'=>'private, no-store']);
     }
 }
