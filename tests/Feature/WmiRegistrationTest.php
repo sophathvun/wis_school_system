@@ -296,6 +296,7 @@ beforeEach(function () {
         (require database_path('migrations/2026_11_18_'.$migration.'.php'))->up();
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
     (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
+    (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
     (require database_path('migrations/2026_12_22_000003_add_wmi_award_sort_order.php'))->up();
     (require database_path('migrations/2026_12_22_000004_link_wmi_scoring_awards.php'))->up();
@@ -1057,6 +1058,28 @@ it('imports committee scores awards and tied top scorers atomically and leaves r
     $this->mock(\App\Support\WmiPermissions::class)->shouldReceive('check')->andReturn(false);
     $this->get(route('wmi-management.scoring.template'))->assertForbidden();
     $this->postJson($url,['wmi_year_id'=>$this->year->id,'confirm'=>1,'file'=>$file])->assertForbidden();
+});
+
+it('records absent WMI attendance with A displays zero total and no award or top scorer',function(){
+    $record=WmiRegistration::create(array_replace(collect($this->data)->except('reference_documents')->all(),['reference'=>'ABSENT-TEST','student_name'=>'ABSENT STUDENT','campus_study'=>'Other','campus_registered'=>'Online']));
+    $url=route('wmi-management.scoring.update',$record);
+    $this->putJson($url,['attendance'=>'absent','score_a'=>'A','score_b'=>'A','version'=>0])->assertOk();
+    $score=DB::table('wmi_scores')->where('registration_id',$record->id)->first();
+    expect($score->attendance)->toBe('absent')->and($score->score_a)->toBeNull()->and($score->score_b)->toBeNull()->and($score->award)->toBeNull()->and((bool)$score->top_scorer)->toBeFalse();
+    $view=$this->get(route('wmi-management.section',['section'=>'preliminary-round','tab'=>'scoring','wmi_year_id'=>$this->year->id]))->assertOk()->assertSee('Attendance')->assertSee('data-absent-score',false);
+    expect((float)$view->viewData('scoringRecords')->first()->total_score)->toBe(0.0);
+    if(getenv('WMI_ABSENT_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/absent-scoring.html'),$view->getContent());
+    $this->putJson(route('wmi-management.scoring.top-scorers',$this->year),['students'=>[$record->id]])->assertUnprocessable();
+    $this->putJson($url,['attendance'=>'present','score_a'=>0,'score_b'=>80,'version'=>1])->assertOk();
+    expect(DB::table('wmi_scores')->where('registration_id',$record->id)->value('attendance'))->toBe('present');
+    $this->putJson($url,['attendance'=>'present','score_a'=>'A','score_b'=>80,'version'=>2])->assertUnprocessable();
+    $headers=implode(',',[...\App\Services\WmiScoreCsv::HEADERS,'attendance']);
+    $csv=$headers."\nABSENT-TEST,ABSENT STUDENT,A,A,,No,Absent\n";
+    $this->postJson(route('wmi-management.scoring.import'),['wmi_year_id'=>$this->year->id,'confirm'=>1,'file'=>UploadedFile::fake()->createWithContent('results.csv',$csv)])->assertOk();
+    expect(DB::table('wmi_scores')->where('registration_id',$record->id)->value('attendance'))->toBe('absent');
+    foreach([str_replace('A,A,,No','95,A,,No',$csv),str_replace('A,A,,No','A,A,Gold,No',$csv),str_replace('A,A,,No','A,A,,Yes',$csv)] as $bad){
+        $this->postJson(route('wmi-management.scoring.import'),['wmi_year_id'=>$this->year->id,'confirm'=>1,'file'=>UploadedFile::fake()->createWithContent('results.csv',$bad)])->assertUnprocessable();
+    }
 });
 
 it('filters and sorts WMI scoring across all pages and saves scores with version checks',function(){

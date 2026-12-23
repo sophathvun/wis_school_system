@@ -17,7 +17,7 @@ class WmiScoreCsv
             $headers=fgetcsv($handle,0,',','"','');
             if(!$headers)$this->fail('The CSV is empty.');
             $headers=array_map(fn($value)=>trim((string)$value),$headers);$headers[0]=ltrim($headers[0],"\xEF\xBB\xBF");
-            if(count($headers)!==count(self::HEADERS)||array_diff(self::HEADERS,$headers))$this->fail('Use the Scores & Results CSV template with unchanged column headings.');
+            if(count(array_unique($headers))!==count($headers)||array_diff(self::HEADERS,$headers)||array_diff($headers,[...self::HEADERS,'attendance']))$this->fail('Use the Scores & Results CSV template with unchanged column headings.');
             $line=1;
             while(($cells=fgetcsv($handle,0,',','"',''))!==false){
                 $line++;
@@ -25,10 +25,18 @@ class WmiScoreCsv
                 if(count($cells)!==count($headers))$this->fail("Row {$line}: incorrect number of cells.");
                 $row=array_combine($headers,array_map(fn($v)=>trim((string)$v),$cells));
                 if(!mb_check_encoding(implode('',$row),'UTF-8'))$this->fail("Row {$line}: save as CSV UTF-8.");
-                foreach(['score_a','score_b'] as $field)if(!preg_match('/^\d{1,3}(?:\.\d{1,2})?$/',$row[$field])||(float)$row[$field]>100)$this->fail("Row {$line}: {$field} must be between 0 and 100, with at most two decimal places.");
+                $row['attendance']=strtolower($row['attendance']??(strtoupper($row['score_a'])==='A'&&strtoupper($row['score_b'])==='A'?'absent':'present'));
+                if(!in_array($row['attendance'],['present','absent'],true))$this->fail("Row {$line}: attendance must be Present or Absent.");
+                foreach(['score_a','score_b'] as $field){
+                    if($row['attendance']==='absent'){
+                        if(!in_array(strtoupper($row[$field]),['','A','0','0.0','0.00'],true))$this->fail("Row {$line}: absent scores must be A, blank, or zero.");
+                        $row[$field]=null;
+                    }elseif(!preg_match('/^\d{1,3}(?:\.\d{1,2})?$/',$row[$field])||(float)$row[$field]>100)$this->fail("Row {$line}: {$field} must be between 0 and 100, with at most two decimal places.");
+                }
                 $flag=strtolower($row['top_scorer']);
                 if(!in_array($flag,['yes','no','1','0','true','false'],true))$this->fail("Row {$line}: top_scorer must be Yes or No.");
                 $row['top_scorer']=in_array($flag,['yes','1','true'],true);
+                if($row['attendance']==='absent'&&($row['award']!==''||$row['top_scorer']))$this->fail("Row {$line}: absent students cannot have an award or Top Scorer selection.");
                 if(!$canSelectTopScorers&&$row['top_scorer'])$this->fail("Row {$line}: Select Top Scorers permission is required.");
                 $rows[]=['line'=>$line,'data'=>$row];
                 if(count($rows)>5000)$this->fail('Import at most 5,000 results at once.');
@@ -54,7 +62,7 @@ class WmiScoreCsv
                 }
                 if($row['top_scorer']&&!$award)$this->fail("Row {$line}: a Top Scorer must have an award.");
                 $existing=DB::table('wmi_scores')->where('registration_id',$candidate->id)->first();
-                $values=['score_a'=>$row['score_a'],'score_b'=>$row['score_b'],'award_id'=>$award?->id,'award'=>$award?->name,
+                $values=['attendance'=>$row['attendance'],'score_a'=>$row['score_a'],'score_b'=>$row['score_b'],'award_id'=>$award?->id,'award'=>$award?->name,
                     'top_scorer'=>$canSelectTopScorers?$row['top_scorer']:(bool)($existing?->top_scorer??false),
                     'version'=>($existing?->version??0)+1,'updated_by'=>$userId,'updated_at'=>now()];
                 if(!$canSelectTopScorers&&($existing?->score_a!=$row['score_a']||$existing?->score_b!=$row['score_b']||!$award))$values['top_scorer']=false;

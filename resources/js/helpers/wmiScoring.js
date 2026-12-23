@@ -2,6 +2,21 @@ import {setupWmiRegistrationFilters} from './wmiRegistrationFilters.js';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
 import Swal from 'sweetalert2';
 
+function displayAttendanceScores(inputs,absent){
+    inputs.forEach(input=>{
+        if(absent){
+            if(input.type==='number')input.dataset.presentScore=input.value;
+            input.type='text';input.value='A';input.readOnly=true;input.disabled=true;input.hidden=false;
+        }else{
+            if(input.type==='text'){
+                const value=input.dataset.presentScore??'';
+                input.type='number';input.value=value;delete input.dataset.presentScore;
+            }
+            input.readOnly=false;input.disabled=false;input.hidden=false;
+        }
+    });
+}
+
 export function setupWmiScoring(){
     const root=document.querySelector('[data-wmi-scoring]');if(!root)return;
     const filters=root.querySelector('[data-registration-filters]');
@@ -29,18 +44,26 @@ export function setupWmiScoring(){
     const awardSelect=form.elements.award_id,awardPicker=setupWmiYearPicker(awardSelect,'Award','ti-medal');
     root.querySelectorAll('[data-scoring-row]').forEach(row=>{
         const inlineAward=row.querySelector('[data-inline-award]');
+        let inlineAwardPicker;
         if(inlineAward){
             inlineAward.id=`scoring-award-${row.querySelector('[data-scoring-edit]').dataset.url.split('/').pop()}`;
-            setupWmiYearPicker(inlineAward,'Award','ti-medal');
+            inlineAwardPicker=setupWmiYearPicker(inlineAward,'Award','ti-medal');
         }
         const inputs=Array.from(row.querySelectorAll('[data-inline-score]'));
-        row.addEventListener('input',()=>{
-            row.querySelector('[data-inline-total]').textContent=inputs.every(input=>input.value!==''&&input.validity.valid)?String(Math.round(inputs.reduce((sum,input)=>sum+Number(input.value),0)*100)/100):'\u2014';
-        });
+        const attendance=row.querySelector('[data-inline-attendance]');
+        const syncRow=()=>{
+            const absent=attendance?.value==='absent';
+            displayAttendanceScores(inputs,absent);
+            row.querySelectorAll('[data-absent-score]').forEach(badge=>badge.hidden=true);
+            if(inlineAward){inlineAward.disabled=absent;inlineAwardPicker.sync();}
+            row.querySelector('[data-inline-total]').textContent=absent?'0':inputs.every(input=>input.value!==''&&input.validity.valid)?String(Math.round(inputs.reduce((sum,input)=>sum+Number(input.value),0)*100)/100):'\u2014';
+        };
+        row.addEventListener('input',syncRow);attendance?.addEventListener('change',syncRow);syncRow();
         row.querySelector('[data-scoring-save]')?.addEventListener('click',async event=>{
             if(inputs.some(input=>!input.reportValidity()))return;
             const button=event.currentTarget,edit=row.querySelector('[data-scoring-edit]'),record=JSON.parse(edit.dataset.record);
             const body=new FormData(form);body.set('version',record.score_version??0);body.delete('award_id');
+            body.set('attendance',attendance.value);
             const award=row.querySelector('[data-inline-award]');
             if(award&&award.value!=='__legacy__')body.set('award_id',award.value);
             inputs.forEach(input=>body.set(input.dataset.inlineScore,input.value));button.disabled=true;
@@ -55,14 +78,24 @@ export function setupWmiScoring(){
         });
     });
     const sync=()=>{
+        const absent=form.elements.attendance.value==='absent';
+        displayAttendanceScores([form.elements.score_a,form.elements.score_b],absent);
+        form.querySelectorAll('[data-modal-absent-score]').forEach(badge=>badge.hidden=true);
+        awardSelect.disabled=absent;awardPicker.sync();
         form.querySelectorAll('.wmi-modal-field').forEach(field=>field.classList.toggle('wmi-has-value',Boolean(field.querySelector('select'))||field.querySelector('input,select').value!==''));
         const a=form.elements.score_a.value,b=form.elements.score_b.value;
-        form.querySelector('[data-scoring-total]').textContent=a!==''&&b!==''?(Math.round((Number(a)+Number(b))*100)/100).toString():'—';
+        form.querySelector('[data-scoring-total]').textContent=absent?'0':a!==''&&b!==''?(Math.round((Number(a)+Number(b))*100)/100).toString():'—';
     };
     form.addEventListener('input',sync);
+    form.addEventListener('change',sync);
     root.querySelectorAll('[data-scoring-edit]').forEach(button=>button.addEventListener('click',()=>{
         const record=JSON.parse(button.dataset.record);form.action=button.dataset.url;
-        for(const name of ['score_a','score_b'])form.elements[name].value=button.closest('[data-scoring-row]').querySelector(`[data-inline-score="${name}"]`)?.value??record[name]??'';
+        form.elements.attendance.value=button.closest('[data-scoring-row]').querySelector('[data-inline-attendance]').value;
+        for(const name of ['score_a','score_b']){
+            const input=form.elements[name],inline=button.closest('[data-scoring-row]').querySelector(`[data-inline-score="${name}"]`);
+            delete input.dataset.presentScore;input.type='number';
+            input.value=inline?.dataset.presentScore??(inline?.value==='A'?'':inline?.value)??record[name]??'';
+        }
         awardSelect.querySelectorAll('[data-current-award]').forEach(option=>option.remove());
         const awardValue=button.closest('[data-scoring-row]').querySelector('[data-inline-award]')?.value??(record.award_id?String(record.award_id):(record.award?'__legacy__':''));
         if(awardValue&&!Array.from(awardSelect.options).some(option=>option.value===awardValue)){

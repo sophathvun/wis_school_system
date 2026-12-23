@@ -13,6 +13,7 @@ beforeEach(function () {
     (require base_path('tests/Fixtures/wmi-enrollment-schema.php'))();
     (require database_path('migrations/2026_11_18_000006_create_wmi_registrations.php'))->up();
     (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
+    (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     \Illuminate\Support\Facades\Schema::create('access_permissions',function(\Illuminate\Database\Schema\Blueprint $t){$t->id();$t->string('code')->unique();$t->string('module');$t->string('action');$t->string('name');$t->timestamps();});
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
     (require database_path('migrations/2026_12_22_000003_add_wmi_award_sort_order.php'))->up();
