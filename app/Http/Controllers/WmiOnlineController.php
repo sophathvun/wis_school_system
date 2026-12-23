@@ -53,6 +53,8 @@ class WmiOnlineController
     {
         abort_unless(WmiPermissions::current('settings.online-registration.update'),403);
         $data=$request->validate(['enabled'=>['required','boolean'],'opens_at'=>['nullable','date'],'closes_at'=>['nullable','date','after:opens_at'],'instructions'=>['nullable','string','max:5000'],'payment_instructions'=>['nullable','string','max:5000'],'payment_qr'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120']]);
+        $telegram=$request->validate(['telegram_group_url'=>['nullable','string','max:255','regex:~^https://t\.me/(?:\+[A-Za-z0-9_-]+|joinchat/[A-Za-z0-9_-]+|[A-Za-z0-9_]{5,})/?$~']]);
+        $data=array_merge($data,$telegram);
         foreach(['opens_at','closes_at'] as $field)$data[$field]=filled($data[$field]??null)?\Carbon\Carbon::parse($data[$field],'Asia/Phnom_Penh')->utc():null;
         $file=$request->file('payment_qr');unset($data['payment_qr']);$newPath=null;$oldPath=null;
         try{
@@ -136,7 +138,7 @@ class WmiOnlineController
         if($result['manual_review_required']&&!$request->boolean('receipt_manual_review'))throw \Illuminate\Validation\ValidationException::withMessages(['receipt'=>'We could not recognize this receipt. Please upload a clearer bank receipt or choose Submit for accountant review.']);
         return $information+['receipt_check'=>$result+['manual_review_requested'=>$result['manual_review_required']&&$request->boolean('receipt_manual_review'),'checked_at'=>now()->toIso8601String()]];
     }
-    private function publicView(WmiOnlineSetting $setting,?WmiOnlineApplication $application,string $token)
+    private function publicView(WmiOnlineSetting $setting,?WmiOnlineApplication $application,string $token,bool $telegramInvitation=false)
     {
         $campuses=SchoolInfo::where('status',1)->orderBy('campus_name_en')->get();
         $centers=WmiExamCenter::where('wmi_year_id',$setting->wmi_year_id)->orderBy('location')->orderBy('name')->get();
@@ -150,6 +152,7 @@ class WmiOnlineController
         return response()->view('wmi.online-public',['setting'=>$setting,'application'=>$application,'privateToken'=>$token,
             'centers'=>$centers,'schools'=>\App\Models\WmiSchool::whereIn('school_type',['Private','Public'])->orderBy('name_en')->get(['name_en','name_kh','school_type']),
             'campuses'=>$campuses,'statuses'=>WmiOnlineRegistration::STATUSES,
+            'telegramInvitation'=>$telegramInvitation,
             'canSubmit'=>$application?$application->status==='needs_correction':$setting->isOpen()])
             ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer')->header('X-Robots-Tag','noindex, nofollow');
     }
@@ -164,7 +167,7 @@ class WmiOnlineController
         $data=$this->submission($request);
         $existing=WmiOnlineApplication::where('token_hash',hash('sha256',$data['private_token']))->where('wmi_year_id',$setting->wmi_year_id)->first();
         if(!$existing)$service->submit($setting,$this->receiptAssessment($request,$service->information($request->all(),$setting->wmi_year_id)),$request->file('receipt'),$data['payment_reference']??'',$data['private_token'],null,$request->file('reference_documents',[]));
-        return redirect()->route('wmi-public.status',$data['private_token']);
+        return redirect()->route($setting->telegram_group_url?'wmi-public.telegram':'wmi-public.status',$data['private_token']);
     }
     private function privateApplication(string $token): WmiOnlineApplication
     {
@@ -175,6 +178,13 @@ class WmiOnlineController
     {
         $application=$this->privateApplication($token);$setting=WmiOnlineSetting::where('wmi_year_id',$application->wmi_year_id)->firstOrFail();
         return $this->publicView($setting,$application,$token);
+    }
+    public function telegram(string $token)
+    {
+        $application=$this->privateApplication($token);
+        $setting=WmiOnlineSetting::where('wmi_year_id',$application->wmi_year_id)->firstOrFail();
+        if(!$setting->telegram_group_url)return redirect()->route('wmi-public.status',$token);
+        return $this->publicView($setting,$application,$token,true);
     }
     public function resubmit(Request $request,string $token,WmiOnlineRegistration $service)
     {

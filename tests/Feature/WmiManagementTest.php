@@ -20,6 +20,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_22_000004_link_wmi_scoring_awards.php'))->up();
     (require database_path('migrations/2026_12_22_000005_add_wmi_top_scorers.php'))->up();
     (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
+    (require database_path('migrations/2026_12_23_000005_create_wmi_invigilator_assignments.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));
 });

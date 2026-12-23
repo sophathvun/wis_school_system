@@ -7,6 +7,34 @@ use Illuminate\Support\Facades\{DB,Schema,Storage};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 
+it('shows a year-specific Telegram invitation after saving the application and continues to its private confirmation',function(){
+    $link='https://t.me/+Tq88uoPGyK8zMGQ1';$this->setting->update(['telegram_group_url'=>$link]);
+    ($this->submit)()->assertRedirect(route('wmi-public.telegram',$this->token));
+    expect(WmiOnlineApplication::count())->toBe(1)->and(WmiOnlineApplication::sole()->status)->toBe('pending_review')->and(WmiRegistration::count())->toBe(0);
+    $response=$this->get(route('wmi-public.telegram',$this->token))->assertOk()->assertHeader('Cache-Control','no-store, private')->assertHeader('Referrer-Policy','no-referrer')
+        ->assertSee('Stay Connected')->assertSee('WMI 2027 Preliminary Round')->assertSee($link)->assertSee('View Application Status')->assertSee('data:image/svg+xml;base64,',false)->assertSeeInOrder(['Application Submitted Successfully',WmiOnlineApplication::sole()->reference,'Awaiting payment verification and IR confirmation.','Your submission is complete.','Stay Connected'])->assertDontSee('data-online-form',false);
+    $qr=base64_decode(explode(',',$this->setting->fresh()->telegramQr(),2)[1]);expect($qr)->toContain('<svg');
+    ($this->submit)()->assertRedirect(route('wmi-public.telegram',$this->token));expect(WmiOnlineApplication::count())->toBe(1);
+    $this->get(route('wmi-public.status',$this->token))->assertOk()->assertSee('Application Submitted Successfully')->assertSee('Pending payment review')->assertSee('View Telegram group invitation');
+    $this->get(route('wmi-public.telegram',str_repeat('z',64)))->assertNotFound();
+    $this->setting->update(['enabled'=>false]);$this->get(route('wmi-public.telegram',$this->token))->assertOk();
+    if(getenv('WMI_TELEGRAM_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/telegram-invitation.html'),$response->getContent());
+    $this->setting->update(['telegram_group_url'=>null]);
+    $this->get(route('wmi-public.telegram',$this->token))->assertRedirect(route('wmi-public.status',$this->token));
+});
+
+it('validates Telegram links in yearly online settings and allows disabling the invitation',function(){
+    $this->actingAs($this->actor);$url=route('wmi-management.online.settings',$this->year);
+    foreach(['http://t.me/testgroup','https://evil.example/group','javascript:alert(1)','https://t.me/group?redirect=elsewhere'] as $link)$this->put($url,['enabled'=>1,'telegram_group_url'=>$link])->assertSessionHasErrors('telegram_group_url');
+    $link='https://t.me/+Tq88uoPGyK8zMGQ1';
+    $this->put($url,['enabled'=>1,'telegram_group_url'=>$link])->assertRedirect()->assertSessionHasNoErrors();
+    expect($this->setting->fresh()->telegram_group_url)->toBe($link);
+    $other=WmiYear::create(['year'=>2028]);$this->put(route('wmi-management.online.settings',$other),['enabled'=>0,'telegram_group_url'=>'https://t.me/AnotherGroup'])->assertSessionHasNoErrors();
+    expect($this->setting->fresh()->telegram_group_url)->toBe($link);
+    $this->put($url,['enabled'=>1,'telegram_group_url'=>''])->assertSessionHasNoErrors();expect($this->setting->fresh()->telegram_group_url)->toBeNull();
+    $this->grants['update']=false;$this->put($url,['enabled'=>1,'telegram_group_url'=>$link])->assertForbidden();
+});
+
 it('previews private receipt images inline and downloads real JPG bytes with review permission',function(){
     ($this->submit)()->assertRedirect();$application=WmiOnlineApplication::sole();
     $png=UploadedFile::fake()->image('payment.png',500,900);
@@ -81,6 +109,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_22_000007_add_wmi_confirmation_contact.php'))->up();
     (require database_path('migrations/2026_12_16_000001_add_wmi_registration_reference_documents.php'))->up();
     (require database_path('migrations/2026_12_08_000023_add_wmi_online_payment_qr.php'))->up();
+    (require database_path('migrations/2026_12_23_000006_add_wmi_online_telegram_group.php'))->up();
     $this->receiptResult=['status'=>'receipt_like','manual_review_required'=>false,'reason'=>'receipt_text_found','sha256'=>str_repeat('f',64)];
     $this->mock(\App\Services\WmiReceiptCheck::class)->shouldReceive('inspect')->andReturnUsing(fn()=>$this->receiptResult);
     $this->grants=['payment'=>true,'confirm'=>true,'update'=>true,'view'=>true];

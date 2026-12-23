@@ -41,7 +41,7 @@
         <table class="candidate-grid attendance-grid"><thead><tr><th style="width:5%">NO.</th><th style="width:10%">SEAT NO.</th><th style="width:42%">NAME</th><th style="width:10%">GENDER</th><th style="width:10%">GRADE<br>CONTEST</th><th style="width:23%">SIGNATURE</th></tr></thead><tbody>
         @foreach($page['students'] as $student)<tr><td style="height:7.6mm;font-size:10pt">{{ $page['offset']+$loop->iteration }}</td><td style="font-size:10pt">{{ $student->seat_no ?? '-' }}</td><td class="student-name" style="font-size:10pt">{{ $student->student_name }}</td><td style="font-size:10pt">{{ $student->gender }}</td><td style="font-size:10pt">{{ $student->grade_contest }}</td><td></td></tr>@endforeach
         @foreach(['NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE'] as $label)
-        <tr class="attendance-signature-row"><td colspan="5" style="text-align:right;background:#dce5f1;height:7mm;font-size:9pt">{{ $label }}</td><td style="height:7mm"></td></tr>
+        <tr class="attendance-signature-row"><td colspan="5" style="text-align:right;background:#dce5f1;height:7mm;font-size:9pt">{{ $label }}@if(in_array($loop->index,[1,2])&&!empty($page['invigilators'][$loop->index-1]['name']))<br><span style="font-size:8pt">{{ $page['invigilators'][$loop->index-1]['name'] }}@if($page['invigilators'][$loop->index-1]['substitute']) (Substitute)@endif</span>@endif</td><td style="height:7mm"></td></tr>
         @endforeach
         </tbody></table>
     @elseif($type==='candidates')
@@ -56,14 +56,14 @@
         <div class="cover-details">Exam Center: {{ $page['center'] }}<br>Contest Date: {{ $page['contestDate'] }}</div>
         <div class="cover-room">Room: {{ $page['room'] }}</div><h2 class="cover-grade">Grade: {{ $page['grades'] }}</h2>
         <div class="cover-count">Number of Candidates: {{ $page['total'] }}<br>Absent Students: ______</div>
-        <table class="invigilators"><tr><th>Invigilator(s)</th><th>Contact Number</th></tr><tr><td>&nbsp;</td><td></td></tr><tr><td>&nbsp;</td><td></td></tr></table>
+        @include('wmi._report-invigilators')
         <div class="bell-instructions"><h3>Meaning of the Bell Ringing</h3><ol><li>First Ring: The bell will ring in 5 minutes. A sign to allow students to enter the room.</li><li>Second Ring: The bell rings 3 times. A sign to start the exam.</li><li>Third Ring: The bell rings 1 time. A reminder that only 15 minutes remain.</li><li>Fourth Ring: The bell rings 3 times. Time is up; submit your papers.</li></ol></div>
     @elseif($type==='envelope')
         <h1 class="envelope-year">WMI {{ $page['year'] }}</h1><h2 class="envelope-round">Preliminary Round - Cambodia</h2>
         <div class="cover-details">Exam Center: {{ $page['center'] }}<br>Contest Date: {{ $page['contestDate'] }}<br>Time: {{ $page['examTime'] }}</div>
         <div class="cover-room">Room: {{ $page['room'] }}</div><h2 class="cover-grade">Grade: {{ $page['grades'] }}</h2>
         <div class="cover-count">Number of Candidates: {{ $page['total'] }}<br>Absent Students: ____</div>
-        <table class="invigilators"><tr><th>Invigilator(s)</th><th>Contact Number</th></tr><tr><td>&nbsp;</td><td></td></tr><tr><td>&nbsp;</td><td></td></tr></table>
+        @include('wmi._report-invigilators')
         <div class="committee-heading">For central exam committee</div>
         <div class="committee-details">Number of exam papers received: ______<br><br>Received by &nbsp; Name: __________________ &nbsp; Signature: __________________</div>
     @else

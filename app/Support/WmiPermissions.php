@@ -26,6 +26,7 @@ class WmiPermissions
             'settings.assign-award'=>['create'=>'Add Awards','update'=>'Edit Awards / Change Award Status','delete'=>'Delete Awards'],
             'settings.schools'=>['create'=>'Add Schools','update'=>'Edit Schools','delete'=>'Delete Schools'],
             'settings.room-seats'=>['assign'=>'Assign Rooms and Seats'],
+            'settings.invigilators'=>['update'=>'Manage Invigilators and Room Assignments','import'=>'Import Invigilators and Room Assignments','export'=>'Export Invigilators CSV'],
             'settings.date-time'=>['update'=>'Manage Exam and Issue Dates / Times'],
             'settings.certificate-templates'=>['update'=>'Upload / Replace Certificate Templates'],
             'settings.awarding-ceremony'=>['update'=>'Manage Awarding Ceremony'],

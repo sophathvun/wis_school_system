@@ -20,6 +20,11 @@
                 @endforeach
             </div>
             @foreach(['instructions'=>'Registration instructions','payment_instructions'=>'Payment instructions / bank details / fee'] as $field=>$label)<div class="premium-form-field mb-3"><label class="form-label" for="online-{{ $field }}">{{ $label }}</label><textarea class="form-control" id="online-{{ $field }}" name="{{ $field }}" rows="4" maxlength="5000">{{ old($field,$onlineSetting?->$field) }}</textarea></div>@endforeach
+            <div class="premium-form-field mb-2"><label class="form-label" for="online-telegram-group">Telegram group invitation link</label><input type="url" class="form-control" id="online-telegram-group" name="telegram_group_url" maxlength="255" placeholder="https://t.me/+..." value="{{ old('telegram_group_url',$onlineSetting?->telegram_group_url) }}"></div>
+            <p class="form-hint mb-3">Applicants see a Telegram invitation and QR code after submitting. Use an HTTPS t.me group link for this WMI year. Leave blank to skip this step.</p>
+            @if($onlineSetting?->telegram_group_url)
+            <div class="text-center border rounded p-3 mb-3"><img src="{{ $onlineSetting->telegramQr() }}" width="180" height="180" alt="WMI {{ $onlineYear->year }} Telegram group QR code"><div><a href="{{ $onlineSetting->telegram_group_url }}" target="_blank" rel="noopener noreferrer">Open Telegram invitation</a></div></div>
+            @endif
             <div class="wmi-payment-upload mb-3" data-payment-drop>
                 <label class="form-label" for="online-payment-qr">Payment QR Code</label>
                 <label class="wmi-payment-drop" for="online-payment-qr"><i class="ti ti-cloud-upload" aria-hidden="true"></i><strong>Drag &amp; drop your payment QR image</strong><span>or click to browse ? JPG, PNG or WebP ? Up to 5 MB</span><input type="file" id="online-payment-qr" name="payment_qr" accept="image/jpeg,image/png,image/webp" data-payment-file></label>

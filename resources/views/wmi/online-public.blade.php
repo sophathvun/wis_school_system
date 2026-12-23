@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>WMI {{ $setting->year->year }} · Online Registration</title>@vite(['resources/css/pages/wmi-online-public.css','resources/js/wmiOnlinePublic.js'])</head>
-<body><main class="online-shell"><header class="online-hero"><img class="online-hero-logo" src="{{ asset('images/wmi_logo.png') }}" alt="World Mathematics Invitational logo" width="112" height="112"><div class="online-hero-content"><span class="online-eyebrow">WORLD MATHEMATICS INVITATIONAL</span><h1>WMI {{ $setting->year->year }}</h1><p>Preliminary Round · Cambodia</p><div class="online-steps"><span>1. Apply online</span><span>2. Payment review</span><span>3. IR confirmation</span></div></div><div class="online-organizer">@php($westernLogo2=\App\Models\BrandingSetting::current()->report_logo_2_path)@if($westernLogo2)<img src="{{ asset('storage/'.ltrim($westernLogo2,'/')) }}" alt="Western International School logo" width="100" height="82">@else<strong>WESTERN<br>INTERNATIONAL SCHOOL</strong>@endif<span>Organized by</span></div></header>
+<body class="{{ ($telegramInvitation??false)?'online-invitation-page':'' }}"><main class="online-shell"><header class="online-hero"><img class="online-hero-logo" src="{{ asset('images/wmi_logo.png') }}" alt="World Mathematics Invitational logo" width="112" height="112"><div class="online-hero-content"><span class="online-eyebrow">WORLD MATHEMATICS INVITATIONAL</span><h1>WMI {{ $setting->year->year }}</h1><p>Preliminary Round · Cambodia</p><div class="online-steps"><span>1. Apply online</span><span>2. Payment review</span><span>3. IR confirmation</span></div></div><div class="online-organizer">@php($westernLogo2=\App\Models\BrandingSetting::current()->report_logo_2_path)@if($westernLogo2)<img src="{{ asset('storage/'.ltrim($westernLogo2,'/')) }}" alt="Western International School logo" width="100" height="82">@else<strong>WESTERN<br>INTERNATIONAL SCHOOL</strong>@endif<span>Organized by</span></div></header>
 @include('wmi._online-alerts')
+@if($telegramInvitation??false)
+@include('wmi._online-telegram')
+@else
 @if($application)
 @if($application->status==='pending_review')
 <section class="online-card online-submission-success" aria-labelledby="submission-success-title" role="status">
@@ -17,6 +20,9 @@
     @if($application->review_note)<div class="online-notice"><strong>Review note</strong><p>{{ $application->review_note }}</p></div>@endif
     @if($application->status==='confirmed')<p>Your payment and student information have been reviewed. Your registration is confirmed.</p>@else<p>Submission does not confirm registration. Accountant and IR will review your application.</p>@endif
     <label for="private-link">Save your private status / correction link</label><input id="private-link" readonly value="{{ route('wmi-public.status',$privateToken) }}"><p class="online-hint">Keep this link private. It gives access to your application. Bookmark it to check the status.</p>
+    @if($setting->telegram_group_url)
+    <a class="online-status-link" href="{{ route('wmi-public.telegram',$privateToken) }}">View Telegram group invitation and QR code</a>
+    @endif
 </section>
 @endif
 @if($canSubmit)
@@ -70,4 +76,5 @@
     <div class="online-submit"><button type="submit">{{ $application?'Resubmit for Review':'Submit Application' }} <span aria-hidden="true">→</span></button><small>Registration channel: Online</small></div>
 </section></form>
 @elseif(!$application)<section class="online-card online-status"><h2>Registration is currently closed</h2><p>Please contact the WMI team for registration dates.</p></section>@endif
+@endif
 <footer>Western International School · WMI Cambodia<br>Online registration for Western and other-school students</footer></main></body></html>

@@ -4,6 +4,8 @@ use App\Models\{User,WmiYear,WmiExamCenter,WmiSchool,WmiRegistration,AcademicYea
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
+require __DIR__.'/WmiInvigilatorCoverage.php';
+
 it('exports registration statistics with accurate grade location school and campus totals',function(){
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
     $shv=\App\Models\WmiExamCenter::create(['wmi_year_id'=>$this->year->id,'name'=>'SHV Center','name_key'=>'shv center','location'=>'Sihanouk Ville']);
@@ -607,6 +609,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_06_000002_add_wmi_year_report_dates.php'))->up();
     (require database_path('migrations/2026_12_23_000002_add_issue_exam_result_date_to_wmi_years.php'))->up();
     (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
+    (require database_path('migrations/2026_12_23_000005_create_wmi_invigilator_assignments.php'))->up();
     (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();

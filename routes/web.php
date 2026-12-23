@@ -6,6 +6,7 @@ Route::post('/wmi/register/{token}/student-lookup',[\App\Http\Controllers\WmiOnl
 Route::get('/wmi/register/{token}/payment-qr',[\App\Http\Controllers\WmiOnlineController::class,'paymentQr'])->middleware('throttle:60,1')->name('wmi-public.payment-qr');
 Route::post('/wmi/register/{token}/receipt-check',[\App\Http\Controllers\WmiOnlineController::class,'checkReceipt'])->middleware('throttle:12,1')->name('wmi-public.receipt-check');
 Route::get('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'status'])->middleware('throttle:60,1')->name('wmi-public.status');
+Route::get('/wmi/application/{token}/telegram',[\App\Http\Controllers\WmiOnlineController::class,'telegram'])->middleware('throttle:60,1')->name('wmi-public.telegram');
 Route::post('/wmi/application/{token}',[\App\Http\Controllers\WmiOnlineController::class,'resubmit'])->middleware('throttle:8,1')->name('wmi-public.resubmit');
 use App\Http\Controllers\AcademicYearController;
 use App\Http\Controllers\GradeController;
@@ -723,6 +724,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/wmi-management/result-reports/{format}', [\App\Http\Controllers\WmiResultController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.result-reports');
     Route::get('/wmi-management/registration-reports/{format}', [\App\Http\Controllers\WmiRegistrationReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.registration-reports');
     Route::put('/wmi-management/date-time/{year}', [\App\Http\Controllers\WmiDateTimeController::class,'update'])->whereNumber('year')->name('wmi-management.date-time.update');
+    Route::post('/wmi-management/invigilators/{year}',[\App\Http\Controllers\WmiInvigilatorController::class,'save'])->whereNumber('year')->name('wmi-management.invigilators.save');
+    Route::post('/wmi-management/invigilators/{year}/import',[\App\Http\Controllers\WmiInvigilatorController::class,'import'])->whereNumber('year')->name('wmi-management.invigilators.import');
+    Route::get('/wmi-management/invigilators/{year}/csv',[\App\Http\Controllers\WmiInvigilatorController::class,'download'])->whereNumber('year')->name('wmi-management.invigilators.download');
+    Route::delete('/wmi-management/invigilators/{year}/{assignment}',[\App\Http\Controllers\WmiInvigilatorController::class,'remove'])->whereNumber(['year','assignment'])->name('wmi-management.invigilators.remove');
     Route::post('/wmi-management/certificate-templates/{year}/{type}',[\App\Http\Controllers\WmiCertificateTemplateController::class,'save'])->whereNumber('year')->name('wmi-management.certificate-templates.save');
     Route::get('/wmi-management/certificates/{format}',[\App\Http\Controllers\WmiCertificateController::class,'export'])->whereIn('format',['print','pdf'])->name('wmi-management.certificates.export');
     Route::get('/wmi-management/certificates/candidates/{registration}/{format}',[\App\Http\Controllers\WmiCertificateController::class,'candidate'])->whereNumber('registration')->whereIn('format',['preview','print','pdf'])->name('wmi-management.certificates.candidate');

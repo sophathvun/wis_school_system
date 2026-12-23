@@ -94,9 +94,10 @@ class WmiCandidateWorkbook
                     'cells'=>array_map(fn($v,$c)=>['value'=>$v,'style'=>$c===2?5:4],$values,array_keys($values))];
             }
             $end=count($rows);
-            if($attendance)foreach(['NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE'] as $label){
+            if($attendance)foreach(['NUMBER OF ABSENT STUDENTS','INVIGILATOR’S SIGNATURE (1)','INVIGILATOR’S SIGNATURE (2)','CONTROLLER’S SIGNATURE'] as $index=>$label){
+                if(in_array($index,[1,2])&&!empty($page['invigilators'][$index-1]['name']))$label.="\n".$page['invigilators'][$index-1]['name'].($page['invigilators'][$index-1]['substitute']?' (Substitute)':'');
                 $cells=[];foreach(range(0,4) as $column)$cells[$column]=['value'=>$column===0?$label:'','style'=>21];
-                $cells[5]=['value'=>'','style'=>4];$rows[]=['height'=>19.84,'cells'=>$cells];
+                $cells[5]=['value'=>'','style'=>4];$rows[]=['height'=>str_contains($label,"\n")?30:19.84,'cells'=>$cells];
                 $r=count($rows);$merges[]='A'.$r.':E'.$r;
             }
             if(!$attendance){
@@ -112,14 +113,14 @@ class WmiCandidateWorkbook
             $add('Time: '.$page['examTime'],0,26);
             $add('Room: '.$page['room'],7,80); $add('Grade: '.$page['grades'],1,42);
             $add('Number of Candidates: '.$page['total'],2,35); $add('Absent Students: ____',2,35);
-            $this->invigilators($rows,$merges);
+            $this->invigilators($rows,$merges,$page['invigilators']??[]);
             $add('For central exam committee',6,32);
             $add('Number of exam papers received: ______',8,32);
             $add('Received by   Name: _______________   Signature: _______________',8,40);
         } else {
             $add('Room: '.$page['room'],7,90); $add('Grade: '.$page['grades'],1,42);
             $add('Number of Candidates: '.$page['total'],2,35); $add('Absent Students: ______',2,35);
-            $this->invigilators($rows,$merges);
+            $this->invigilators($rows,$merges,$page['invigilators']??[]);
             $add('Meaning of the Bell Ringing',2,36);
             foreach (['1. First Ring: The bell will ring in 5 minutes. Allow students to enter the room.','2. Second Ring: The bell rings 3 times. Start the exam.','3. Third Ring: The bell rings 1 time. Only 15 minutes remain.','4. Fourth Ring: The bell rings 3 times. Time is up; submit your papers.'] as $line) $add($line,8,30);
         }
@@ -210,11 +211,15 @@ class WmiCandidateWorkbook
         return '<styleSheet xmlns="'.self::NS.'"><fonts count="'.count($fontDefinitions).'">'.$fonts.'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCE5F1"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'.count($styleDefinitions).'">'.$xfs.'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
     }
 
-    private function invigilators(array &$rows,array &$merges): void
+    private function invigilators(array &$rows,array &$merges,array $invigilators=[]): void
     {
         $rows[]=['height'=>30,'cells'=>[['value'=>'Invigilator(s)','style'=>3],null,null,null,['value'=>'Contact Number','style'=>3]]];
         $r=count($rows);$merges[]='A'.$r.':D'.$r;$merges[]='E'.$r.':H'.$r;
-        for($i=0;$i<2;$i++){$rows[]=['height'=>28,'cells'=>[['value'=>'','style'=>4],null,null,null,['value'=>'','style'=>4]]];$r=count($rows);$merges[]='A'.$r.':D'.$r;$merges[]='E'.$r.':H'.$r;}
+        for($i=0;$i<2;$i++){
+            $person=$invigilators[$i]??['name'=>'','phone'=>'','substitute'=>false];
+            $name=$person['name'].($person['substitute']?' (Substitute)':'');
+            $rows[]=['height'=>max(28,14*(int)ceil(mb_strlen($name)/28)),'cells'=>[['value'=>$name,'style'=>4],null,null,null,['value'=>$person['phone'],'style'=>4]]];$r=count($rows);$merges[]='A'.$r.':D'.$r;$merges[]='E'.$r.':H'.$r;
+        }
     }
 
     private function frame(string $xml, int $lastRow, \DOMDocument $styles, array &$cache): string

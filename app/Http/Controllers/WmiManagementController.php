@@ -21,6 +21,7 @@ class WmiManagementController
             'exam-centers'=>['Assign Exam Center','ti-building','Organize examination centers for WMI candidates.'],
             'schools'=>['Assign Schools','ti-school','Organize schools participating in the WMI examination.'],
             'room-seats'=>['Assign Rooms & Seats','ti-armchair','Allocate rooms and seats to registered candidates.'],
+            'invigilators'=>['Assign Invigilators','ti-user-shield','Assign two invigilators and attendance substitutes to each examination room.'],
             'date-time'=>['Assign Date/Time','ti-clock','Plan examination dates and times.'],
             'online-registration'=>['Online Registration','ti-qrcode','Publish the public registration link and QR code.'],
             'assign-award'=>['Assign Award','ti-medal','Manage award names, discounts and availability.'],
@@ -93,6 +94,7 @@ class WmiManagementController
         if(($section==='settings'&&$tab==='online-registration')||($section==='preliminary-round'&&$tab==='online-applications'))
             $registrationData=app(WmiOnlineController::class)->pageData($request,$tab);
         if($section==='settings'&&$tab==='certificate-templates')$registrationData=app(WmiCertificateTemplateController::class)->pageData($request);
+        if($section==='settings'&&$tab==='invigilators')$registrationData=app(WmiInvigilatorController::class)->pageData($request);
         if($section==='settings' && $tab==='date-time'){
             $request->validate(['wmi_year_id'=>['nullable','integer','exists:wmi_years,id']]);
             $scheduleYears=\App\Models\WmiYear::orderByDesc('year')->get();

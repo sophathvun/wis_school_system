@@ -67,3 +67,51 @@
 .online-reference-previews{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.online-reference-file{display:flex;flex-direction:column;align-items:center;gap:8px;width:145px;padding:12px;border:1px solid #d5e1f1;border-radius:12px;background:#f7faff;overflow-wrap:anywhere;text-align:center;font-size:12px}.online-reference-file img{max-width:120px;height:110px;object-fit:contain;border-radius:7px}.online-reference-file button{border:1px solid #d5e1f1;background:white;border-radius:7px;padding:6px 10px;color:#a52d48;cursor:pointer}
 
 .online-payment-important{background:#ffedd5;border-color:#fdba74;color:#9a3412}.online-payment-important strong{color:#9a3412}
+.online-telegram{text-align:center;background:linear-gradient(145deg,#fff,#eff7ff);border:1px solid #d5e8f8}
+.online-telegram h2{font-size:clamp(21px,4vw,29px);line-height:1.35;color:#203b62;margin:12px auto;max-width:650px}
+.online-telegram p{max-width:600px;margin:14px auto;color:#526781;line-height:1.7}
+.online-telegram-qr{display:block;max-width:100%;height:auto;margin:22px auto;padding:10px;background:white;border:1px solid #dbe7f2;border-radius:16px;box-shadow:0 8px 25px #20466a12}
+.online-telegram-join{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 24px;background:#1687bd;color:#fff;border-radius:12px;font-weight:600;text-decoration:none}
+.online-telegram-join:hover{background:#096a9b;color:#fff}
+.online-telegram-continue{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:13px 22px;border:1px solid #bccfe4;border-radius:12px;color:#234b7e;text-decoration:none;font-weight:600;margin-top:8px;background:#fff}
+.online-telegram a:focus-visible{outline:3px solid #326bc3;outline-offset:4px}
+@media(max-width:600px){.online-telegram-join,.online-telegram-continue{display:flex;width:100%;box-sizing:border-box}}
+/* The submitted application and Telegram invitation share a compact phone view. */
+.online-telegram-actions{display:flex;justify-content:center;align-items:stretch;gap:8px;flex-wrap:wrap}
+.online-telegram-actions button{font-family:inherit;cursor:pointer}
+.online-telegram-actions button:disabled{opacity:.65;cursor:wait}
+@media(max-width:600px){.online-telegram-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.online-telegram-actions .online-telegram-continue{font-size:12px;padding:8px;min-width:0}}
+@media(max-width:600px){
+    .online-invitation-page .online-shell{margin:8px auto;padding:0 10px}
+    .online-invitation-page .online-hero{padding:10px 12px;gap:10px;margin-bottom:8px;border-radius:14px}
+    .online-invitation-page .online-hero-logo{width:40px;height:40px}
+    .online-invitation-page .online-hero h1{font-size:20px;line-height:1.1;margin:0}
+    .online-invitation-page .online-hero p{font-size:11px;margin:3px 0 0}
+    .online-invitation-page .online-hero .online-eyebrow,.online-invitation-page .online-steps,.online-invitation-page .online-organizer,.online-invitation-page .online-telegram>.online-eyebrow{display:none}
+    .online-invitation-page .online-card{padding:12px 14px;margin-bottom:8px;border-radius:14px}
+    .online-invitation-page .online-success-icon{display:none}
+    .online-invitation-page .online-submission-success h2{font-size:clamp(17px,4.5vw,21px);line-height:1.2;margin:0 0 7px}
+    .online-invitation-page .online-submission-success p{font-size:12px;line-height:1.35;margin:0 auto 7px}
+    .online-invitation-page .online-success-reference{display:grid;gap:2px;padding:6px 9px;margin:0 auto 7px;max-width:100%;box-sizing:border-box}
+    .online-invitation-page .online-success-reference span{font-size:10px}
+    .online-invitation-page .online-success-reference strong{font-size:12px;line-height:1.3}
+    .online-invitation-page .online-submission-success p:last-child{margin-bottom:0}
+    .online-invitation-page .online-telegram h2{font-size:clamp(17px,4.5vw,21px);line-height:1.2;margin:0 0 7px}
+    .online-invitation-page .online-telegram p{font-size:12px;line-height:1.35;margin:7px auto}
+    .online-invitation-page .online-telegram-qr{width:clamp(110px,20svh,180px);padding:5px;margin:8px auto;border-radius:10px}
+    .online-invitation-page .online-telegram-join,.online-invitation-page .online-telegram-continue{min-height:44px;padding:10px 12px;font-size:13px;line-height:1.25;margin-top:0;border-radius:10px}
+    .online-invitation-page .online-telegram .online-hint{font-size:11px}
+    .online-invitation-page footer{font-size:10px;line-height:1.3;margin:8px 0}
+}
+@media(max-width:600px) and (max-height:700px){
+    .online-invitation-page .online-card{padding:9px 12px}
+    .online-invitation-page .online-telegram-qr{width:110px;margin:6px auto}
+    .online-invitation-page .online-telegram h2,.online-invitation-page .online-submission-success h2{font-size:17px}
+    .online-invitation-page .online-telegram p,.online-invitation-page .online-submission-success p{font-size:11px;margin-bottom:5px}
+}
+@media(max-width:600px) and (max-height:650px){
+    .online-invitation-page .online-shell{margin:4px auto}
+    .online-invitation-page .online-card,.online-invitation-page .online-hero{margin-bottom:5px}
+    .online-invitation-page footer{margin:4px 0}
+}
+@media(max-width:600px){.online-invitation-page .online-telegram-actions .online-telegram-continue{font-size:11px;line-height:1.15;gap:4px;padding:8px 6px}}

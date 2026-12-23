@@ -24,6 +24,9 @@ class WmiCandidateReport
         if(in_array($type,['seat-labels','room-plan'],true))return app(WmiSeatReports::class)->data($records,$type);
         if($type==='exam-card')return app(WmiExamCards::class)->data($records);
         $pages = [];
+        $duties=\Illuminate\Support\Facades\Schema::hasTable('wmi_invigilator_assignments')
+            ? \App\Models\WmiInvigilatorAssignment::with(['person','substitute'])->whereIn('wmi_year_id',$records->pluck('wmi_year_id')->unique())->get()->groupBy(fn($d)=>$d->wmi_year_id.':'.$d->wmi_exam_center_id.':'.$d->room_no)
+            : collect();
         $groups = $records->groupBy(fn ($r) => $r->wmi_year_id.':'.$r->wmi_exam_center_id.':'.($r->room_no ?? 'unassigned'))
             ->sort(function ($a, $b) {
                 $x = $a->first(); $y = $b->first();
@@ -32,10 +35,16 @@ class WmiCandidateReport
             });
         foreach ($groups as $group) {
             $first = $group->first();
+            $roomDuties=$duties->get($first->wmi_year_id.':'.$first->wmi_exam_center_id.':'.$first->room_no,collect())->keyBy('slot');
+            $invigilators=[];
+            foreach([1,2] as $slot){
+                $duty=$roomDuties->get($slot);$person=$duty?->effectivePerson();
+                $invigilators[]=['name'=>$person?->name??'','phone'=>$person?->phone??'','substitute'=>$duty?->attendance==='absent'];
+            }
             $students = $group->sort(fn ($a, $b) => strcasecmp($a->student_name, $b->student_name) ?: ($a->id <=> $b->id))->values();
             $grades = $students->pluck('grade_contest')->unique()->sort(fn ($a, $b) => ($a === 'K' ? 0 : (int) $a) <=> ($b === 'K' ? 0 : (int) $b))->implode(', ');
             $base = ['year' => $first->year->year, 'center' => $first->center->name, 'room' => $first->room_no ?? 'Unassigned',
-                'grades' => $grades, 'total' => $students->count(), 'unassigned' => !$first->room_no,
+                'grades' => $grades, 'total' => $students->count(), 'unassigned' => !$first->room_no,'invigilators'=>$invigilators,
                 'contestDate'=>$first->year->contest_date?->format('F d, Y') ?? '________________',
                 'issueDate'=>$first->year->candidates_list_date?->format('F d, Y') ?? '________________',
                 'examTime'=>$first->year->exam_start && $first->year->exam_end

@@ -564,6 +564,10 @@
 .wmi-certificate-viewer .modal-body{background:#e9eef5;text-align:center}
 .wmi-certificate-preview-image{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;margin:auto;box-shadow:0 5px 24px #20385930}
 .wmi-certificate-preview-image[hidden]{display:none}
+[data-wmi-invigilators] .form-label{position:static!important;display:block;transform:none!important;margin-bottom:6px;font-size:.8rem}
+[data-wmi-invigilators] fieldset .form-control{height:auto;min-height:42px;padding:9px 12px}
+[data-wmi-invigilators] [hidden]{display:none!important}
+[data-wmi-invigilators] summary{cursor:pointer;color:var(--tblr-primary)}
 @media(prefers-reduced-motion:reduce){.wmi-certificate-thumbnail{transition:none}}
 .wmi-result-metric-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;font-size:.85rem}
 .wmi-result-metric-total strong{font-size:1.75rem;font-weight:800;font-variant-numeric:tabular-nums;margin-inline:4px}

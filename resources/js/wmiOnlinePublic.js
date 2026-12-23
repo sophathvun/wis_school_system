@@ -1,5 +1,7 @@
 import Swal from 'sweetalert2';
 import {setupWmiContestEligibility} from './helpers/wmiContestEligibility.js';
+import {setupWmiInvitationDownload} from './helpers/wmiInvitationDownload.js';
+setupWmiInvitationDownload();
 const form=document.querySelector('[data-online-form]');
 if(form){
     const birthDisplay=form.querySelector('#birth-date');
