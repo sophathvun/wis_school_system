@@ -2,7 +2,8 @@ export const contestGradeLabel = grade => grade === 'K' ? 'K (Grade 0)' : `Grade
 
 export function schoolGrade(value) {
     const text=String(value??'').trim();
-    if(/^(?:K(?:G|indergarten)?(?:\s*\d)?|N(?:ursery)?)(?:\b|[-\s])/i.test(text))return 0;
+    // Enrollment class names can join the section directly to the level: K3B.
+    if(/^(?:K(?:G|indergarten)?(?:\s*\d)?|N(?:ursery)?)(?:\b|[-\s]|[A-Z](?=$|[-\s]))/i.test(text))return 0;
     const match=/^(?:Grade\s*)?(0|[1-9]|1[0-2])(?=$|[A-Z\s-])/i.exec(text);
     return match?Number(match[1]):null;
 }

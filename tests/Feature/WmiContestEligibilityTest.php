@@ -52,3 +52,12 @@ it('keeps a year with no configured eligibility table unchanged',function(){
     $this->rules->validate(WmiYear::where('year',2026)->first(),['grade_contest'=>'12']);
     expect(DB::table('wmi_years')->count())->toBe(2);
 });
+
+it('accepts compact kindergarten classes without confusing their level with contest grade',function(){
+    $year=WmiYear::where('year',2027)->first();
+    foreach(['K3B','K1A','K2C','K3B - Morning'] as $class){
+        expect($this->rules->range('2021-06-03',$class,'2020-09-01'))->toBe(['recommended'=>'K','current'=>'K','allowed'=>['K']]);
+        $this->rules->validate($year,['date_of_birth'=>'2021-06-03','current_grade'=>$class,'grade_contest'=>'K']);
+    }
+    foreach(['Kitchen','K3Blue'] as $invalid)expect(WmiContestEligibility::grade($invalid))->toBeNull();
+});

@@ -7,7 +7,7 @@ class ScholarshipAbsenceMark
     public const BOX=[620,210,85,85];
 
     public static function box(int $layoutVersion): array
-    {return match($layoutVersion){5=>[545,263,48,42],6=>[545,253,48,42],7=>[635,210,70,85],default=>self::BOX};}
+    {return match($layoutVersion){5=>[545,263,48,42],6=>[545,253,48,42],7=>[635,210,70,85],101=>[603,323,85,85],default=>self::BOX};}
 
     public function read(\GdImage $image,int $layoutVersion=ScholarshipAnswerSheetLayout::VERSION): array
     {

@@ -718,6 +718,16 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/wmi-management/registrations/export', [\App\Http\Controllers\WmiRegistrationController::class,'export'])->name('wmi-management.registrations.export');
     Route::get('/wmi-management/scoring/csv/template',[\App\Http\Controllers\WmiScoringController::class,'template'])->name('wmi-management.scoring.template');
     Route::post('/wmi-management/scoring/csv/import',[\App\Http\Controllers\WmiScoringController::class,'import'])->name('wmi-management.scoring.import');
+    Route::prefix('wmi-management/answer-sheets')->name('wmi-management.answer-sheets.')->controller(\App\Http\Controllers\WmiAnswerSheetController::class)->group(function(){
+        Route::get('/papers/{paper}/preview','preview')->name('preview');
+        Route::post('/papers/{paper}/print-summary','printSummary')->name('print-summary');
+        Route::post('/papers/{paper}/link','link')->name('link');Route::post('/papers/{paper}/unlink','unlink')->name('unlink');Route::post('/papers/{paper}/remove','remove')->name('remove');
+        Route::post('/papers','paper')->name('paper');
+        Route::post('/papers/{paper}/key','key')->name('key');Route::post('/papers/{paper}/approve','approve')->name('approve');
+        Route::post('/papers/{paper}/issue','issue')->name('issue');Route::get('/print/{token}','print')->name('print');
+        Route::post('/papers/{paper}/scan','upload')->name('upload');Route::get('/scans/{scan}','detail')->name('detail');
+        Route::get('/scans/{scan}/image','image')->name('image');Route::post('/scans/{scan}/accept','accept')->name('accept');Route::post('/scans/{scan}/recheck','recheck')->name('recheck');
+    });
     Route::put('/wmi-management/scoring/top-scorers/{year}',[\App\Http\Controllers\WmiScoringController::class,'topScorers'])->whereNumber('year')->name('wmi-management.scoring.top-scorers');
     Route::put('/wmi-management/scoring/{registration}',[\App\Http\Controllers\WmiScoringController::class,'update'])->whereNumber('registration')->name('wmi-management.scoring.update');
     Route::get('/wmi-management/candidate-reports/{format}', [\App\Http\Controllers\WmiCandidateReportController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.candidate-reports');

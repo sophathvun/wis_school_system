@@ -16,6 +16,8 @@
     <div class="wmi-content">
         @if($section==='preliminary-round' && $tab==='scoring')
             @include('wmi._scoring')
+        @elseif($section==='preliminary-round' && $tab==='answer-sheets')
+            @include('wmi._answer-sheets')
         @elseif($section==='preliminary-round' && $tab==='result')
             @include('wmi._result')
         @elseif($section==='preliminary-round' && $tab==='certificates')

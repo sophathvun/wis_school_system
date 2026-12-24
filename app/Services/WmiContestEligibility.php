@@ -10,7 +10,8 @@ class WmiContestEligibility
     public static function grade(?string $value): ?int
     {
         $value=trim((string)$value);
-        if(preg_match('/^(?:K(?:G|indergarten)?(?:\s*\d)?|N(?:ursery)?)(?:\b|[-\s])/i',$value))return 0;
+        // Match compact enrollment classes (K3B) as well as separated ones (K3-B).
+        if(preg_match('/^(?:K(?:G|indergarten)?(?:\s*\d)?|N(?:ursery)?)(?:\b|[-\s]|[A-Z](?=$|[-\s]))/i',$value))return 0;
         if(preg_match('/^(?:Grade\s*)?(0|[1-9]|1[0-2])(?=$|[A-Z\s-])/i',$value,$match))return (int)$match[1];
         return null;
     }

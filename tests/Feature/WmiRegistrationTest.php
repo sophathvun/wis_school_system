@@ -5,6 +5,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/WmiInvigilatorCoverage.php';
+require __DIR__.'/WmiAnswerSheetCoverage.php';
 
 it('exports registration statistics with accurate grade location school and campus totals',function(){
     $this->mock(\App\Support\ScholarshipExport::class)->shouldReceive('reportLogo')->with(2)->andReturn(null);
@@ -610,6 +611,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_23_000002_add_issue_exam_result_date_to_wmi_years.php'))->up();
     (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
     (require database_path('migrations/2026_12_23_000005_create_wmi_invigilator_assignments.php'))->up();
+    (require database_path('migrations/2026_12_23_000007_create_wmi_answer_sheets.php'))->up();
     (require database_path('migrations/2026_12_22_000001_create_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_23_000001_add_attendance_to_wmi_scores.php'))->up();
     (require database_path('migrations/2026_12_22_000002_create_wmi_awards.php'))->up();
@@ -791,7 +793,7 @@ it('allows grades from the DOB minimum through a higher school grade in staff re
     ['2015-10-15','Grade 3','5'],
     ['2012-10-15','Grade 6','8'],['2012-10-15','Grade 7','8'],
     ['2012-10-15','Grade 10','8'],['2012-10-15','Grade 10','9'],['2012-10-15','Grade 10','10'],
-    ['2020-09-01','K3-A','K'],
+    ['2020-09-01','K3-A','K'],['2021-06-03','K3B','K'],['2021-06-03','K1A','K'],['2021-06-03','K2C','K'],
 ]);
 
 it('rejects staff contest grades outside the DOB and school-grade range and checks canonical WIS details',function(){
@@ -801,6 +803,17 @@ it('rejects staff contest grades outside the DOB and school-grade range and chec
     foreach(['6','7'] as $contest)$this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['date_of_birth'=>'2012-10-15','current_grade'=>'Grade 6','grade_contest'=>$contest]))->assertUnprocessable()->assertJsonValidationErrors('grade_contest');
     $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,['student_source'=>'western','enrollment_id'=>$this->enrollment->id,'date_of_birth'=>'2017-10-15','current_grade'=>'Grade 3','grade_contest'=>'3']))->assertUnprocessable()->assertJsonValidationErrors('grade_contest');
     expect(WmiRegistration::count())->toBe(0);
+});
+
+it('registers a Western kindergarten student with the recommended K grade and compact K3B class',function(){
+    $this->year->update(['year'=>2027]);
+    (require database_path('migrations/2026_12_14_000003_add_wmi_contest_grade_eligibility.php'))->up();
+    $this->student->update(['date_of_birth'=>'2021-06-03']);
+    $this->grade->update(['grade'=>'Kindergarten 3']);$this->class->update(['class_name'=>'K3B']);
+    $this->postJson(route('wmi-management.registrations.store'),array_replace($this->data,[
+        'student_source'=>'western','enrollment_id'=>$this->enrollment->id,'grade_contest'=>'K',
+    ]))->assertCreated();
+    expect(WmiRegistration::sole()->current_grade)->toBe('K3B')->and(WmiRegistration::sole()->grade_contest)->toBe('K');
 });
 
 it('requires other school students to be at least three years old on registration and update',function(){

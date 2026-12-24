@@ -19,6 +19,7 @@ class WmiPermissions
             'settings.online-registration'=>['update'=>'Publish Online Registration and QR Code'],
             'preliminary-round.candidates'=>['print'=>'Print Candidate Reports','excel'=>'Export Candidate Reports to Excel','pdf'=>'Download Candidate Reports as PDF'],
             'preliminary-round.scoring'=>['update'=>'Enter / Update Scores','top-scorers'=>'Select Top Scorers'],
+            'preliminary-round.answer-sheets'=>['setup'=>'Configure Grade / Set Papers','key'=>'Manage Answer Keys','approve'=>'Approve Answer Keys','print'=>'Issue / Print Answer Sheets','scan'=>'Upload Answer Scans','verify'=>'Review / Accept Answer Scans','replace'=>'Replace Existing Scores from Scans'],
             'preliminary-round.result'=>['print'=>'Print Results','excel'=>'Export Results to Excel','pdf'=>'Download Results as PDF'],
             'preliminary-round.certificates'=>['issue'=>'Issue Certificates','print'=>'Print Certificates','pdf'=>'Download Certificates as PDF'],
             'settings.academic-year'=>['create'=>'Create WMI Years','update'=>'Edit WMI Years','delete'=>'Delete WMI Years'],

@@ -19,6 +19,7 @@ import {setupWmiReceiptViewer} from './helpers/wmiReceiptViewer.js';
 import Swal from 'sweetalert2';
 import {setupWmiCertificateTemplates} from './helpers/wmiCertificateTemplates.js';
 import {setupWmiInvigilators} from './helpers/wmiInvigilators.js';
+import {setupWmiAnswerSheets} from './helpers/wmiAnswerSheets.js';
 
 document.querySelectorAll('[data-registration-report="by-register"]').forEach(link=>{
     link.addEventListener('click',async event=>{
@@ -40,6 +41,7 @@ if(workspace)setupWmiNavigation(workspace,window.matchMedia('(min-width: 768px)'
 setupWmiAwards();
 setupWmiCertificateTemplates();
 setupWmiInvigilators();
+setupWmiAnswerSheets();
 setupWmiConfirmationContact();
 setupWmiTopScorers();
 setupWmiScoring();

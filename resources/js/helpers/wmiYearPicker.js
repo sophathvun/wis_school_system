@@ -17,7 +17,7 @@ export function setupWmiYearPicker(select, searchLabel='WMI Year', optionIcon='t
     const list=document.createElement('div');list.className='wmi-picker-options';
     const status=document.createElement('div');status.className='wmi-picker-status';status.setAttribute('role','status');
     panel.append(search,list,status);wrapper.append(trigger,panel);
-    const inlineAward=select.hasAttribute('data-inline-award');
+    const inlineAward=select.hasAttribute('data-inline-award')||select.hasAttribute('data-picker-popover');
     if(inlineAward){panel.setAttribute('popover','manual');panel.classList.add('wmi-inline-award-panel');trigger.setAttribute('aria-label',select.getAttribute('aria-label')||searchLabel);}
     const close=()=>{if(inlineAward&&panel.matches(':popover-open'))panel.hidePopover();panel.hidden=true;trigger.setAttribute('aria-expanded','false');};
     const positionCandidateMenu=()=>{

@@ -100,7 +100,7 @@ class ScholarshipAnswerSheetLayout
         $fit=fn($value,$size,$width)=>min($size,$width/max(1,mb_strwidth((string)$value))/.60);
         foreach(self::MARKERS as [$x,$y])$svg.='<rect x="'.($x-10).'" y="'.($y-10).'" width="20" height="20" fill="black"/>';
         if($logo)$svg.='<image href="'.$e($logo).'" x="55" y="55" width="125" height="135" preserveAspectRatio="xMidYMid meet"/>';
-        $text(195,87,'SCHOLARSHIP EXAMINATION',29,true);
+        $text(195,87,$s['exam_title']??'SCHOLARSHIP EXAMINATION',29,true);
         $yearAndCenter='Academic Year: '.$s['year'].'  |  Exam Center: '.($s['center']??'Main Exam Center');
         $text(200,113,$yearAndCenter,$fit($yearAndCenter,16,490));
         $date='Exam Date: '.$s['date'];$text(200,132,$date,$fit($date,16,490));
@@ -112,7 +112,7 @@ class ScholarshipAnswerSheetLayout
         if($s['layout_version']>=7){
             $svg.='<text x="195" y="233" font-family="Arial, sans-serif" font-size="'.$fit($s['name'],30,$nameWidth).'" font-weight="700" data-answer-student-name="" data-fit-width="'.$nameWidth.'" data-max-font-size="30">'.$e($s['name']).'</text>';
         }else $text(195,233,$s['name'],$fit($s['name'],28,$nameWidth),true);
-        $details='ID: '.$s['student_code'].' | Grade '.($s['class_label']??$s['grade']);
+        $details=$s['student_details']??('ID: '.$s['student_code'].' | Grade '.($s['class_label']??$s['grade']));
         if(trim((string)($s['campus']??''))!=='')$details.=' | '.trim($s['campus']);
         $text(195,253,$details,$fit($details,16,$s['layout_version']>=8?230:$nameWidth));
         $text(70,284,'Room No.',21);$text(174,284,':',21);$text(202,284,$s['room'],28,true);
@@ -140,7 +140,7 @@ class ScholarshipAnswerSheetLayout
         }
         foreach($this->bits($token) as $i=>$bit)if($bit==='1')$svg.='<rect x="'.(self::CODE_X+($i%12)*self::CELL).'" y="'.(self::CODE_Y+intdiv($i,12)*self::CELL).'" width="10" height="10" fill="black"/>';
         $text(740,298,'Sheet identification',11);
-        $qr='data:image/png;base64,'.base64_encode((new Writer(new GDLibRenderer(264,4)))->writeString('WIS-AS:'.$token));
+        $qr='data:image/png;base64,'.base64_encode((new Writer(new GDLibRenderer(264,4)))->writeString(($s['qr_prefix']??'WIS-AS:').$token));
         // Keep the four-module quiet zone while aligning the visible 80px QR pattern with the sheet code.
         $svg.='<image href="'.$qr.'" x="861.2" y="192.2" width="105.6" height="105.6" preserveAspectRatio="xMidYMid meet"/>';
         $code='Code: '.$s['code'];$text(914,300,$code,$fit($code,9,88),false,'middle');
@@ -281,6 +281,8 @@ class ScholarshipAnswerSheetLayout
         }
         return $dark/max(1,$total);
     }
+    public function identityOrigin(int $layoutVersion): array {return [self::CODE_X,self::CODE_Y];}
+    protected function whitePoint(int $layoutVersion): array {return [500,35];}
     /** Read only aligned image pixels; client-submitted answers/scores are ignored. */
     public function read(string $bytes, ?array $configuration=null): array
     {
@@ -295,9 +297,11 @@ class ScholarshipAnswerSheetLayout
         imagecopyresampled($image,$source,0,0,0,0,self::WIDTH,self::HEIGHT,$size[0],$size[1]);imagedestroy($source);
         try{
             foreach(self::MARKERS as [$x,$y])if($this->dark($image,$x,$y,6)<.9)throw ValidationException::withMessages(['image'=>'A corner square is missing or misaligned. Align the sheet again.']);
-            if($this->dark($image,500,35,6)>.1)throw ValidationException::withMessages(['image'=>'The page is too dark or the alignment is incorrect. Retake the photo.']);
+            [$wx,$wy]=$this->whitePoint($configuration['layout_version']??1);
+            if($this->dark($image,$wx,$wy,6)>.1)throw ValidationException::withMessages(['image'=>'The page is too dark or the alignment is incorrect. Retake the photo.']);
+            [$codeX,$codeY]=$this->identityOrigin($configuration['layout_version']??1);
             $bits='';for($i=0;$i<96;$i++){
-                $value=$this->dark($image,self::CODE_X+($i%12)*self::CELL+5,self::CODE_Y+intdiv($i,12)*self::CELL+5,2);
+                $value=$this->dark($image,$codeX+($i%12)*self::CELL+5,$codeY+intdiv($i,12)*self::CELL+5,2);
                 if($value>.1&&$value<.9)throw ValidationException::withMessages(['image'=>'The sheet identification code is unclear. Retake or realign the photo.']);
                 $bits.=$value>=.5?'1':'0';
             }

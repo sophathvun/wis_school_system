@@ -19,9 +19,13 @@ test('DOB grade is the minimum and a higher school grade extends the eligible ra
 });
 
 test('school grades map Kindergarten and nursery to K without treating K3 as Grade 3',()=>{
-    for(const value of ['K','K1-E','K2','K3-A','KG','Kindergarten 1','Nursery','N-A'])assert.equal(schoolGrade(value),0,value);
+    for(const value of ['K','K1-E','K2','K3-A','K3B','K1A','K2C','K3B - Morning','KG','Kindergarten 1','Nursery','N-A'])assert.equal(schoolGrade(value),0,value);
     for(const value of ['Grade 12','12A','3','Grade 3','3B','0'])assert.equal(schoolGrade(value),Number(value.match(/\d+/)[0]),value);
-    for(const value of ['','Grade 13','13A','unknown','3.5'])assert.equal(schoolGrade(value),null,value);
+    for(const value of ['','Grade 13','13A','unknown','3.5','Kitchen','K3Blue'])assert.equal(schoolGrade(value),null,value);
+});
+
+test('compact kindergarten classes retain the recommended K selection',()=>{
+    assert.deepEqual(contestGradeRange('2021-06-03','K3B','2020-09-01'),{recommended:'K',current:'K',allowed:['K']});
 });
 
 test('invalid or missing dates do not produce a recommendation',()=>{
