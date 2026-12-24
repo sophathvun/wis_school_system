@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 class StudentDiscipline
 {
-    public const KINDS=['category'=>'Issue categories','issue'=>'Specific issues','level'=>'Disciplinary levels','consequence'=>'Consequences','role'=>'Involved / referral roles'];
+    public const KINDS=['category'=>'Issue categories','issue'=>'Specific issues','level'=>'Disciplinary levels','consequence'=>'Consequences','role'=>'Involved / referral roles','relationship'=>'Assign Relationship'];
 
     public static function seed(string $program): void
     {
@@ -72,6 +72,18 @@ class StudentDiscipline
             DB::table('student_support_discipline_options')->where('id',$row->id)->update($values);
             DB::table('student_support_events')->insert(['program'=>$program,'campus_id'=>$campus,'user_id'=>$r->user()->id,'action'=>'policy.status-changed','metadata'=>json_encode(['code'=>$row->code,'before'=>$row,'after'=>$values]),'created_at'=>now(),'updated_at'=>now()]);
             return (object)['id'=>$row->id,'active'=>$values['active'],'version'=>$values['version']];
+        });
+    }
+    public function deleteRelationship(Request $r,string $program,int $campus): void
+    {
+        abort_unless($this->central($r->user())&&Access::allows($r->user(),'policy',$campus),403);
+        $d=$r->validate(['option_id'=>'required|integer','version'=>'required|integer']);
+        DB::transaction(function()use($r,$program,$campus,$d){
+            $row=DB::table('student_support_discipline_options')->where('program',$program)->where('kind','relationship')->where('id',$d['option_id'])->lockForUpdate()->first();
+            abort_unless($row,404);
+            abort_unless((int)$row->version===(int)$d['version'],409,'Relationship changed. Reload before deleting.');
+            DB::table('student_support_discipline_options')->where('id',$row->id)->delete();
+            DB::table('student_support_events')->insert(['program'=>$program,'campus_id'=>$campus,'user_id'=>$r->user()->id,'action'=>'relationship.deleted','metadata'=>json_encode(['before'=>$row]),'created_at'=>now(),'updated_at'=>now()]);
         });
     }
     public function option(string $program,$id,string $kind,bool $active=true): object

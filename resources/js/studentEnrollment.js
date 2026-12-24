@@ -9,6 +9,7 @@ import { formatStudentBirthplace, cleanKhmerLocationName } from "./helpers/stude
 import { isDuplicateStudentIdMessage, isDuplicateStudentIdResponse, readEnrollmentSaveResponse } from "./helpers/enrollment-response.js";
 import { createStudentPhotoEditor, studentPhotoJpeg } from "./helpers/studentPhotoEditor.js";
 import { createEnrollmentFamilyOptionsLoader } from "./helpers/enrollment-family-options.js";
+import { enrollmentBirthDate } from "./helpers/enrollment-birth-date.js";
 import { selectEnrollmentAcademicYear } from "./helpers/enrollment-academic-year.js";
 import { fetchEnrollmentFormOptions, fetchEnrollmentDocumentOptions } from './helpers/enrollment-form-options.js';
 import { setupEnrollmentSearch } from "./helpers/enrollment-search.js";
@@ -594,7 +595,8 @@ const enrollmentListStudentName = (student = {}, enrollmentId = null) => {
         enrollmentId === null || !canEnrollment("history")
             ? ""
             : `<button type="button" class="enrollment-expand-toggle ${expanded ? "is-expanded" : ""}" onclick="enrollmentsPage.toggleDetails(${enrollmentId})" aria-expanded="${expanded ? "true" : "false"}" title="${expanded ? "Hide enrollment history" : "Show all academic year enrollments"}"><i class="ti ti-chevron-down"></i><span class="visually-hidden">${expanded ? "Hide enrollment history" : "Show all academic year enrollments"}</span></button>`;
-    return `<div class="school-profile-khmer text-secondary" style="font-size:1rem;font-weight:400;">${escapeHtml(khmer || "-")}</div><div class="enrollment-student-name-en">${escapeHtml(english || "-")}${toggle}</div>`;
+    const birth = enrollmentBirthDate(student.date_of_birth);
+    return `<div class="school-profile-khmer text-secondary" style="font-size:1rem;font-weight:400;">${escapeHtml(khmer || "-")}</div><div class="enrollment-student-name-en">${escapeHtml(english || "-")}${toggle}</div><div class="enrollment-student-birth-date text-secondary small mt-1">Date of Birth: ${escapeHtml(birth?.date || '-')}</div>${birth?.age ? `<div class="enrollment-student-age text-secondary small">(Age: ${escapeHtml(birth.age)})</div>` : ''}`;
 };
 const enrollmentListGradeClass = (item = {}) => {
     const label = plainGradeClassLabel(item.grade, item.school_class);

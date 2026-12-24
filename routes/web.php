@@ -767,6 +767,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::prefix('student-discipline')->name('student-discipline.')->controller(\App\Http\Controllers\StudentSupportController::class)->group(function(){
         Route::post('/discipline-options',[\App\Http\Controllers\StudentDisciplineController::class,'option'])->name('policy.save');
         Route::post('/discipline-options/status',[\App\Http\Controllers\StudentDisciplineController::class,'status'])->name('policy.status');
+        Route::post('/discipline-relationships/delete',[\App\Http\Controllers\StudentDisciplineController::class,'deleteRelationship'])->name('relationships.delete');
         Route::get('/referral-filters',[\App\Http\Controllers\StudentSupportController::class,'referralFilters'])->name('referral-filters');
         Route::get('/referral-student',[\App\Http\Controllers\StudentSupportController::class,'referralStudent'])->name('referral-student');
         Route::get('/referral-images/{document}',[\App\Http\Controllers\StudentSupportController::class,'referralImage'])->whereNumber('document')->name('referral-image');

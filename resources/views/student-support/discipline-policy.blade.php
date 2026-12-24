@@ -11,7 +11,7 @@
             $policyCategories->get($item->parent_id)?->id??PHP_INT_MAX,
             $item->sort_order,$item->id,
         ]);
-        $policyList=$disciplineOptions->where('kind','!=','issue')->concat($sortedIssues);
+        $policyList=$disciplineOptions->whereNotIn('kind',['issue','relationship'])->concat($sortedIssues);
     @endphp
     @foreach($policyList as $option)<tr data-policy-row="{{ $option->kind }}" @if($option->kind!=='category') hidden @endif>@if($option->kind==='category')<td class="sd-category-number"><span class="sd-number-badge">{{ ++$categoryNumber }}</span></td><td class="sd-category-name"><strong lang="km">{{ $option->name_kh?:'—' }}</strong><small lang="en">{{ $option->name_en }}</small></td>@elseif($option->kind==='issue')
         @php($parentCategory=$policyCategories->get($option->parent_id))

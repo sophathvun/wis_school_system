@@ -6,6 +6,7 @@ import {setupSettingsFeedback} from './studentSettingsFeedback.js';
 import {showError,showSuccess} from './helpers/sweet-alert2.js';
 import {Modal} from 'bootstrap';
 import {setupReferralIntake} from './studentReferralIntake.js';
+import {setupDisciplineRelationships} from './helpers/discipline-relationships.js';
 
 function initializeDiscipline() {
     const root=document.querySelector('[data-student-support]');if(!root)return;
@@ -228,6 +229,7 @@ function initializeDiscipline() {
     });
     const settings=root.querySelector('[data-settings-layout]');
     if(settings){
+        setupDisciplineRelationships(settings);
         setupSettingsFeedback(settings);
         const tabs=[...settings.querySelectorAll('[data-settings-tab]')],panels=[...settings.querySelectorAll('[data-settings-panel]')];
         const activate=tab=>{

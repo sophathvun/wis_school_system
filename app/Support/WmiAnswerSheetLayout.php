@@ -57,7 +57,11 @@ class WmiAnswerSheetLayout extends ScholarshipAnswerSheetLayout
         $svg.='<path d="M691 259H724" stroke="#999" stroke-width="1.5"/><ellipse cx="729" cy="259" rx="5" ry="5" fill="#999"/>';
         $text(52,345,'Name',22);$text(157,345,':',22);
         $svg.='<text x="178" y="345" font-family="Arial, sans-serif" font-size="'.$fit($s['name'],30,385).'" font-weight="700" data-answer-student-name="" data-fit-width="385" data-max-font-size="30">'.$e($s['name']).'</text>';
-        $text(181,363,$s['school']??'', $fit($s['school']??'',12,390));
+        // School shares this line with the absence instructions, which start at x=418.
+        // Reserve a 16-unit gap and fit the complete school name into the remaining width.
+        $school=(string)($s['school']??'');
+        $schoolSize=min(12,221/max(1,mb_strwidth($school))/.70);
+        $svg.='<text x="181" y="363" font-family="Arial, sans-serif" font-size="'.$schoolSize.'" data-answer-fit-text="" data-fit-width="221" data-max-font-size="12">'.$e($school).'</text>';
         $text(52,397,'Room No. :',21);$text(183,397,$s['room'],29,true);$text(233,397,'Seat No.:',21);$text(329,397,$s['seat'],29,true);
         $svg.='<rect x="418" y="356" width="154" height="54" rx="4" fill="#f1f3f5" stroke="#dce1e7"/><polygon points="578,356 594,383 578,410" fill="#aaa"/><rect x="603" y="323" width="85" height="85" rx="5" fill="white" stroke="black" stroke-width="1.2"/>';
         $text(444,372,'Write',12);$text(482,372,'A',13,true,'start','#ed2024');$text(496,372,'in the box',12);$text(495,386,'for Absent Student',12,false,'middle');$text(495,400,'For invigilator only',11,false,'middle');

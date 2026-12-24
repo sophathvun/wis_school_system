@@ -27,6 +27,27 @@ beforeEach(function(){
 });
 afterEach(function(){$this->travelBack();});
 
+it('manages discipline relationships with status versions scoped deletion and Central permissions',function(){
+    $service=app(\App\Services\StudentDiscipline::class);
+    $data=['kind'=>'relationship','code'=>'REL-PARENT','name_en'=>'Parent','sort_order'=>1,'active'=>1,'requires_approval'=>0,'requires_document'=>0];
+    $service->saveOption(supportRequest($this->admin,$data),'wis',1);
+    $row=DB::table('student_support_discipline_options')->where('code','REL-PARENT')->first();
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $html=$this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab=relationship')->assertOk()->assertSee('Assign Relationship')->assertSee('Relationship Name')->assertSee('Parent')->getContent();
+    expect(strpos($html,'data-settings-tab="role"'))->toBeLessThan(strpos($html,'data-settings-tab="relationship"'));
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['option_id'=>$row->id,'version'=>1,'name_en'=>'Parent / Guardian'])),'wis',1);
+    $service->setStatus(supportRequest($this->admin,['option_id'=>$row->id,'version'=>2,'active'=>0]),'wis',1);
+    expect(DB::table('student_support_discipline_options')->where('id',$row->id)->value('active'))->toBe(0);
+    expect(fn()=>$service->deleteRelationship(supportRequest($this->admin,['option_id'=>$row->id,'version'=>1]),'wis',1))->toThrow(HttpException::class);
+    expect(fn()=>$service->deleteRelationship(supportRequest($this->admin,['option_id'=>$row->id,'version'=>3]),'gep',1))->toThrow(HttpException::class);
+    $role=DB::table('student_support_discipline_options')->where('kind','role')->first();
+    expect(fn()=>$service->deleteRelationship(supportRequest($this->admin,['option_id'=>$role->id,'version'=>$role->version]),'wis',1))->toThrow(HttpException::class);
+    $user=supportUser(['view','settings','policy']);
+    expect(fn()=>$service->deleteRelationship(supportRequest($user,['option_id'=>$row->id,'version'=>3]),'wis',1))->toThrow(HttpException::class);
+    $service->deleteRelationship(supportRequest($this->admin,['option_id'=>$row->id,'version'=>3]),'wis',1);
+    expect(DB::table('student_support_discipline_options')->where('id',$row->id)->exists())->toBeFalse()->and(DB::table('student_support_events')->where('action','relationship.deleted')->count())->toBe(1);
+});
+
 function supportRequest(User $user,array $data=[]): \Illuminate\Http\Request
 {
     $request=g12Request($user,$data,'/student-discipline');$request->session()->put('selected_program',$data['program']??'wis');return $request;

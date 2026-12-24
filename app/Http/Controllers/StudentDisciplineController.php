@@ -28,6 +28,12 @@ class StudentDisciplineController
         $option=$discipline->setStatus($r,$program,$r->integer('campus_id'));
         return response()->json(['status'=>'success','active'=>$option->active,'version'=>$option->version])->header('Cache-Control','private, no-store');
     }
+    public function deleteRelationship(Request $r,StudentSupport $support,StudentDiscipline $discipline)
+    {
+        $program=$support->program($r);$r->validate(['campus_id'=>'required|integer']);
+        $this->save(fn()=>$discipline->deleteRelationship($r,$program,$r->integer('campus_id')));
+        return response()->json(['message'=>'Relationship deleted successfully.']);
+    }
     public function record(Request $r,StudentSupportCase $case,StudentDiscipline $discipline)
     {
         $this->save(fn()=>$discipline->record($r,$case));return redirect()->route('student-discipline.cases.show',['case'=>$case->id,'tab'=>'meetings'])->with('success','Meeting recorded. A consequence requiring approval is pending until reviewed.');

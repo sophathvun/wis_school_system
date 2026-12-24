@@ -6,8 +6,8 @@
 @endif
 @foreach($pages as $svg)<section class="answer-print-page">{!! $svg !!}</section>@endforeach
 <script>
-    const fitStudentNames=()=>document.querySelectorAll('[data-answer-student-name]').forEach(name=>{
-        const maximum=Number(name.dataset.maxFontSize),available=Number(name.dataset.fitWidth);
+    const fitStudentNames=()=>document.querySelectorAll('[data-answer-student-name], [data-answer-fit-text]').forEach(name=>{
+        const maximum=Number(name.dataset.maxFontSize),available=Number(name.dataset.fitWidth)-1;
         name.setAttribute('font-size',maximum);
         const measured=name.getComputedTextLength();
         if(measured>available)name.setAttribute('font-size',maximum*available/measured);

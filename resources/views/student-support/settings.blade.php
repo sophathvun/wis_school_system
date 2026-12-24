@@ -3,7 +3,8 @@
     $settingsTabs=['availability'=>['My availability','ti-user-check','Your meeting schedule']];
     if($permissions['settings'])$settingsTabs['campus']=['Campus settings','ti-building-community','Rooms & booking preferences'];
     $policyIcons=['category'=>'ti-category','issue'=>'ti-list-details','level'=>'ti-stairs','consequence'=>'ti-shield-check','role'=>'ti-users-group'];
-    foreach(\App\Services\StudentDiscipline::KINDS as $key=>$label)$settingsTabs[$key]=[$label,$policyIcons[$key],'School-wide policy'];
+    foreach(\App\Services\StudentDiscipline::KINDS as $key=>$label)if($key!=='relationship')$settingsTabs[$key]=[$label,$policyIcons[$key],'School-wide policy'];
+    $settingsTabs['relationship']=['Assign Relationship','ti-heart-handshake','Relationship names & status'];
     $selectedSettingsTab=old('_form')==='policy'?old('kind','category'):request('settings_tab','availability');
     if(!isset($settingsTabs[$selectedSettingsTab]))$selectedSettingsTab='availability';
     $isPolicyTab=isset($policyIcons[$selectedSettingsTab]);
@@ -54,5 +55,8 @@
         <div id="settings-panel-policy" role="tabpanel" aria-labelledby="settings-tab-{{ $isPolicyTab?$selectedSettingsTab:'category' }}" data-settings-panel="policy" tabindex="0" @if(!$isPolicyTab) hidden @endif>
             @include('student-support.discipline-policy')
         </div>
+        <section id="settings-panel-relationship" class="support-panel" role="tabpanel" aria-labelledby="settings-tab-relationship" data-settings-panel="relationship" tabindex="0" @if($selectedSettingsTab!=='relationship') hidden @endif>
+            @include('student-support.relationship-settings')
+        </section>
     </div>
 </div>
