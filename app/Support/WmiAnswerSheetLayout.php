@@ -41,6 +41,8 @@ class WmiAnswerSheetLayout extends ScholarshipAnswerSheetLayout
         $svg.='<path d="M0 0H690L150 245 0 177Z" fill="#e7e7e7"/><path d="M0 0H678L150 239 0 170Z" fill="#8bd7f2"/><path d="M0 0H575L150 239 0 145Z" fill="url(#wmiBlue)"/><path d="M0 134 150 239 378 151 0 175Z" fill="#00ade3" opacity=".6"/>';
         if($logo)$svg.='<image href="'.$e($logo).'" x="64" y="23" width="119" height="125"/>';
         foreach(['World','Mathematics','Invitational'] as $i=>$line)$text(201,62+$i*27,$line,25,true,'start','white');
+        $committeeLogo=public_path('images/wmi-examination-committee.png');
+        if(is_file($committeeLogo))$svg.='<image href="data:image/png;base64,'.base64_encode(file_get_contents($committeeLogo)).'" x="545" y="91" width="40" height="43" preserveAspectRatio="xMidYMid meet" aria-label="WMI Examination Committee logo"/>';
         $text(592,108,'WMI Examination',12);$text(592,122,'Committee',12);
         $svg.='<polygon points="349,158 349,191 377,175" fill="#008bc7"/><polygon points="349,158 362,166 349,174" fill="#aaa"/><rect x="672" y="153" width="14" height="81" fill="#d1ad67"/>';
         $text(384,186,'Preliminary Round',33);
