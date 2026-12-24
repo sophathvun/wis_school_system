@@ -3590,16 +3590,23 @@ const renderEnrollmentStats = (stats = {}) => {
 
 const loadEnrollmentStats = async () => {
     enrollmentStatsAbort?.abort();
-    enrollmentStatsAbort = new AbortController();
-    const response = await fetch(
-        `/student-enrollments/stats?${currentEnrollmentFilterParams().toString()}`,
-        {
-            headers: { Accept: "application/json" },
-            signal: enrollmentStatsAbort.signal,
-        },
-    );
-    if (!response.ok) throw new Error("Unable to load enrollment stats.");
-    renderEnrollmentStats(await response.json());
+    const controller = new AbortController();
+    enrollmentStatsAbort = controller;
+    try {
+        const response = await fetch(
+            `/student-enrollments/stats?${currentEnrollmentFilterParams().toString()}`,
+            {
+                headers: { Accept: "application/json" },
+                signal: controller.signal,
+            },
+        );
+        if (!response.ok) throw new Error("Unable to load enrollment stats.");
+        const stats = await response.json();
+        if (!controller.signal.aborted) renderEnrollmentStats(stats);
+    } catch (error) {
+        // A newer refresh supersedes this request; it is not a user-facing failure.
+        if (!controller.signal.aborted) throw error;
+    }
 };
 
 const loadEnrollmentDependentFilterOptions = async () => {
