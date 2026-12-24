@@ -13,7 +13,23 @@ class StudentReferralIntake
     public function create(Request $r,string $program,int $campus): StudentSupportCase
     {
         abort_unless(Access::allows($r->user(),'refer',$campus),403);
-        $d=$r->validate(['enrollment_id'=>'required|integer','academic_year_id'=>'required|integer','kind'=>'required|in:discipline,counselling','title'=>'required|string|max:180',
+        $audience=null;$relationship=null;
+        if($r->has('meeting_audience')){
+            $choice=$r->validate(['meeting_audience'=>'required|in:student,parent,student_parent,guardian,student_guardian','parent_selection'=>'nullable|array|max:2','parent_selection.*'=>'in:mother,father|distinct']);
+            $audience=$choice['meeting_audience'];$attendees=[];
+            if(in_array($audience,['student','student_parent','student_guardian'],true))$attendees[]='student';
+            if(in_array($audience,['parent','student_parent'],true)){
+                $r->validate(['parent_selection'=>'required|array|min:1|max:2']);
+                $attendees=[...$attendees,...$choice['parent_selection']];
+            }
+            if(in_array($audience,['guardian','student_guardian'],true)){
+                $r->validate(['guardian_relationship_id'=>['required','integer',Rule::exists('student_support_discipline_options','id')->where(fn($q)=>$q->where('program',$program)->where('kind','relationship')->where('active',true))]]);
+                $relationship=app(StudentDiscipline::class)->option($program,$r->integer('guardian_relationship_id'),'relationship');
+                $r->merge(['guardian_relationship'=>$relationship->name_en]);$attendees[]='guardian';
+            }
+            $r->merge(['meeting_with'=>$attendees]);
+        }
+        $d=$r->validate(['enrollment_id'=>'required|integer','academic_year_id'=>'required|integer','kind'=>['required',Rule::in($r->input('referral_context')==='discipline'?['discipline']:['discipline','counselling'])],'title'=>'nullable|string|max:180',
             'occurred_on'=>'required|date_format:Y-m-d|before_or_equal:today','priority'=>'required|in:normal,high,urgent','category_id'=>'required|integer','specific_ids'=>'required|array|min:1|max:30','specific_ids.*'=>'integer|distinct',
             'meeting_with'=>'required|array|min:1|max:4','meeting_with.*'=>['required',Rule::in(['student','mother','father','guardian']),'distinct'],
             'guardian_name'=>'nullable|required_if:meeting_with.*,guardian|string|max:150','guardian_relationship'=>'nullable|string|max:100','guardian_phone'=>'nullable|string|max:40',
@@ -26,6 +42,16 @@ class StudentReferralIntake
         $support->require($placement->exists(),'enrollment_id','Select a student in the chosen academic year.');
         $policy=app(StudentDiscipline::class);$category=$policy->option($program,$d['category_id'],'category');$issues=[];
         foreach($d['specific_ids'] as $id){$issue=$policy->option($program,$id,'issue');$support->require($issue->parent_id===$category->id,'specific_ids','Specific issues must belong to the selected category.');$issues[]=$issue;}
+        $d['title']=filled($d['title']??null)?$d['title']:mb_substr(implode(' / ',array_map(fn($issue)=>$issue->name_en,$issues))?:$category->name_en,0,180);
+        $parents=[];
+        if($audience&&in_array($audience,['parent','student_parent'],true)){
+            $details=app(StudentReferralLookup::class)->detail($r);
+            foreach(array_intersect($d['meeting_with'],['mother','father']) as $role){
+                $contact=$details['parents'][$role];
+                $support->require(filled($contact['name_en'])||filled($contact['name_kh'])||filled($contact['phone']),'parent_selection','Select a parent with recorded contact information.');
+                $parents[$role]=$contact;
+            }
+        }
         $level=filled($d['level_id']??null)?$policy->option($program,$d['level_id'],'level'):null;
         $consequence=filled($d['consequence_id']??null)?$policy->option($program,$d['consequence_id'],'consequence'):null;
         if($consequence){$levels=json_decode($consequence->level_ids??'[]',true);$support->require($d['kind']==='discipline'&&$level&&(!$levels||in_array($level->id,$levels,true)),'consequence_id','Select a compatible discipline level and consequence.');}
@@ -40,7 +66,7 @@ class StudentReferralIntake
         $plain=trim(html_entity_decode(strip_tags(str_replace(['</p>','</div>','<br>','<br/>'],"\n",$clean)),ENT_QUOTES|ENT_HTML5,'UTF-8'));
         $support->require($plain!==''&&mb_strlen($plain)<=8000,'description_html','Enter an issue description of up to 8,000 characters.');
         $paths=[];$notice=[];
-        try{return DB::transaction(function()use($r,$program,$campus,$d,$student,$category,$issues,$level,$consequence,$roles,$plain,$support,&$paths,&$notice){
+        try{return DB::transaction(function()use($r,$program,$campus,$d,$student,$category,$issues,$level,$consequence,$roles,$plain,$support,$audience,$relationship,$parents,&$paths,&$notice){
             $case=StudentSupportCase::create([...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'kind'=>$d['kind'],'category'=>$category->name_en,'title'=>$d['title'],'description'=>$plain,'priority'=>$d['priority'],'occurred_on'=>$d['occurred_on'],'status'=>$d['intake_status'],
                 'assigned_to'=>$d['intake_status']==='referred'?null:$r->user()->id,'closure_summary'=>$d['intake_status']==='closed'?$d['closure_summary']:null,'closed_at'=>$d['intake_status']==='closed'?now():null]);
             $imageUrls=[];$files=[];
@@ -58,9 +84,9 @@ class StudentReferralIntake
                     if($pdf&&!$prepared['compressed'])$notice[]=$name;
                 }finally{if(!empty($prepared['temporary_path']))Storage::disk('local')->delete($prepared['temporary_path']);}
             }
-            $guardian=in_array('guardian',$d['meeting_with'],true)?['name'=>$d['guardian_name'],'relationship'=>$d['guardian_relationship'],'phone'=>$d['guardian_phone']]:null;
+            $guardian=in_array('guardian',$d['meeting_with'],true)?['name'=>$d['guardian_name'],'relationship'=>$d['guardian_relationship'],'phone'=>$d['guardian_phone'],'relationship_id'=>$relationship?->id,'relationship_kh'=>$relationship?->name_kh]:null;
             $case->update(['referral_data'=>['category'=>$category,'issues'=>$issues,'level'=>$level,'consequence'=>$consequence,'consequence_status'=>$consequence?'proposed':null,'meeting_with'=>$d['meeting_with'],'guardian'=>$guardian,'roles'=>$roles,'additional_comment'=>$d['additional_comment']??null,
-                'description_html'=>app(StudentReferralRichText::class)->clean($d['description_html'],$imageUrls),'files'=>$files,'pdf_unchanged'=>$notice]]);
+                'description_html'=>app(StudentReferralRichText::class)->clean($d['description_html'],$imageUrls),'meeting_audience'=>$audience,'parents'=>$parents,'files'=>$files,'pdf_unchanged'=>$notice]]);
             $support->audit($r,'referral.created',$case,metadata:['structured'=>true,'proposed_consequence'=>$consequence?->code,'status'=>$case->status]);return $case;
         });}catch(\Throwable $error){foreach($paths as $path)Storage::disk('local')->delete($path);throw $error;}
     }

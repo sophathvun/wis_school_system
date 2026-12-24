@@ -1,20 +1,48 @@
 <div class="support-span sr-student-card" data-referral-student-card hidden aria-live="polite">
     <div class="sr-student-main">@include('student-support.referral-card-wave')<div class="sr-student-photo" data-referral-photo><i class="ti ti-user" aria-hidden="true"></i></div><div class="sr-student-identity"><span class="sd-kicker">Student information</span><span class="sr-student-id" data-student-info="student_code"></span><strong lang="km" data-student-info="student_name_kh"></strong><strong data-student-info="student_name"></strong><p data-referral-placement></p></div></div>
-    @foreach(['mother'=>'Mother','father'=>'Father'] as $parentKey=>$parentLabel)<section class="sr-parent" data-referral-parent="{{ $parentKey }}">@include('student-support.referral-card-wave')<h3><i class="ti ti-users" aria-hidden="true"></i>{{ $parentLabel }}</h3><strong lang="km" data-parent-info="name_kh"></strong><span data-parent-info="name_en"></span><span data-parent-info="occupation"></span><span class="sr-parent-phone"><i class="ti ti-phone" aria-hidden="true"></i><span data-parent-info="phone"></span></span></section>@endforeach
 </div>
 <div class="support-span sr-section-title"><i class="ti ti-file-description" aria-hidden="true"></i><h3>Issue &amp; meeting details</h3></div>
-<div class="support-span sr-issue-meeting-row">
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'kind','label'=>'Support type','type'=>'select','options'=>['discipline'=>'Discipline','counselling'=>'Counselling'],'value'=>$section==='discipline'?'discipline':'counselling','required'=>true])
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'category_id','label'=>'Issue category','type'=>'select','options'=>$disciplineOptions->where('kind','category')->where('active',true),'required'=>true])
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'specific_ids','label'=>'Specific issues','type'=>'select','multiple'=>true,'options'=>$disciplineOptions->where('kind','issue')->where('active',true),'required'=>true,'wide'=>false])
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'meeting_with','label'=>'Meeting with','type'=>'select','multiple'=>true,'options'=>['student'=>'Student','mother'=>'Mother','father'=>'Father','guardian'=>'Guardian'],'value'=>['student'],'required'=>true,'wide'=>false])
+@php
+    $disciplineReferral=$section==='discipline';
+    $oldMeeting=(array)old('meeting_with',[]);
+    $defaultAudience=in_array('guardian',$oldMeeting,true)?(in_array('student',$oldMeeting,true)?'student_guardian':'guardian'):(count(array_intersect(['mother','father'],$oldMeeting))?(in_array('student',$oldMeeting,true)?'student_parent':'parent'):'student');
+@endphp
+<div class="support-span sr-referral-pair">
+@if($disciplineReferral)
+    <input type="hidden" name="referral_context" value="discipline"><input type="hidden" name="kind" value="discipline">
+    <div class="sd-field has-value sr-locked-field"><label class="form-label" for="referralLockedKind">Support Type</label><input id="referralLockedKind" class="form-control" value="Discipline" readonly aria-readonly="true"><i class="ti ti-lock" aria-hidden="true"></i></div>
+@else
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'kind','label'=>'Support Type','type'=>'select','options'=>['discipline'=>'Discipline','counselling'=>'Counselling'],'value'=>'counselling','required'=>true])
+@endif
+@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'meeting_audience','label'=>'Meeting With','type'=>'select','options'=>['student'=>'Student','parent'=>'Parent','student_parent'=>'Student & Parent','guardian'=>'Guardian','student_guardian'=>'Student & Guardian'],'value'=>$defaultAudience,'required'=>true])
 </div>
-@foreach(['guardian_name'=>'Guardian name','guardian_relationship'=>'Guardian relationship','guardian_phone'=>'Guardian phone number'] as $field=>$label)
-<div data-referral-guardian hidden>@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>$field,'label'=>$label,'max'=>$field==='guardian_phone'?40:150])</div>
-@endforeach
-<div class="support-span sr-title-date-row">
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'title','label'=>'Issue title','required'=>true,'max'=>180,'wide'=>false])
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'occurred_on','label'=>'Date of concern','type'=>'date','value'=>$date,'required'=>true])
+<div class="support-span sr-meeting-parents" data-referral-parent-selection hidden>
+    <div class="sr-parent-selection-heading"><strong>Select Parent(s) <span class="text-danger">*</span></strong><small>Select Mother, Father, or both to attend the meeting.</small></div>
+    <div class="sr-parent-selection-grid">
+    @foreach(['mother'=>'Mother','father'=>'Father'] as $parentKey=>$parentLabel)
+        <label class="sr-selectable-parent" data-referral-parent="{{ $parentKey }}">
+            <input type="checkbox" name="parent_selection[]" value="{{ $parentKey }}" @checked(in_array($parentKey,(array)old('parent_selection',$oldMeeting),true)) disabled>
+            <span class="sr-parent-selection-content">@include('student-support.referral-card-wave')<span class="sr-parent-selection-title"><i class="ti ti-users" aria-hidden="true"></i>{{ $parentLabel }}<i class="ti ti-circle-check sr-parent-selected-icon" aria-hidden="true"></i></span><strong lang="km" data-parent-info="name_kh"></strong><span data-parent-info="name_en">Select a student first</span><span class="sr-parent-phone"><i class="ti ti-phone" aria-hidden="true"></i><span data-parent-info="phone">Not recorded</span></span></span>
+        </label>
+    @endforeach
+    </div>
+</div>
+<section class="support-span sr-guardian-card" data-referral-guardian hidden aria-label="Guardian details">
+    @include('student-support.referral-card-wave')
+    <h4 class="sr-guardian-card-title"><i class="ti ti-user-shield" aria-hidden="true"></i>Guardian Details</h4>
+    <div class="sr-guardian-grid">
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'guardian_name','label'=>'Guardian Name','max'=>150,'required'=>true])
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'guardian_phone','label'=>'Guardian Phone Number','max'=>40,'required'=>true])
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'guardian_relationship_id','label'=>'Relationship','type'=>'select','options'=>$disciplineOptions->where('kind','relationship')->where('active',true),'required'=>true])
+    @if($disciplineOptions->where('kind','relationship')->where('active',true)->isEmpty())<p class="support-span text-secondary small mb-0">No active relationships are available. Add or enable them in Settings &amp; Availability &gt; Assign Relationship.</p>@endif
+    </div>
+</section>
+<div class="support-span sr-referral-pair">
+@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'category_id','label'=>'Issue Category','type'=>'select','options'=>$disciplineOptions->where('kind','category')->where('active',true),'required'=>true])
+@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'specific_ids','label'=>'Specific Issue','type'=>'select','multiple'=>true,'options'=>$disciplineOptions->where('kind','issue')->where('active',true),'required'=>true,'wide'=>false])
+</div>
+<div class="support-span sr-referral-pair">
+@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'occurred_on','label'=>'Date of Concern','type'=>'date','value'=>$date,'required'=>true])
 @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'priority','label'=>'Priority','type'=>'select','options'=>['normal'=>'Normal','high'=>'High','urgent'=>'Urgent'],'value'=>'normal','required'=>true])
 </div>
 <div class="support-span sr-editor-field"><label id="referral-editor-label">Issue description <span aria-hidden="true">*</span></label>

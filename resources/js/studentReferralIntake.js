@@ -5,8 +5,8 @@ export function setupReferralIntake(root,combos,sync) {
     const form=modal.querySelector('form'),editor=form.querySelector('[data-referral-editor]');if(!editor)return;
     const card=form.querySelector('[data-referral-student-card]'),html=form.querySelector('[data-referral-html]');
     const initial=form.querySelector('[data-referral-editor-initial]');if(initial){editor.replaceChildren(initial.content.cloneNode(true));html.value=editor.innerHTML;}
-    let profileRequest,profileReady=false;
-    form.addEventListener('referral-filters-changing',()=>{profileRequest?.abort();card.hidden=true;profileReady=false;});
+    let profileRequest,profileReady=false,profileLoaded=false,parents={};
+    form.addEventListener('referral-filters-changing',()=>{profileRequest?.abort();card.hidden=true;profileReady=false;parents={};form.querySelectorAll('[name="parent_selection[]"]').forEach(input=>{if(profileLoaded)input.checked=false;input.disabled=true;});});
     form.addEventListener('student-referral-selected',async event=>{
         profileRequest?.abort();profileRequest=new AbortController();const signal=profileRequest.signal;profileReady=false;card.hidden=true;
         const url=new URL(modal.dataset.referralStudentUrl,location.origin);url.searchParams.set('program',root.dataset.program);url.searchParams.set('campus_id',form.elements.campus_id.value);url.searchParams.set('enrollment_id',event.detail.enrollment_id);
@@ -16,8 +16,10 @@ export function setupReferralIntake(root,combos,sync) {
             card.querySelector('[data-referral-placement]').textContent=[data.student.academic_label,data.student.campus,data.student.class_label,data.student.group].filter(Boolean).join(' · ');
             const photo=card.querySelector('[data-referral-photo]');photo.replaceChildren();
             if(data.student.photo_url){const img=document.createElement('img');img.src=data.student.photo_url;img.alt=data.student.student_name||'Student photo';img.addEventListener('error',()=>{photo.textContent='No photo';},{once:true});photo.append(img);}else photo.textContent='No photo';
-            card.querySelectorAll('[data-referral-parent]').forEach(block=>block.querySelectorAll('[data-parent-info]').forEach(node=>node.textContent=data.parents[block.dataset.referralParent]?.[node.dataset.parentInfo]||'Not recorded'));
-            card.hidden=false;profileReady=true;
+            parents=data.parents||{};
+            form.querySelectorAll('[data-referral-parent]').forEach(block=>block.querySelectorAll('[data-parent-info]').forEach(node=>node.textContent=parents[block.dataset.referralParent]?.[node.dataset.parentInfo]||'Not recorded'));
+            card.hidden=false;profileReady=true;profileLoaded=true;
+            refresh();
             const picker=form.querySelector('[data-premium-student-field]');
             if(picker){const display=picker.querySelector('[data-student-display]');display.textContent=[data.student.student_code,data.student.student_name].filter(Boolean).join(' · ');display.title=display.textContent;picker.classList.add('has-value');picker.querySelector('[data-student-selected]').textContent='Student selected.';}
         }catch(error){if(error.name!=='AbortError')showError('Student information',error.message);}
@@ -31,14 +33,26 @@ export function setupReferralIntake(root,combos,sync) {
         const option=consequence.selectedOptions[0],available=[...consequence.options].some(item=>item.value&&!item.disabled);
         const hint=!discipline?'Consequences are available for discipline cases.':!available?'No active consequences match this level. Check Consequence Settings.':'Select an issue level for the proposed consequence. Consequences are not applied automatically.';
         form.querySelector('[data-referral-consequence]').textContent=consequence.value?`${option.dataset.description||''} This consequence is a proposal and requires review. ${!level.value?'Select an issue level. ':''}${option.dataset.document==='1'?'A supporting document is required.':''}`:hint;
-        const guardian=[...selected('meeting_with[]').selectedOptions].some(o=>o.value==='guardian');
-        form.querySelectorAll('[data-referral-guardian]').forEach(field=>{field.hidden=!guardian;field.querySelector('input').required=guardian;});
+        const audience=selected('meeting_audience').value;
+        const guardian=['guardian','student_guardian'].includes(audience),withParent=['parent','student_parent'].includes(audience);
+        form.querySelector('[data-referral-parent-selection]').hidden=!withParent;
+        form.querySelectorAll('[name="parent_selection[]"]').forEach(input=>{
+            const contact=parents[input.value],available=profileReady&&Boolean(contact?.name_en||contact?.name_kh||contact?.phone);
+            input.disabled=!withParent||!available;input.closest('[data-referral-parent]').classList.toggle('is-unavailable',!available);
+        });
+        form.querySelectorAll('[data-referral-guardian]').forEach(field=>{
+            field.hidden=!guardian;field.querySelectorAll('input[name],select[name]').forEach(input=>{
+                input.disabled=!guardian;
+                if(input.matches('select')){input.dataset.disciplineRequired=String(guardian);const api=combos.get(input);if(api)api.toggle.disabled=!guardian;}
+                else input.required=guardian;
+            });
+        });
         const manager=form.querySelector(`[data-referral-manage-${selected('kind').value}]`).value==='1';
         [...selected('intake_status').options].forEach(option=>{option.hidden=option.disabled=Boolean(option.value)&&option.value!=='referred'&&!manager;});
         if(!manager)selected('intake_status').value='referred';combos.get(selected('intake_status')).sync();sync(selected('intake_status').closest('.sd-field'));
         const closed=selected('intake_status').value==='closed';form.querySelector('[data-referral-closure]').hidden=!closed;selected('closure_summary').required=closed;
     };
-    for(const name of ['category_id','level_id','consequence_id','meeting_with[]','kind','intake_status'])selected(name).addEventListener('change',refresh);
+    for(const name of ['category_id','level_id','consequence_id','meeting_audience','kind','intake_status'])selected(name).addEventListener('change',refresh);
     refresh();
     let range;
     const remember=()=>{const selection=window.getSelection();if(selection.rangeCount&&editor.contains(selection.anchorNode))range=selection.getRangeAt(0).cloneRange();};
@@ -70,6 +84,7 @@ export function setupReferralIntake(root,combos,sync) {
     form.addEventListener('submit',event=>{
         html.value=editor.innerHTML;
         if(!profileReady||!selected('enrollment_id').value){event.preventDefault();showError('Select a student','Choose a student and wait for their information card to load.');return;}
+        if(['parent','student_parent'].includes(selected('meeting_audience').value)&&!form.querySelector('[name="parent_selection[]"]:checked:not(:disabled)')){event.preventDefault();showError('Select a parent','Select Mother, Father, or both to attend the meeting.');form.querySelector('[data-referral-parent-selection]').scrollIntoView({block:'center',behavior:'smooth'});return;}
         if(!editor.textContent.trim()||editor.textContent.length>8000){event.preventDefault();showError('Issue description','Enter an issue description of up to 8,000 characters.');editor.focus();return;}
         if(consequence.value&&!level.value){event.preventDefault();showError('Issue level required','Select an issue level for the proposed consequence.');combos.get(level).toggle.focus();return;}
         if(consequence.value&&consequence.selectedOptions[0].dataset.document==='1'&&!files.length&&!images.length){event.preventDefault();showError('Supporting document required','Attach a supporting image or PDF for this consequence.');}

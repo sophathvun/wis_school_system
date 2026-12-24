@@ -248,6 +248,48 @@ it('returns authorized referral student and parent information without exposing 
     expect(fn()=>$lookup->detail(supportRequest($user,['campus_id'=>2,'enrollment_id'=>2])))->toThrow(HttpException::class);
 });
 
+it('adds initial relationship choices only when no relationships have been configured',function(){
+    $custom=DB::table('student_support_discipline_options')->insertGetId(['program'=>'gep','kind'=>'relationship','code'=>'REL-CUSTOM','name_en'=>'Custom relationship','active'=>false]);
+    $migration=require database_path('migrations/2026_12_24_000002_seed_initial_discipline_relationships.php');
+    $migration->up();$migration->up();
+    $options=app(App\Services\StudentDiscipline::class)->options('wis')->where('kind','relationship');
+    expect($options)->toHaveCount(7)->and($options->where('active',true))->toHaveCount(7)->and($options->pluck('name_en')->all())->toContain('Grandfather','Grandmother','Aunt','Uncle','Brother','Sister','Other');
+    expect(DB::table('student_support_discipline_options')->where('program','gep')->where('kind','relationship')->pluck('id')->all())->toBe([$custom]);
+    $html=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline']))->render();
+    expect($html)->toContain('name="guardian_relationship_id"','Grandfather','Grandmother','Aunt','Uncle');
+});
+
+it('saves the new referral meeting choices parent snapshots and configured guardian relationships',function(){
+    Schema::table('tb_family_member',fn(Blueprint $t)=>$t->string('phone')->nullable());
+    foreach(['mother'=>'Mother','father'=>'Father'] as $role=>$name){
+        $id=DB::table('tb_family_member')->insertGetId(['full_name_en'=>$name.' English','relationship_type'=>$role,'phone'=>'012345678']);
+        DB::table('tb_student_family_member')->insert(['student_id'=>1,'family_member_id'=>$id,'relationship_type'=>$role]);
+    }
+    $relationship=DB::table('student_support_discipline_options')->insertGetId(['program'=>'wis','kind'=>'relationship','code'=>'REL-AUNT','name_en'=>'Aunt','name_kh'=>'Guardian Khmer label','active'=>true]);
+    $service=app(App\Services\StudentReferralIntake::class);
+    $base=referralIntakeData(['referral_context'=>'discipline','meeting_audience'=>'student','title'=>null]);
+    $student=$service->create(supportRequest($this->admin,$base),'wis',1);
+    expect($student->referral_data['meeting_with'])->toBe(['student'])->and($student->title)->not->toBeEmpty()->not->toBe('Student support concern');
+    foreach(['parent','student_parent'] as $audience){
+        $case=$service->create(supportRequest($this->admin,array_replace($base,['meeting_audience'=>$audience,'parent_selection'=>['mother','father']])),'wis',1);
+        expect($case->referral_data['meeting_with'])->toBe($audience==='parent'?['mother','father']:['student','mother','father'])
+            ->and($case->referral_data['parents']['mother']['name_en'])->toBe('Mother English')->and($case->referral_data['parents']['father']['phone'])->toBe('012345678');
+    }
+    foreach(['guardian','student_guardian'] as $audience){
+        $case=$service->create(supportRequest($this->admin,array_replace($base,['meeting_audience'=>$audience,'guardian_name'=>'Guardian One','guardian_phone'=>'012345678','guardian_relationship_id'=>$relationship,'guardian_relationship'=>'Forged name'])),'wis',1);
+        expect($case->referral_data['guardian'])->toMatchArray(['name'=>'Guardian One','relationship'=>'Aunt','relationship_id'=>$relationship])
+            ->and($case->referral_data['meeting_with'])->toBe($audience==='guardian'?['guardian']:['student','guardian']);
+    }
+    foreach([
+        ['meeting_audience'=>'parent','parent_selection'=>[]],
+        ['meeting_audience'=>'parent','parent_selection'=>['guardian']],
+        ['meeting_audience'=>'guardian','guardian_relationship_id'=>99999,'guardian_name'=>'Guardian One','guardian_phone'=>'012345678'],
+        ['kind'=>'counselling'],
+    ] as $invalid)expect(fn()=>$service->create(supportRequest($this->admin,array_replace($base,$invalid)),'wis',1))->toThrow(ValidationException::class);
+    DB::table('student_support_discipline_options')->where('id',$relationship)->update(['active'=>false]);
+    expect(fn()=>$service->create(supportRequest($this->admin,array_replace($base,['meeting_audience'=>'guardian','guardian_name'=>'Guardian One','guardian_phone'=>'012345678','guardian_relationship_id'=>$relationship])),'wis',1))->toThrow(ValidationException::class);
+});
+
 it('saves structured intake snapshots and sanitizes rich descriptions while keeping exported text plain',function(){
     $service=app(App\Services\StudentReferralIntake::class);
     $request=supportRequest($this->admin,referralIntakeData(['description_html'=>'<p style="text-align:center;color:#123456;font-size:18px" onclick="alert(1)">Observed concern</p><script>alert(2)</script><img src="https://example.com/tracker.png" onerror="alert(3)">','meeting_with'=>['guardian'],'guardian_name'=>'Guardian One','guardian_relationship'=>'Aunt','guardian_phone'=>'012345678']));
@@ -568,7 +610,17 @@ it('stores documents privately and refuses direct downloads by unauthorized user
     $doc=\App\Models\StudentSupportDocument::first();Storage::disk('local')->assertExists($doc->path);expect($doc->path)->toStartWith('private/student-support/');
     $user=supportUser(['view','counselling','documents']);
     expect(fn()=>$this->supportController->download(supportRequest($user),$doc))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->viewDocument(supportRequest($user),$doc))->toThrow(HttpException::class);
     $case->update(['assigned_to'=>2]);expect($this->supportController->download(supportRequest($user),$doc))->toBeInstanceOf(\Symfony\Component\HttpFoundation\StreamedResponse::class);
+    $preview=$this->supportController->viewDocument(supportRequest($user),$doc);
+    expect($preview)->toBeInstanceOf(\Symfony\Component\HttpFoundation\BinaryFileResponse::class)
+        ->and($preview->headers->get('Content-Disposition'))->toStartWith('inline;')
+        ->and($preview->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and($preview->headers->get('Cache-Control'))->toContain('private','no-store')
+        ->and($preview->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+    expect(DB::table('student_support_events')->where('action','document.viewed')->where('case_id',$case->id)->count())->toBe(1);
+    Storage::disk('local')->delete($doc->path);
+    expect(fn()=>$this->supportController->viewDocument(supportRequest($user),$doc))->toThrow(HttpException::class);
 });
 
 it('prevents premature attendance and requires an outcome to complete a checked-in meeting',function(){
@@ -842,6 +894,37 @@ it('keeps discipline reports campus and year scoped and exports numeric totals a
     expect(fn()=>app(App\Services\StudentDisciplineReport::class)->build(supportRequest($user,['campus_id'=>2])))->toThrow(HttpException::class);
 });
 
+it('prints the A4 discipline case overview with Logo 1 and student enrollment details',function(){
+    Storage::fake('public');
+    $logoImage=\Illuminate\Http\UploadedFile::fake()->image('logo.png',250,90);
+    $studentImage=\Illuminate\Http\UploadedFile::fake()->image('photo.jpg',120,160);
+    Storage::disk('public')->put('school_logo/report-logo-1.png',file_get_contents($logoImage->getPathname()));
+    Storage::disk('public')->put('students/print-photo.jpg',file_get_contents($studentImage->getPathname()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'school_logo/report-logo-1.png']);
+    DB::table('tb_session')->insert(['id'=>1,'session_short_name'=>'III']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1]);
+    DB::table('tb_school_info')->where('id',1)->update(['campus_name_en'=>'STD']);
+    $case=supportCase(['kind'=>'discipline','class_label'=>'11 A','student_name'=>'SOK SOPHEA','student_name_kh'=>'សុខ សុភា','student_photo'=>'students/print-photo.jpg','referral_data'=>['issues'=>[['name_en'=>'Classroom disruption']],'additional_comment'=>'Discuss the concern with the family.']]);
+    $response=$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id);$html=$response->getContent();
+    expect($html)->toContain('Case Summary','(Case #: '.$case->id.')','School Logo 1','school_logo/report-logo-1.png','Student Information','SOK SOPHEA','សុខ សុភា','students/print-photo.jpg','Academic Year','2026-2027','STD - 11A - III','Additional Comment','Discuss the concern with the family.','size:A4 portrait','Print | Save as PDF')
+        ->and($response->headers->get('Cache-Control'))->toContain('private','no-store');
+    $reader=supportUser(['view','discipline']);
+    expect(fn()=>$this->supportController->printRecord(supportRequest($reader),'case',$case->id))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->printRecord(supportRequest($reader,['format'=>'pdf']),'case',$case->id))->toThrow(HttpException::class);
+    $pdf=$this->supportController->printRecord(supportRequest($this->admin,['format'=>'pdf']),'case',$case->id);
+    expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and($pdf->headers->get('Content-Disposition'))->toContain('attachment;','Case-Summary-'.$case->id.'.pdf');
+    expect($this->supportController->printRecord(supportRequest($this->admin),'case',supportCase()->id)->getContent())->not->toContain('class="student-card"');
+    if(getenv('DISCIPLINE_PRINT_QA')){
+        file_put_contents(storage_path('app/private/wmi-seat-check/case-summary-download.pdf'),$pdf->getContent());
+        file_put_contents(storage_path('app/private/wmi-seat-check/case-overview-print.html'),$html);
+        $case->description=str_repeat("The student concern was reviewed with the teacher. Follow-up observations and agreed actions should be recorded clearly.\n\n",45);
+        $case->save();
+        file_put_contents(storage_path('app/private/wmi-seat-check/case-overview-print-long.html'),$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id)->getContent());
+        file_put_contents(storage_path('app/private/wmi-seat-check/case-summary-download-long.pdf'),$this->supportController->printRecord(supportRequest($this->admin,['format'=>'pdf']),'case',$case->id)->getContent());
+    }
+});
+
 it('renders discipline print and PDF summaries and enforces separate output permissions',function(){
     $controller=app(App\Http\Controllers\StudentDisciplineController::class);$report=app(App\Services\StudentDisciplineReport::class);
     $scope=['campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
@@ -916,10 +999,81 @@ it('defaults Overview to the active year and Central all campuses while keeping 
     expect(fn()=>$this->supportController->index(supportRequest($user,['section'=>'dashboard','campus_id'=>'all'])))->toThrow(HttpException::class);
 });
 
+it('simplifies discipline case tabs while keeping counselling management and workflow tabs',function(){
+    DB::table('tb_session')->insert(['id'=>1,'session_short_name'=>'III']);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1]);
+    $discipline=supportCase(['kind'=>'discipline','class_label'=>'6 A','student_name_kh'=>'Student Khmer name','student_photo'=>'students/identity.webp','referral_data'=>['category'=>['name_en'=>'Behaviour'],'issues'=>[['name_en'=>'Classroom disruption']]]]);
+    $document=$discipline->documents()->create(['created_by'=>1,'name'=>'Discipline evidence.pdf','path'=>'private/student-support/example.pdf','mime'=>'application/pdf','size'=>204800]);
+    $html=$this->supportController->show(supportRequest($this->admin),$discipline)->render();
+    expect($html)->toContain('Student Information','Student Khmer name','Existing school name','students/identity.webp','2026-2027 | BCH | G6A-III','<dt>Issue</dt>','Classroom disruption','Case #'.$discipline->id);
+    expect($html)->toContain(route('student-discipline.documents.view',$document),route('student-discipline.documents.download',$document),'ti-eye','sd-document-action','View Discipline evidence.pdf','Download Discipline evidence.pdf');
+    expect($html)->toContain('sd-case-tabs-shell','data-case-tab="overview"','data-case-tab="documents"','data-case-tab="history"','role="tablist"','aria-controls="casePanel-overview"')
+        ->not->toContain('Manage case','data-case-tab="meetings"','data-case-tab="notes"','data-case-tab="actions"','data-case-panel="meetings"','data-case-panel="notes"','data-case-panel="actions"');
+    $counselling=supportCase(['kind'=>'counselling']);
+    $counsellingHtml=$this->supportController->show(supportRequest($this->admin),$counselling)->render();
+    expect($counsellingHtml)->toContain('Manage case','data-case-tab="meetings"','data-case-tab="notes"','data-case-tab="actions"','data-case-panel="meetings"','data-case-panel="notes"','data-case-panel="actions"')
+        ->not->toContain('class="sd-case-tabs-shell"');
+    $reader=supportUser(['view','discipline']);
+    expect($this->supportController->show(supportRequest($reader),$discipline)->render())->not->toContain('data-case-tab="history"');
+    if(getenv('DISCIPLINE_CASE_TABS_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/discipline-case-tabs.html'),$html);
+});
+
+it('uploads a batch of case documents and rejects invalid batches before saving files',function(){
+    $case=supportCase(['kind'=>'discipline']);
+    $pdf=fn($name)=>\Illuminate\Http\UploadedFile::fake()->createWithContent($name,"%PDF-1.4\nTest document");
+    $request=supportRequest($this->admin);$request->files->set('files',[$pdf('first.pdf'),$pdf('second.pdf')]);
+    $response=$this->supportController->upload($request,$case);
+    expect($response->getSession()->get('success'))->toBe('2 private documents uploaded.')
+        ->and($case->documents()->count())->toBe(2)->and(DB::table('student_support_events')->where('action','document.uploaded')->count())->toBe(2);
+    foreach($case->documents as $document)Storage::disk('local')->assertExists($document->path);
+    $bad=supportRequest($this->admin);$bad->files->set('files',[$pdf('third.pdf'),\Illuminate\Http\UploadedFile::fake()->createWithContent('unsafe.php','<?php echo 1;')]);
+    expect(fn()=>$this->supportController->upload($bad,$case))->toThrow(ValidationException::class);
+    $tooMany=supportRequest($this->admin);$tooMany->files->set('files',array_map(fn($i)=>$pdf("file-$i.pdf"),range(1,11)));
+    expect(fn()=>$this->supportController->upload($tooMany,$case))->toThrow(ValidationException::class);
+    expect($case->documents()->count())->toBe(2)->and(Storage::disk('local')->allFiles('private/student-support/'.$case->id))->toHaveCount(2);
+    expect(fn()=>$this->supportController->upload(supportRequest($this->admin),$case))->toThrow(ValidationException::class);
+    $reader=supportUser(['view','discipline','documents']);$denied=supportRequest($reader);$denied->files->set('files',[$pdf('denied.pdf')]);
+    expect(fn()=>$this->supportController->upload($denied,$case))->toThrow(HttpException::class);
+});
+
 it('renders discipline case student details photo and separate case columns',function(){
     $case=supportCase(['kind'=>'discipline','student_name_kh'=>'Khmer student name','student_photo'=>'students/case-photo.webp']);
     $view=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]));
     $html=$view->render();
     expect($html)->toContain('Student Information','Assigned To','students/case-photo.webp','Khmer student name','data-label="Case"','data-label="Concern"','sd-number-badge');
     expect($view->getData()['casePlacements']->has($case->enrollment_id))->toBeTrue();
+});
+
+it('expands authorized student discipline history across years and prepares a student referral',function(){
+    DB::table('student_support_discipline_options')->insert(['program'=>'wis','kind'=>'relationship','code'=>'REL-AUNT','name_en'=>'Aunt','active'=>true]);
+    $current=supportCase(['kind'=>'discipline','title'=>'Current concern','description'=>'Issue description example','referral_data'=>['additional_comment'=>'Additional comment example']]);
+    $past=supportCase(['kind'=>'discipline','enrollment_id'=>4,'status'=>'closed','title'=>'Previous year concern','occurred_on'=>'2025-11-10']);
+    supportCase(['kind'=>'counselling','title'=>'Confidential counselling']);
+    supportCase(['kind'=>'discipline','student_key'=>999,'title'=>'Different student']);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'title'=>'Other campus concern']);
+    $user=supportUser(['view','discipline','referrals','refer']);
+    $view=$this->supportController->index(supportRequest($user,['section'=>'discipline','case_filter'=>$current->id]));
+    $data=$view->getData();
+    expect($data['records']->total())->toBe(1)
+        ->and($data['caseHistories']->get($current->student_key)->pluck('id')->all())->toBe([$current->id,$past->id]);
+    $html=$view->render();
+    expect($html)->toContain('data-case-history-toggle','aria-expanded="false"','Discipline History','Previous year concern','data-case-referral=','New Referral','Issue Case','Issue Description','Additional Comment','Issue description example','Additional comment example','Open case #'.$current->id)
+        ->not->toContain('Confidential counselling','Other campus concern');
+    expect($html)->toContain('name="kind" value="discipline"','referralLockedKind','name="meeting_audience"','Student &amp; Parent','Student &amp; Guardian','data-referral-parent-selection','name="guardian_relationship_id"','Aunt')
+        ->not->toContain('name="title"','name="meeting_with[]"');
+    preg_match('/data-case-referral="([^"]+)"/',$html,$match);
+    $preset=json_decode(html_entity_decode($match[1],ENT_QUOTES),true);
+    expect($preset)->toBe(['academic_year_id'=>1,'campus_id'=>1,'enrollment_id'=>1]);
+    $profile=$this->supportController->referralStudent(supportRequest($user,$preset))->getData(true);
+    $filters=$this->supportController->referralFilters(supportRequest($user,$preset))->getContent();
+    expect($profile['student']['student_code'])->not->toBeEmpty();
+    DB::table('access_user_permission_overrides')->where('user_id',2)->where('permission_id',DB::table('access_permissions')->where('code','student-discipline.refer')->value('id'))->update(['allowed'=>false]);
+    $readOnly=User::find(2);
+    $readHtml=$this->supportController->index(supportRequest($readOnly,['section'=>'discipline','case_filter'=>$current->id]))->render();
+    expect($readHtml)->toContain('data-case-history-toggle')->not->toContain('data-case-referral=');
+    if(getenv('DISCIPLINE_HISTORY_QA')){
+        file_put_contents(storage_path('app/private/wmi-seat-check/discipline-history-page.html'),$html);
+        file_put_contents(storage_path('app/private/wmi-seat-check/discipline-history-profile.json'),json_encode($profile));
+        file_put_contents(storage_path('app/private/wmi-seat-check/discipline-history-filters.json'),$filters);
+    }
 });

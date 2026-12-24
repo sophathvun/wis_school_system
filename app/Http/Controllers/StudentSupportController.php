@@ -126,7 +126,7 @@ class StudentSupportController
             $enrollmentIds=$records->pluck('enrollment_id')->filter()->all();
             $casePlacements=$program==='wis'
                 ?StudentEnrollment::with(['student','session','schoolGroup'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id')
-                :GepEnrollment::withTrashed()->with(['gepStudent.student','group'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id');
+                :GepEnrollment::withTrashed()->with(['gepStudent.student','group','termAssignment'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id');
         }
         $meetingDate=$section==='dashboard'?$date:$r->input('date',$date);$r->validate(['date'=>'nullable|date_format:Y-m-d']);
         if($section==='dashboard'){
@@ -230,9 +230,19 @@ class StudentSupportController
         $case=DB::transaction(function()use($r,$d,$program,$campus,$student){$case=StudentSupportCase::create([...$d,...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'status'=>'referred']);$this->support->audit($r,'referral.created',$case);return $case;});
         return redirect()->route('student-discipline.index',['section'=>'referrals','campus_id'=>$campus])->with('success','Referral submitted.');
     }
+    private function caseIdentity(StudentSupportCase $case): array
+    {
+        $casePlacement=$case->program==='wis'
+            ?StudentEnrollment::with(['student','session','schoolGroup'])->where('campus_id',$case->campus_id)->where('student_id',$case->student_key)->find($case->enrollment_id)
+            :GepEnrollment::withTrashed()->with(['gepStudent.student','group'])->where('campus_id',$case->campus_id)->where('gep_student_id',$case->student_key)->find($case->enrollment_id);
+        return [$casePlacement,SchoolInfo::withTrashed()->find($case->campus_id)];
+    }
     public function show(Request $r,StudentSupportCase $case)
     {
         $this->support->caseAccess($r,$case);$program=$case->program;$campus=(int)$case->campus_id;$case->load(['assignee','creator','actions.owner','documents']);
+        if($case->kind==='discipline'){
+            [$casePlacement,$caseCampus]=$this->caseIdentity($case);
+        }
         $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$a)=>[$a=>Access::allows($r->user(),$a,$campus)])->all();
         $notes=$case->notes()->with('author')->when(!$permissions['notes'],fn($q)=>$q->where('type','!=','confidential'))->latest()->get();
         $events=$permissions['audit']?DB::table('student_support_events')->join('users','users.id','=','student_support_events.user_id')->where('case_id',$case->id)->select('student_support_events.*','users.name')->latest('student_support_events.id')->limit(100)->get():collect();
@@ -292,9 +302,25 @@ class StudentSupportController
     public function upload(Request $r,StudentSupportCase $case)
     {
         $this->support->caseAccess($r,$case,true);abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id),403);
-        $r->validate(['file'=>'required|file|mimes:pdf,jpg,jpeg,png,webp|max:10240']);$file=$r->file('file');$path=$file->store('private/student-support/'.$case->id,'local');
-        try{DB::transaction(function()use($r,$case,$file,$path){$case=$this->support->lockedCase($r,$case->id);$doc=$case->documents()->create(['created_by'=>$r->user()->id,'name'=>mb_substr(basename($file->getClientOriginalName()),0,240),'path'=>$path,'mime'=>$file->getMimeType(),'size'=>$file->getSize()]);$this->support->audit($r,'document.uploaded',$case,metadata:['document_id'=>$doc->id]);});}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
-        return back()->with('success','Private document uploaded.');
+        $r->validate(['file'=>'nullable|required_without:files|file|mimes:pdf,jpg,jpeg,png,webp|max:10240','files'=>'nullable|required_without:file|array|min:1|max:10','files.*'=>'required|file|mimes:pdf,jpg,jpeg,png,webp|max:10240']);
+        $files=$r->hasFile('files')?$r->file('files'):[$r->file('file')];$paths=[];
+        try{DB::transaction(function()use($r,$case,$files,&$paths){
+            $case=$this->support->lockedCase($r,$case->id);
+            foreach($files as $file){
+                $path=$file->store('private/student-support/'.$case->id,'local');if(!$path)throw new \RuntimeException('Unable to store document.');$paths[]=$path;
+                $doc=$case->documents()->create(['created_by'=>$r->user()->id,'name'=>mb_substr(basename($file->getClientOriginalName()),0,240),'path'=>$path,'mime'=>$file->getMimeType(),'size'=>$file->getSize()]);
+                $this->support->audit($r,'document.uploaded',$case,metadata:['document_id'=>$doc->id]);
+            }
+        });}catch(\Throwable $e){Storage::disk('local')->delete($paths);throw $e;}
+        return back()->with('success',count($files)===1?'Private document uploaded.':count($files).' private documents uploaded.');
+    }
+    public function viewDocument(Request $r,StudentSupportDocument $document)
+    {
+        $case=$document->supportCase;$this->support->caseAccess($r,$case);abort_unless(Access::allows($r->user(),'documents',(int)$case->campus_id),403);
+        abort_unless(in_array($document->mime,['application/pdf','image/jpeg','image/png','image/webp'],true),415);
+        abort_unless(Storage::disk('local')->exists($document->path),404);
+        $this->support->audit($r,'document.viewed',$case,metadata:['document_id'=>$document->id]);
+        return response()->file(Storage::disk('local')->path($document->path),['Content-Type'=>$document->mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'])->setPrivate()->setContentDisposition('inline',$document->name);
     }
     public function download(Request $r,StudentSupportDocument $document)
     {
@@ -377,7 +403,18 @@ class StudentSupportController
         if($type==='case'){$record=StudentSupportCase::findOrFail($id);$this->support->caseAccess($r,$record);}
         else{$record=StudentSupportAppointment::findOrFail($id);$this->support->meetingAccess($r,$record);}
         abort_unless(Access::allows($r->user(),'print',(int)$record->campus_id),403);
+        $r->validate(['format'=>'nullable|in:print,pdf']);
         $this->support->audit($r,'record.printed',$type==='case'?$record:null,$type==='case'?null:$record,['type'=>$type]);
+        if($type==='case'&&$record->kind==='discipline'){
+            [$casePlacement,$caseCampus]=$this->caseIdentity($record);
+            $branding=\App\Models\BrandingSetting::query()->first();
+            $record->load(['creator','assignee']);
+            if($r->input('format')==='pdf'){
+                $bytes=app(\App\Support\StudentSupportCasePdf::class)->render(get_defined_vars());
+                return response($bytes,200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="Case-Summary-'.$record->id.'.pdf"','Cache-Control'=>'private, no-store']);
+            }
+            return response()->view('student-support.case-summary-print',get_defined_vars())->header('Cache-Control','private, no-store');
+        }
         return response()->view('student-support.print',get_defined_vars())->header('Cache-Control','private, no-store');
     }
     public function export(Request $r)

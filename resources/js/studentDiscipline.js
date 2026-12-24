@@ -58,8 +58,9 @@ function initializeDiscipline() {
     const combos=new Map(),requiredSelects=[];
     root.querySelectorAll('[data-discipline-select]').forEach(select=>{
         const field=select.closest('.sd-field');field.classList.add('staff-form-field');
+        if(select.name==='specific_ids[]')field.classList.add('sd-specific-issue-picker');
         select.dataset.disciplineRequired=String(select.required);select.required=false;requiredSelects.push(select);
-        const api=setupStaffLocationSelect(select.closest('form'),select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:field.querySelector('label').textContent.replace('*','').trim(),popover:['parent_id','consequence_ids[]'].includes(select.name)&&Boolean(select.closest('[data-policy-form]'))});
+        const api=setupStaffLocationSelect(select.closest('form'),select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:field.querySelector('label').textContent.replace('*','').trim(),popover:(['parent_id','consequence_ids[]'].includes(select.name)&&Boolean(select.closest('[data-policy-form]')))||(select.name==='guardian_relationship_id'&&Boolean(select.closest('#supportReferralModal')))});
         api.toggle.setAttribute('aria-required',select.dataset.disciplineRequired);
         combos.set(select,api);select.addEventListener('change',()=>sync(field));sync(field);
     });

@@ -788,6 +788,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/actions/{action}','updateAction')->whereNumber('action')->name('actions.update');
         Route::post('/cases/{case}/documents','upload')->whereNumber('case')->name('cases.upload');
         Route::get('/documents/{document}','download')->whereNumber('document')->name('documents.download');
+        Route::get('/documents/{document}/view','viewDocument')->whereNumber('document')->name('documents.view');
         Route::post('/appointments','createAppointment')->name('appointments.store');
         Route::get('/appointments/{appointment}','meeting')->whereNumber('appointment')->name('meeting');
         Route::post('/appointments/{appointment}/reschedule','reschedule')->whereNumber('appointment')->name('appointments.reschedule');

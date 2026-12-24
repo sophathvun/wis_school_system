@@ -3,9 +3,15 @@ import {setupReferralStudentDropdown} from './studentReferralDropdown.js';
 import {Modal} from 'bootstrap';
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {setupSupportMonthRange} from './helpers/support-month-range.js';
+import {setupCaseDocumentUpload} from './helpers/case-document-upload.js';
 
 const root=document.querySelector('[data-student-support]');
 if(root){
+    setupCaseDocumentUpload(root.querySelector('[data-case-document-upload]'));
+    root.querySelectorAll('[data-case-photo]').forEach(photo=>{
+        const fallback=()=>{photo.hidden=true;photo.parentElement.querySelector('[data-case-photo-fallback]').hidden=false;};
+        photo.addEventListener('error',fallback,{once:true});if(photo.complete&&!photo.naturalWidth)fallback();
+    });
     setupSupportMonthRange(root.querySelector('[data-support-month-range]'));
     const setDateTime=(input,value)=>{if(input._supportDateTime)input._supportDateTime(value);else input.value=value;};
     const context={program:root.dataset.program,campus_id:root.dataset.campus,academic_year_id:root.dataset.academicYear};
@@ -42,10 +48,20 @@ if(root){
         form.addEventListener('submit',()=>window.clearTimeout(searchTimer));
     });
     root.querySelectorAll('[data-support-open]').forEach(button=>button.addEventListener('click',()=>Modal.getOrCreateInstance(document.getElementById(button.dataset.supportOpen)).show()));
-    root.querySelectorAll('[data-case-tab]').forEach(button=>button.addEventListener('click',()=>{
-        root.querySelectorAll('[data-case-tab]').forEach(tab=>tab.classList.toggle('active',tab===button));
+    const caseTabs=[...root.querySelectorAll('[data-case-tab]')];
+    const activateCaseTab=button=>{
+        caseTabs.forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
         root.querySelectorAll('[data-case-panel]').forEach(panel=>panel.hidden=panel.dataset.casePanel!==button.dataset.caseTab);
-    }));
+    };
+    root.querySelectorAll('[data-case-panel]').forEach(panel=>{panel.id=`casePanel-${panel.dataset.casePanel}`;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',`caseTab-${panel.dataset.casePanel}`);panel.tabIndex=0;});
+    caseTabs.forEach((button,index)=>{
+        button.addEventListener('click',()=>activateCaseTab(button));
+        button.addEventListener('keydown',event=>{
+            if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+            event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?caseTabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+caseTabs.length)%caseTabs.length;
+            activateCaseTab(caseTabs[next]);caseTabs[next].focus();
+        });
+    });
     root.querySelectorAll('[data-support-list]').forEach(list=>{
         const source=list.querySelector('[data-lines-name]'),entry=list.querySelector('[data-list-entry]'),items=list.querySelector('[data-list-items]'),feedback=list.querySelector('[data-list-feedback]');
         let values=source.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);

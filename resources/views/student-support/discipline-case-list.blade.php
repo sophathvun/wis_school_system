@@ -25,8 +25,21 @@
                 @if($canRefer)<button type="button" class="btn btn-sm btn-outline-primary" data-case-referral="{{ json_encode(['academic_year_id'=>$referralYear,'campus_id'=>$record->campus_id,'enrollment_id'=>$record->enrollment_id]) }}"><i class="ti ti-plus me-1" aria-hidden="true"></i>New Referral</button>@endif</div></td>
         </tr>
         <tr id="disciplineHistory{{ $record->id }}" class="sd-case-history-row" hidden><td colspan="8">
-            <section class="sd-case-history" aria-label="Discipline history for {{ $record->student_name }}"><h3>Discipline History <small>{{ $record->student_name }} &middot; {{ $history->count() }} case(s)</small></h3>
-                @foreach($history as $past)<a class="sd-history-item" href="{{ route('student-discipline.cases.show',$past) }}"><span><b>#{{ $past->id }}</b> &middot; {{ $past->occurred_on?->format('d M Y') }}<small>{{ $past->academic_label }} &middot; {{ $past->class_label }}</small></span><span>{{ $past->title }}<small>{{ $past->category }}</small></span><span class="support-status status-{{ $past->status }}">{{ ucfirst(str_replace('_',' ',$past->status)) }}</span><span>{{ $past->assignee?->name??'Awaiting assignment' }}</span></a>@endforeach
+            <section class="sd-case-history" aria-label="Discipline history for {{ $record->student_name }}">
+                <header class="sd-history-header"><div><h3><i class="ti ti-history me-2" aria-hidden="true"></i>Discipline History</h3><p>{{ $record->student_name }}</p></div><span class="sd-history-count">{{ $history->count() }} {{ $history->count()===1?'case':'cases' }}</span></header>
+                <div class="sd-history-records">
+                @foreach($history as $past)
+                    <article class="sd-history-item">
+                        <header class="sd-history-record-heading"><div><span class="sd-history-case-id">#{{ $past->id }}</span><time datetime="{{ $past->occurred_on?->toDateString() }}">{{ $past->occurred_on?->format('d M Y') }}</time><span class="support-status status-{{ $past->status }}">{{ ucfirst(str_replace('_',' ',$past->status)) }}</span></div><a class="btn btn-sm btn-outline-primary" href="{{ route('student-discipline.cases.show',$past) }}" aria-label="Open case #{{ $past->id }}"><i class="ti ti-external-link me-1" aria-hidden="true"></i>Open Case</a></header>
+                        <div class="sd-history-details">
+                            <div><h4>Issue Case</h4><p class="sd-history-title">{{ $past->title }}</p><small>{{ $past->category }}</small></div>
+                            <div><h4>Issue Description</h4><p class="sd-history-text">{{ $past->description?:'No issue description recorded.' }}</p></div>
+                            <div><h4>Additional Comment</h4><p class="sd-history-text">{{ $past->referral_data['additional_comment']??'No additional comment recorded.' }}</p></div>
+                        </div>
+                        <footer class="sd-history-record-footer"><span><i class="ti ti-school me-1" aria-hidden="true"></i>{{ $past->academic_label }} &middot; {{ $past->class_label }}</span><span><i class="ti ti-user-check me-1" aria-hidden="true"></i>{{ $past->assignee?->name??'Awaiting assignment' }}</span></footer>
+                    </article>
+                @endforeach
+                </div>
             </section>
         </td></tr>
     @empty
