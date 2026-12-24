@@ -18,6 +18,8 @@ export function setupReferralIntake(root,combos,sync) {
             if(data.student.photo_url){const img=document.createElement('img');img.src=data.student.photo_url;img.alt=data.student.student_name||'Student photo';img.addEventListener('error',()=>{photo.textContent='No photo';},{once:true});photo.append(img);}else photo.textContent='No photo';
             card.querySelectorAll('[data-referral-parent]').forEach(block=>block.querySelectorAll('[data-parent-info]').forEach(node=>node.textContent=data.parents[block.dataset.referralParent]?.[node.dataset.parentInfo]||'Not recorded'));
             card.hidden=false;profileReady=true;
+            const picker=form.querySelector('[data-premium-student-field]');
+            if(picker){const display=picker.querySelector('[data-student-display]');display.textContent=[data.student.student_code,data.student.student_name].filter(Boolean).join(' · ');display.title=display.textContent;picker.classList.add('has-value');picker.querySelector('[data-student-selected]').textContent='Student selected.';}
         }catch(error){if(error.name!=='AbortError')showError('Student information',error.message);}
     });
     const selected=name=>form.elements[name],issue=selected('specific_ids[]'),category=selected('category_id'),level=selected('level_id'),consequence=selected('consequence_id');

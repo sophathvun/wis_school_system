@@ -10,6 +10,11 @@ import {setupDisciplineRelationships} from './helpers/discipline-relationships.j
 
 function initializeDiscipline() {
     const root=document.querySelector('[data-student-support]');if(!root)return;
+    root.querySelectorAll('[data-case-history-toggle]').forEach(button=>button.addEventListener('click',()=>{
+        const expanded=button.getAttribute('aria-expanded')==='true';
+        document.getElementById(button.getAttribute('aria-controls')).hidden=expanded;
+        button.setAttribute('aria-expanded',String(!expanded));
+    }));
     let sequence=0;
     const floating=control=>{
         if(control.closest('.sd-field'))return control.closest('.sd-field');
@@ -54,7 +59,7 @@ function initializeDiscipline() {
     root.querySelectorAll('[data-discipline-select]').forEach(select=>{
         const field=select.closest('.sd-field');field.classList.add('staff-form-field');
         select.dataset.disciplineRequired=String(select.required);select.required=false;requiredSelects.push(select);
-        const api=setupStaffLocationSelect(select.closest('form'),select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:field.querySelector('label').textContent.replace('*','').trim()});
+        const api=setupStaffLocationSelect(select.closest('form'),select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:field.querySelector('label').textContent.replace('*','').trim(),popover:['parent_id','consequence_ids[]'].includes(select.name)&&Boolean(select.closest('[data-policy-form]'))});
         api.toggle.setAttribute('aria-required',select.dataset.disciplineRequired);
         combos.set(select,api);select.addEventListener('change',()=>sync(field));sync(field);
     });
@@ -84,15 +89,15 @@ function initializeDiscipline() {
         const form=modal.querySelector('form'),names=['academic_year_id','campus_id','grade_id','group_filter'],query=form.querySelector('[data-student-query]'),message=form.querySelector('[data-referral-filter-message]'),submit=form.querySelector('[type=submit],.modal-footer .btn-primary');
         let controller,hydrating=false,loaded=false;
         query.placeholder='Student ID, English or Khmer name';
-        const update=async(changed)=>{
+        const update=async(changed,preset=null)=>{
             controller?.abort();controller=new AbortController();const signal=controller.signal;
             form.dispatchEvent(new Event('referral-filters-changing'));query.disabled=true;submit.disabled=true;
             message.textContent='Loading student filters...';
             names.forEach(name=>{form.elements[name].disabled=true;combos.get(form.elements[name]).toggle.disabled=true;});
             const url=new URL(modal.dataset.referralFiltersUrl,location.origin);url.searchParams.set('program',root.dataset.program);
             names.forEach((name,index)=>{if(changed&&index>names.indexOf(changed))return;const value=form.elements[name].value;if(value)url.searchParams.set(name,value);});
-            const initial=JSON.parse(modal.dataset.referralInitial||'{}');
-            if(!loaded&&!changed){if(root.dataset.campus)url.searchParams.set('campus_id',root.dataset.campus);names.forEach(name=>{if(initial[name])url.searchParams.set(name,initial[name]);});}
+            const initial=preset||JSON.parse(modal.dataset.referralInitial||'{}');
+            if((!loaded||preset)&&!changed){if(root.dataset.campus)url.searchParams.set('campus_id',root.dataset.campus);names.forEach(name=>{if(initial[name])url.searchParams.set(name,initial[name]);else if(preset)url.searchParams.delete(name);});}
             try{
                 const response=await fetch(url,{headers:{Accept:'application/json'},signal}),data=await response.json();
                 if(!response.ok)throw Error(data.message||'Unable to load student filters.');
@@ -111,6 +116,11 @@ function initializeDiscipline() {
         };
         names.forEach(name=>form.elements[name].addEventListener('change',()=>{if(!hydrating)update(name);}));
         modal.addEventListener('show.bs.modal',()=>{if(!loaded)update();});
+        root.querySelectorAll('[data-case-referral]').forEach(button=>button.addEventListener('click',()=>{
+            const preset=JSON.parse(button.dataset.caseReferral);
+            // Start loading first so the modal's standard opening handler does not duplicate it.
+            loaded=true;update(null,preset);Modal.getOrCreateInstance(modal).show();
+        }));
         if(modal.hasAttribute('data-referral-reopen'))setTimeout(()=>Modal.getOrCreateInstance(modal).show(),0);
     });
     setupReferralIntake(root,combos,sync);
@@ -128,7 +138,7 @@ function initializeDiscipline() {
         const consequencePreview=()=>{const option=consequence.selectedOptions[0];preview.hidden=!consequence.value;if(consequence.value)preview.querySelector('p').textContent=`${option.dataset.description} ${option.dataset.approval==='1'?'Approval required.':'No approval required.'} ${option.dataset.document==='1'?'A supporting document must be attached before application.':'Supporting documents are optional.'}`;};
         const update=(reset=false)=>{
             [...issues.options].forEach(option=>{option.hidden=option.disabled=option.dataset.parent!==category.value;if(option.disabled)option.selected=false;});
-            [...consequence.options].forEach(option=>{const levels=JSON.parse(option.dataset.levels||'[]');option.hidden=option.disabled=Boolean(option.value)&&(!level.value||(levels.length&&!levels.includes(Number(level.value))));if(option.disabled)option.selected=false;});
+            [...consequence.options].forEach(option=>{const levels=JSON.parse(option.dataset.levels||'[]'),assigned=JSON.parse(level.selectedOptions[0]?.dataset.consequences||'null');option.hidden=option.disabled=Boolean(option.value)&&(!level.value||(assigned!==null?!assigned.includes(Number(option.value)):(levels.length&&!levels.includes(Number(level.value)))));if(option.disabled)option.selected=false;});
             combos.get(issues)?.sync();combos.get(consequence)?.sync();sync(issues.closest('.sd-field'));sync(consequence.closest('.sd-field'));consequencePreview();
         };
         category.addEventListener('change',()=>update(true));level.addEventListener('change',()=>update(true));consequence.addEventListener('change',consequencePreview);update();
@@ -147,7 +157,7 @@ function initializeDiscipline() {
         const modal=policy.querySelector('[data-policy-modal]');let opener;
         const labels={category:'issue category',issue:'specific issue',level:'disciplinary level',consequence:'consequence',role:'involved / referral role'};
         const openEditor=(editing,button)=>{
-            if(!modal)return;opener=button;
+            if(!modal)return;opener=button;modal.dataset.policyKind=form.elements.kind.value;
             modal.querySelector('[data-policy-modal-title]').textContent=(editing?'Edit ':'Add new ')+(labels[form.elements.kind.value]||'option');
             modal.querySelector('[data-policy-submit]').textContent=editing?'Save changes':'Add new';
             Modal.getOrCreateInstance(modal).show();
@@ -167,11 +177,17 @@ function initializeDiscipline() {
         paginatePolicy('category');
         const selectKind=kind=>{
             policy.classList.toggle('sd-policy-category',kind==='category');
+            policy.classList.toggle('sd-policy-issue',kind==='issue');
+            policy.classList.toggle('sd-policy-level',kind==='level');
+            policy.classList.toggle('sd-policy-consequence',kind==='consequence');
+            policy.querySelector('[data-policy-code-heading]').textContent=['category','issue','level','consequence'].includes(kind)?'Order':'Code';
             activeKind=kind;policy.querySelectorAll('[data-policy-row]').forEach(row=>row.hidden=row.dataset.policyRow!==kind);
-            policy.querySelectorAll('[data-policy-number-column]').forEach(cell=>cell.hidden=!['category','issue'].includes(kind));
+            policy.querySelectorAll('[data-policy-number-column]').forEach(cell=>cell.hidden=!['category','issue','level','consequence'].includes(kind));
             policy.querySelectorAll('[data-policy-issue-column]').forEach(cell=>cell.hidden=kind!=='issue');
+            policy.querySelectorAll('[data-policy-consequence-column]').forEach(cell=>cell.hidden=kind!=='consequence');
+            policy.querySelectorAll('[data-policy-level-column]').forEach(cell=>cell.hidden=kind!=='level');
             policy.querySelectorAll('[data-policy-category-column]').forEach(cell=>cell.hidden=kind!=='category');
-            policy.querySelectorAll('[data-policy-other-column]').forEach(cell=>cell.hidden=['category','issue'].includes(kind));
+            policy.querySelectorAll('[data-policy-other-column]').forEach(cell=>cell.hidden=['category','issue','level','consequence'].includes(kind));
             paginatedKinds.forEach(type=>policy.querySelector(`#discipline-${type}-pagination`).hidden=kind!==type);
             if(paginatedKinds.includes(kind))paginatePolicy(kind);
             const columnLabels=[...policy.querySelectorAll('thead th')].filter(cell=>!cell.hidden).map(cell=>cell.textContent.trim());
@@ -185,8 +201,15 @@ function initializeDiscipline() {
         }));
         const refresh=()=>{
             if(!form)return;const issue=form.elements.kind.value==='issue',consequence=form.elements.kind.value==='consequence';
-            for(const name of ['level_ids[]','requires_approval','requires_document'])form.elements[name].closest('.sd-field').hidden=!consequence;
+            const category=['category','issue','level','consequence'].includes(form.elements.kind.value);
+            form.elements.code.closest('.sd-field').hidden=category;
+            form.elements.code.required=!category;
+            for(const name of ['requires_approval','requires_document'])form.elements[name].closest('.sd-field').hidden=!consequence;
+            form.elements['level_ids[]'].closest('.sd-field').hidden=true;form.elements['level_ids[]'].disabled=true;
             form.elements.parent_id.closest('.sd-field').hidden=!issue;form.elements.parent_id.dataset.disciplineRequired=String(issue);
+            const consequencePicker=form.querySelector('[name="consequence_ids[]"]');
+            consequencePicker.closest('.sd-field').hidden=form.elements.kind.value!=='level';consequencePicker.disabled=form.elements.kind.value!=='level';
+            form.querySelector('[data-policy-hint]').textContent=form.elements.kind.value==='level'?'Select the consequences available for this level. A consequence can be shared by multiple levels.':form.elements.kind.value==='consequence'?'Assign this consequence to levels in Disciplinary Levels.':'Existing codes cannot be renamed or deleted.';
             form.elements.description.required=false;
             const status=form.querySelector('[data-policy-form-status]'),active=form.elements.active.value==='1';
             status.classList.toggle('is-active',active);status.setAttribute('aria-pressed',String(active));status.querySelector('.status-toggle-label').textContent=active?'ON':'OFF';
@@ -211,14 +234,15 @@ function initializeDiscipline() {
         policy.querySelectorAll('[data-policy-edit]').forEach(button=>button.addEventListener('click',()=>{
             const option=JSON.parse(button.dataset.option);form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;form.elements.option_id.value=option.id;form.elements.version.value=option.version;
             for(const name of ['kind','code','name_en','name_kh','description','parent_id','sort_order','active','requires_approval','requires_document'])if(form.elements[name])form.elements[name].value=option[name]??'';
+            const consequences=JSON.parse(option.consequence_ids||'[]');[...form.querySelector('[name="consequence_ids[]"]').options].forEach(value=>value.selected=consequences.includes(Number(value.value)));
             const levels=JSON.parse(option.level_ids||'[]');[...form.querySelector('[name="level_ids[]"]').options].forEach(value=>value.selected=levels.includes(Number(value.value)));
             form.elements.code.readOnly=true;form.dataset.lockedKind=option.kind;selectKind(option.kind);refresh();openEditor(true,button);
         }));
         policy.querySelector('[data-policy-add]')?.addEventListener('click',event=>{
             form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;delete form.dataset.lockedKind;
             for(const name of ['option_id','version','code','name_en','name_kh','description','parent_id'])form.elements[name].value='';
-            form.elements.kind.value=activeKind;form.elements.sort_order.value='1';form.elements.active.value='0';form.elements.requires_approval.value='1';form.elements.requires_document.value='0';form.elements.code.readOnly=false;
-            [...form.querySelector('[name="level_ids[]"]').options].forEach(option=>option.selected=false);
+            form.elements.kind.value=activeKind;form.elements.sort_order.value='1';form.elements.active.value='1';form.elements.requires_approval.value='0';form.elements.requires_document.value='0';form.elements.code.readOnly=false;
+            [...form.querySelector('[name="level_ids[]"]').options,...form.querySelector('[name="consequence_ids[]"]').options].forEach(option=>option.selected=false);
             refresh();openEditor(false,event.currentTarget);
         });
         form?.elements.kind.addEventListener('change',()=>{if(form.dataset.lockedKind)form.elements.kind.value=form.dataset.lockedKind;[...kindButtons].find(button=>button.dataset.policyKind===form.elements.kind.value)?.click();refresh();});

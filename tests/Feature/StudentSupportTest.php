@@ -14,6 +14,7 @@ beforeEach(function(){
     createG9ExamLanguageSchema($this);
     (require database_path('migrations/2026_12_18_000008_create_student_support_module.php'))->up();
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
+    (require database_path('migrations/2026_12_24_000001_add_discipline_level_consequences.php'))->up();
     (require database_path('migrations/2026_12_21_000003_add_student_referral_intake.php'))->up();
     ProgramWorkspace::registerMissing();
     Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
@@ -26,6 +27,163 @@ beforeEach(function(){
     $this->travelTo(\Carbon\Carbon::parse('2026-12-18 01:00:00','UTC'));
 });
 afterEach(function(){$this->travelBack();});
+
+it('limits Overview campuses and counts to School Information availability for the selected academic year',function(){
+    (require database_path('migrations/2026_12_01_000003_create_campus_academic_year_availability.php'))->up();
+    DB::table('campus_academic_year_availability')->insert([
+        ['campus_id'=>2,'academic_year_id'=>1,'is_operating'=>false],
+        ['campus_id'=>1,'academic_year_id'=>2,'is_operating'=>false],
+    ]);
+    supportCase(['kind'=>'discipline','campus_id'=>1]);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2]);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>4]);
+    $data=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']))->getData();
+    expect($data['campuses']->modelKeys())->toBe([1])->and($data['stats']['open'])->toBe(1)->and($data['openCaseCampuses']->pluck('name')->all())->toBe([$data['campuses']->first()->campus_name_en]);
+    $past=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>2]))->getData();
+    expect($past['campuses']->modelKeys())->toBe([2])->and($past['stats']['open'])->toBe(1);
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>1,'campus_id'=>2])))->toThrow(ValidationException::class);
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','academic_year_id'=>1,'campus_id'=>2])))->toThrow(ValidationException::class);
+    $all=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>'']))->getData();
+    expect($all['campuses']->modelKeys())->toBe([1,2])->and($all['stats']['open'])->toBe(3);
+    $user=supportUser(['view','discipline']);
+    $empty=$this->supportController->index(supportRequest($user,['section'=>'dashboard','academic_year_id'=>2]))->getData();
+    expect($empty['campuses'])->toBeEmpty()->and($empty['stats']['open'])->toBe(0)->and($empty['openCaseCampuses'])->toBeEmpty();
+    // The supplied campus from the previous year can be cleared before changing years.
+    $single=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>2,'campus_id'=>'']))->getData();
+    expect($single['campus'])->toBe(2)->and($single['stats']['open'])->toBe(1);
+});
+
+it('shows today discipline cases by campus with links to the matching dated list',function(){
+    // Cambodia has reached the next day while UTC is still on December 18.
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-18 18:00:00','UTC'));
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19','status'=>'closed']);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'occurred_on'=>'2026-12-19']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-18']);
+    supportCase(['kind'=>'counselling','occurred_on'=>'2026-12-19']);
+    DB::table('tb_student_enrollment')->where('id',4)->update(['academic_year_id'=>2]);
+    supportCase(['kind'=>'discipline','enrollment_id'=>4,'occurred_on'=>'2026-12-19']);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']));
+    $data=$view->getData();
+    expect($data['stats']['today_cases'])->toBe(3)
+        ->and($data['todayCaseCampuses']->pluck('total')->all())->toBe([2,1])
+        ->and($data['todayCaseCampuses']->pluck('percentage')->all())->toBe([66.7,33.3]);
+    foreach($data['todayCaseCampuses'] as $row){
+        parse_str(parse_url($row['url'],PHP_URL_QUERY),$query);
+        $list=$this->supportController->index(supportRequest($this->admin,$query))->getData();
+        expect($query['case_date'])->toBe('2026-12-19')->and($list['records']->total())->toBe($row['total']);
+    }
+    expect($view->render())->toContain('Open Discipline Cases','Today&#039;s Discipline Cases','Total Cases');
+    $user=supportUser(['view','discipline']);
+    $limited=$this->supportController->index(supportRequest($user,['section'=>'dashboard']))->getData();
+    expect($limited['stats']['today_cases'])->toBe(2)->and($limited['todayCaseCampuses'])->toHaveCount(1);
+    $past=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','month_from'=>'2026-11','month_to'=>'2026-11']))->getData();
+    expect($past['stats']['today_cases'])->toBe(0)->and($past['todayCaseCampuses']->pluck('percentage')->all())->toBe([0,0]);
+});
+
+it('filters Overview by inclusive month range and campus links match the open discipline list',function(){
+    $first=supportCase(['kind'=>'discipline','campus_id'=>1,'occurred_on'=>'2026-10-01']);
+    supportCase(['kind'=>'discipline','campus_id'=>1,'occurred_on'=>'2026-11-30','status'=>'monitoring']);
+    $second=supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'occurred_on'=>'2026-11-15']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-01']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-10-10','status'=>'closed']);
+    supportCase(['kind'=>'counselling','occurred_on'=>'2026-10-10']);
+    DB::table('tb_student_enrollment')->where('id',4)->update(['academic_year_id'=>2]);
+    supportCase(['kind'=>'discipline','enrollment_id'=>4,'occurred_on'=>'2026-10-15']);
+    $request=supportRequest($this->admin,['section'=>'dashboard','month_from'=>'2026-10','month_to'=>'2026-11']);
+    $view=$this->supportController->index($request);$data=$view->getData();
+    expect($data['stats']['open'])->toBe(3)->and($data['allCampuses'])->toBeTrue()->and($request->integer('academic_year_id'))->toBe(1);
+    expect($data['openCaseCampuses']->pluck('total')->all())->toBe([2,1])->and($data['openCaseCampuses']->pluck('percentage')->all())->toBe([66.7,33.3]);
+    foreach($data['openCaseCampuses'] as $row){
+        parse_str(parse_url($row['url'],PHP_URL_QUERY),$query);
+        $list=$this->supportController->index(supportRequest($this->admin,$query))->getData();
+        expect($list['records']->total())->toBe($row['total']);
+        expect($query['month_from'])->toBe('2026-10')->and($query['month_to'])->toBe('2026-11')->and($query['status'])->toBe('active');
+    }
+    $html=$view->render();expect($html)->toContain('Month Range','Total Cases','support-open-campus')->not->toContain('@else','@endif');
+    if(getenv('SUPPORT_OVERVIEW_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/overview-range-page.html'),$html);
+    $user=supportUser(['view','discipline']);
+    $scoped=$this->supportController->index(supportRequest($user,['section'=>'dashboard','month_from'=>'2026-10','month_to'=>'2026-11']))->getData();
+    expect($scoped['stats']['open'])->toBe(2)->and($scoped['campuses']->modelKeys())->toBe([1]);
+    expect(fn()=>$this->supportController->index(supportRequest($user,['section'=>'dashboard','campus_id'=>2])))->toThrow(HttpException::class);
+    $allYears=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>'','month_from'=>'2026-10','month_to'=>'2026-11']))->getData();
+    expect($allYears['stats']['open'])->toBe(4);
+    parse_str(parse_url($allYears['openCaseCampuses']->first()['url'],PHP_URL_QUERY),$query);
+    expect($query['academic_year_id'])->toBe('')->and($this->supportController->index(supportRequest($this->admin,$query))->getData()['records']->total())->toBe(3);
+    foreach([['month_from'=>'2026-12','month_to'=>'2026-10'],['month_from'=>'2026-13','month_to'=>'2026-14'],['month_from'=>'2026-10']] as $range){
+        expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']+$range)))->toThrow(ValidationException::class);
+    }
+});
+
+it('creates consequences with automatic codes optional requirements and preserves level assignments on edit',function(){
+    $service=app(\App\Services\StudentDiscipline::class);
+    $data=['kind'=>'consequence','name_en'=>'Parent meeting','sort_order'=>3,'active'=>1];
+    $service->saveOption(supportRequest($this->admin,$data),'wis',1);
+    $row=DB::table('student_support_discipline_options')->where('name_en','Parent meeting')->first();
+    expect($row->code)->toStartWith('CON-')->and((bool)$row->requires_approval)->toBeFalse()->and((bool)$row->requires_document)->toBeFalse();
+    $level=DB::table('student_support_discipline_options')->where('program','wis')->where('kind','level')->first();
+    DB::table('student_support_discipline_options')->where('id',$row->id)->update(['level_ids'=>json_encode([$level->id])]);
+    DB::table('student_support_discipline_options')->where('id',$level->id)->update(['consequence_ids'=>json_encode([$row->id])]);
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['option_id'=>$row->id,'version'=>1,'name_en'=>'Parent conference','requires_approval'=>null,'requires_document'=>'','level_ids'=>[]])),'wis',1);
+    $updated=DB::table('student_support_discipline_options')->where('id',$row->id)->first();
+    expect($updated->code)->toBe($row->code)->and(json_decode($updated->level_ids,true))->toBe([$level->id])->and((bool)$updated->requires_approval)->toBeFalse()->and((bool)$updated->requires_document)->toBeFalse();
+    expect(json_decode(DB::table('student_support_discipline_options')->where('id',$level->id)->value('consequence_ids'),true))->toBe([$row->id]);
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $page=$this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab=consequence')->assertOk()->assertSee('Parent conference')->assertSee('data-policy-consequence-column',false);
+    if(getenv('DISCIPLINE_LEVEL_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/consequence-page.html'),$page->getContent());
+});
+
+it('assigns multiple shared consequences to levels with automatic codes and enforced eligibility',function(){
+    $service=app(\App\Services\StudentDiscipline::class);
+    $consequences=DB::table('student_support_discipline_options')->where('program','wis')->where('kind','consequence')->take(2)->get();
+    DB::table('student_support_discipline_options')->whereIn('id',$consequences->pluck('id'))->update(['active'=>1]);
+    $data=['kind'=>'level','name_en'=>'Custom level','sort_order'=>9,'active'=>1,'requires_approval'=>0,'requires_document'=>0,'consequence_ids'=>$consequences->pluck('id')->all()];
+    $service->saveOption(supportRequest($this->admin,$data),'wis',1);
+    $first=DB::table('student_support_discipline_options')->where('name_en','Custom level')->first();
+    expect($first->code)->toStartWith('LEVEL-')->and(json_decode($first->consequence_ids,true))->toBe($consequences->pluck('id')->all());
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['name_en'=>'Shared level'])),'wis',1);
+    $second=DB::table('student_support_discipline_options')->where('name_en','Shared level')->first();
+    expect(json_decode($second->consequence_ids,true))->toContain($consequences[0]->id);
+    $case=supportCase(['kind'=>'discipline']);
+    $service->record(supportRequest($this->admin,disciplineMeeting(['level_id'=>$first->id,'consequence_id'=>$consequences[0]->id])),$case);
+    expect(\App\Models\StudentSupportEncounter::where('case_id',$case->id)->count())->toBe(1);
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['option_id'=>$first->id,'version'=>1,'consequence_ids'=>[$consequences[1]->id]])),'wis',1);
+    $updated=DB::table('student_support_discipline_options')->where('id',$first->id)->first();
+    expect($updated->code)->toBe($first->code)->and(json_decode($updated->consequence_ids,true))->toBe([$consequences[1]->id]);
+    $otherCase=supportCase(['kind'=>'discipline']);
+    expect(fn()=>$service->record(supportRequest($this->admin,disciplineMeeting(['level_id'=>$first->id,'consequence_id'=>$consequences[0]->id])),$otherCase))->toThrow(HttpException::class);
+    $foreign=DB::table('student_support_discipline_options')->where('program','gep')->where('kind','consequence')->first();
+    expect(fn()=>$service->saveOption(supportRequest($this->admin,array_replace($data,['consequence_ids'=>[$foreign->id]])),'wis',1))->toThrow(HttpException::class);
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $page=$this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab=level')->assertOk()->assertSee('data-policy-level-column',false)->assertSee('name="consequence_ids[]"',false)->assertSee('Custom level');
+    if(getenv('DISCIPLINE_LEVEL_QA'))file_put_contents(storage_path('app/private/wmi-seat-check/discipline-level-page.html'),$page->getContent());
+});
+
+it('generates specific issue codes while validating the category and preserving existing codes',function(){
+    $service=app(\App\Services\StudentDiscipline::class);
+    $category=DB::table('student_support_discipline_options')->where('program','wis')->where('kind','category')->first();
+    $data=['kind'=>'issue','name_en'=>'New specific issue','parent_id'=>$category->id,'sort_order'=>3,'active'=>1,'requires_approval'=>0,'requires_document'=>0];
+    $service->saveOption(supportRequest($this->admin,$data),'wis',1);
+    $row=DB::table('student_support_discipline_options')->where('name_en','New specific issue')->first();
+    expect($row->code)->toStartWith('ISSUE-')->and(strlen($row->code))->toBeLessThanOrEqual(40)->and($row->sort_order)->toBe(3);
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['option_id'=>$row->id,'version'=>1,'name_en'=>'Updated specific issue'])),'wis',1);
+    expect(DB::table('student_support_discipline_options')->where('id',$row->id)->value('code'))->toBe($row->code);
+    expect(fn()=>$service->saveOption(supportRequest($this->admin,array_replace($data,['parent_id'=>999999])),'wis',1))->toThrow(HttpException::class);
+});
+
+it('generates unique issue category codes automatically and preserves them during edits',function(){
+    $service=app(\App\Services\StudentDiscipline::class);
+    $data=['kind'=>'category','name_en'=>'New category','sort_order'=>2,'active'=>1,'requires_approval'=>0,'requires_document'=>0];
+    $service->saveOption(supportRequest($this->admin,$data),'wis',1);
+    $first=DB::table('student_support_discipline_options')->where('name_en','New category')->first();
+    expect($first->code)->toStartWith('CAT-')->and(strlen($first->code))->toBeLessThanOrEqual(40);
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['name_en'=>'Another category','code'=>'USER-CODE'])),'wis',1);
+    $second=DB::table('student_support_discipline_options')->where('name_en','Another category')->first();
+    expect($second->code)->not->toBe($first->code)->not->toBe('USER-CODE');
+    $service->saveOption(supportRequest($this->admin,array_replace($data,['option_id'=>$first->id,'version'=>1,'name_en'=>'Updated category'])),'wis',1);
+    $updated=DB::table('student_support_discipline_options')->where('id',$first->id)->first();
+    expect($updated->code)->toBe($first->code)->and($updated->name_en)->toBe('Updated category');
+});
 
 it('manages discipline relationships with status versions scoped deletion and Central permissions',function(){
     $service=app(\App\Services\StudentDiscipline::class);
@@ -519,7 +677,7 @@ it('keeps the corresponding support submenu active when opening a case or meetin
 
 
 it('filters overview counts and cases by the selected enrollment academic year',function(){
-    supportCase();supportCase(['enrollment_id'=>2,'student_key'=>2,'academic_label'=>'2025-2026']);
+    supportCase(['kind'=>'discipline']);supportCase(['kind'=>'discipline','enrollment_id'=>2,'student_key'=>2,'academic_label'=>'2025-2026']);
     DB::table('tb_student_enrollment')->where('id',2)->update(['academic_year_id'=>2]);
     $view=$this->supportController->index(supportRequest($this->admin,['academic_year_id'=>1]));
     expect($view->getData()['stats']['open'])->toBe(1)->and($view->getData()['records']->total())->toBe(1);
@@ -701,6 +859,7 @@ it('can safely resume the discipline migration without replacing configured opti
     DB::table('student_support_discipline_options')->where('id',$id)->update(['name_en'=>'School academic policy']);
     $count=DB::table('student_support_discipline_options')->count();
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
+    (require database_path('migrations/2026_12_24_000001_add_discipline_level_consequences.php'))->up();
     expect(DB::table('student_support_discipline_options')->count())->toBe($count)
         ->and(DB::table('student_support_discipline_options')->where('id',$id)->value('name_en'))->toBe('School academic policy');
 });

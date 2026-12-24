@@ -21,7 +21,14 @@ export function setupSettingsFeedback(settings) {
             const response=await fetch(form.action,{method:'POST',body,credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
             const data=await response.json().catch(()=>({message:'Unable to save your settings. Please try again.'}));
             if(!response.ok)throw Error(Object.values(data.errors||{}).flat().join('\n')||data.message||'Unable to save your settings.');
-            await Swal.fire({...options,icon:'success',title:'Saved successfully',text:data.message||'Your changes have been saved.',confirmButtonText:'Done',allowOutsideClick:false});
+            const addingOption=form.matches('[data-policy-form], [data-relationship-form]')&&!body.get('option_id');
+            if(addingOption){
+                await Swal.fire({target:document.body,toast:true,position:'top-end',icon:'success',title:data.message||'Added successfully',
+                    showConfirmButton:false,timer:2000,timerProgressBar:true,heightAuto:false,
+                    background:options.background,color:options.color});
+            }else{
+                await Swal.fire({...options,icon:'success',title:'Saved successfully',text:data.message||'Your changes have been saved.',confirmButtonText:'Done',allowOutsideClick:false});
+            }
             window.location.reload();
         }catch(error){
             await Swal.fire({...options,icon:'error',title:'Changes not saved',text:error.message||'Check your connection and try again.',confirmButtonText:'Review form'});

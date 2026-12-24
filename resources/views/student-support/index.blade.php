@@ -11,29 +11,55 @@
     </nav>
     @if(session('success'))<div class="alert alert-success mt-3" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger mt-3" role="alert"><strong>Please check the form.</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+    @if($section!=='settings')
     @if($section==='discipline')
     <section class="support-filter-panel" aria-labelledby="support-data-filter-heading">
         <header class="support-section-header"><h2 id="support-data-filter-heading"><i class="ti ti-filter" aria-hidden="true"></i>Data Filter</h2></header>
     @endif
     <form class="support-filterbar {{ $section==='discipline'?'support-discipline-filters':'' }}" method="get" data-support-auto-filter><input type="hidden" name="section" value="{{ $section }}"><label>Academic Year<select class="form-select" name="academic_year_id" data-support-select><option value="">All academic years</option>@foreach($academicYears as $year)<option value="{{ $year->id }}" @selected((string)request('academic_year_id')===(string)$year->id)>{{ $year->academic_year }}</option>@endforeach</select></label><label>Campus<select class="form-select" name="campus_id" data-support-select>@if($canFilterAllCampuses)<option value="all" @selected($allCampuses)>All campuses</option>@endif @foreach($campuses as $c)<option value="{{ $c->id }}" @selected(!$allCampuses&&$campus===$c->id)>{{ $c->campus_name_en }}</option>@endforeach</select></label>
+        @if($section==='dashboard')
+            @include('student-support.month-range')
+        @elseif($section==='discipline')
+            <input type="hidden" name="month_from" value="{{ request('month_from') }}"><input type="hidden" name="month_to" value="{{ request('month_to') }}">
+            <input type="hidden" name="case_date" value="{{ request('case_date') }}">
+        @endif
         @if($section==='discipline')
         <label class="support-case-filter">Case<select class="form-select" name="case_filter" data-support-select><option value="">All cases</option>@foreach($caseChoices as $choice)<option value="{{ $choice->id }}" @selected((string)request('case_filter')===(string)$choice->id)>#{{ $choice->id }} &middot; {{ $choice->title }} &middot; {{ $choice->student_name }}</option>@endforeach</select></label>
         <label class="support-case-filter">Student Name<select class="form-select" name="student_filter" data-support-select><option value="">All students</option>@foreach($studentChoices as $choice)<option value="{{ $choice->student_key }}" @selected((string)request('student_filter')===(string)$choice->student_key)>{{ implode(' | ',array_filter([$choice->student_code,$choice->student_name,$choice->student_name_kh])) }}</option>@endforeach</select></label>
         @endif
         @if(in_array($section,['referrals','counselling']))<label class="flex-fill">Search students or cases<input class="form-control" name="q" value="{{ request('q') }}" placeholder="Student ID, name or case title"></label>@endif
-        @if(in_array($section,['discipline','counselling']))<label>Status<select class="form-select" name="status" data-support-select><option value="">All statuses</option>@foreach(['referred','open','in_progress','monitoring','closed'] as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst(str_replace('_',' ',$status)) }}</option>@endforeach</select></label>@endif
+        @if(in_array($section,['discipline','counselling']))<label>Status<select class="form-select" name="status" data-support-select><option value="">All statuses</option>@if($section==='discipline')<option value="active" @selected(request('status')==='active')>All open cases</option>@endif @foreach(['referred','open','in_progress','monitoring','closed'] as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst(str_replace('_',' ',$status)) }}</option>@endforeach</select></label>@endif
         @if($section==='appointments')<label>Appointment date<input type="date" class="form-control" name="date" value="{{ $meetingDate }}"></label>@endif
         @if($section==='reports')<label>From<input type="date" class="form-control" name="from" value="{{ $from }}"></label><label>To<input type="date" class="form-control" name="to" value="{{ $to }}"></label>@endif
     </form>
+    @if($section==='discipline' && $monthStart)<p class="text-secondary small">Month range: {{ $monthStart->format('M Y') }} &ndash; {{ $monthEnd->format('M Y') }}</p>@endif
+    @if($section==='discipline' && request('case_date'))<p class="text-secondary small">Case date: {{ \Carbon\Carbon::parse(request('case_date'))->format('d M Y') }}</p>@endif
     @if($section==='discipline')</section>@endif
+    @endif
     @if($reminders->isNotEmpty())<div class="alert alert-info"><i aria-hidden="true" class="ti ti-bell me-2"></i>Upcoming meetings: @foreach($reminders as $reminder)<a class="me-3" href="{{ route('student-discipline.meeting',$reminder->id) }}">{{ \Carbon\Carbon::parse($reminder->starts_at,'UTC')->timezone(\App\Services\StudentSupport::TIMEZONE)->format('d M, H:i') }}</a>@endforeach</div>@endif
     @if($section==='dashboard')
         <div class="support-metrics">
-            @foreach([['Open cases',$stats['open'],'ti-folders','blue'],['Students receiving support',$stats['students'],'ti-users','green'],["Today's appointments",$stats['today'],'ti-calendar-event','purple'],['Overdue case reviews',$stats['overdue'],'ti-clock-exclamation','pink']] as [$label,$value,$icon,$tone])
-            <article class="support-metric-card metric-{{ $tone }}">
+            @foreach([['Open cases',$stats['open'],'ti-folders','blue'],["Today's Cases",$stats['today_cases'],'ti-calendar-check','green'],['Students receiving support',$stats['students'],'ti-users','green'],["Today's appointments",$stats['today'],'ti-calendar-event','purple'],['Overdue case reviews',$stats['overdue'],'ti-clock-exclamation','pink']] as [$label,$value,$icon,$tone])
+            @php($campusCard=in_array($label,['Open cases',"Today's Cases"]))
+            <article class="support-metric-card metric-{{ $tone }} {{ $campusCard?'support-open-card':'' }}">
                 <svg class="support-metric-wave" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="support-metric-wave-back" d="M0 60 C95 95 185 85 275 65 C330 53 370 48 400 53 V100 H0 Z"/><path class="support-metric-wave-front" d="M0 22 C90 15 135 85 235 96 C295 104 350 95 400 87 V100 H0 Z"/></svg>
                 <span class="support-metric-icon"><i aria-hidden="true" class="ti {{ $icon }}"></i></span>
-                <div class="support-metric-content"><strong>{{ number_format($value) }}</strong><span class="support-metric-label">{{ $label }}</span><small>Within your permitted records</small></div>
+                <div class="support-metric-content">
+                    @if($campusCard)
+                        <span class="support-metric-label">{{ $label==='Open cases'?'Open Discipline Cases':"Today's Discipline Cases" }}</span>
+                        <div class="support-open-campus-list">
+                        @foreach($label==='Open cases'?$openCaseCampuses:$todayCaseCampuses as $campusCount)
+                            @if($campusCount['url'])<a class="support-open-campus" href="{{ $campusCount['url'] }}" title="View {{ $campusCount['total'] }} {{ $label==='Open cases'?'open':"today's" }} discipline cases at {{ $campusCount['name'] }}">
+                            @else<span class="support-open-campus">@endif
+                                <span class="support-open-campus-name"><span class="support-campus-number">{{ $loop->iteration }}</span><span>{{ $campusCount['name'] }}</span></span><b>{{ number_format($campusCount['total']) }} <small>({{ $campusCount['percentage'] }}%)</small></b>
+                            @if($campusCount['url'])</a>@else</span>@endif
+                        @endforeach
+                        </div>
+                        <div class="support-open-total"><span>Total Cases</span><b>{{ number_format($value) }}</b></div>
+                    @else
+                        <strong>{{ number_format($value) }}</strong><span class="support-metric-label">{{ $label }}</span><small>Within your permitted records</small>
+                    @endif
+                </div>
             </article>
             @endforeach
         </div>

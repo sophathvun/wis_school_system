@@ -27,6 +27,19 @@ export function setupStaffLocationSelect(form, select, kind) {
     const menu = combo.querySelector('.location-combobox-menu');
     const search = combo.querySelector('input');
     const results = combo.querySelector('.location-combobox-results');
+    const popover = typeof kind === 'object' && kind.popover === true && typeof menu.showPopover === 'function';
+    if(popover)menu.setAttribute('popover','manual');
+    const positionMenu = () => {
+        if(!popover||menu.classList.contains('d-none'))return;
+        const rect=toggle.getBoundingClientRect(),gap=6,viewport=window.innerHeight;
+        Object.assign(menu.style,{position:'fixed',inset:'auto',margin:'0',width:`${rect.width}px`,left:`${Math.max(8,Math.min(rect.left,window.innerWidth-rect.width-8))}px`});
+        const below=viewport-rect.bottom-gap-8,above=rect.top-gap-8;
+        const desired=Math.min(480,search.offsetHeight+results.scrollHeight+28);
+        const upward=below<desired&&above>below,available=Math.max(100,upward?above:below);
+        menu.style.maxHeight=`${available}px`;
+        results.style.maxHeight=`${Math.max(50,available-search.offsetHeight-28)}px`;
+        menu.style.top=`${upward?Math.max(8,rect.top-gap-menu.offsetHeight):rect.bottom+gap}px`;
+    };
     if (multiple) results.setAttribute('aria-multiselectable','true');
     const textFor = option => {
         const text = document.createElement('span');
@@ -100,10 +113,12 @@ export function setupStaffLocationSelect(form, select, kind) {
         }
         render();
     };
-    const close = () => { combo.classList.remove('is-open'); menu.classList.add('d-none'); toggle.setAttribute('aria-expanded','false'); };
+    const close = () => { if(popover&&menu.matches(':popover-open'))menu.hidePopover();combo.classList.remove('is-open'); menu.classList.add('d-none'); toggle.setAttribute('aria-expanded','false'); };
     const open = () => {
         combo.classList.add('is-open'); menu.classList.remove('d-none'); toggle.setAttribute('aria-expanded','true');
-        search.value = ''; render(); search.focus();
+        search.value = ''; render();
+        if(popover){menu.showPopover();positionMenu();}
+        search.focus();
     };
     toggle.addEventListener('click', () => menu.classList.contains('d-none') ? open() : close());
     bindDropdownSearch(search,render);
@@ -148,6 +163,10 @@ export function setupStaffLocationSelect(form, select, kind) {
         if (!interactingWithMenu && !combo.contains(event.target)) close();
     });
     form.closest('.modal')?.addEventListener('hide.bs.modal',close);
+    if(popover){
+        window.addEventListener('resize',positionMenu);
+        document.addEventListener('scroll',event=>{if(!menu.contains(event.target))positionMenu();},true);
+    }
     sync();
     return { close, sync, toggle };
 }

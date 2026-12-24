@@ -9,17 +9,26 @@
             $photo=$record->student_photo?:($program==='wis'?$placement?->student?->photo_path:($placement?->gepStudent?->photo_path?:$placement?->gepStudent?->student?->photo_path));
             $group=$program==='wis'?($placement?->session?->session_short_name?:$placement?->schoolGroup?->group_name):($placement?->group?->group_code?:$placement?->group?->session_name);
             $campusName=$campuses->firstWhere('id',$record->campus_id)?->campus_name_en;
+            $history=$caseHistories->get($record->student_key,collect());
+            $referralYear=$program==='wis'?$placement?->academic_year_id:$placement?->termAssignment?->academic_year_id;
+            $canRefer=$placement && $referralYear && in_array($placement->enrollment_status,['active','completed']) && \App\Support\StudentSupportPermissions::allows($r->user(),'refer',(int)$record->campus_id);
         @endphp
         <tr>
-            <td data-label="No."><span class="sd-number-badge">{{ $records->firstItem()+$loop->index }}</span></td>
+            <td data-label="No."><span class="sd-number-badge">{{ $records->firstItem()+$loop->index }}</span><button type="button" class="sd-history-toggle" data-case-history-toggle aria-expanded="false" aria-controls="disciplineHistory{{ $record->id }}" aria-label="Expand discipline history for {{ $record->student_name }}"><i class="ti ti-chevron-down" aria-hidden="true"></i><span>History ({{ $history->count() }})</span></button></td>
             <td data-label="Photo"><span class="sd-case-student-photo">@if($photo)<img src="{{ asset('storage/'.$photo) }}" alt="{{ $record->student_name }}" loading="lazy">@else<i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No student photo</span>@endif</span></td>
             <td data-label="Student Information" class="sd-case-student-info"><span class="badge bg-blue-lt">{{ $record->student_code }}</span><strong lang="km">{{ $record->student_name_kh?:'—' }}</strong><strong lang="en">{{ $record->student_name }}</strong><small>{{ implode(' - ',array_filter([$record->academic_label,$campusName,$record->class_label,$group])) }}</small></td>
             <td data-label="Case"><a class="sd-case-number" href="{{ route('student-discipline.cases.show',$record) }}">#{{ $record->id }}</a><small><span class="support-status status-{{ $record->status }}">{{ ucfirst(str_replace('_',' ',$record->status)) }}</span></small></td>
             <td data-label="Concern">{{ $record->title }}<small>{{ $record->category }}</small><small>{{ ucfirst($record->priority) }} priority</small></td>
             <td data-label="Assigned To">{{ $record->assignee?->name??'Awaiting assignment' }}</td>
             <td data-label="Review">{{ $record->review_on?->format('d M Y')??'—' }}</td>
-            <td data-label="Action">@if($support->canRead($r->user(),$record))<a class="btn btn-sm btn-outline-primary" href="{{ route('student-discipline.cases.show',$record) }}">Open case</a>@endif</td>
+            <td data-label="Action"><div class="sd-case-actions">@if($support->canRead($r->user(),$record))<a class="btn btn-sm btn-outline-primary" href="{{ route('student-discipline.cases.show',$record) }}">Open case</a>@endif
+                @if($canRefer)<button type="button" class="btn btn-sm btn-outline-primary" data-case-referral="{{ json_encode(['academic_year_id'=>$referralYear,'campus_id'=>$record->campus_id,'enrollment_id'=>$record->enrollment_id]) }}"><i class="ti ti-plus me-1" aria-hidden="true"></i>New Referral</button>@endif</div></td>
         </tr>
+        <tr id="disciplineHistory{{ $record->id }}" class="sd-case-history-row" hidden><td colspan="8">
+            <section class="sd-case-history" aria-label="Discipline history for {{ $record->student_name }}"><h3>Discipline History <small>{{ $record->student_name }} &middot; {{ $history->count() }} case(s)</small></h3>
+                @foreach($history as $past)<a class="sd-history-item" href="{{ route('student-discipline.cases.show',$past) }}"><span><b>#{{ $past->id }}</b> &middot; {{ $past->occurred_on?->format('d M Y') }}<small>{{ $past->academic_label }} &middot; {{ $past->class_label }}</small></span><span>{{ $past->title }}<small>{{ $past->category }}</small></span><span class="support-status status-{{ $past->status }}">{{ ucfirst(str_replace('_',' ',$past->status)) }}</span><span>{{ $past->assignee?->name??'Awaiting assignment' }}</span></a>@endforeach
+            </section>
+        </td></tr>
     @empty
         <tr><td colspan="8" class="support-empty"><i class="ti ti-inbox" aria-hidden="true"></i>No records match this selection.</td></tr>
     @endforelse

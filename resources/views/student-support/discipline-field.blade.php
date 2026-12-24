@@ -10,7 +10,7 @@
         @foreach($options??[] as $key=>$choice)
             @php($optionValue=is_object($choice)?$choice->id:$key)
             @php($optionLabel=is_object($choice)?(($choice->kind??'')==='consequence'?$choice->code.' - ':'').$choice->name_en.($choice->name_kh?' / '.$choice->name_kh:''):$choice)
-            <option value="{{ $optionValue }}" @selected($isMultiple?in_array((string)$optionValue,array_map('strval',(array)$fieldValue),true):(string)$fieldValue===(string)$optionValue) @if(is_object($choice)) data-parent="{{ $choice->parent_id??'' }}" data-levels="{{ $choice->level_ids??'[]' }}" data-description="{{ $choice->description??'' }}" data-approval="{{ $choice->requires_approval??0 }}" data-document="{{ $choice->requires_document??0 }}" @endif>{{ $optionLabel }}</option>
+            <option value="{{ $optionValue }}" @selected($isMultiple?in_array((string)$optionValue,array_map('strval',(array)$fieldValue),true):(string)$fieldValue===(string)$optionValue) @if(is_object($choice)) data-parent="{{ $choice->parent_id??'' }}" data-levels="{{ $choice->level_ids??'[]' }}" data-consequences="{{ $choice->consequence_ids??'null' }}" data-description="{{ $choice->description??'' }}" data-approval="{{ $choice->requires_approval??0 }}" data-document="{{ $choice->requires_document??0 }}" @endif>{{ $optionLabel }}</option>
         @endforeach
     </select>
     @elseif($fieldType==='textarea')<textarea id="{{ $fieldId }}" class="form-control" name="{{ $name }}" rows="{{ $rows??3 }}" maxlength="{{ $max??4000 }}" @required($required??false)>{{ $fieldValue }}</textarea>

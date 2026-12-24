@@ -2,9 +2,11 @@ import {setupAppointmentStudentSearch} from './studentAppointmentSearch.js';
 import {setupReferralStudentDropdown} from './studentReferralDropdown.js';
 import {Modal} from 'bootstrap';
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
+import {setupSupportMonthRange} from './helpers/support-month-range.js';
 
 const root=document.querySelector('[data-student-support]');
 if(root){
+    setupSupportMonthRange(root.querySelector('[data-support-month-range]'));
     const setDateTime=(input,value)=>{if(input._supportDateTime)input._supportDateTime(value);else input.value=value;};
     const context={program:root.dataset.program,campus_id:root.dataset.campus,academic_year_id:root.dataset.academicYear};
     const urlFor=(base,params={})=>{const url=new URL(base,window.location.origin);Object.entries({...context,...params}).forEach(([key,value])=>{if(value!==''&&value!=null)url.searchParams.set(key,value);});return url;};
@@ -21,6 +23,10 @@ if(root){
         let searchTimer;
         const apply=()=>{window.clearTimeout(searchTimer);form.requestSubmit();};
         form.addEventListener('change',event=>{
+            if(['dashboard','discipline'].includes(form.elements.section?.value)&&event.target.name==='academic_year_id'){
+                const campus=form.elements.campus_id;
+                campus.value=[...campus.options].some(option=>option.value==='all')?'all':'';
+            }
             if(form.elements.section?.value==='discipline'){
                 const name=event.target.name;
                 if(['academic_year_id','campus_id'].includes(name))form.elements.case_filter.value=form.elements.student_filter.value='';

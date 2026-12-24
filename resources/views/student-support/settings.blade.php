@@ -1,4 +1,3 @@
-<div class="support-settings-heading"><div><span class="support-settings-kicker">PREFERENCES &amp; SCHEDULING</span><h2>Settings &amp; Availability</h2><p>Set your working schedule and create a consistent booking experience for your campus.</p></div><span class="support-timezone-pill"><i class="ti ti-world" aria-hidden="true"></i>Cambodia time <span>UTC+7</span></span></div>
 @php
     $settingsTabs=['availability'=>['My availability','ti-user-check','Your meeting schedule']];
     if($permissions['settings'])$settingsTabs['campus']=['Campus settings','ti-building-community','Rooms & booking preferences'];

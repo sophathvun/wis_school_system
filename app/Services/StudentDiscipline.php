@@ -38,22 +38,25 @@ class StudentDiscipline
     public function saveOption(Request $r,string $program,int $campus): void
     {
         abort_unless($this->central($r->user())&&Access::allows($r->user(),'policy',$campus),403);
+        if(in_array($r->input('kind'),['category','issue','level','consequence'],true))$r->merge(['code'=>null]);
         $d=$r->validate(['option_id'=>'nullable|integer','version'=>'nullable|integer','kind'=>['required',Rule::in(array_keys(self::KINDS))],
-            'code'=>'required|string|max:40|regex:/^[A-Z0-9_-]+$/','name_en'=>'required|string|max:200','name_kh'=>'nullable|string|max:200','description'=>'nullable|string|max:4000',
-            'parent_id'=>'nullable|integer','sort_order'=>'required|integer|min:0|max:9999','active'=>'required|boolean','requires_approval'=>'required|boolean','requires_document'=>'required|boolean',
-            'level_ids'=>'nullable|array|max:10','level_ids.*'=>'integer|distinct']);
+            'code'=>[in_array($r->input('kind'),['category','issue','level','consequence'],true)?'nullable':'required','string','max:40','regex:/^[A-Z0-9_-]+$/'],'name_en'=>'required|string|max:200','name_kh'=>'nullable|string|max:200','description'=>'nullable|string|max:4000',
+            'parent_id'=>'nullable|integer','sort_order'=>'required|integer|min:0|max:9999','active'=>'required|boolean','requires_approval'=>'nullable|boolean','requires_document'=>'nullable|boolean',
+            'level_ids'=>'nullable|array|max:10','level_ids.*'=>'integer|distinct','consequence_ids'=>'nullable|array|max:200','consequence_ids.*'=>'integer|distinct']);
         DB::transaction(function()use($r,$program,$campus,$d){
             $old=isset($d['option_id'])?DB::table('student_support_discipline_options')->where('program',$program)->where('id',$d['option_id'])->lockForUpdate()->first():null;
             abort_if(isset($d['option_id'])&&!$old,404);
+            if(in_array($d['kind'],['category','issue','level','consequence'],true))$d['code']=$old?->code??(match($d['kind']){'category'=>'CAT-','issue'=>'ISSUE-','level'=>'LEVEL-',default=>'CON-'}.strtoupper(str_replace('-','',(string)\Illuminate\Support\Str::uuid())));
             if($old){abort_unless((int)$old->version===(int)($d['version']??0),409,'Configuration changed. Reload before editing.');abort_unless($old->kind===$d['kind']&&$old->code===$d['code'],422,'Codes and option types cannot be changed. Retire the old option and create a new one.');}
             abort_if(DB::table('student_support_discipline_options')->where('program',$program)->where('code',$d['code'])->when($old,fn($q)=>$q->where('id','!=',$old->id))->exists(),422,'This code is already in use.');
             if($d['kind']==='issue')$this->option($program,$d['parent_id']??null,'category',false);
-            if($d['kind']==='consequence'){
-                foreach($d['level_ids']??[] as $id)$this->option($program,$id,'level',false);
-            }
-            $values=collect($d)->except(['option_id','version','level_ids'])->all();
+            if($d['kind']==='level')foreach($d['consequence_ids']??[] as $id)$this->option($program,$id,'consequence',false);
+            $values=collect($d)->except(['option_id','version','level_ids','consequence_ids'])->all();
             $values['parent_id']=$d['kind']==='issue'?$d['parent_id']:null;
-            $values['level_ids']=json_encode($d['kind']==='consequence'?($d['level_ids']??[]):[]);
+            $values['level_ids']=$d['kind']==='consequence'?($old->level_ids??'[]'):'[]';
+            $values['requires_approval']=(bool)($d['requires_approval']??false);
+            $values['requires_document']=(bool)($d['requires_document']??false);
+            if($d['kind']==='level')$values['consequence_ids']=json_encode(array_map('intval',$d['consequence_ids']??[]));
             $values['updated_at']=now();$values['version']=($old->version??0)+1;
             if($old)DB::table('student_support_discipline_options')->where('id',$old->id)->update($values);
             else DB::table('student_support_discipline_options')->insert($values+['program'=>$program,'created_at'=>now()]);
@@ -111,7 +114,7 @@ class StudentDiscipline
             foreach($d['specific_ids'] as $id){$issue=$this->option($case->program,$id,'issue');abort_unless($issue->parent_id===$category->id,422,'Specific issues must belong to the selected category.');$issues[]=$issue;}
             $level=filled($d['level_id']??null)?$this->option($case->program,$d['level_id'],'level'):null;
             $consequence=filled($d['consequence_id']??null)?$this->option($case->program,$d['consequence_id'],'consequence'):null;
-            if($consequence){abort_unless($case->kind==='discipline'&&$level,422,'A disciplinary consequence requires a discipline case and level.');$levels=json_decode($consequence->level_ids??'[]',true);abort_if($levels&&!in_array($level->id,$levels,true),422,'This consequence is not available for the selected level.');}
+            if($consequence){abort_unless($case->kind==='discipline'&&$level,422,'A disciplinary consequence requires a discipline case and level.');$levels=json_decode($consequence->level_ids??'[]',true);$assigned=isset($level->consequence_ids)?json_decode($level->consequence_ids,true):null;abort_if($assigned!==null?!in_array($consequence->id,$assigned,true):($levels&&!in_array($level->id,$levels,true)),422,'This consequence is not available for the selected level.');}
             $roles=[];foreach($d['involved_roles']??[] as $id)$roles[]=$this->option($case->program,$id,'role');
             $staff=$this->staff((int)$case->campus_id)->keyBy('id');$involved=[];
             foreach($d['involved_staff']??[] as $id){abort_unless($staff->has($id),422,'Select involved staff at this campus.');$involved[]=$staff[$id]->only(['id','name']);}
