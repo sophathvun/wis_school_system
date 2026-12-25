@@ -1,10 +1,11 @@
 import {showError} from './helpers/sweet-alert2.js';
+import {setupReferralDocumentTools} from './helpers/referralDocumentTools.js';
+import {setupReferralRibbon} from './helpers/referralRibbon.js';
 
 export function setupReferralIntake(root,combos,sync) {
     const modal=root.querySelector('#supportReferralModal');if(!modal)return;
     const form=modal.querySelector('form'),editor=form.querySelector('[data-referral-editor]');if(!editor)return;
-    const card=form.querySelector('[data-referral-student-card]'),html=form.querySelector('[data-referral-html]');
-    const initial=form.querySelector('[data-referral-editor-initial]');if(initial){editor.replaceChildren(initial.content.cloneNode(true));html.value=editor.innerHTML;}
+    const card=form.querySelector('[data-referral-student-card]');
     let profileRequest,profileReady=false,profileLoaded=false,parents={};
     form.addEventListener('referral-filters-changing',()=>{profileRequest?.abort();card.hidden=true;profileReady=false;parents={};form.querySelectorAll('[name="parent_selection[]"]').forEach(input=>{if(profileLoaded)input.checked=false;input.disabled=true;});});
     form.addEventListener('student-referral-selected',async event=>{
@@ -48,44 +49,63 @@ export function setupReferralIntake(root,combos,sync) {
             });
         });
         const manager=form.querySelector(`[data-referral-manage-${selected('kind').value}]`).value==='1';
-        [...selected('intake_status').options].forEach(option=>{option.hidden=option.disabled=Boolean(option.value)&&option.value!=='referred'&&!manager;});
-        if(!manager)selected('intake_status').value='referred';combos.get(selected('intake_status')).sync();sync(selected('intake_status').closest('.sd-field'));
+        [...selected('intake_status').options].forEach(option=>{option.hidden=false;option.disabled=Boolean(option.value)&&!manager;});
+        if(!manager)selected('intake_status').value='';combos.get(selected('intake_status')).sync();sync(selected('intake_status').closest('.sd-field'));
+        form.querySelector('[data-referral-status-permission]').hidden=manager;
         const closed=selected('intake_status').value==='closed';form.querySelector('[data-referral-closure]').hidden=!closed;selected('closure_summary').required=closed;
     };
     for(const name of ['category_id','level_id','consequence_id','meeting_audience','kind','intake_status'])selected(name).addEventListener('change',refresh);
     refresh();
-    let range;
-    const remember=()=>{const selection=window.getSelection();if(selection.rangeCount&&editor.contains(selection.anchorNode))range=selection.getRangeAt(0).cloneRange();};
-    const restore=()=>{editor.focus();if(range){const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}};
-    const command=(name,value)=>{restore();document.execCommand(name,false,value);remember();html.value=editor.innerHTML;};
-    editor.addEventListener('keyup',remember);editor.addEventListener('mouseup',remember);editor.addEventListener('input',()=>{remember();html.value=editor.innerHTML;});
-    form.querySelectorAll('[data-editor-command]').forEach(button=>{button.addEventListener('mousedown',e=>e.preventDefault());button.addEventListener('click',()=>command(button.dataset.editorCommand));});
-    form.querySelector('[data-editor-font]').addEventListener('change',e=>command('fontName',e.target.value));
-    form.querySelector('[data-editor-size]').addEventListener('change',e=>command('fontSize',e.target.value));
-    form.querySelector('[data-editor-color]').addEventListener('input',e=>command('foreColor',e.target.value));
-    const images=[],objectUrls=[],imageInput=form.querySelector('[data-editor-image-files]'),picker=form.querySelector('[data-editor-image-picker]');
+    const images=[],objectUrls=[],imageInput=form.querySelector('[data-editor-image-files]');
     const assignFiles=(input,files)=>{const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));input.files=transfer.files;};
-    const insertImage=file=>{
-        if(images.length>=5||file.size>10*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){showError('Choose an image','Use up to 5 JPG, PNG or WebP images, each under 10 MB.');return;}
-        const index=images.length;images.push(file);assignFiles(imageInput,images);const url=URL.createObjectURL(file);objectUrls.push(url);
-        restore();const image=document.createElement('img');image.src=url;image.alt='Issue attachment';image.dataset.imageIndex=String(index);
-        const selection=window.getSelection();if(selection.rangeCount){const r=selection.getRangeAt(0);r.deleteContents();r.insertNode(image);r.setStartAfter(image);r.collapse(true);selection.removeAllRanges();selection.addRange(r);}else editor.append(image);
-        remember();html.value=editor.innerHTML;
-    };
-    form.querySelector('[data-editor-image-button]').addEventListener('click',()=>{remember();picker.click();});picker.addEventListener('change',()=>{if(picker.files[0])insertImage(picker.files[0]);picker.value='';});
-    editor.addEventListener('paste',event=>{event.preventDefault();const files=[...event.clipboardData.items].filter(item=>item.kind==='file').map(item=>item.getAsFile());if(files.length)files.forEach(insertImage);else command('insertText',event.clipboardData.getData('text/plain'));});
-    // Drop only local image files into the editor; never embed remote URLs or HTML.
-    editor.addEventListener('dragover',event=>event.preventDefault());editor.addEventListener('drop',event=>{event.preventDefault();[...event.dataTransfer.files].forEach(insertImage);});
+    const editors=[...form.querySelectorAll('[data-referral-editor-field]')].map(field=>{
+        const editor=field.querySelector('[data-referral-editor]'),html=field.querySelector('[data-referral-html]'),picker=field.querySelector('[data-editor-image-picker]');
+        editor.replaceChildren(field.querySelector('[data-referral-editor-initial]').content.cloneNode(true));
+        const save=()=>{html.value=editor.innerHTML;};save();
+        let range;
+        const styles=[...field.querySelectorAll('[data-editor-command]')];
+        const remember=()=>{
+            const selection=window.getSelection();
+            if(selection.rangeCount&&editor.contains(selection.anchorNode)&&editor.contains(selection.focusNode)){
+                range=selection.getRangeAt(0).cloneRange();
+                styles.forEach(button=>button.setAttribute('aria-pressed',String(document.queryCommandState(button.dataset.editorCommand))));
+            }
+        };
+        const restore=()=>{editor.focus();if(range&&editor.contains(range.commonAncestorContainer)){const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}};
+        const command=(name,value)=>{restore();document.execCommand(name,false,value);remember();save();};
+        editor.addEventListener('keyup',remember);editor.addEventListener('mouseup',remember);editor.addEventListener('input',()=>{remember();save();});editor.addEventListener('blur',remember);
+        styles.forEach(button=>{button.addEventListener('mousedown',event=>event.preventDefault());button.addEventListener('click',()=>command(button.dataset.editorCommand));});
+        field.querySelector('[data-editor-font]').addEventListener('change',event=>command('fontName',event.target.value));
+        field.querySelector('[data-editor-size]').addEventListener('change',event=>{
+            if(!event.target.checkValidity())return;
+            command('fontSize','7');
+            editor.querySelectorAll('font[size="7"]').forEach(node=>{node.removeAttribute('size');node.style.fontSize=`${event.target.value}pt`;});save();
+        });
+        const insertImage=file=>{
+            if(images.length>=5||file.size>10*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){showError('Choose an image','Use up to 5 JPG, PNG or WebP images across both editors, each under 10 MB.');return;}
+            const index=images.length;images.push(file);assignFiles(imageInput,images);const url=URL.createObjectURL(file);objectUrls.push(url);
+            restore();const image=document.createElement('img');image.src=url;image.alt='Meeting attachment';image.dataset.imageIndex=String(index);
+            const selection=window.getSelection();if(selection.rangeCount&&editor.contains(selection.anchorNode)){const r=selection.getRangeAt(0);r.deleteContents();r.insertNode(image);r.setStartAfter(image);r.collapse(true);selection.removeAllRanges();selection.addRange(r);}else editor.append(image);
+            remember();save();
+        };
+        field.querySelector('[data-editor-image-button]').addEventListener('click',()=>{remember();picker.click();});picker.addEventListener('change',()=>{if(picker.files[0])insertImage(picker.files[0]);picker.value='';});
+        editor.addEventListener('paste',event=>{event.preventDefault();const files=[...event.clipboardData.items].filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);if(files.length)files.forEach(insertImage);else command('insertText',event.clipboardData.getData('text/plain'));});
+        editor.addEventListener('dragover',event=>event.preventDefault());editor.addEventListener('drop',event=>{event.preventDefault();[...event.dataTransfer.files].forEach(insertImage);});
+        setupReferralDocumentTools(field,editor,{restore,remember,command,save});
+        setupReferralRibbon(field,editor,{restore,remember,command,save});
+        return {editor,save};
+    });
     const zone=form.querySelector('[data-referral-drop]'),filesInput=form.querySelector('[data-referral-files]'),fileList=form.querySelector('[data-referral-file-list]');let files=[];
     const renderFiles=()=>{assignFiles(filesInput,files);fileList.replaceChildren();files.forEach((file,index)=>{const item=document.createElement('li'),text=document.createElement('span'),remove=document.createElement('button');text.textContent=`${file.name} · ${Math.ceil(file.size/1024)} KB`;remove.type='button';remove.textContent='Remove';remove.className='btn btn-sm btn-ghost-danger';remove.addEventListener('click',()=>{files.splice(index,1);renderFiles();});item.append(text,remove);fileList.append(item);});};
     const addFiles=added=>{const valid=added.every(file=>file.size<=10*1024*1024&&['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type));if(!valid||files.length+added.length>10){showError('Choose supporting files','Use up to 10 images or PDFs, each under 10 MB.');renderFiles();return;}files.push(...added);renderFiles();};
     form.querySelector('[data-referral-browse]').addEventListener('click',()=>filesInput.click());filesInput.addEventListener('change',()=>addFiles([...filesInput.files]));
     zone.addEventListener('dragover',event=>{event.preventDefault();zone.classList.add('is-dragging');});zone.addEventListener('dragleave',()=>zone.classList.remove('is-dragging'));zone.addEventListener('drop',event=>{event.preventDefault();zone.classList.remove('is-dragging');addFiles([...event.dataTransfer.files]);});
     form.addEventListener('submit',event=>{
-        html.value=editor.innerHTML;
+        editors.forEach(item=>item.save());
         if(!profileReady||!selected('enrollment_id').value){event.preventDefault();showError('Select a student','Choose a student and wait for their information card to load.');return;}
         if(['parent','student_parent'].includes(selected('meeting_audience').value)&&!form.querySelector('[name="parent_selection[]"]:checked:not(:disabled)')){event.preventDefault();showError('Select a parent','Select Mother, Father, or both to attend the meeting.');form.querySelector('[data-referral-parent-selection]').scrollIntoView({block:'center',behavior:'smooth'});return;}
-        if(!editor.textContent.trim()||editor.textContent.length>8000){event.preventDefault();showError('Issue description','Enter an issue description of up to 8,000 characters.');editor.focus();return;}
+        if(!editor.textContent.trim()||editor.textContent.length>8000){event.preventDefault();showError('Purpose of the Meeting','Enter the purpose of the meeting, up to 8,000 characters.');editor.focus();return;}
+        const comment=editors[1].editor;if(comment.textContent.length>4000){event.preventDefault();showError('Additional Comment','Enter up to 4,000 characters.');comment.focus();return;}
         if(consequence.value&&!level.value){event.preventDefault();showError('Issue level required','Select an issue level for the proposed consequence.');combos.get(level).toggle.focus();return;}
         if(consequence.value&&consequence.selectedOptions[0].dataset.document==='1'&&!files.length&&!images.length){event.preventDefault();showError('Supporting document required','Attach a supporting image or PDF for this consequence.');}
     });

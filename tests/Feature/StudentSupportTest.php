@@ -267,9 +267,13 @@ it('saves the new referral meeting choices parent snapshots and configured guard
     }
     $relationship=DB::table('student_support_discipline_options')->insertGetId(['program'=>'wis','kind'=>'relationship','code'=>'REL-AUNT','name_en'=>'Aunt','name_kh'=>'Guardian Khmer label','active'=>true]);
     $service=app(App\Services\StudentReferralIntake::class);
-    $base=referralIntakeData(['referral_context'=>'discipline','meeting_audience'=>'student','title'=>null]);
+    $base=referralIntakeData(['referral_context'=>'discipline','meeting_audience'=>'student','title'=>null,'intake_status'=>'in_progress','priority'=>null]);
     $student=$service->create(supportRequest($this->admin,$base),'wis',1);
-    expect($student->referral_data['meeting_with'])->toBe(['student'])->and($student->title)->not->toBeEmpty()->not->toBe('Student support concern');
+    expect($student->referral_data['meeting_with'])->toBe(['student'])->and($student->title)->not->toBeEmpty()->not->toBe('Student support concern')
+        ->and($student->priority)->toBe('normal')->and($student->status)->toBe('in_progress');
+    $resolved=$service->create(supportRequest($this->admin,array_replace($base,['intake_status'=>'closed','closure_summary'=>'Meeting completed and concern resolved.'])),'wis',1);
+    expect($resolved->status)->toBe('closed')->and($resolved->closure_summary)->toBe('Meeting completed and concern resolved.');
+    foreach(['referred','open','monitoring'] as $status)expect(fn()=>$service->create(supportRequest($this->admin,array_replace($base,['intake_status'=>$status])),'wis',1))->toThrow(ValidationException::class);
     foreach(['parent','student_parent'] as $audience){
         $case=$service->create(supportRequest($this->admin,array_replace($base,['meeting_audience'=>$audience,'parent_selection'=>['mother','father']])),'wis',1);
         expect($case->referral_data['meeting_with'])->toBe($audience==='parent'?['mother','father']:['student','mother','father'])
@@ -297,6 +301,54 @@ it('saves structured intake snapshots and sanitizes rich descriptions while keep
     expect($case->description)->toBe('Observed concern')->and($case->referral_data['description_html'])->toContain('text-align:center','color:#123456','font-size:18px')->not->toContain('onclick','script','tracker','onerror','alert')
         ->and($case->referral_data['guardian']['relationship'])->toBe('Aunt')->and($case->status)->toBe('referred');
     expect($this->supportController->show(supportRequest($this->admin),$case)->render())->toContain('Issue &amp; meeting details','Guardian One');
+});
+
+it('saves sanitized additional comment formatting and enforces its text limit',function(){
+    $service=app(App\Services\StudentReferralIntake::class);
+    $data=referralIntakeData(['additional_comment_html'=>'<p style="text-align:right;font-size:13.5pt;color:#123456" onclick="alert(1)"><b>Family follow-up</b></p><script>alert(2)</script><img src="https://example.com/tracker">']);
+    $case=$service->create(supportRequest($this->admin,$data),'wis',1);
+    expect($case->referral_data['additional_comment'])->toBe('Family follow-up')
+        ->and($case->referral_data['additional_comment_html'])->toContain('text-align:right','font-size:13.5pt','color:#123456','<b>Family follow-up</b>')->not->toContain('onclick','script','tracker','alert');
+    expect($this->supportController->show(supportRequest($this->admin),$case)->render())->toContain($case->referral_data['additional_comment_html']);
+    expect(fn()=>$service->create(supportRequest($this->admin,array_replace($data,['additional_comment_html'=>'<p>'.str_repeat('a',4001).'</p>'])),'wis',1))->toThrow(ValidationException::class);
+    $legacy=$service->create(supportRequest($this->admin,referralIntakeData(['additional_comment'=>'Plain legacy comment'])),'wis',1);
+    expect($legacy->referral_data['additional_comment'])->toBe('Plain legacy comment');
+});
+
+it('preserves referral list styles and colored tables in both editors without unsafe markup',function(){
+    $html='<ol style="list-style-type:upper-alpha"><li>First item</li><li>Second item</li></ol><ol style="list-style-type:lower-alpha"><li>Letter item</li></ol><ul style="list-style-type:disc"><li>Bullet item</li></ul><ol style="list-style-type:decimal"><li>Number item</li></ol>'
+        .'<table style="width:100%;border-collapse:collapse;table-layout:fixed" onclick="alert(1)"><tbody><tr><td style="border:1px solid rgb(17, 34, 51);padding:8px;vertical-align:top;background-image:url(https://example.com/tracker)">Meeting</td><td style="border:1px solid #aabbcc">Follow-up</td></tr></tbody></table>';
+    $case=app(App\Services\StudentReferralIntake::class)->create(supportRequest($this->admin,referralIntakeData(['description_html'=>$html,'additional_comment_html'=>$html])),'wis',1);
+    foreach(['description_html','additional_comment_html'] as $key){
+        expect($case->referral_data[$key])->toContain('list-style-type:upper-alpha','list-style-type:lower-alpha','list-style-type:decimal','list-style-type:disc','<table','<tbody>','<tr>','<td','border:1px solid rgb(17, 34, 51)','border:1px solid #aabbcc','padding:8px')->not->toContain('onclick','background-image','tracker','alert');
+    }
+    expect($case->description)->toContain("First item\nSecond item","Meeting\tFollow-up")
+        ->and($case->referral_data['additional_comment'])->toBe($case->description);
+    expect($this->supportController->show(supportRequest($this->admin),$case)->render())->toContain($case->referral_data['description_html'],$case->referral_data['additional_comment_html']);
+});
+
+it('uses the system font catalog in both referral editors and preserves those fonts when saving',function(){
+    $fonts=App\Support\StudentReferralFonts::groups();
+    expect($fonts['Khmer'])->toContain('Khmer OS Siemreap','Khmer OS Battambang','Khmer OS Muol Light','Noto Sans Khmer','Tacteing')
+        ->and($fonts['English'])->toContain('Arial','Times New Roman','Georgia','Poppins','DejaVu Sans','DejaVu Serif','Maiandra GD','Old English Text MT');
+    $html='';foreach(array_merge(...array_values($fonts)) as $font)$html.='<p style="font-family:'.$font.'">Font sample</p>';
+    $html.='<p style="font-family:Unapproved Font">Other text</p>';
+    $case=app(App\Services\StudentReferralIntake::class)->create(supportRequest($this->admin,referralIntakeData(['description_html'=>$html,'additional_comment_html'=>$html])),'wis',1);
+    foreach(['description_html','additional_comment_html'] as $key){
+        foreach(array_merge(...array_values($fonts)) as $font)expect($case->referral_data[$key])->toContain('font-family:'.$font.';');
+        expect($case->referral_data[$key])->not->toContain('Unapproved Font');
+    }
+    $page=$this->supportController->show(supportRequest($this->admin),$case)->render();
+    expect($page)->toContain('font-family:"Maiandra GD"','fonts/certificates/MaiandraGD.ttf','font-family:"Tacteing"','fonts/khmer/Tacteing.ttf');
+});
+
+it('preserves ribbon highlights justified paragraphs and safe multilevel list presets',function(){
+    $html='<p style="text-align:justify"><span style="color:#c00000;background-color:rgb(255, 255, 0);background-image:url(https://example.com/tracker)">Highlighted meeting purpose</span></p>'
+        .'<ol data-editor-outline="decimal-alpha" style="list-style-type:decimal"><li>First level<ol style="list-style-type:lower-alpha"><li>Second level</li></ol></li></ol>'
+        .'<ul style="list-style-type:circle"><li>Hollow bullet</li></ul><ul style="list-style-type:square"><li>Square bullet</li></ul><ol data-editor-outline="unapproved"><li>Other list</li></ol>';
+    $case=app(App\Services\StudentReferralIntake::class)->create(supportRequest($this->admin,referralIntakeData(['description_html'=>$html,'additional_comment_html'=>$html])),'wis',1);
+    foreach(['description_html','additional_comment_html'] as $key)expect($case->referral_data[$key])->toContain('text-align:justify','color:#c00000','background-color:rgb(255, 255, 0)','data-editor-outline="decimal-alpha"','list-style-type:circle','list-style-type:square')->not->toContain('background-image','tracker','unapproved');
+    expect($case->description)->toContain('Highlighted meeting purpose','First level','Second level');
 });
 
 it('rejects guardian details missing incompatible issues and unauthorized initial case statuses',function(){
@@ -1060,7 +1112,11 @@ it('expands authorized student discipline history across years and prepares a st
     expect($html)->toContain('data-case-history-toggle','aria-expanded="false"','Discipline History','Previous year concern','data-case-referral=','New Referral','Issue Case','Issue Description','Additional Comment','Issue description example','Additional comment example','Open case #'.$current->id)
         ->not->toContain('Confidential counselling','Other campus concern');
     expect($html)->toContain('name="kind" value="discipline"','referralLockedKind','name="meeting_audience"','Student &amp; Parent','Student &amp; Guardian','data-referral-parent-selection','name="guardian_relationship_id"','Aunt')
-        ->not->toContain('name="title"','name="meeting_with[]"');
+        ->not->toContain('name="title"','name="meeting_with[]"','name="priority"');
+    expect($html)->toContain('Purpose of the Meeting');
+    preg_match('/<select[^>]*name="intake_status"[^>]*>(.*?)<\/select>/s',$html,$statusSelect);
+    preg_match_all('/<option value="([^"]*)"/',$statusSelect[1],$statusOptions);
+    expect($statusOptions[1])->toBe(['','in_progress','closed']);
     preg_match('/data-case-referral="([^"]+)"/',$html,$match);
     $preset=json_decode(html_entity_decode($match[1],ENT_QUOTES),true);
     expect($preset)->toBe(['academic_year_id'=>1,'campus_id'=>1,'enrollment_id'=>1]);
