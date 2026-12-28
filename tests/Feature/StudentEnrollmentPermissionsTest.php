@@ -167,7 +167,7 @@ it('protects cross campus document deletion before deleting its file', function 
     Storage::fake('public'); Storage::disk('public')->put('student-documents/test.pdf', 'original');
     DB::table('tb_student_document')->insert(['id'=>1,'student_id'=>2,'file_path'=>'student-documents/test.pdf']);
     request()->setUserResolver(fn () => User::find(1));
-    expect(fn () => app(\App\Http\Controllers\StudentDocumentController::class)->delete(\App\Models\StudentDocument::find(1)))
+    expect(fn () => app(\App\Http\Controllers\StudentDocumentController::class)->delete(\App\Models\StudentDocument::find(1), app(\App\Services\StudentDocumentStorage::class)))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'You can only change documents for students in your campus.');
     Storage::disk('public')->assertExists('student-documents/test.pdf');
     expect(DB::table('tb_student_document')->whereNull('deleted_at')->exists())->toBeTrue();

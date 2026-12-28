@@ -2,10 +2,15 @@
 
 ## Current stage
 
-The connection trial has passed on the live server. The next stage copies a small,
+The connection trial has passed on the live server. The staging tool copies a small,
 explicit selection into private staging objects. This is **preparation**, not a
 production storage switch. The application continues to read, upload and delete
 files using its existing disks. No database records or original files change.
+
+An optional [Student Documents pilot](idrive-student-documents-pilot.md) is now available
+for new uploads. It is disabled by default and requires its database migration before
+enabling. Staging and this pilot are independent: staged objects do not become document
+records automatically.
 
 Do not change `FILESYSTEM_DISK` or point `public` / `local` at S3. The audit found:
 

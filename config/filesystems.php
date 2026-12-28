@@ -45,6 +45,36 @@ return [
             'http' => ['connect_timeout' => 10, 'timeout' => 60],
         ],
 
+        // Private Student Documents pilot; shares credentials, not the trial-object prefix.
+        'idrive_documents' => [
+            'driver' => 's3',
+            'key' => env('IDRIVE_ACCESS_KEY_ID'),
+            'secret' => env('IDRIVE_SECRET_ACCESS_KEY'),
+            'region' => env('IDRIVE_DEFAULT_REGION', 'ap-southeast-1'),
+            'bucket' => env('IDRIVE_BUCKET', 'wis-sis-storage-test'),
+            'endpoint' => env('IDRIVE_ENDPOINT', 'https://s3.ap-southeast-1.idrivee2.com'),
+            'visibility' => 'private',
+            'use_path_style_endpoint' => true,
+            'throw' => true,
+            'report' => false,
+            'http' => ['connect_timeout' => 5, 'timeout' => 30],
+        ],
+
+        // Private Student Documents pilot; shares credentials, not the trial-object prefix.
+        'idrive_documents' => [
+            'driver' => 's3',
+            'key' => env('IDRIVE_ACCESS_KEY_ID'),
+            'secret' => env('IDRIVE_SECRET_ACCESS_KEY'),
+            'region' => env('IDRIVE_DEFAULT_REGION', 'ap-southeast-1'),
+            'bucket' => env('IDRIVE_BUCKET', 'wis-sis-storage-test'),
+            'endpoint' => env('IDRIVE_ENDPOINT', 'https://s3.ap-southeast-1.idrivee2.com'),
+            'visibility' => 'private',
+            'use_path_style_endpoint' => true,
+            'throw' => true,
+            'report' => false,
+            'http' => ['connect_timeout' => 5, 'timeout' => 30],
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),

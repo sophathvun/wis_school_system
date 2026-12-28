@@ -6,8 +6,10 @@ use App\Models\Student;
 use App\Models\StudentDocument;
 use App\Models\StudentDocumentType;
 use App\Models\StudentEnrollment;
+use App\Services\StudentDocumentStorage;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class StudentDocumentController
 {
@@ -85,7 +87,7 @@ class StudentDocumentController
         return response()->json($student->documents()->with(['type', 'uploadedBy:id,name'])->latest('id')->get());
     }
 
-    public function save(Request $request)
+    public function save(Request $request, StudentDocumentStorage $storage)
     {
         $data = $request->validate([
             'student_id' => ['required', 'exists:tb_student,id'],
@@ -101,16 +103,21 @@ class StudentDocumentController
         $file = $request->file('file');
         abort_unless(\App\Support\StudentEnrollmentPermissions::current()->canUploadDocuments((int) $data['student_id']),
             403, 'You can only change documents for students in your campus.');
-        $path = $file->store('student-documents', 'public');
-        $doc = StudentDocument::create($data + [
-            'document_type' => StudentDocumentType::find($data['document_type_id'])?->name_en,
-            'file_path' => $path,
-            'original_filename' => $file->getClientOriginalName(),
-            'mime_type' => $file->getMimeType(),
-            'file_size' => $file->getSize(),
-            'uploaded_by' => auth()->id(),
-            'status' => 1,
-        ]);
+        unset($data['file']);
+        $stored = $storage->store($file);
+        try {
+            $doc = StudentDocument::create($data + $stored + [
+                'document_type' => StudentDocumentType::find($data['document_type_id'])?->name_en,
+                'original_filename' => $file->getClientOriginalName(),
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+                'uploaded_by' => auth()->id(),
+                'status' => 1,
+            ]);
+        } catch (\Throwable $exception) {
+            $storage->discard(new StudentDocument($stored));
+            throw $exception;
+        }
 
         return response()->json([
             'status' => 'success',
@@ -119,29 +126,38 @@ class StudentDocumentController
         ]);
     }
 
-    public function download(StudentDocument $document)
+    public function download(StudentDocument $document, StudentDocumentStorage $storage)
     {
-        abort_unless($document->file_path && Storage::disk('public')->exists($document->file_path), 404);
-
-        return Storage::disk('public')->download($document->file_path, $document->original_filename);
+        return $storage->response($document, true);
     }
 
-    public function view(StudentDocument $document)
+    public function view(StudentDocument $document, StudentDocumentStorage $storage)
     {
-        abort_unless($document->file_path && Storage::disk('public')->exists($document->file_path), 404);
-
-        return Storage::disk('public')->response($document->file_path, $document->original_filename, [], 'inline');
+        return $storage->response($document);
     }
 
-    public function delete(StudentDocument $document)
+    public function delete(StudentDocument $document, StudentDocumentStorage $storage)
     {
         abort_unless(\App\Support\StudentEnrollmentPermissions::current()->canAccessStudentCampus((int) $document->student_id),
             403, 'You can only change documents for students in your campus.');
-        if ($document->file_path) {
-            Storage::disk('public')->delete($document->file_path);
+        if ($document->storage_disk === 'idrive_documents') {
+            DB::transaction(function () use ($document) {
+                $locked = StudentDocument::whereKey($document->id)->lockForUpdate()->firstOrFail();
+                $locked->storage_cleanup_pending = true;
+                $locked->save();
+                $locked->delete();
+            });
+            try {
+                $storage->purge($document);
+                StudentDocument::onlyTrashed()->whereKey($document->id)->update(['storage_cleanup_pending' => false]);
+            } catch (\Throwable) {
+                Log::warning('Deleted student document has pending storage cleanup.', ['document_id' => $document->id]);
+                return response()->json(['status' => 'success', 'message' => 'Document deleted. File removal will be retried by the administrator.']);
+            }
+        } else {
+            $storage->purge($document);
+            $document->delete();
         }
-
-        $document->delete();
 
         return response()->json(['status' => 'success', 'message' => 'Student document deleted successfully.']);
     }
