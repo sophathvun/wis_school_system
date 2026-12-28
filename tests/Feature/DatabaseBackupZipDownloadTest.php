@@ -49,3 +49,73 @@ it('keeps SQL downloads available and checks permissions before making an archiv
     expect(fn()=>$controller->download($request,'../test.sql'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect(fn()=>$controller->download($request,'missing.sql'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
+
+it('downloads stored ZIP backups directly and streams SQL without another server copy', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $disk->makeDirectory('backups');
+    $sql = str_repeat('INSERT INTO example VALUES (1);'.PHP_EOL, 100);
+    $archive = new ZipArchive;
+    $archive->open($disk->path('backups/stored.zip'), ZipArchive::CREATE);
+    $archive->addFromString('stored.sql', $sql);
+    $archive->close();
+    $original = $disk->get('backups/stored.zip');
+    $user = Mockery::mock(User::class);
+    $user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $service = Mockery::mock(DatabaseBackupService::class)->makePartial();
+    $service->shouldNotReceive('zip');
+    $controller = new DatabaseBackupController($service);
+    $request = Request::create('/download?format=zip');
+    $request->setUserResolver(fn () => $user);
+    $response = $controller->download($request, 'stored.zip');
+    expect($response->headers->get('Content-Type'))->toBe('application/zip');
+    ob_start();
+    try {($response->getCallback())(); $bytes = ob_get_contents();} finally {ob_end_clean();}
+    expect($bytes)->toBe($original);
+    $request->query->set('format', 'sql');
+    $response = $controller->download($request, 'stored.zip');
+    expect($response->headers->get('Content-Type'))->toBe('application/sql')
+        ->and($response->headers->get('Content-Disposition'))->toContain('stored.sql');
+    ob_start();
+    try {($response->getCallback())(); $bytes = ob_get_contents();} finally {ob_end_clean();}
+    expect($bytes)->toBe($sql)->and($disk->get('backups/stored.zip'))->toBe($original)
+        ->and($disk->files('backups'))->toBe(['backups/stored.zip']);
+});
+
+it('lists and deletes both SQL and ZIP backups while excluding unfinished files', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    foreach (['old.sql', 'new.zip', 'unfinished.zip.partial', 'unfinished.sql.partial', 'other.txt'] as $name) $disk->put('backups/'.$name, 'test');
+    $user = Mockery::mock(User::class);
+    $user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $request = Request::create('/settings/database-backups');
+    $request->setUserResolver(fn () => $user);
+    $service = Mockery::mock(DatabaseBackupService::class)->makePartial();
+    $service->shouldReceive('normalizeMisplacedBackups')->once();
+    $service->shouldReceive('storageOverview')->once()->andReturn([]);
+    $service->shouldNotReceive('storageUsage');
+    $controller = new DatabaseBackupController($service);
+    $data = $controller->index($request)->getData();
+    expect($data['backups']->pluck('filename')->sort()->values()->all())->toBe(['new.zip', 'old.sql'])
+        ->and($data['storageUsage']['backup_files'])->toBe(2);
+    $controller->delete($request, 'new.zip');
+    expect($disk->exists('backups/new.zip'))->toBeFalse()->and($disk->exists('backups/old.sql'))->toBeTrue();
+    expect(fn () => $controller->delete($request, 'unfinished.zip.partial'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('rejects archives without the expected SQL entry instead of extracting arbitrary files', function () {
+    Storage::fake('local');
+    $disk = Storage::disk('local');
+    $disk->makeDirectory('backups');
+    $zip = new ZipArchive;
+    $zip->open($disk->path('backups/wrong.zip'), ZipArchive::CREATE);
+    $zip->addFromString('../outside.sql', 'SQL');
+    $zip->close();
+    $request = Request::create('/download?format=sql');
+    $user = Mockery::mock(User::class);
+    $user->shouldReceive('isSuperAdmin')->andReturn(true);
+    $request->setUserResolver(fn () => $user);
+    expect(fn () => (new DatabaseBackupController(new DatabaseBackupService))->download($request, 'wrong.zip'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($disk->exists('backups/wrong.zip'))->toBeTrue()->and($disk->exists('outside.sql'))->toBeFalse();
+});

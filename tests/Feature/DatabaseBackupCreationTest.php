@@ -39,7 +39,7 @@ it('sets the dump timeout without sending it as standard input', function () {
         ->and($process->getCommandLine())->not->toContain('test-secret');
 });
 
-it('publishes only a successful nonempty dump and keeps existing backups', function () {
+it('publishes only a verified compressed dump and keeps existing backups', function () {
     file_put_contents($this->backupDirectory.'/existing.sql', 'previous backup');
     $service = backupServiceForTest($this->backupDirectory, function ($arguments, $password, $timeout) {
         expect($timeout)->toBe(1800)->and($password)->toBe('test-secret');
@@ -49,17 +49,47 @@ it('publishes only a successful nonempty dump and keeps existing backups', funct
         $process = Mockery::mock(Process::class);
         $process->shouldReceive('run')->once()->andReturnUsing(function () use ($partial) {
             expect(glob($this->backupDirectory.'/*.sql'))->toHaveCount(1);
-            file_put_contents($partial, 'completed SQL dump');
+            file_put_contents($partial, str_repeat('completed SQL dump', 1000));
             return 0;
         });
         $process->shouldReceive('isSuccessful')->once()->andReturnTrue();
         return $process;
     });
     $backup = $service->create();
-    expect($backup['size'])->toBe(18)
-        ->and(file_get_contents($this->backupDirectory.'/'.$backup['filename']))->toBe('completed SQL dump')
+    $zip = new ZipArchive;
+    expect($backup['filename'])->toEndWith('.zip')->and($backup['size'])->toBeLessThan(18000)
         ->and(file_get_contents($this->backupDirectory.'/existing.sql'))->toBe('previous backup')
-        ->and(glob($this->backupDirectory.'/*.partial'))->toBeEmpty();
+        ->and(glob($this->backupDirectory.'/*.partial'))->toBeEmpty()
+        ->and(glob($this->backupDirectory.'/*.sql'))->toHaveCount(1);
+    expect($zip->open($this->backupDirectory.'/'.$backup['filename'], ZipArchive::CHECKCONS))->toBeTrue();
+    try {
+        expect($zip->numFiles)->toBe(1)
+            ->and($zip->getNameIndex(0))->toBe(pathinfo($backup['filename'], PATHINFO_FILENAME).'.sql')
+            ->and($zip->getFromIndex(0))->toBe(str_repeat('completed SQL dump', 1000));
+    } finally { $zip->close(); }
+});
+
+it('does not publish a ZIP or retain temporary dumps if compression fails', function () {
+    file_put_contents($this->backupDirectory.'/existing.sql', 'previous backup');
+    $service = new class($this->backupDirectory) extends DatabaseBackupService {
+        public function __construct(private string $testDirectory) {}
+        public function directory(): string { return $this->testDirectory; }
+        protected function dumpProcess(array $arguments, string $password, int $timeout): Process {
+            $partial = substr(collect($arguments)->first(fn ($argument) => str_starts_with($argument, '--result-file=')), strlen('--result-file='));
+            $process = Mockery::mock(Process::class);
+            $process->shouldReceive('run')->andReturnUsing(function () use ($partial) {file_put_contents($partial, 'completed dump'); return 0;});
+            $process->shouldReceive('isSuccessful')->andReturnTrue();
+            return $process;
+        }
+        protected function createArchive(string $source, string $target, string $entryName): void {
+            file_put_contents($target, 'incomplete ZIP');
+            throw new RuntimeException('Compression failed');
+        }
+    };
+    expect(fn () => $service->create())->toThrow(RuntimeException::class, 'Compression failed');
+    expect(glob($this->backupDirectory.'/*.zip'))->toBeEmpty()
+        ->and(glob($this->backupDirectory.'/*.partial'))->toBeEmpty()
+        ->and(file_get_contents($this->backupDirectory.'/existing.sql'))->toBe('previous backup');
 });
 
 it('cleans up failed or interrupted dumps without publishing them', function ($failure) {

@@ -25,7 +25,7 @@ class DatabaseBackupService
         }
 
         foreach (scandir($privateDirectory) ?: [] as $entry) {
-            if (!str_starts_with($entry, 'backups\\') || !str_ends_with(strtolower($entry), '.sql')) {
+            if (!str_starts_with($entry, 'backups\\') || !preg_match('/\.(sql|zip)$/i', $entry)) {
                 continue;
             }
 
@@ -35,7 +35,7 @@ class DatabaseBackupService
             }
 
             $filename = basename(str_replace('\\', '/', $entry));
-            if (!preg_match('/^[A-Za-z0-9_.-]+\.sql$/', $filename)) {
+            if (!preg_match('/^[A-Za-z0-9_.-]+\.(sql|zip)$/', $filename)) {
                 continue;
             }
 
@@ -121,23 +121,50 @@ class DatabaseBackupService
         $temporary=tempnam($directory,'backup-');
         if($temporary===false)throw new \RuntimeException('Unable to create the temporary ZIP file.');
         @chmod($temporary,0600);
-        $zip=new \ZipArchive;
         try{
-            if($zip->open($temporary,\ZipArchive::OVERWRITE)!==true)throw new \RuntimeException('Unable to open the backup ZIP file.');
-            if(!$zip->addFile($source,basename($source)))throw new \RuntimeException('Unable to add the SQL backup to the ZIP file.');
-            $zip->setCompressionName(basename($source),\ZipArchive::CM_DEFLATE,6);
-            if(!$zip->close())throw new \RuntimeException('Unable to finish compressing the backup. Check available disk space.');
+            $this->createArchive($source, $temporary, basename($source));
             return $temporary;
         }catch(\Throwable $exception){
-            // close may still be needed when adding the source failed.
-            try{$zip->close();}catch(\Throwable){}
             if(is_file($temporary))unlink($temporary);
+            throw $exception;
+        }
+    }
+
+    /** Verify the decompressed SQL against its source before publishing the archive. */
+    protected function createArchive(string $source, string $target, string $entryName): void
+    {
+        if (!class_exists(\ZipArchive::class)) throw new \RuntimeException('Database backups require the PHP ZIP extension.');
+        $zip = new \ZipArchive;
+        try {
+            if ($zip->open($target, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('Unable to create the backup ZIP file.');
+            @chmod($target, 0600);
+            if (!$zip->addFile($source, $entryName) || !$zip->setCompressionName($entryName, \ZipArchive::CM_DEFLATE, 6) || !$zip->close()) {
+                throw new \RuntimeException('Unable to finish compressing the database backup. Check available disk space.');
+            }
+            @chmod($target, 0600);
+            if ($zip->open($target, \ZipArchive::CHECKCONS) !== true || $zip->numFiles !== 1 || $zip->getNameIndex(0) !== $entryName) {
+                throw new \RuntimeException('Backup ZIP verification failed.');
+            }
+            $stream = $zip->getStream($entryName);
+            if ($stream === false) throw new \RuntimeException('Unable to verify the compressed SQL backup.');
+            try {
+                $hash = hash_init('sha256');
+                $size = hash_update_stream($hash, $stream);
+                $sourceHash = hash_file('sha256', $source);
+                if ($size !== filesize($source) || $sourceHash === false || !hash_equals($sourceHash, hash_final($hash))) {
+                    throw new \RuntimeException('Compressed SQL backup does not match the original dump.');
+                }
+            } finally { fclose($stream); }
+            $zip->close();
+        } catch (\Throwable $exception) {
+            try { $zip->close(); } catch (\Throwable) {}
             throw $exception;
         }
     }
 
     public function create(): array
     {
+        if (!class_exists(\ZipArchive::class)) throw new \RuntimeException('Database backups require the PHP ZIP extension.');
         $connection = config('database.default');
         $settings = config("database.connections.{$connection}");
         if (!in_array($settings['driver'] ?? null, ['mysql', 'mariadb'], true)) {
@@ -152,8 +179,10 @@ class DatabaseBackupService
 
         $filename = ($settings['database'] ?? 'school_system').'_'.now('Asia/Phnom_Penh')->format('Ymd_His_u').'_'.bin2hex(random_bytes(4)).'.sql';
         $safeFilename = preg_replace('/[^A-Za-z0-9_.-]/', '_', $filename);
-        $path = $this->directory().DIRECTORY_SEPARATOR.$safeFilename;
-        $temporaryPath = $path.'.partial';
+        $sqlPath = $this->directory().DIRECTORY_SEPARATOR.$safeFilename;
+        $path = substr($sqlPath, 0, -4).'.zip';
+        $temporaryPath = $sqlPath.'.partial';
+        $archivePath = $path.'.partial';
         $binary = config('backups.binary') ?: $this->findBinary();
         $arguments = [
             $binary,
@@ -171,7 +200,8 @@ class DatabaseBackupService
             if (!$process->isSuccessful() || !is_file($temporaryPath) || filesize($temporaryPath) === 0) {
                 throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'The database backup command failed.');
             }
-            if (!rename($temporaryPath, $path)) {
+            $this->createArchive($temporaryPath, $archivePath, $safeFilename);
+            if (!rename($archivePath, $path)) {
                 throw new \RuntimeException('Unable to finalize the database backup file.');
             }
         } catch (\Symfony\Component\Process\Exception\ProcessTimedOutException $exception) {
@@ -179,6 +209,9 @@ class DatabaseBackupService
         } finally {
             if (is_file($temporaryPath)) {
                 unlink($temporaryPath);
+            }
+            if (is_file($archivePath)) {
+                unlink($archivePath);
             }
             $this->clearStorageUsageCache();
         }

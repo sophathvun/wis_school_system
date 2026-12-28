@@ -16,7 +16,7 @@ class DatabaseBackupController
         $this->backups->normalizeMisplacedBackups();
         $disk = Storage::disk('local');
         $files = collect($disk->files('backups'))
-            ->filter(fn ($path) => str_ends_with(strtolower($path), '.sql'))
+            ->filter(fn ($path) => preg_match('/\.(sql|zip)$/', $path))
             ->map(fn ($path) => ['path' => $path, 'filename' => basename($path), 'size' => $disk->size($path), 'modified' => $disk->lastModified($path)])
             ->sortByDesc('modified')->values();
         $storageUsage = $this->backups->storageOverview();
@@ -47,10 +47,26 @@ class DatabaseBackupController
     public function download(Request $request, string $filename)
     {
         $this->authorize($request, 'database-backups.download');
-        abort_unless(basename($filename) === $filename && preg_match('/^[A-Za-z0-9_.-]+\.sql$/', $filename), 404);
+        abort_unless(basename($filename) === $filename && preg_match('/^[A-Za-z0-9_.-]+\.(sql|zip)$/', $filename), 404);
         $path = 'backups/'.$filename;
         abort_unless(Storage::disk('local')->exists($path), 404);
         $request->validate(['format'=>'nullable|in:sql,zip']);
+        if (str_ends_with($filename, '.zip')) {
+            if ($request->input('format') !== 'sql') {
+                return Storage::disk('local')->download($path, $filename, ['Content-Type' => 'application/zip', 'Cache-Control' => 'private, no-store']);
+            }
+            abort_unless(class_exists(\ZipArchive::class), 503, 'SQL downloads require the PHP ZIP extension.');
+            $zip = new \ZipArchive;
+            abort_unless($zip->open(Storage::disk('local')->path($path), \ZipArchive::CHECKCONS) === true, 422, 'Unable to read the backup archive.');
+            $sqlName = pathinfo($filename, PATHINFO_FILENAME).'.sql';
+            if ($zip->numFiles !== 1 || $zip->getNameIndex(0) !== $sqlName || ($stream = $zip->getStream($sqlName)) === false) {
+                $zip->close();
+                abort(422, 'This backup does not contain the expected SQL file.');
+            }
+            return response()->streamDownload(function () use ($zip, $stream) {
+                try { fpassthru($stream); } finally { fclose($stream); $zip->close(); }
+            }, $sqlName, ['Content-Type' => 'application/sql', 'Cache-Control' => 'private, no-store']);
+        }
         if($request->input('format')==='zip'){
             try{
                 $archive=$this->backups->zip(Storage::disk('local')->path($path));
@@ -74,7 +90,7 @@ class DatabaseBackupController
     public function delete(Request $request, string $filename)
     {
         $this->authorize($request, 'database-backups.delete');
-        abort_unless(basename($filename) === $filename && preg_match('/^[A-Za-z0-9_.-]+\.sql$/', $filename), 404);
+        abort_unless(basename($filename) === $filename && preg_match('/^[A-Za-z0-9_.-]+\.(sql|zip)$/', $filename), 404);
         $path = 'backups/'.$filename;
         abort_unless(Storage::disk('local')->exists($path), 404);
         Storage::disk('local')->delete($path);

@@ -93,7 +93,7 @@
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
     <section class="database-backup-section" aria-labelledby="databaseFilesTitle">
-    <div class="database-backup-section-heading"><div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>Download or manage your saved SQL snapshots.</p></div><span class="badge bg-blue-lt">{{ number_format($backups->count()) }} saved</span></div>
+    <div class="database-backup-section-heading"><div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>New backups are stored as compressed ZIP files to save space. SQL downloads remain available.</p></div><span class="badge bg-blue-lt">{{ number_format($backups->count()) }} saved</span></div>
     <div class="card database-backup-table-card database-backup-list-card">
         <div class="table-responsive">
             <table class="table table-vcenter card-table database-backup-table">
@@ -108,11 +108,11 @@
                 <tbody>
                     @forelse($backups as $backup)
                         <tr>
-                            <td><i class="ti ti-file-database me-2"></i>{{ $backup['filename'] }}</td>
+                            <td><i class="ti {{ str_ends_with($backup['filename'], '.zip') ? 'ti-file-zip' : 'ti-file-database' }} me-2" aria-hidden="true"></i>{{ $backup['filename'] }} <span class="badge bg-blue-lt ms-1">{{ str_ends_with($backup['filename'], '.zip') ? 'ZIP' : 'SQL' }}</span></td>
                             <td>{{ \Carbon\Carbon::createFromTimestamp($backup['modified'])->timezone('Asia/Phnom_Penh')->format('Y-m-d H:i:s') }}</td>
                             <td>{{ number_format($backup['size'] / 1048576, 2) }} MB</td>
                             <td class="text-end"><a class="btn btn-sm btn-primary" href="{{ route('database-backups.download', ['filename'=>$backup['filename'],'format'=>'zip']) }}"><i class="ti ti-file-zip me-1" aria-hidden="true"></i>Download ZIP</a> <a class="btn btn-sm btn-outline-primary"
-                                    href="{{ route('database-backups.download', $backup['filename']) }}"><i
+                                    href="{{ route('database-backups.download', ['filename'=>$backup['filename'],'format'=>'sql']) }}"><i
                                         class="ti ti-download"></i> SQL</a>
                                 <form class="d-inline" method="POST"
                                     action="{{ route('database-backups.delete', $backup['filename']) }}"
@@ -131,14 +131,14 @@
     <div class="database-backup-mobile-list">
         @forelse($backups as $backup)
             <article class="card database-backup-mobile-card">
-                <div class="database-backup-mobile-title"><i class="ti ti-file-database"></i><span>{{ $backup['filename'] }}</span></div>
+                <div class="database-backup-mobile-title"><i class="ti {{ str_ends_with($backup['filename'], '.zip') ? 'ti-file-zip' : 'ti-file-database' }}" aria-hidden="true"></i><span>{{ $backup['filename'] }} <span class="badge bg-blue-lt">{{ str_ends_with($backup['filename'], '.zip') ? 'ZIP' : 'SQL' }}</span></span></div>
                 <div class="database-backup-mobile-meta">
                     <div><span>Created</span><strong>{{ \Carbon\Carbon::createFromTimestamp($backup['modified'])->timezone('Asia/Phnom_Penh')->format('Y-m-d H:i:s') }}</strong></div>
                     <div><span>Size</span><strong>{{ number_format($backup['size'] / 1048576, 2) }} MB</strong></div>
                 </div>
                 <div class="database-backup-mobile-actions">
                     <a class="btn btn-primary" href="{{ route('database-backups.download', ['filename'=>$backup['filename'],'format'=>'zip']) }}"><i class="ti ti-file-zip me-1" aria-hidden="true"></i>Download ZIP</a>
-                    <a class="btn btn-outline-primary" href="{{ route('database-backups.download', $backup['filename']) }}"><i class="ti ti-download me-1"></i>SQL</a>
+                    <a class="btn btn-outline-primary" href="{{ route('database-backups.download', ['filename'=>$backup['filename'],'format'=>'sql']) }}"><i class="ti ti-download me-1"></i>SQL</a>
                                     <form method="POST" action="{{ route('database-backups.delete', $backup['filename']) }}" data-database-backup-delete-form>@csrf @method('DELETE')<button class="btn btn-outline-danger" type="submit"><i class="ti ti-trash me-1"></i>Delete</button></form>
                 </div>
             </article>

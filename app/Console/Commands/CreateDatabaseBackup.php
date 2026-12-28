@@ -9,7 +9,7 @@ class CreateDatabaseBackup extends Command
 {
     protected $signature = 'database:backup';
 
-    protected $description = 'Create a private SQL backup of the application database';
+    protected $description = 'Create a private ZIP backup containing the application database SQL dump';
 
     public function handle(DatabaseBackupService $backups): int
     {

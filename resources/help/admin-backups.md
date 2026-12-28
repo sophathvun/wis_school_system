@@ -12,22 +12,22 @@ Server capacity loads immediately. **Application Files** shows the last calculat
 
 ## Create a backup
 
-1. Choose **Backup Now**.
+1. Choose **Create Database Backup**.
 2. Wait for the outcome message.
-3. Review the newly created SQL file in the backup list.
+3. Review the newly created ZIP file in the backup list. It contains one SQL dump.
 4. Check its filename, timestamp, and size.
 
-If backup creation fails, read the displayed error and ask the server administrator to investigate it. Do not assume that clicking Backup Now created a usable file without checking the result.
+If backup creation fails, read the displayed error and ask the server administrator to investigate it. Confirm the success message and completed file before relying on the backup.
 
 Large databases can take several minutes. The dump timeout defaults to 30 minutes and can be configured with `DB_BACKUP_TIMEOUT` (seconds). The server administrator must also allow sufficient time in PHP-FPM and the web server or proxy, or run `php artisan database:backup` from the server terminal to avoid HTTP request limits. Refresh Laravel's configuration cache after changing this setting.
 
-New backups are written to a temporary `.partial` file and only appear as SQL downloads after the dump finishes successfully. Failed attempts remove their temporary file. SQL files left by older failed attempts may be incomplete; have the server administrator verify them before relying on them for recovery.
+New dumps are written to a temporary `.sql.partial` file, compressed, and verified against the original SQL contents. Only a completed, verified ZIP appears in the backup list. The temporary SQL and partial archive are removed afterward, leaving only the ZIP on the server. Failed attempts clean up temporary files and preserve existing backups. The PHP ZIP extension and sufficient working space for the temporary SQL and archive are required. Existing SQL backups are preserved; they are not automatically converted or deleted.
 
 ## Download a copy
 
 Use **Download** for the intended backup. Keep an approved copy on another secure computer or drive, as the page recommends. A server-only copy may be unavailable if the server itself fails.
 
-Choose **Download ZIP** to receive a compressed archive containing the SQL backup, or **SQL** for the original file. ZIP compression happens on the server and may take several minutes for large databases. The original SQL backup stays unchanged; the temporary archive is removed after streaming the download. The server requires the PHP ZIP extension and enough free disk space for the compressed archive. Extract the SQL file from the ZIP before restoring.
+Choose **Download ZIP** to download the stored archive directly, or **SQL** to stream the SQL dump from it without storing another uncompressed copy on the server. For older SQL backups, ZIP download still compresses a temporary archive and removes it after streaming; the existing SQL stays unchanged. Extract the SQL file from a ZIP before restoring. ZIP storage reduces retained backup space; compression and verification happen during backup creation, never while opening the page.
 
 An SQL database backup should not be assumed to include every uploaded student photo, certificate file, or server configuration. Coordinate a complete recovery plan with the server administrator when those files are also required.
 
