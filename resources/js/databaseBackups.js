@@ -1,6 +1,8 @@
 import {setupStorageSync} from './helpers/storageSync';
+import {setupStorageCleanup} from './helpers/storageCleanup';
 
 setupStorageSync();
+setupStorageCleanup();
 
 const usagePanel = document.querySelector('[data-storage-usage]');
 if (usagePanel) {

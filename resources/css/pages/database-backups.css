@@ -14,6 +14,27 @@
 .backup-page-heading h2 { margin: 0 0 .3rem; font-size: clamp(1.3rem, 2vw, 1.8rem); letter-spacing: -.03em; }
 .backup-page-heading p, .database-backup-section-heading p { color: var(--tblr-secondary); margin: 0; font-size: .875rem; }
 .backup-page-heading form { flex: 0 0 auto; }
+.storage-cleanup-card .card-body { padding: 1.25rem 1.5rem; }
+.storage-cleanup-intro { display: flex; gap: 1rem; align-items: center; }
+.storage-cleanup-symbol { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; color: #3c8473; background: #eaf5f0; font-size: 1.5rem; }
+.storage-cleanup-intro > div { flex: 1; }
+.storage-cleanup-intro p, .storage-cleanup-status { font-size: .78rem; line-height: 1.6; }
+.storage-cleanup-status { margin: .8rem 0 0; color: var(--tblr-secondary); }
+.storage-cleanup-intro .btn { flex: 0 0 auto; min-height: 44px; border-radius: 10px; }
+.storage-cleanup-summary { margin: 1rem 0; font-weight: 600; color: var(--tblr-primary); }
+.storage-cleanup-groups { display: grid; gap: .7rem; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.storage-cleanup-group { border: 1px solid var(--tblr-border-color); border-radius: 11px; padding: .85rem 1rem; }
+.storage-cleanup-group label { display: flex; align-items: center; gap: .8rem; cursor: pointer; }
+.storage-cleanup-group label > span { min-width: 0; }
+.storage-cleanup-group strong { font-size: .8rem; overflow-wrap: anywhere; }
+.storage-cleanup-group small { display: block; color: var(--tblr-secondary); margin-top: .2rem; font-size: .73rem; }
+.storage-cleanup-group details { margin: .65rem 0 0 2.2rem; font-size: .73rem; color: var(--tblr-secondary); overflow-wrap: anywhere; }
+.storage-cleanup-group summary { cursor: pointer; color: var(--tblr-primary); }
+.storage-cleanup-group ul { margin: .5rem 0; padding-left: 1rem; }
+.storage-cleanup-footer { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-top: 1rem; }
+.storage-cleanup-footer label { font-size: .78rem; }
+.storage-cleanup-footer .btn { flex: 0 0 auto; }
+@media(max-width: 767px) { .storage-cleanup-intro { flex-wrap: wrap; } .storage-cleanup-intro > div { min-width: 180px; } .storage-cleanup-intro .btn { width: 100%; } .storage-cleanup-card .card-body { padding: 1rem; } .storage-cleanup-footer { flex-direction: column; align-items: stretch; } }
 .backup-page-heading .btn, .storage-sync-actions .btn { min-height: 44px; border-radius: 10px; font-weight: 600; }
 .database-storage-card { overflow: hidden; }
 

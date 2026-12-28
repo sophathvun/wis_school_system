@@ -21,6 +21,22 @@
             <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button type="submit" class="btn btn-primary"><i class="ti ti-database-export me-2" aria-hidden="true"></i>Create Database Backup</button></form>
         @endif
     </header>
+    @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage')))
+        <section class="card storage-cleanup-card" data-storage-cleanup
+                 data-review-url="{{ route('database-backups.storage-cleanup.review') }}"
+                 data-clean-url="{{ route('database-backups.storage-cleanup.clean') }}" aria-labelledby="storageCleanupTitle">
+            <div class="card-body">
+                <div class="storage-cleanup-intro"><span class="storage-cleanup-symbol"><i class="ti ti-sparkles" aria-hidden="true"></i></span><div><h3 class="card-title mb-1" id="storageCleanupTitle">Review Storage Before Sync</h3><p class="text-secondary mb-0">Review old backups, known testing files and temporary reports. Keep the newest 3 backups and all files modified within 48 hours.</p></div><button type="button" class="btn btn-outline-primary" data-cleanup-review><i class="ti ti-list-search me-2" aria-hidden="true"></i>Review &amp; Clean Storage</button></div>
+                <p class="storage-cleanup-status" data-cleanup-status role="status">Optional. Active uploads in public and private storage are protected. Reviewing does not delete files.</p>
+                <div data-cleanup-results hidden>
+                    <div class="storage-cleanup-summary" data-cleanup-summary></div>
+                    <div class="storage-cleanup-groups" data-cleanup-groups></div>
+                    <div class="storage-cleanup-footer"><label><input type="checkbox" class="form-check-input me-2" data-cleanup-confirm>I reviewed the selected folders and have a separate database backup.</label><button type="button" class="btn btn-outline-danger" data-cleanup-delete disabled><i class="ti ti-trash me-2" aria-hidden="true"></i>Clean Selected Files</button></div>
+                    <p class="text-secondary small mb-0 mt-2">Only accessible, reviewed files are included. Locked folders and changed files are skipped; empty folders may remain. This review expires after 15 minutes.</p>
+                </div>
+            </div>
+        </section>
+    @endif
     @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.download')))
         <section class="card storage-sync-card" data-storage-sync data-sync-phase="idle"
                  data-manifest-url="{{ route('database-backups.storage-sync.manifest') }}"

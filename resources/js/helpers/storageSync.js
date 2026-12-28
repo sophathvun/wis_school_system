@@ -200,6 +200,7 @@ export function setupStorageSync() {
     };
     start.addEventListener('click', async () => {
         if (busy) return;
+        if (document.querySelector('[data-storage-cleanup][data-cleanup-deleting="true"]')) {status.textContent = 'Wait for storage cleanup to finish before starting sync.'; return;}
         busy = true;
         start.disabled = choose.disabled = true;
         cancel.hidden = false;

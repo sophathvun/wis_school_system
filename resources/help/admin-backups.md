@@ -37,6 +37,12 @@ Verify the file and confirm that the retention plan allows deletion before using
 
 ## Sync storage to your local computer
 
+Before the first sync, administrators can use **Review & Clean Storage**. Reviewing is read-only and runs only when clicked. It lists the size/count of eligible files in explicitly approved temporary and testing folders, with file previews and folder selection. Files modified in the last 48 hours and the newest three completed SQL/ZIP backups are preserved. Old partial backups may also be proposed. Public uploads and private business documents/imports are outside the cleanup scope; an unfamiliar folder is never selected simply because its name contains "test" or "temp".
+
+Select the folders to clean, check the separate-backup confirmation, and choose **Clean Selected Files**. The confirmation shows the reviewed count and size before permanently deleting those files from the server. Reviews expire after 15 minutes and can be used only once by the same administrator. Changed/new files and backups that now fall within the newest three are skipped. Empty folders are left in place. Refresh afterward to update the backup list. Actions and totals are logged; reviewing and cleanup are restricted to super administrators or settings managers.
+
+This cleanup does not run automatically when opening the page or starting sync. On a previously synced destination, later syncs mirror server deletions for tracked files. Keep your independent database copy outside the sync destination.
+
 Open **Administrator → Database Backups → Storage Sync to Local Computer** in Chrome or Edge over HTTPS (localhost also works).
 
 1. Create `D:\WIS_SIS_Backup\System_files_backup` on the computer that will hold the backup.

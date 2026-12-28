@@ -937,6 +937,8 @@ Route::post('/settings/branding', [BrandingSettingController::class, 'save'])->n
 Route::get('/settings/database-backups', [DatabaseBackupController::class, 'index'])->name('database-backups.index');
 Route::post('/settings/database-backups', [DatabaseBackupController::class, 'create'])->name('database-backups.create');
 Route::post('/settings/database-backups/storage-usage', [DatabaseBackupController::class, 'storageUsage'])->middleware('auth')->name('database-backups.storage-usage');
+Route::post('/settings/database-backups/storage-cleanup/review', [\App\Http\Controllers\StorageCleanupController::class, 'review'])->middleware('auth')->name('database-backups.storage-cleanup.review');
+Route::post('/settings/database-backups/storage-cleanup/clean', [\App\Http\Controllers\StorageCleanupController::class, 'clean'])->middleware('auth')->name('database-backups.storage-cleanup.clean');
 Route::post('/settings/database-backups/storage-sync/manifest', [\App\Http\Controllers\StorageSyncController::class, 'manifest'])->middleware('auth')->name('database-backups.storage-sync.manifest');
 Route::post('/settings/database-backups/storage-sync/chunk', [\App\Http\Controllers\StorageSyncController::class, 'chunk'])->middleware('auth')->name('database-backups.storage-sync.chunk');
 Route::get('/settings/database-backups/{filename}/download', [DatabaseBackupController::class, 'download'])->where('filename', '[A-Za-z0-9_.-]+')->name('database-backups.download');
