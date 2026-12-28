@@ -11,9 +11,9 @@ use RuntimeException;
 
 class StudentDocumentStorage
 {
-    public function store(UploadedFile $file): array
+    public function store(UploadedFile $file, ?string $disk = null): array
     {
-        $disk = config('student_documents.upload_disk', 'public');
+        $disk ??= config('student_documents.upload_disk', 'public');
         abort_unless(in_array($disk, ['public', 'idrive_documents'], true), 503, 'Document storage is not configured.');
         if ($disk === 'public') {
             $path = $file->store('student-documents', 'public');

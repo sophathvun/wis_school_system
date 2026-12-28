@@ -30,6 +30,7 @@ beforeEach(function () {
     });
     $this->migration = require base_path('database/migrations/2026_12_28_000001_add_storage_tracking_to_student_documents.php');
     $this->migration->up();
+    (require base_path('database/migrations/2026_12_28_000002_track_student_document_migration_sources.php'))->up();
     DB::table('tb_student')->insert(['id' => 1]);
     DB::table('tb_student_document_type')->insert(['id' => 1, 'name_en' => 'Other']);
     $user = Mockery::mock(User::class)->makePartial();
@@ -191,4 +192,61 @@ it('keeps deletion pending through an outage and retries only already deleted do
     expect((bool) $deleted->fresh()->storage_cleanup_pending)->toBeFalse();
     $remote->assertMissing($document->file_path); $local->assertMissing($document->local_mirror_path);
     $remote->assertExists($active->file_path); $local->assertExists($active->local_mirror_path);
+});
+
+it('previews and migrates only selected existing documents while retaining originals and skipping completed IDs', function () {
+    ($this->uploadDocument)()->assertOk();
+    ($this->uploadDocument)()->assertOk();
+    $first = StudentDocument::firstOrFail();
+    $second = StudentDocument::latest('id')->firstOrFail();
+    $oldPath = $first->file_path;
+    $original = Storage::disk('public')->get($oldPath);
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$first->id]])->assertSuccessful();
+    expect($first->fresh()->storage_disk)->toBe('public');
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$first->id], '--copy' => true])->assertSuccessful();
+    $migrated = $first->fresh();
+    expect($migrated->storage_disk)->toBe('idrive_documents')->and($migrated->legacy_public_path)->toBe($oldPath)
+        ->and($migrated->cloud_migrated_at)->not->toBeNull()->and($second->fresh()->storage_disk)->toBe('public')
+        ->and(Storage::disk('public')->get($oldPath))->toBe($original)
+        ->and(Storage::disk('idrive_documents')->get($migrated->file_path))->toBe($original);
+    expect($this->get('/student-documents/'.$first->id.'/view')->assertOk()->streamedContent())->toBe($original);
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$first->id], '--copy' => true])->assertSuccessful();
+    expect(Storage::disk('idrive_documents')->allFiles())->toHaveCount(1);
+    $this->deleteJson('/student-documents/'.$first->id)->assertOk();
+    Storage::disk('public')->assertExists($oldPath);
+});
+
+it('rejects migration without explicit IDs and preflights missing or invalid sources before writing', function () {
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $this->artisan('student-documents:migrate-idrive', ['--copy' => true])->assertFailed();
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$document->id, 99999], '--copy' => true])->assertFailed();
+    Storage::disk('public')->delete($document->file_path);
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$document->id], '--copy' => true])->assertFailed();
+    expect($document->fresh()->storage_disk)->toBe('public');
+    $document->file_path = '../secret'; $document->save();
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$document->id], '--copy' => true])->assertFailed();
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+});
+
+it('leaves legacy records and originals intact if cloud migration cannot complete', function () {
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    config(['filesystems.disks.idrive_documents.key' => null]);
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$document->id], '--copy' => true])->assertFailed();
+    expect($document->fresh()->storage_disk)->toBe('public');
+    Storage::disk('public')->assertExists($document->file_path);
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+});
+
+it('rejects source changes after review without touching cloud or database', function () {
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $migration = app(\App\Services\StudentDocumentMigration::class);
+    $review = $migration->review($document);
+    Storage::disk('public')->put($document->file_path, 'changed');
+    expect(fn () => $migration->migrate($document, $review))->toThrow(RuntimeException::class, 'changed');
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    expect($document->fresh()->storage_disk)->toBe('public');
 });
