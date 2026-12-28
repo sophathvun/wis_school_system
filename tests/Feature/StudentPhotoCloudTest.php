@@ -1,0 +1,125 @@
+<?php
+
+use App\Models\Student;
+use App\Services\StudentPhotoCloud;
+use App\Services\StorageSyncService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+beforeEach(function () {
+    config(['student_photos.cloud_copy' => false, 'backups.idrive_student_photos_sync' => false,
+        'backups.idrive_student_documents_sync' => false,
+        'filesystems.disks.idrive_documents.key' => 'test-key', 'filesystems.disks.idrive_documents.secret' => 'test-secret']);
+    Schema::create('tb_student', function (Blueprint $table) {
+        $table->id(); $table->string('student_id'); $table->string('photo_path')->nullable(); $table->timestamps();
+    });
+    (require base_path('database/migrations/2026_12_28_000003_create_student_photo_cloud_copies.php'))->up();
+    Storage::fake('public'); Storage::fake('idrive_documents');
+    $this->samplePhoto = UploadedFile::fake()->image('portrait.png', 20, 30);
+    $this->bytes = file_get_contents($this->samplePhoto->getRealPath());
+    Storage::disk('public')->put('student_photos/sample.png', $this->bytes);
+    $this->student = Student::create(['student_id' => 'TEST-123', 'photo_path' => 'student_photos/sample.png']);
+    $this->cloud = app(StudentPhotoCloud::class);
+});
+
+it('previews without remote writes and copies privately without changing student or public paths', function () {
+    $this->artisan('student-photos:copy-idrive')->assertSuccessful();
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    $this->artisan('student-photos:copy-idrive', ['--copy' => true])->assertFailed();
+    $this->artisan('student-photos:copy-idrive', ['--record-id' => [$this->student->id], '--copy' => true])->assertSuccessful();
+    $row = DB::table('student_photo_cloud_copies')->first();
+    expect($row->object_key)->toStartWith('student-photos/')->and($row->mime_type)->toBe('image/png')
+        ->and($row->sha256)->toBe(hash('sha256', $this->bytes))
+        ->and(Storage::disk('idrive_documents')->get($row->object_key))->toBe($this->bytes)
+        ->and($this->student->fresh()->photo_path)->toBe('student_photos/sample.png')
+        ->and(Storage::disk('public')->get('student_photos/sample.png'))->toBe($this->bytes);
+    $this->artisan('student-photos:copy-idrive', ['--record-id' => [$this->student->id], '--copy' => true])->assertSuccessful();
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(1)->and(Storage::disk('idrive_documents')->allFiles())->toHaveCount(1);
+});
+
+it('copies committed photo changes automatically and preserves working local updates through cloud failure', function () {
+    config(['student_photos.cloud_copy' => true]);
+    Storage::disk('public')->put('student_photos/new.png', $this->bytes);
+    DB::transaction(function () {
+        $this->student->update(['photo_path' => 'student_photos/new.png']);
+        expect(DB::table('student_photo_cloud_copies')->count())->toBe(0);
+    });
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(1);
+    $this->student->update(['student_id' => 'NEW-ID']);
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(1);
+    config(['filesystems.disks.idrive_documents.key' => null]);
+    Storage::disk('public')->put('student_photos/offline.png', $this->bytes);
+    $this->student->update(['photo_path' => 'student_photos/offline.png']);
+    expect($this->student->fresh()->photo_path)->toBe('student_photos/offline.png')
+        ->and(DB::table('student_photo_cloud_copies')->count())->toBe(1);
+    Storage::disk('public')->assertExists('student_photos/offline.png');
+});
+
+it('does not copy photo updates rolled back by the enrollment transaction', function () {
+    config(['student_photos.cloud_copy' => true]);
+    Storage::disk('public')->put('student_photos/rollback.png', $this->bytes);
+    try {
+        DB::transaction(function () {
+            $this->student->update(['photo_path' => 'student_photos/rollback.png']);
+            throw new RuntimeException('rollback');
+        });
+    } catch (RuntimeException) {}
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(0)
+        ->and($this->student->fresh()->photo_path)->toBe('student_photos/sample.png');
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+});
+
+it('rejects invalid sources changed files and corrupt cloud copies without changing originals', function () {
+    $review = $this->cloud->review($this->student);
+    Storage::disk('public')->put($this->student->photo_path, 'invalid image');
+    expect(fn () => $this->cloud->copy($this->student, $review))->toThrow(RuntimeException::class, 'changed');
+    expect(fn () => $this->cloud->review($this->student))->toThrow(RuntimeException::class, 'format');
+    $this->student->photo_path = '../secret';
+    expect(fn () => $this->cloud->review($this->student))->toThrow(RuntimeException::class);
+    $this->student->photo_path = 'student_photos/sample.png';
+    Storage::disk('public')->put($this->student->photo_path, $this->bytes);
+    $copy = $this->cloud->copy($this->student, $review);
+    Storage::disk('idrive_documents')->put($copy['object_key'], 'corrupt');
+    expect(fn () => $this->cloud->copy($this->student, $review))->toThrow(RuntimeException::class, 'verification');
+    expect(Storage::disk('public')->get($this->student->photo_path))->toBe($this->bytes);
+});
+
+it('backs up verified photo versions directly from IDrive independently of Student Documents', function () {
+    $copy = $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    config(['backups.idrive_student_photos_sync' => true]);
+    $root = storage_path('framework/testing/photo-cloud-'.Str::uuid());
+    File::ensureDirectoryExists($root);
+    $sync = new class($root) extends StorageSyncService {
+        public function __construct(private string $directory) {}
+        public function root(): string { return $this->directory; }
+    };
+    try {
+        $manifest = $sync->manifest();
+        $path = 'idrive-photos/'.$copy['object_key'];
+        expect($manifest['scopes'])->toHaveKey('idrive_student_photos')->not->toHaveKey('idrive_student_documents')
+            ->and($manifest['files'])->toHaveKey($path)->and($sync->chunk($path, 0, $manifest['files'][$path]))->toBe($this->bytes);
+        // A replaced portrait does not silently discard the archived historical version.
+        DB::table('tb_student')->where('id', $this->student->id)->update(['photo_path' => null]);
+        expect($sync->manifest()['files'])->toHaveKey($path);
+        Storage::disk('idrive_documents')->delete($copy['object_key']);
+        expect(fn () => $sync->manifest())->toThrow(\League\Flysystem\UnableToReadFile::class);
+    } finally { File::deleteDirectory($root); }
+});
+
+it('writes private options without exposing provider errors through the command', function () {
+    $remote = Mockery::mock(\Illuminate\Filesystem\FilesystemAdapter::class);
+    $remote->shouldReceive('exists')->once()->andReturn(false);
+    $remote->shouldReceive('put')->once()->withArgs(fn ($key, $bytes, $options) => $options['visibility'] === 'private'
+        && $options['ContentType'] === 'image/png' && $bytes === $this->bytes)->andThrow(new RuntimeException('secret-provider-url'));
+    $public = Storage::disk('public');
+    Storage::shouldReceive('disk')->with('public')->andReturn($public);
+    Storage::shouldReceive('disk')->with('idrive_documents')->andReturn($remote);
+    $this->artisan('student-photos:copy-idrive', ['--record-id' => [$this->student->id], '--copy' => true])
+        ->doesntExpectOutputToContain('secret-provider-url')->assertFailed();
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(0);
+});

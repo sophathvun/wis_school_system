@@ -18,11 +18,12 @@ class IdriveDocumentBackup
 
     public function scopes(): array
     {
-        if (!$this->enabled()) return [];
+        $photos = app(StudentPhotoCloud::class)->scope();
+        if (!$this->enabled()) return $photos;
         foreach (['key', 'secret', 'region', 'bucket', 'endpoint'] as $setting) {
             if (blank(config('filesystems.disks.idrive_documents.'.$setting))) throw new RuntimeException('Cloud backup is not configured.');
         }
-        return ['idrive_student_documents' => hash('sha256', json_encode([
+        return $photos + ['idrive_student_documents' => hash('sha256', json_encode([
             config('filesystems.disks.idrive_documents.endpoint'), config('filesystems.disks.idrive_documents.region'),
             config('filesystems.disks.idrive_documents.bucket'), 'student-documents/v1',
         ], JSON_THROW_ON_ERROR))];

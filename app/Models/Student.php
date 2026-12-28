@@ -37,6 +37,23 @@ class Student extends Model
 
     protected static function booted(): void
     {
+        static::saved(function (Student $student): void {
+            if (!config('student_photos.cloud_copy') || !$student->photo_path || !$student->isDirty('photo_path')) return;
+            $id = $student->id;
+            $path = $student->photo_path;
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($id, $path) {
+                try {
+                    $current = Student::find($id);
+                    if (!$current || $current->photo_path !== $path) return;
+                    $cloud = app(\App\Services\StudentPhotoCloud::class);
+                    $cloud->copy($current, $cloud->review($current));
+                } catch (\Throwable) {
+                    // A cloud outage must not roll back a committed local enrollment
+                    // or cause its existing photo cleanup to remove the current file.
+                    \Illuminate\Support\Facades\Log::warning('Student photo cloud copy needs retry.', ['student_record_id' => $id]);
+                }
+            });
+        });
         static::creating(function (Student $student): void {
             if (! Schema::hasColumn($student->getTable(), 'id_card_qr_code')) {
                 return;

@@ -40,7 +40,7 @@ class StorageSyncController
         $file = $snapshot['manifest']['files'][$input['path']] ?? null;
         abort_unless($file, 404);
         try {
-            if (isset($file['cloud_document_id'])) {
+            if (isset($file['cloud_document_id']) || isset($file['cloud_photo_id'])) {
                 $scope = $snapshot['manifest']['scopes'];
                 abort_unless((array) $scope === app(IdriveDocumentBackup::class)->scopes(), 409, 'Cloud backup configuration changed. Restart sync.');
             }
