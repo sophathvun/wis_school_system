@@ -1,3 +1,4 @@
+import {formatCambodiaPhoneDisplay,normalizeCambodiaPhoneValue} from './helpers/cambodiaPhone.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { renderPagination, renderPageInfo } from "./helpers/pagination.js";
 import { showSuccess, showConfirm, showError } from "./helpers/sweet-alert2.js";
@@ -41,21 +42,7 @@ const parentFields = [
     "workplace",
 ];
 let familyPhoneInputs = [];
-const formatCambodiaPhoneDisplay = (value = "") => {
-    let digits = String(value).replace(/\D/g, "");
-    if (digits.startsWith("855")) digits = digits.slice(3);
-    if (digits.startsWith("0")) digits = digits.slice(1);
-    digits = digits.slice(0, 9);
-    if (digits.length <= 2) return digits;
-    if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
-    return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
-};
-const normalizeCambodiaPhoneValue = (value = "") => {
-    let digits = String(value).replace(/\D/g, "");
-    if (digits.startsWith("855")) digits = digits.slice(3);
-    if (digits.startsWith("0")) digits = digits.slice(1);
-    return digits ? `+855${digits}` : "";
-};
+
 const syncFamilyPhoneInput = ({ visible, hidden, intl }) => {
     if (!visible || !hidden) return;
     hidden.value =
