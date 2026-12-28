@@ -703,6 +703,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     });
     Route::middleware(\App\Http\Middleware\EnsureWmiPermission::class)->group(function () {
     Route::get('/wmi-management', [\App\Http\Controllers\WmiManagementController::class,'index'])->name('wmi-management.index');
+    Route::post('/wmi-management/exam-committees',[\App\Http\Controllers\WmiExamCommitteeController::class,'save'])->name('wmi-management.committees.save');
+    Route::post('/wmi-management/exam-committees/{committee}/{action}',[\App\Http\Controllers\WmiExamCommitteeController::class,'transition'])->whereNumber('committee')->whereIn('action',['approve','issue','draft','revise'])->name('wmi-management.committees.transition');
+    Route::get('/wmi-management/exam-committees/{committee}/{format}',[\App\Http\Controllers\WmiExamCommitteeController::class,'report'])->whereNumber('committee')->whereIn('format',['print','pdf'])->name('wmi-management.committees.report');
     Route::put('/wmi-management/online-registration/{year}',[\App\Http\Controllers\WmiOnlineController::class,'settings'])->name('wmi-management.online.settings');
     Route::get('/wmi-management/online-registration/{setting}/qr.svg',[\App\Http\Controllers\WmiOnlineController::class,'qr'])->name('wmi-management.online.qr');
     Route::get('/wmi-management/online-application-reports/{format}',[\App\Http\Controllers\WmiOnlineController::class,'export'])->whereIn('format',['print','excel','pdf'])->name('wmi-management.online.export');

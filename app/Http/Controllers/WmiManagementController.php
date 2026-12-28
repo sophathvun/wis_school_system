@@ -11,6 +11,7 @@ class WmiManagementController
             'pre-registration'=>['Pre Registration','ti-user-plus','Prepare student registrations for the preliminary round.'],
             'online-applications'=>['Online Applications','ti-world','Review online registrations, verify payment and confirm candidates.'],
             'candidates'=>['List of Candidates','ti-users','Review the candidates registered for the preliminary round.'],
+            'exam-committees'=>['Exam Committees','ti-users-group','Prepare and issue an exam committee declaration for each exam center.'],
             'scoring'=>['Scoring','ti-pencil-check','Manage preliminary examination scores.'],
             'answer-sheets'=>['Answer Sheets','ti-file-check','Configure, print and review grade-specific Set A and Set B answer sheets.'],
             'result'=>['Result','ti-chart-bar','Review preliminary round results.'],
@@ -53,6 +54,7 @@ class WmiManagementController
         if($section==='preliminary-round'&&$tab==='result')$scoringData=app(WmiResultController::class)->pageData($request);
         if($section==='preliminary-round'&&$tab==='certificates')$scoringData=app(WmiCertificateController::class)->pageData($request);
         if($section==='preliminary-round'&&$tab==='answer-sheets')$scoringData=app(WmiAnswerSheetController::class)->pageData($request);
+        if($section==='preliminary-round'&&$tab==='exam-committees')$scoringData=app(WmiExamCommitteeController::class)->pageData($request);
         $awards=null;
         if($section==='settings'&&$tab==='assign-award'){
             $request->validate(['per_page'=>'nullable|in:all,15,50,75,100']);

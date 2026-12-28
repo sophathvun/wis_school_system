@@ -18,6 +18,7 @@ class WmiPermissions
             'preliminary-round.online-applications'=>['print'=>'Print Online Application List','excel'=>'Export Online Application List to Excel','pdf'=>'Download Online Application List as PDF','payment'=>'Review / Verify Online Payments (Accountant)','confirm'=>'Review / Confirm Online Students (IR)'],
             'settings.online-registration'=>['update'=>'Publish Online Registration and QR Code'],
             'preliminary-round.candidates'=>['print'=>'Print Candidate Reports','excel'=>'Export Candidate Reports to Excel','pdf'=>'Download Candidate Reports as PDF'],
+            'preliminary-round.exam-committees'=>['manage'=>'Prepare / Revise Exam Committees','approve'=>'Approve Exam Committee Declarations','issue'=>'Issue Exam Committee Declarations','print'=>'Print Exam Committee Declarations','pdf'=>'Download Exam Committee Declarations as PDF'],
             'preliminary-round.scoring'=>['update'=>'Enter / Update Scores','top-scorers'=>'Select Top Scorers'],
             'preliminary-round.answer-sheets'=>['setup'=>'Configure Grade / Set Papers','key'=>'Manage Answer Keys','approve'=>'Approve Answer Keys','print'=>'Issue / Print Answer Sheets','scan'=>'Upload Answer Scans','verify'=>'Review / Accept Answer Scans','replace'=>'Replace Existing Scores from Scans'],
             'preliminary-round.result'=>['print'=>'Print Results','excel'=>'Export Results to Excel','pdf'=>'Download Results as PDF'],
