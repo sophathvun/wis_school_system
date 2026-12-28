@@ -2,6 +2,7 @@ import {CONFLICTS, planStoragePaths} from './storageSyncPaths.js';
 
 const STATE = '.wis-storage-sync.json';
 const check = (signal) => signal?.throwIfAborted();
+const rejectedName = error => error?.name === 'TypeError' && /name is not allowed/i.test(error.message);
 const digest = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
 
 function parts(path) {
@@ -56,7 +57,7 @@ async function matches(root, path, expected, chunkBytes, signal) {
             if (await digest(await file.slice(i * chunkBytes, (i + 1) * chunkBytes).arrayBuffer()) !== expected.chunks[i]) return false;
         }
         return true;
-    } catch (error) { if (['NotFoundError', 'TypeMismatchError'].includes(error.name)) return false; throw error; }
+    } catch (error) { if (['NotFoundError', 'TypeMismatchError'].includes(error.name) || rejectedName(error)) return false; throw error; }
 }
 
 // Remote requests are read-only. Deletions are limited to previously synced local files.
@@ -89,37 +90,42 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     for (let n = 0; n < entries.length; n++) {
         check(signal);
         const [path, expected] = entries[n];
-        progress(`Checking ${n + 1} / ${entries.length}: ${path}`, Math.round(n / Math.max(1, entries.length) * 90));
-        if (await matches(root, paths.local(path), expected, manifest.chunk_bytes, signal)) result.skipped++;
-        else {
-            let handle;
-            try {
-                const {directory, name} = await parent(root, paths.local(path), true);
-                handle = await directory.getFileHandle(name, {create: true});
-            } catch (error) {
-                if (error.name !== 'TypeMismatchError') throw error;
-                // An empty directory from an earlier sync or a local file may
-                // occupy the source name. Preserve it and allocate a distinct file.
-                const local = await paths.alias(path);
-                await save(root, state);
-                if (await matches(root, local, expected, manifest.chunk_bytes, signal)) {result.skipped++; continue;}
-                const {directory, name} = await parent(root, local, true);
-                handle = await directory.getFileHandle(name, {create: true});
-            }
-            const stream = await handle.createWritable();
-            try {
-                for (let i = 0; i < expected.chunks.length; i++) {
-                    check(signal);
-                    progress(`Downloading ${n + 1} / ${entries.length}: ${path} (${i + 1}/${expected.chunks.length})`, Math.round(n / Math.max(1, entries.length) * 90));
-                    const bytes = await getChunk(manifest.token, path, i, signal);
-                    if (bytes.byteLength !== Math.min(manifest.chunk_bytes, expected.size - i * manifest.chunk_bytes) || await digest(bytes) !== expected.chunks[i]) throw new Error('Download verification failed. Please retry.');
-                    await stream.write(bytes);
-                    result.bytes += bytes.byteLength;
+        try {
+            progress(`Checking ${n + 1} / ${entries.length}: ${path}`, Math.round(n / Math.max(1, entries.length) * 90));
+            if (await matches(root, paths.local(path), expected, manifest.chunk_bytes, signal)) result.skipped++;
+            else {
+                let handle;
+                try {
+                    const {directory, name} = await parent(root, paths.local(path), true);
+                    handle = await directory.getFileHandle(name, {create: true});
+                } catch (error) {
+                    if (error.name !== 'TypeMismatchError' && !rejectedName(error)) throw error;
+                    // An empty directory from an earlier sync or a local file may
+                    // occupy the source name. Preserve it and allocate a distinct file.
+                    const local = await paths.alias(path, {opaque: rejectedName(error)});
+                    await save(root, state);
+                    if (await matches(root, local, expected, manifest.chunk_bytes, signal)) {result.skipped++; continue;}
+                    const {directory, name} = await parent(root, local, true);
+                    handle = await directory.getFileHandle(name, {create: true});
                 }
-                check(signal);
-                await stream.close();
-            } catch (error) { await stream.abort().catch(() => {}); throw error; }
-            result.downloaded++;
+                const stream = await handle.createWritable();
+                try {
+                    for (let i = 0; i < expected.chunks.length; i++) {
+                        check(signal);
+                        progress(`Downloading ${n + 1} / ${entries.length}: ${path} (${i + 1}/${expected.chunks.length})`, Math.round(n / Math.max(1, entries.length) * 90));
+                        const bytes = await getChunk(manifest.token, path, i, signal);
+                        if (bytes.byteLength !== Math.min(manifest.chunk_bytes, expected.size - i * manifest.chunk_bytes) || await digest(bytes) !== expected.chunks[i]) throw new Error('Download verification failed. Please retry.');
+                        await stream.write(bytes);
+                        result.bytes += bytes.byteLength;
+                    }
+                    check(signal);
+                    await stream.close();
+                } catch (error) { await stream.abort().catch(() => {}); throw error; }
+                result.downloaded++;
+            }
+        } catch (error) {
+            if (error.name === 'AbortError') throw error;
+            throw new Error(`Could not sync ${path} (local: ${paths.local(path)}). ${error.message}`, {cause: error});
         }
     }
     progress('Verifying server listing before local deletions…', 92);

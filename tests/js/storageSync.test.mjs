@@ -15,15 +15,17 @@ class WindowsMap extends Map {
 }
 
 class Directory {
-    constructor(windows = false) {this.windows = windows; this.entries = windows ? new WindowsMap() : new Map();}
+    constructor(windows = false, rejects = () => false) {this.windows = windows; this.rejects = rejects; this.entries = windows ? new WindowsMap() : new Map();}
     async getDirectoryHandle(name, {create = false} = {}) {
-        if (!this.entries.has(name) && create) this.entries.set(name, new Directory(this.windows));
+        if (this.rejects(name)) throw new TypeError("Failed to execute 'getDirectoryHandle' on 'FileSystemDirectoryHandle': Name is not allowed.");
+        if (!this.entries.has(name) && create) this.entries.set(name, new Directory(this.windows, this.rejects));
         const entry = this.entries.get(name);
         if (!entry) throw missing();
         if (!(entry instanceof Directory)) throw new DOMException('Not a directory', 'TypeMismatchError');
         return entry;
     }
     async getFileHandle(name, {create = false} = {}) {
+        if (this.rejects(name)) throw new TypeError("Failed to execute 'getFileHandle' on 'FileSystemDirectoryHandle': Name is not allowed.");
         if (!this.entries.has(name) && create) this.entries.set(name, new Blob());
         if (!this.entries.has(name)) throw missing();
         if (this.entries.get(name) instanceof Directory) throw new DOMException('Not a file', 'TypeMismatchError');
@@ -270,4 +272,64 @@ test('cloud failures and configuration changes during the final scan preserve ow
     scans = 0;
     await assert.rejects(syncStorage({root, ...remote, manifest: async () => ++scans === 1 ? manifest() : remote.manifest()}), /disabled or its bucket changed/);
     assert.equal(await text(root, 'idrive-documents/a.pdf'), 'keep');
+});
+
+test('browser-rejected filenames resume from a checkpoint using inert mapped backup copies', async () => {
+    const root = new Directory(true, name => /\.(ini|dll|lnk)$/i.test(name));
+    const remote = server({'a.txt': 'already copied', 'private/desktop.ini': 'config bytes', 'public/component.dll': 'library bytes'});
+    const files = Object.fromEntries(Object.keys(remote.source).map(path => [path, true]));
+    const paths = Object.fromEntries(Object.keys(files).map(path => [path, path]));
+    root.entries.set(stateName, new Blob([JSON.stringify({version: 2, source: 'server-one', files, paths})]));
+    root.entries.set('a.txt', new Blob(['already copied']));
+    const first = await syncStorage({root, ...remote});
+    assert.equal(first.skipped, 1);
+    assert.equal(first.downloaded, 2);
+    assert.equal(first.mapped, 2);
+    const state = JSON.parse(await text(root, stateName));
+    for (const path of ['private/desktop.ini', 'public/component.dll']) {
+        assert.match(state.paths[path], /^\.wis-sync-conflicts\/[a-f0-9]{64}\.wis-backup$/);
+        assert.equal(await text(root, state.paths[path]), remote.source[path]);
+    }
+    const second = await syncStorage({root, ...remote});
+    assert.equal(second.skipped, 3);
+    assert.equal(remote.downloads, 2);
+    remote.source['private/desktop.ini'] = 'updated config';
+    await syncStorage({root, ...remote});
+    assert.equal(await text(root, state.paths['private/desktop.ini']), 'updated config');
+    const mappedDirectory = await root.getDirectoryHandle('.wis-sync-conflicts');
+    await mappedDirectory.removeEntry(state.paths['private/desktop.ini'].split('/').pop());
+    await syncStorage({root, ...remote});
+    assert.equal(await text(root, state.paths['private/desktop.ini']), 'updated config');
+    delete remote.source['public/component.dll'];
+    const removed = await syncStorage({root, ...remote});
+    assert.equal(removed.deleted, 1);
+    await assert.rejects(text(root, state.paths['public/component.dll']), {name: 'NotFoundError'});
+    assert.equal(await text(root, 'a.txt'), 'already copied');
+});
+
+test('rejected folder components and prior extension-preserving aliases also use inert copies', async () => {
+    const root = new Directory(true, name => name === 'blocked-folder' || /\.ini$/i.test(name));
+    const remote = server({'blocked-folder/a.pdf': 'pdf bytes', 'private/desktop.ini': 'ini bytes'});
+    const oldAlias = `.wis-sync-conflicts/${hash('private/desktop.ini')}.ini`;
+    root.entries.set(stateName, new Blob([JSON.stringify({version: 2, source: 'server-one', files: {'private/desktop.ini': true}, paths: {'private/desktop.ini': oldAlias}})]));
+    await syncStorage({root, ...remote});
+    const state = JSON.parse(await text(root, stateName));
+    for (const path of Object.keys(remote.source)) {
+        assert.ok(state.paths[path].endsWith('.wis-backup'));
+        assert.equal(await text(root, state.paths[path]), remote.source[path]);
+    }
+});
+
+test('permission failures retain their error and identify the affected source without deleting files', async () => {
+    const root = new Directory(), remote = server({'owned.txt': 'keep', 'private/a.pdf': 'file'});
+    await syncStorage({root, ...remote});
+    delete remote.source['owned.txt'];
+    remote.source['private/a.pdf'] = 'updated';
+    const original = root.getDirectoryHandle.bind(root);
+    root.getDirectoryHandle = async name => {
+        if (name === 'private') throw new DOMException('Permission denied', 'NotAllowedError');
+        return original(name);
+    };
+    await assert.rejects(syncStorage({root, ...remote}), /Could not sync private\/a.pdf .*Permission denied/);
+    assert.equal(await text(root, 'owned.txt'), 'keep');
 });

@@ -33,8 +33,10 @@ export async function planStoragePaths(state, sources, validate, hash) {
     for (const source of Object.keys(state.files)) {
         if (!current.has(source) && !previous.has(source.toLowerCase())) previous.set(source.toLowerCase(), source);
     }
-    const alias = async (source) => {
-        const extension = source.split('/').pop().match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] || '';
+    const alias = async (source, {opaque = false} = {}) => {
+        // Browser-blocked filenames are stored as inert backup data; the original
+        // path is retained in the mapping for an explicit restore operation.
+        const extension = opaque ? '.wis-backup' : source.split('/').pop().match(/\.[a-zA-Z0-9]{1,12}$/)?.[0] || '';
         const path = `${CONFLICTS}/${await hash(new TextEncoder().encode(source))}${extension}`;
         if (!claim(path, source)) throw new Error('Unable to allocate a unique Windows backup path. No files were deleted.');
         putPath(destinations, source, path);

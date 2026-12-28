@@ -73,6 +73,20 @@ cloud reads and time proportional to cloud document size even if local files are
 The Database Backups page itself does not trigger these scans. On the free trial,
 start with a small number of documents and review storage/transfer usage in IDrive.
 
+## Browser-rejected filenames
+
+If Chrome or Edge rejects a filename with `Name is not allowed`, sync stores those
+bytes as `.wis-sync-conflicts/{source-path-hash}.wis-backup`. This inert filename is
+only a backup representation: the original server name and destination remain recorded
+in `.wis-storage-sync.json`. Keep that mapping file. Restoring such files requires an
+explicit rename to the recorded original path in an appropriate restore location.
+Normal files keep their current names. Sync does not rename or delete the server files.
+
+After deploying the updated frontend, refresh with Ctrl+F5 and retry in the same folder.
+Previously copied files are checked and skipped when unchanged. Do not clear the folder
+or remove `.wis-storage-sync.json`. Other failures now identify the source and mapped
+local path, so a remaining filename or permission problem can be diagnosed precisely.
+
 ## Configuration and rollback protection
 
 The local state records a hash of the cloud bucket/endpoint/region identity. Once cloud
