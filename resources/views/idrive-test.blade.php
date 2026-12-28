@@ -36,7 +36,7 @@
         @empty <p class="text-secondary small mb-0">No tracked test files. No school files have been migrated.</p>
         @endforelse
         </div>
-        <p class="text-secondary small mt-3 mb-0">Test files use <code>wis-sis-connection-tests/</code> in the bucket. Tracking is kept for 30 days; if the server cache is cleared, remove leftover test files from that folder in the IDrive console. The local-folder sync currently covers DigitalOcean storage only.</p>
+        <p class="text-secondary small mt-3 mb-0">Test files use <code>wis-sis-connection-tests/</code> in the bucket. Tracking is kept for 30 days; if the server cache is cleared, remove leftover test files from that folder in the IDrive console. Local-folder backup can include active IDrive Student Documents when enabled; these connection-test files are excluded.</p>
     </div></section>
 </div>
 @endsection

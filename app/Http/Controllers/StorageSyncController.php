@@ -6,6 +6,8 @@ use App\Services\StorageSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use App\Services\IdriveDocumentBackup;
 
 class StorageSyncController
 {
@@ -22,8 +24,8 @@ class StorageSyncController
             $payload['files'] = (object) $manifest['files'];
             return response()->json($payload)->header('Cache-Control', 'private, no-store');
         } catch (\Throwable $exception) {
-            report($exception);
-            return response()->json(['message' => 'Storage scan failed. No local files were deleted. '.$exception->getMessage()], 503);
+            Log::warning('Storage backup scan failed.', ['exception_type' => get_class($exception)]);
+            return response()->json(['message' => 'Storage scan failed. Check server file permissions and IDrive access. No local files were deleted.'], 503);
         }
     }
 
@@ -36,8 +38,19 @@ class StorageSyncController
             && $snapshot['manifest']['source'] === $this->sync->source(), 409, 'Sync session expired. Start sync again.');
         $file = $snapshot['manifest']['files'][$input['path']] ?? null;
         abort_unless($file, 404);
-        return response($this->sync->chunk($input['path'], (int) $input['index'], $file), 200,
-            ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        try {
+            if (isset($file['cloud_document_id'])) {
+                $scope = $snapshot['manifest']['scopes'];
+                abort_unless((array) $scope === app(IdriveDocumentBackup::class)->scopes(), 409, 'Cloud backup configuration changed. Restart sync.');
+            }
+            return response($this->sync->chunk($input['path'], (int) $input['index'], $file), 200,
+                ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            Log::warning('Storage backup download failed.', ['exception_type' => get_class($exception)]);
+            return response()->json(['message' => 'A backup file could not be read. No local files were deleted. Please retry.'], 503);
+        }
     }
 
     private function authorize(Request $request): void

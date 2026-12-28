@@ -5,7 +5,7 @@ export const putPath = (object, key, value) => Object.defineProperty(object, key
 // The local state records source -> destination, so Linux case-sensitive names
 // never overwrite one another on Windows and remain recoverable by their original paths.
 export async function planStoragePaths(state, sources, validate, hash) {
-    const destinations = state.version === 2 ? state.paths : {};
+    const destinations = state.version >= 2 ? state.paths : {};
     const claims = new Map();
     claims.set('.wis-storage-sync.json', {path: '.wis-storage-sync.json', kind: 'file', owner: 'metadata'});
     claims.set(CONFLICTS, {path: CONFLICTS, kind: 'directory'});
@@ -22,7 +22,7 @@ export async function planStoragePaths(state, sources, validate, hash) {
     };
     const local = (source) => owns(destinations, source) ? destinations[source] : source;
     for (const source of Object.keys(state.files)) {
-        if ((state.version === 2 && !owns(destinations, source)) || typeof local(source) !== 'string' || !claim(local(source), source)) throw new Error('Backup path records conflict. Sync stopped before changing files.');
+        if ((state.version >= 2 && !owns(destinations, source)) || typeof local(source) !== 'string' || !claim(local(source), source)) throw new Error('Backup path records conflict. Sync stopped before changing files.');
         putPath(destinations, source, local(source));
     }
     const current = new Set(sources), folded = new Map(), previous = new Map();

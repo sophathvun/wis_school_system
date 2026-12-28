@@ -95,7 +95,8 @@ soft-deleted records. Reverting the setting is the supported pilot rollback.
 
 The existing local-folder sync includes the private mirror directory (it is outside its
 temporary-file exclusions), so these pilot documents are copied locally through the
-current server-files backup. It still does not enumerate IDrive directly. Keep the
+current server-files backup. [Direct IDrive document backup](idrive-local-folder-backup.md)
+can now be enabled separately to verify and copy cloud files into the same folder. Keep the
 database backup with the file backup to preserve document mappings. Do not clean out
 the mirror directory: it holds active uploaded documents, not disposable testing files.
 

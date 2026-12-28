@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 
 beforeEach(function () {
-    config(['cache.default' => 'array', 'backups.storage_sync_exclude' => ['tmp', '.gitignore']]);
+    config(['cache.default' => 'array', 'backups.storage_sync_exclude' => ['tmp', '.gitignore'], 'backups.idrive_student_documents_sync' => false]);
     $this->syncRoot = storage_path('framework/testing/storage-sync-'.bin2hex(random_bytes(6)));
     File::ensureDirectoryExists($this->syncRoot.'/public');
     $this->syncService = new class($this->syncRoot) extends StorageSyncService {

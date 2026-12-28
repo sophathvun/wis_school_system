@@ -24,10 +24,25 @@ async function save(root, value) {
 }
 
 function validate(manifest) {
-    if (manifest?.version !== 1 || manifest.complete !== true || !manifest.source || !manifest.fingerprint || manifest.chunk_bytes !== 4194304 || !manifest.files || Array.isArray(manifest.files)) throw new Error('Incomplete server listing. No deletions applied.');
+    if (![1, 2].includes(manifest?.version) || manifest.complete !== true || !manifest.source || !manifest.fingerprint || manifest.chunk_bytes !== 4194304 || !manifest.files || Array.isArray(manifest.files)) throw new Error('Incomplete server listing. No deletions applied.');
     for (const [path, file] of Object.entries(manifest.files)) {
         parts(path);
         if (!Number.isSafeInteger(file.size) || file.size < 0 || !Array.isArray(file.chunks) || file.chunks.length !== Math.ceil(file.size / manifest.chunk_bytes) || file.chunks.some(hash => !/^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid server file information. Sync stopped.');
+    }
+    validateScopes(manifest.scopes);
+    if (manifest.version === 2 && !Object.keys(manifest.scopes || {}).length) throw new Error('Missing cloud backup scope. No deletions applied.');
+}
+
+function validateScopes(scopes) {
+    if (scopes === undefined) return; // Older local-only manifests and backup records.
+    if (!scopes || typeof scopes !== 'object' || Array.isArray(scopes) || Object.values(scopes).some(value => typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value))) throw new Error('Invalid cloud backup scope. No deletions applied.');
+}
+
+function keepScopes(previous = {}, current = {}) {
+    validateScopes(previous);
+    validateScopes(current);
+    for (const [name, identity] of Object.entries(previous)) {
+        if (!Object.hasOwn(current, name) || current[name] !== identity) throw new Error('Cloud backup was disabled or its bucket changed. Local cloud copies are preserved. Restore the previous configuration or choose a separate backup folder.');
     }
 }
 
@@ -53,15 +68,20 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     let state;
     try {
         state = JSON.parse(await (await (await root.getFileHandle(STATE)).getFile()).text());
-        if (![1, 2].includes(state.version) || state.source !== manifest.source || !state.files || typeof state.files !== 'object' || Array.isArray(state.files)) throw new Error('This folder belongs to another server or sync configuration. Choose a separate backup folder.');
-        if (state.version === 2 && (!state.paths || typeof state.paths !== 'object' || Array.isArray(state.paths))) throw new Error('Backup path records are unreadable. Sync stopped.');
+        if (![1, 2, 3].includes(state.version) || state.source !== manifest.source || !state.files || typeof state.files !== 'object' || Array.isArray(state.files)) throw new Error('This folder belongs to another server or sync configuration. Choose a separate backup folder.');
+        if (state.version >= 2 && (!state.paths || typeof state.paths !== 'object' || Array.isArray(state.paths))) throw new Error('Backup path records are unreadable. Sync stopped.');
+        if (state.version === 3 && (!state.scopes || !Object.keys(state.scopes).length)) throw new Error('Cloud backup records are unreadable. Sync stopped.');
         Object.keys(state.files).forEach(parts);
     } catch (error) {
         if (error.name !== 'NotFoundError') throw error;
         state = {version: 1, source: manifest.source, files: {}, lastSuccess: null};
     }
     const entries = Object.entries(manifest.files);
+    keepScopes(state.scopes, manifest.scopes);
+    state.scopes = manifest.scopes || {};
     const paths = await planStoragePaths(state, entries.map(([path]) => path), parts, digest);
+    // Older clients reject version 3, preserving cloud files even after a rollback.
+    if (Object.keys(state.scopes).length) state.version = 3;
     // Record the complete mirror scope before writes, including files in interrupted runs.
     // A single checkpoint avoids rewriting a growing manifest for every photo/document.
     await save(root, state);
@@ -105,6 +125,8 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     progress('Verifying server listing before local deletions…', 92);
     const final = await getManifest(signal);
     validate(final);
+    keepScopes(manifest.scopes, final.scopes);
+    keepScopes(final.scopes, manifest.scopes);
     if (final.source !== manifest.source || final.fingerprint !== manifest.fingerprint) throw new Error('Server storage changed during sync. Copied files are kept; no deletions applied. Run sync again.');
     check(signal);
     const currentPaths = new Set(Object.keys(manifest.files).map(path => paths.local(path).toLowerCase()));

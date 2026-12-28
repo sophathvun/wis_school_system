@@ -234,3 +234,40 @@ test('a successful empty server listing removes the last owned file and preserve
     await assert.rejects(text(root, 'last.txt'));
     assert.equal(await text(root, 'personal.txt'), 'keep');
 });
+
+test('cloud scope upgrades an existing folder and blocks disabled or changed buckets before writes', async () => {
+    const root = new Directory(true), remote = server({'public/keep.txt': 'local'});
+    await syncStorage({root, ...remote});
+    remote.source['idrive-documents/student-documents/a.pdf'] = 'cloud';
+    const scopes = {idrive_student_documents: hash('bucket-one')};
+    const manifest = async () => ({...await remote.manifest(), version: 2, scopes});
+    await syncStorage({root, ...remote, manifest});
+    assert.equal(JSON.parse(await text(root, stateName)).version, 3);
+    assert.equal(await text(root, 'idrive-documents/student-documents/a.pdf'), 'cloud');
+    delete remote.source['idrive-documents/student-documents/a.pdf'];
+    const before = await text(root, stateName);
+    await assert.rejects(syncStorage({root, ...remote}), /disabled or its bucket changed/);
+    await assert.rejects(syncStorage({root, ...remote, manifest: async () => ({...await remote.manifest(), scopes: {idrive_student_documents: hash('bucket-two')}})}), /disabled or its bucket changed/);
+    assert.equal(await text(root, stateName), before);
+    assert.equal(await text(root, 'idrive-documents/student-documents/a.pdf'), 'cloud');
+    // A complete scan of the same cloud scope may remove a server-deleted record.
+    const result = await syncStorage({root, ...remote, manifest});
+    assert.equal(result.deleted, 1);
+    assert.equal(await text(root, 'public/keep.txt'), 'local');
+});
+
+test('cloud failures and configuration changes during the final scan preserve owned local copies', async () => {
+    const root = new Directory(), remote = server({'idrive-documents/a.pdf': 'keep'});
+    const scopes = {idrive_student_documents: hash('bucket')};
+    const manifest = async () => ({...await remote.manifest(), version: 2, scopes});
+    await syncStorage({root, ...remote, manifest});
+    delete remote.source['idrive-documents/a.pdf'];
+    let scans = 0;
+    await assert.rejects(syncStorage({root, ...remote, manifest: async () => {
+        if (++scans === 2) throw new Error('Cloud scan failed');
+        return manifest();
+    }}), /Cloud scan failed/);
+    scans = 0;
+    await assert.rejects(syncStorage({root, ...remote, manifest: async () => ++scans === 1 ? manifest() : remote.manifest()}), /disabled or its bucket changed/);
+    assert.equal(await text(root, 'idrive-documents/a.pdf'), 'keep');
+});

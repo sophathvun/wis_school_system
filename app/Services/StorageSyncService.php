@@ -38,9 +38,20 @@ class StorageSyncService
             }
         };
         $walk($root);
+        $cloud = app(IdriveDocumentBackup::class);
+        $scopes = $cloud->scopes();
+        if ($cloud->enabled()) {
+            // Reserve the virtual destination, including case aliases on Windows.
+            foreach (array_keys($files) as $path) {
+                if (strtolower(explode('/', $path)[0]) === rtrim(IdriveDocumentBackup::PREFIX, '/')) {
+                    throw new \RuntimeException('A server folder conflicts with the cloud backup destination.');
+                }
+            }
+            $files += $cloud->files();
+        }
         ksort($files);
-        return ['version' => 1, 'source' => $this->source(), 'complete' => true,
-            'chunk_bytes' => self::CHUNK_BYTES, 'files' => $files,
+        return ['version' => $scopes ? 2 : 1, 'source' => $this->source(), 'complete' => true,
+            'chunk_bytes' => self::CHUNK_BYTES, 'files' => $files, 'scopes' => (object) $scopes,
             'fingerprint' => hash('sha256', json_encode($files, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))];
     }
 
@@ -49,6 +60,7 @@ class StorageSyncService
         $this->validatePath($path);
         abort_if($this->excluded($path), 404);
         abort_unless(isset($expected['chunks'][$index]), 409, 'File changed. Start sync again.');
+        if (isset($expected['cloud_document_id'])) return app(IdriveDocumentBackup::class)->chunk($path, $index, $expected);
         $root = realpath($this->root());
         $absolute = $root;
         foreach (explode('/', $path) as $part) {
