@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 class DatabaseBackupService
 {
-    private const STORAGE_USAGE_CACHE_KEY = 'database-backups:storage-usage:v1';
+    private const STORAGE_USAGE_CACHE_KEY = 'database-backups:storage-usage:v2';
 
     public function directory(): string
     {
@@ -49,12 +49,31 @@ class DatabaseBackupService
         }
     }
 
+    /** Capacity checks are cheap; never walk uploaded files while opening the page. */
+    public function storageOverview(): array
+    {
+        $path = $this->applicationStoragePath();
+        $total = @disk_total_space($path);
+        $available = @disk_free_space($path);
+        $total = is_numeric($total) ? (int) $total : 0;
+        $available = is_numeric($available) ? (int) $available : 0;
+        $used = max(0, $total - $available);
+        $cached = Cache::get(self::STORAGE_USAGE_CACHE_KEY, []);
+
+        return [
+            'total' => $total, 'used' => $used, 'available' => $available,
+            'used_percent' => $total > 0 ? round(($used / $total) * 100, 1) : 0,
+            'application_bytes' => $cached['application_bytes'] ?? null,
+            'application_files' => $cached['application_files'] ?? null,
+            'measured_at' => $cached['measured_at'] ?? null,
+        ];
+    }
+
+    /** Expensive calculation, requested explicitly from the storage card. */
     public function storageUsage(): array
     {
-        return Cache::remember(self::STORAGE_USAGE_CACHE_KEY, now()->addMinutes(5), function (): array {
-            $path = storage_path('app');
-            $total = @disk_total_space($path);
-            $available = @disk_free_space($path);
+        return Cache::rememberForever(self::STORAGE_USAGE_CACHE_KEY, function (): array {
+            $path = $this->applicationStoragePath();
             $applicationBytes = 0;
             $applicationFiles = 0;
 
@@ -75,19 +94,17 @@ class DatabaseBackupService
                 }
             }
 
-            $total = is_numeric($total) ? (int) $total : 0;
-            $available = is_numeric($available) ? (int) $available : 0;
-            $used = max(0, $total - $available);
-
-            return [
-                'total' => $total,
-                'used' => $used,
-                'available' => $available,
-                'used_percent' => $total > 0 ? round(($used / $total) * 100, 1) : 0,
+            return array_replace($this->storageOverview(), [
                 'application_bytes' => $applicationBytes,
                 'application_files' => $applicationFiles,
-            ];
+                'measured_at' => now()->toIso8601String(),
+            ]);
         });
+    }
+
+    protected function applicationStoragePath(): string
+    {
+        return storage_path('app');
     }
 
     public function clearStorageUsageCache(): void

@@ -20,6 +20,7 @@ import Swal from 'sweetalert2';
 import {setupWmiCertificateTemplates} from './helpers/wmiCertificateTemplates.js';
 import {setupWmiInvigilators} from './helpers/wmiInvigilators.js';
 import {setupWmiExamCommittees} from './helpers/wmiExamCommittees.js';
+import {setupWmiPolicyDocuments} from './helpers/wmiPolicyDocuments.js';
 import {setupWmiAnswerSheets} from './helpers/wmiAnswerSheets.js';
 
 document.querySelectorAll('[data-registration-report="by-register"]').forEach(link=>{
@@ -43,6 +44,7 @@ setupWmiAwards();
 setupWmiCertificateTemplates();
 setupWmiInvigilators();
 setupWmiExamCommittees();
+setupWmiPolicyDocuments();
 setupWmiAnswerSheets();
 setupWmiConfirmationContact();
 setupWmiTopScorers();

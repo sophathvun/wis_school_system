@@ -22,7 +22,7 @@ class WmiExamCommittees
     public function defaults(): array
     {
         return ['details'=>['issue_date'=>now()->toDateString(),'prepared_name'=>'','prepared_position'=>'','approver_name'=>'','approver_position'=>'','issue_location'=>'Phnom Penh'],
-            'members'=>[],'meetings'=>[]];
+            'members'=>[],'meetings'=>[],'invigilator_users'=>[]];
     }
     private function fail(string $message,string $key='committee'): never{throw ValidationException::withMessages([$key=>$message]);}
     public function rooms(int $year,int $center): array
@@ -40,10 +40,13 @@ class WmiExamCommittees
     private function validateContent(array $input,array $rooms): array
     {
         $data=Validator::make($input,[
-            'declaration_number'=>'nullable|string|max:100','details'=>'required|array:issue_date,prepared_name,prepared_position,approver_name,approver_position,issue_location',
+            'declaration_number'=>'nullable|string|max:100','details'=>'required|array:issue_date,prepared_name,prepared_position,approver_name,approver_position,issue_location,prepared_staff_id,approver_staff_id',
+            'details.prepared_staff_id'=>'nullable|integer|min:1','details.approver_staff_id'=>'nullable|integer|min:1',
             'details.issue_date'=>'required|date_format:Y-m-d','details.prepared_name'=>'nullable|string|max:180','details.prepared_position'=>'nullable|string|max:180',
             'details.approver_name'=>'nullable|string|max:180','details.approver_position'=>'nullable|string|max:180','details.issue_location'=>'required|string|max:180',
-            'members'=>'present|array|max:200','members.*'=>'array:group,staff_id,name,position,campus,phone,title,rooms,overall,quantity',
+            'members'=>'present|array|max:200','members.*'=>'array:group,staff_id,user_id,name,position,campus,phone,title,rooms,overall,quantity',
+            'members.*.user_id'=>['nullable','integer',Rule::exists('users','id')->where('status',1)],
+            'invigilator_users'=>'sometimes|array|max:2000','invigilator_users.*'=>['nullable','integer',Rule::exists('users','id')->where('status',1)],
             'members.*.group'=>['required',Rule::in(array_keys(self::GROUPS))],'members.*.staff_id'=>'nullable|integer|min:1',
             'members.*.name'=>'required|string|max:255','members.*.position'=>'required|string|max:180','members.*.campus'=>'nullable|string|max:150',
             'members.*.phone'=>'nullable|string|max:40','members.*.title'=>'required|string|max:100','members.*.overall'=>'required|boolean','members.*.quantity'=>'required|integer|min:1|max:1000',
@@ -51,6 +54,14 @@ class WmiExamCommittees
             'meetings'=>'present|array|max:10','meetings.*'=>'array:date,time,location,groups','meetings.*.date'=>'required|date_format:Y-m-d',
             'meetings.*.time'=>'required|date_format:H:i','meetings.*.location'=>'required|string|max:255','meetings.*.groups'=>'required|array|min:1|max:6','meetings.*.groups.*'=>['required',Rule::in(array_keys(self::GROUPS))],
         ])->validate();
+        foreach(['prepared','approver'] as $role){
+            if(!empty($data['details'][$role.'_staff_id'])){
+                $staff=\App\Models\Staff::with('position')->where('status',true)->find($data['details'][$role.'_staff_id']);
+                if(!$staff)$this->fail('Select an active HRM staff member.','details.'.$role.'_staff_id');
+                $data['details'][$role.'_name']=$staff->name_en?:$staff->name_kh;
+                $data['details'][$role.'_position']=$staff->position?->name??'';
+            }
+        }
         foreach($data['members'] as $index=>&$member){
             if(!empty($member['staff_id'])&&!\App\Models\Staff::whereKey($member['staff_id'])->where('status',true)->exists())$this->fail('Select an active staff member or use a manual entry.','members.'.$index.'.staff_id');
             $member['name']=trim($member['name']);$member['position']=trim($member['position']);$member['title']=trim($member['title']);
@@ -83,19 +94,24 @@ class WmiExamCommittees
             elseif(WmiExamCommittee::where('wmi_exam_center_id',$center->id)->exists())$this->fail('A declaration already exists for this exam center. Reload it before editing.');
             elseif($version!==0)$this->fail('Reload this exam center before creating its first declaration.');
             $data=$this->validateContent($input,$this->rooms($year->id,$center->id));
+            $people=array_column($this->invigilators($year->id,$center->id),'person_id');
+            foreach(array_keys($data['invigilator_users']??[]) as $personId)if(!in_array((int)$personId,$people,true))$this->fail('Link accounts only to the current exam center invigilators.','invigilator_users');
             if($data['declaration_number']&&WmiExamCommittee::where('wmi_year_id',$year->id)->where('declaration_number',$data['declaration_number'])->where('wmi_exam_center_id','!=',$center->id)->exists())$this->fail('This declaration number is already used by another exam center.','declaration_number');
             $record??=new WmiExamCommittee(['wmi_year_id'=>$year->id,'wmi_exam_center_id'=>$center->id,'revision'=>1,'status'=>'draft','created_by'=>$actor]);
-            $record->fill(['declaration_number'=>$data['declaration_number'],'content'=>array_intersect_key($data,array_flip(['details','members','meetings'])),'updated_by'=>$actor,'version'=>$version+1])->save();
+            $record->fill(['declaration_number'=>$data['declaration_number'],'content'=>array_intersect_key($data,array_flip(['details','members','meetings','invigilator_users'])),'updated_by'=>$actor,'version'=>$version+1])->save();
             return $record->fresh();
         });
     }
     public function material(WmiExamCommittee $record): array
     {
         $year=$record->year;$center=$record->center;$rooms=$this->rooms($year->id,$center->id);$invigilators=$this->invigilators($year->id,$center->id);
+        $policies=app(WmiPolicyDocuments::class)->approvedForCenter($year->id,$center->id);
+        $schedule=collect($policies)->firstWhere('kind','schedule')['content']??null;
         $source=['year'=>$year->only(['year','contest_date','exam_start','exam_end']),'center'=>$center->only(['name','location']),'rooms'=>$rooms,'invigilators'=>$invigilators];
+        if($policies)$source['policies']=$policies;
         $groups=[];foreach(self::GROUPS as $key=>$label)$groups[$key]=['label'=>$label,'duty'=>self::DUTIES[$key],'members'=>array_values(array_filter($record->content['members'],fn($m)=>$m['group']===$key))];
         $groups['invigilating']['members']=[...$groups['invigilating']['members'],...$invigilators];
-        return ['year'=>(int)$year->year,'center'=>$center->name,'location'=>$center->location,'exam_date'=>$year->contest_date?->format('Y-m-d'),'exam_start'=>substr($year->exam_start??'',0,5),'exam_end'=>substr($year->exam_end??'',0,5),
+        return ['year'=>(int)$year->year,'center'=>$center->name,'location'=>$center->location,'exam_date'=>$schedule['exam_date']??$year->contest_date?->format('Y-m-d'),'exam_start'=>$schedule['exam_start']??substr($year->exam_start??'',0,5),'exam_end'=>$schedule['exam_end']??substr($year->exam_end??'',0,5),'policies'=>$policies,
             'declaration_number'=>$record->declaration_number,'revision'=>$record->revision,'rooms'=>$rooms,'room_count'=>count($rooms),'details'=>$record->content['details'],'meetings'=>$record->content['meetings'],'groups'=>$groups,'source_hash'=>hash('sha256',json_encode($source))];
     }
     private function validateReady(WmiExamCommittee $record,array $snapshot): void
@@ -103,7 +119,7 @@ class WmiExamCommittees
         $this->validateContent(['declaration_number'=>$record->declaration_number,...$record->content],$snapshot['rooms']);
         if(!$record->declaration_number)$this->fail('Enter a declaration number before approval.');
         foreach(['prepared_name','prepared_position','approver_name','approver_position'] as $key)if(!filled($snapshot['details'][$key]??null))$this->fail('Complete Prepared By and Approved By before approval.');
-        if(!$snapshot['exam_date']||!$snapshot['exam_start']||!$snapshot['exam_end'])$this->fail('Set the examination date and start/end times in WMI Settings.');
+        if(!$snapshot['exam_date']||!$snapshot['exam_start']||!$snapshot['exam_end'])$this->fail('Approve a center schedule in Schedule & Policies, or set the examination date and start/end times in WMI Settings.');
         if(!$snapshot['rooms'])$this->fail('Allocate candidate rooms for this exam center before approval.');
         foreach($snapshot['groups'] as $group)if(!$group['members'])$this->fail('Add at least one member to '.$group['label'].' before approval.');
         $coverage=[];$people=[];
@@ -127,13 +143,14 @@ class WmiExamCommittees
             if($action==='approve'){
                 if($record->status!=='draft')$this->fail('Only draft declarations can be approved.');
                 $snapshot=$this->material($record);$this->validateReady($record,$snapshot);
+                $snapshot=app(WmiCommitteeNotifications::class)->linkAssignments($snapshot,$record->content);
                 $branding=BrandingSetting::current();$snapshot['footer']=strip_tags($branding->footer_text??'Western International School');$snapshot['logo']=null;
                 $path=$branding->report_logo_1_path;
                 if($path&&Storage::disk('public')->exists($path)&&Storage::disk('public')->size($path)<=2*1024*1024){$mime=Storage::disk('public')->mimeType($path);if(in_array($mime,['image/png','image/jpeg','image/webp'],true))$snapshot['logo']='data:'.$mime.';base64,'.base64_encode(Storage::disk('public')->get($path));}
                 $record->fill(['status'=>'approved','snapshot'=>$snapshot,'approved_by'=>$actor,'approved_at'=>now()]);
             }elseif($action==='issue'){
                 if($record->status!=='approved')$this->fail('Approve the declaration before issuing it.');
-                if(!hash_equals($record->snapshot['source_hash'],$this->material($record)['source_hash']))$this->fail('The exam schedule, rooms or invigilators changed after approval. Return to draft and approve the updated declaration.');
+                if(!hash_equals($record->snapshot['source_hash'],$this->material($record)['source_hash']))$this->fail('The exam schedule, policies, rooms or invigilators changed after approval. Return to draft and approve the updated declaration.');
                 $record->fill(['status'=>'issued','issued_by'=>$actor,'issued_at'=>now()]);
             }elseif($action==='draft'){
                 if($record->status!=='approved')$this->fail('Only approved declarations can be returned to draft.');
@@ -143,7 +160,9 @@ class WmiExamCommittees
                 if(WmiExamCommittee::where('wmi_exam_center_id',$record->wmi_exam_center_id)->where('revision','>',$record->revision)->exists())$this->fail('A newer revision exists. Open it from Declaration History.');
                 return WmiExamCommittee::create(['wmi_year_id'=>$record->wmi_year_id,'wmi_exam_center_id'=>$record->wmi_exam_center_id,'revision'=>$record->revision+1,'version'=>0,'status'=>'draft','declaration_number'=>$record->declaration_number,'content'=>$record->content,'created_by'=>$actor,'updated_by'=>$actor]);
             }else abort(404);
-            $record->version++;$record->updated_by=$actor;$record->save();return $record->fresh();
+            $record->version++;$record->updated_by=$actor;$record->save();
+            if($action==='approve')app(WmiCommitteeNotifications::class)->approved($record);
+            return $record->fresh();
         });
     }
 }

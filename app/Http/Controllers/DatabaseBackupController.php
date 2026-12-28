@@ -19,10 +19,17 @@ class DatabaseBackupController
             ->filter(fn ($path) => str_ends_with(strtolower($path), '.sql'))
             ->map(fn ($path) => ['path' => $path, 'filename' => basename($path), 'size' => $disk->size($path), 'modified' => $disk->lastModified($path)])
             ->sortByDesc('modified')->values();
-        $storageUsage = $this->backups->storageUsage();
+        $storageUsage = $this->backups->storageOverview();
         $storageUsage['backup_bytes'] = (int) $files->sum('size');
         $storageUsage['backup_files'] = $files->count();
         return view('database-backups', ['backups' => $files, 'storageUsage' => $storageUsage]);
+    }
+
+    public function storageUsage(Request $request)
+    {
+        $this->authorize($request, 'database-backups.view');
+        $this->backups->clearStorageUsageCache();
+        return response()->json($this->backups->storageUsage())->header('Cache-Control', 'private, no-store');
     }
 
     public function create(Request $request)

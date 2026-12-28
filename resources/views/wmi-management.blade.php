@@ -42,6 +42,8 @@
             @include('wmi._room-seats')
         @elseif($section==='settings' && $tab==='date-time')
             @include('wmi._date-time')
+        @elseif($section==='settings' && $tab==='schedule-policies')
+            @include('wmi._schedule-policies')
         @elseif($section==='settings' && $tab==='invigilators')
             @include('wmi._invigilators')
         @elseif($section==='settings' && $tab==='certificate-templates')

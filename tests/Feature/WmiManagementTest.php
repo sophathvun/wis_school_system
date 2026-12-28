@@ -22,6 +22,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_23_000003_create_wmi_certificate_templates.php'))->up();
     (require database_path('migrations/2026_12_23_000005_create_wmi_invigilator_assignments.php'))->up();
     (require database_path('migrations/2026_12_28_000001_create_wmi_exam_committees.php'))->up();
+    (require database_path('migrations/2026_12_28_000002_create_wmi_policy_documents.php'))->up();
     (require database_path('migrations/2026_12_23_000007_create_wmi_answer_sheets.php'))->up();
     (require database_path('migrations/2026_12_07_000010_create_wmi_online_applications.php'))->up();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/wmi-views'));

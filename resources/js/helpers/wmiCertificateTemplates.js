@@ -1,6 +1,8 @@
 import Swal from 'sweetalert2';
 import {setupWmiYearPicker} from './wmiYearPicker.js';
 import {setupWmiCertificatePreview} from './wmiCertificatePreview.js';
+import {setupWmiTemplateUpload} from './wmiTemplateUpload.js';
+import {setupWmiTemplatePreview} from './wmiTemplatePreview.js';
 
 export function setupWmiCertificateTemplates(){
     const certificates=document.querySelector('[data-wmi-certificates]');
@@ -40,13 +42,15 @@ export function setupWmiCertificateTemplates(){
         }));
     }
     const root=document.querySelector('[data-wmi-certificate-settings]');if(!root)return;
+    setupWmiTemplatePreview(root);
     const year=root.querySelector('[data-certificate-year]');
     if(year){setupWmiYearPicker(year,'WMI Year','ti-calendar');year.addEventListener('change',()=>year.form.requestSubmit());}
     root.querySelectorAll('[data-certificate-template-form]').forEach(form=>{
+        setupWmiTemplateUpload(form);
         let busy=false;
         form.addEventListener('submit',async event=>{
             event.preventDefault();if(busy||!form.reportValidity())return;
-            busy=true;const button=form.querySelector('[type=submit]');button.disabled=true;
+            busy=true;form.dataset.uploadBusy='1';const button=form.querySelector('[type=submit]');button.disabled=true;
             Swal.fire({title:'Saving certificate template',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
             try{
                 const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
@@ -54,7 +58,7 @@ export function setupWmiCertificateTemplates(){
                 if(!response.ok)throw Error(Object.values(data.errors||{}).flat().join('\n')||data.message||'Unable to save template.');
                 await Swal.fire({icon:'success',title:'Certificate template saved',text:data.message});location.reload();
             }catch(error){await Swal.fire({icon:'error',title:'Template not saved',text:error.message});}
-            finally{busy=false;button.disabled=false;}
+            finally{busy=false;delete form.dataset.uploadBusy;button.disabled=false;}
         });
     });
 }

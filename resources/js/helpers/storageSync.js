@@ -1,0 +1,238 @@
+const STATE = '.wis-storage-sync.json';
+const check = (signal) => signal?.throwIfAborted();
+const digest = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
+
+function parts(path) {
+    const values = path.split('/');
+    if (values.some(p => !p || /[<>:"\\|?*\x00-\x1f]/.test(p) || /[. ]$/.test(p) || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(p)) || path.toLowerCase() === STATE) throw new Error('Unsafe backup path. Sync stopped.');
+    return values;
+}
+
+async function parent(root, path, create = false) {
+    const values = parts(path), name = values.pop();
+    let directory = root;
+    for (const value of values) directory = await directory.getDirectoryHandle(value, {create});
+    return {directory, name};
+}
+
+async function save(root, value) {
+    const stream = await (await root.getFileHandle(STATE, {create: true})).createWritable();
+    try { await stream.write(JSON.stringify(value)); await stream.close(); }
+    catch (error) { await stream.abort().catch(() => {}); throw error; }
+}
+
+function validate(manifest) {
+    if (manifest?.version !== 1 || manifest.complete !== true || !manifest.source || !manifest.fingerprint || manifest.chunk_bytes !== 4194304 || !manifest.files || Array.isArray(manifest.files)) throw new Error('Incomplete server listing. No deletions applied.');
+    const seen = new Map();
+    for (const [path, file] of Object.entries(manifest.files)) {
+        const segments = parts(path);
+        for (let i = 1; i <= segments.length; i++) {
+            const prefix = segments.slice(0, i).join('/'), key = prefix.toLowerCase();
+            const kind = i === segments.length ? 'file' : 'directory';
+            const prior = seen.get(key);
+            if (prior && (prior.path !== prefix || prior.kind !== kind)) throw new Error('Server filenames conflict on Windows. Sync stopped.');
+            seen.set(key, {path: prefix, kind});
+        }
+        if (!Number.isSafeInteger(file.size) || file.size < 0 || !Array.isArray(file.chunks) || file.chunks.length !== Math.ceil(file.size / manifest.chunk_bytes) || file.chunks.some(hash => !/^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid server file information. Sync stopped.');
+    }
+}
+
+async function matches(root, path, expected, chunkBytes, signal) {
+    try {
+        const {directory, name} = await parent(root, path);
+        const file = await (await directory.getFileHandle(name)).getFile();
+        if (file.size !== expected.size) return false;
+        for (let i = 0; i < expected.chunks.length; i++) {
+            check(signal);
+            if (await digest(await file.slice(i * chunkBytes, (i + 1) * chunkBytes).arrayBuffer()) !== expected.chunks[i]) return false;
+        }
+        return true;
+    } catch (error) { if (error.name === 'NotFoundError') return false; throw error; }
+}
+
+// Remote requests are read-only. Deletions are limited to previously synced local files.
+export async function syncStorage({root, manifest: getManifest, chunk: getChunk, signal, progress = () => {}}) {
+    progress('Scanning server storage…', 0);
+    const manifest = await getManifest(signal);
+    validate(manifest);
+    check(signal);
+    let state;
+    try {
+        state = JSON.parse(await (await (await root.getFileHandle(STATE)).getFile()).text());
+        if (state.version !== 1 || state.source !== manifest.source || !state.files || Array.isArray(state.files)) throw new Error('This folder belongs to another server or sync configuration. Choose a separate backup folder.');
+        Object.keys(state.files).forEach(parts);
+    } catch (error) {
+        if (error.name !== 'NotFoundError') throw error;
+        state = {version: 1, source: manifest.source, files: {}, lastSuccess: null};
+    }
+    const entries = Object.entries(manifest.files);
+    // Record the complete mirror scope before writes, including files in interrupted runs.
+    // A single checkpoint avoids rewriting a growing manifest for every photo/document.
+    for (const [path] of entries) Object.defineProperty(state.files, path, {value: true, enumerable: true, configurable: true, writable: true});
+    await save(root, state);
+    const result = {downloaded: 0, skipped: 0, deleted: 0, bytes: 0};
+    for (let n = 0; n < entries.length; n++) {
+        check(signal);
+        const [path, expected] = entries[n];
+        progress(`Checking ${n + 1} / ${entries.length}: ${path}`, Math.round(n / Math.max(1, entries.length) * 90));
+        if (await matches(root, path, expected, manifest.chunk_bytes, signal)) result.skipped++;
+        else {
+            const {directory, name} = await parent(root, path, true);
+            const stream = await (await directory.getFileHandle(name, {create: true})).createWritable();
+            try {
+                for (let i = 0; i < expected.chunks.length; i++) {
+                    check(signal);
+                    progress(`Downloading ${n + 1} / ${entries.length}: ${path} (${i + 1}/${expected.chunks.length})`, Math.round(n / Math.max(1, entries.length) * 90));
+                    const bytes = await getChunk(manifest.token, path, i, signal);
+                    if (bytes.byteLength !== Math.min(manifest.chunk_bytes, expected.size - i * manifest.chunk_bytes) || await digest(bytes) !== expected.chunks[i]) throw new Error('Download verification failed. Please retry.');
+                    await stream.write(bytes);
+                    result.bytes += bytes.byteLength;
+                }
+                check(signal);
+                await stream.close();
+            } catch (error) { await stream.abort().catch(() => {}); throw error; }
+            result.downloaded++;
+        }
+    }
+    progress('Verifying server listing before local deletions…', 92);
+    const final = await getManifest(signal);
+    validate(final);
+    if (final.source !== manifest.source || final.fingerprint !== manifest.fingerprint) throw new Error('Server storage changed during sync. Copied files are kept; no deletions applied. Run sync again.');
+    check(signal);
+    const currentPaths = new Set(Object.keys(manifest.files).map(path => path.toLowerCase()));
+    for (const path of Object.keys(state.files)) {
+        if (Object.hasOwn(manifest.files, path)) continue;
+        // Windows paths are case-insensitive; a server case-only rename must not delete the new copy.
+        if (currentPaths.has(path.toLowerCase())) {delete state.files[path]; continue;}
+        check(signal);
+        progress(`Removing server-deleted file: ${path}`, 96);
+        try {
+            const {directory, name} = await parent(root, path);
+            await directory.getFileHandle(name);
+            await directory.removeEntry(name); // Never recursively delete folders.
+        } catch (error) { if (error.name !== 'NotFoundError') throw error; }
+        delete state.files[path];
+        result.deleted++;
+    }
+    state.lastSuccess = new Date().toISOString();
+    state.result = result;
+    await save(root, state);
+    progress('Sync complete', 100);
+    return {...result, lastSuccess: state.lastSuccess};
+}
+
+export async function folderStore(value) {
+    const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('wis-storage-sync', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('settings');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+    });
+    try {
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction('settings', value ? 'readwrite' : 'readonly');
+            const request = value ? tx.objectStore('settings').put(value, 'folder') : tx.objectStore('settings').get('folder');
+            tx.oncomplete = () => resolve(request.result);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    } finally { db.close(); }
+}
+
+export function setupStorageSync() {
+    const panel = document.querySelector('[data-storage-sync]');
+    if (!panel) return;
+    const choose = panel.querySelector('[data-sync-choose]'), start = panel.querySelector('[data-sync-start]'), cancel = panel.querySelector('[data-sync-cancel]');
+    const status = panel.querySelector('[data-sync-status]'), folder = panel.querySelector('[data-sync-folder]'), last = panel.querySelector('[data-sync-last]'), bar = panel.querySelector('[data-sync-progress]');
+    let root, controller, busy = false;
+    const stateLabel = panel.querySelector('[data-sync-state]'), percent = panel.querySelector('[data-sync-percent]');
+    const phase = (value, label) => {panel.dataset.syncPhase = value; if (stateLabel) stateLabel.textContent = label;};
+    const totals = (result) => {
+        for (const key of ['downloaded', 'skipped', 'deleted']) {
+            const element = panel.querySelector(`[data-sync-${key}]`);
+            if (element) element.textContent = result ? Number(result[key] || 0).toLocaleString() : '—';
+        }
+    };
+    const notify = (message, icon) => window.Swal?.fire({toast: true, position: 'top-end', icon, title: message, showConfirmButton: false, timer: 4500});
+    const showFolder = async () => {
+        folder.textContent = root ? `Selected folder: ${root.name}` : 'No folder selected';
+        if (!busy) {
+            phase(root ? 'ready' : 'idle', root ? 'Folder connected' : 'Not connected');
+            if (percent) percent.textContent = root ? 'Ready to sync' : 'Ready to set up';
+            if (root && choose.lastChild?.nodeType === Node.TEXT_NODE) choose.lastChild.textContent = 'Change Backup Folder';
+        }
+        last.textContent = 'No completed sync recorded in this folder.';
+        if (root && await root.queryPermission({mode: 'readwrite'}) === 'granted') {
+            try {
+                const state = JSON.parse(await (await (await root.getFileHandle(STATE)).getFile()).text());
+                if (state.lastSuccess) {
+                    last.textContent = `Last successful sync: ${new Date(state.lastSuccess).toLocaleString()}`;
+                    if (!busy) totals(state.result);
+                }
+            } catch { /* State is checked again before syncing. */ }
+        }
+    };
+    if (!window.isSecureContext || !window.showDirectoryPicker || !navigator.locks) {
+        choose.disabled = start.disabled = true;
+        phase('unsupported', 'Browser not supported');
+        status.textContent = 'Open this page in Chrome or Edge over HTTPS (or localhost) to sync directly to a local folder.';
+        return;
+    }
+    folderStore().then(async saved => {if (!root && saved) {root = saved; await showFolder();}}).catch(() => {});
+    const pick = async () => {
+        const selected = await window.showDirectoryPicker({id: 'wis-storage-backup', mode: 'readwrite'});
+        if (selected.name !== 'System_files_backup') throw new Error('Select the System_files_backup folder inside D:\\WIS_SIS_Backup.');
+        root = selected;
+        await folderStore(root).catch(() => {});
+    };
+    choose.addEventListener('click', async () => {
+        try {await pick(); await showFolder(); status.textContent = 'Folder ready. Click Sync Storage to Local.';}
+        catch (error) {if (error.name !== 'AbortError') {status.textContent = error.message; phase('error', 'Check folder');}}
+    });
+    const post = async (url, body, signal) => {
+        const response = await fetch(url, {method: 'POST', credentials: 'same-origin', signal,
+            headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''}, body: JSON.stringify(body)});
+        if (!response.ok || response.redirected) {
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.message || 'Sync request failed. Refresh the page and sign in again if needed.');
+        }
+        return response;
+    };
+    start.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        start.disabled = choose.disabled = true;
+        cancel.hidden = false;
+        panel.setAttribute('aria-busy', 'true');
+        phase('syncing', 'Sync in progress');
+        totals(null);
+        bar.value = 0;
+        if (percent) percent.textContent = 'Connecting…';
+        controller = new AbortController();
+        try {
+            if (!root) await pick();
+            else if (await root.requestPermission({mode: 'readwrite'}) !== 'granted') throw new Error('Folder access was not granted.');
+            await showFolder();
+            await navigator.locks.request('wis-storage-sync', {ifAvailable: true}, async lock => {
+                if (!lock) throw new Error('Storage sync is already running in another tab.');
+                const result = await syncStorage({root, signal: controller.signal,
+                    manifest: async signal => (await post(panel.dataset.manifestUrl, {}, signal)).json(),
+                    chunk: async (token, path, index, signal) => (await post(panel.dataset.chunkUrl, {token, path, index}, signal)).arrayBuffer(),
+                    progress: (message, value) => {status.textContent = message; bar.value = value; if (percent) percent.textContent = value ? `${value}%` : 'Scanning server…';},
+                });
+                status.textContent = `Complete: ${result.downloaded} downloaded, ${result.skipped} unchanged, ${result.deleted} removed locally.`;
+                await showFolder();
+                totals(result);
+                phase('complete', 'Sync complete');
+                notify('Storage synced successfully', 'success');
+            });
+        } catch (error) {
+            status.textContent = error.name === 'AbortError' ? 'Sync stopped. Click Sync to resume.' : error.message;
+            phase(error.name === 'AbortError' ? 'stopped' : 'error', error.name === 'AbortError' ? 'Sync stopped' : 'Needs attention');
+            if (percent) percent.textContent = error.name === 'AbortError' ? 'Stopped' : 'Please retry';
+            notify(status.textContent, error.name === 'AbortError' ? 'info' : 'error');
+        } finally {busy = false; panel.setAttribute('aria-busy', 'false'); start.disabled = choose.disabled = false; cancel.hidden = true;}
+    });
+    cancel.addEventListener('click', () => controller?.abort());
+    window.addEventListener('beforeunload', event => {if (busy) {event.preventDefault(); event.returnValue = '';}});
+}

@@ -25,6 +25,7 @@ class WmiManagementController
             'room-seats'=>['Assign Rooms & Seats','ti-armchair','Allocate rooms and seats to registered candidates.'],
             'invigilators'=>['Assign Invigilators','ti-user-shield','Assign two invigilators and attendance substitutes to each examination room.'],
             'date-time'=>['Assign Date/Time','ti-clock','Plan examination dates and times.'],
+            'schedule-policies'=>['Schedule & Policies','ti-file-description','Prepare center schedules, candidate rules and staff duties.'],
             'online-registration'=>['Online Registration','ti-qrcode','Publish the public registration link and QR code.'],
             'assign-award'=>['Assign Award','ti-medal','Manage award names, discounts and availability.'],
             'certificate-templates'=>['Certificate Templates','ti-certificate','Upload certificate backgrounds by award and WMI year.'],
@@ -55,6 +56,7 @@ class WmiManagementController
         if($section==='preliminary-round'&&$tab==='certificates')$scoringData=app(WmiCertificateController::class)->pageData($request);
         if($section==='preliminary-round'&&$tab==='answer-sheets')$scoringData=app(WmiAnswerSheetController::class)->pageData($request);
         if($section==='preliminary-round'&&$tab==='exam-committees')$scoringData=app(WmiExamCommitteeController::class)->pageData($request);
+        if($section==='settings'&&$tab==='schedule-policies')$scoringData=app(WmiPolicyDocumentController::class)->pageData($request);
         $awards=null;
         if($section==='settings'&&$tab==='assign-award'){
             $request->validate(['per_page'=>'nullable|in:all,15,50,75,100']);

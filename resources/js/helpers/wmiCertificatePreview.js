@@ -46,6 +46,8 @@ async function jpgAt300Dpi(canvas){
     return new Blob([bytes.slice(0,2),density,bytes.slice(2)],{type:'image/jpeg'});
 }
 
+export {loadCertificate,renderCertificate,jpgAt300Dpi};
+
 export function setupWmiCertificatePreview(root){
     const element=document.getElementById('wmiCertificateViewer');if(!element)return;
     const modal=Modal.getOrCreateInstance(element),image=element.querySelector('[data-certificate-image]'),status=element.querySelector('[data-certificate-status]');

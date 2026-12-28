@@ -244,6 +244,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/users', [UserManagementController::class, 'save'])->name('users.save');
     Route::delete('/settings/users/{user}', [UserManagementController::class, 'delete'])->name('users.delete');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/wmi-management/my-committee-assignments/{committee}', [\App\Http\Controllers\WmiExamCommitteeController::class, 'myAssignment'])->name('wmi-management.committees.my-assignment');
+    Route::get('/wmi-management/my-committee-assignments/{committee}/policies/{policy}/{format}', [\App\Http\Controllers\WmiPolicyDocumentController::class, 'assignmentReport'])->whereNumber('policy')->whereIn('format',['print','pdf'])->name('wmi-management.committees.policy');
     Route::get('/notifications/unread', [NotificationController::class, 'unread'])->name('notifications.unread');
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'read'])->name('notifications.open');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
@@ -704,6 +706,11 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::middleware(\App\Http\Middleware\EnsureWmiPermission::class)->group(function () {
     Route::get('/wmi-management', [\App\Http\Controllers\WmiManagementController::class,'index'])->name('wmi-management.index');
     Route::post('/wmi-management/exam-committees',[\App\Http\Controllers\WmiExamCommitteeController::class,'save'])->name('wmi-management.committees.save');
+    Route::post('/wmi-management/policy-documents',[\App\Http\Controllers\WmiPolicyDocumentController::class,'save'])->name('wmi-management.policies.save');
+    Route::post('/wmi-management/policy-documents/{document}/{action}',[\App\Http\Controllers\WmiPolicyDocumentController::class,'transition'])->whereIn('action',['approve','revise'])->name('wmi-management.policies.transition');
+    Route::get('/wmi-management/policy-documents/{document}/{format}',[\App\Http\Controllers\WmiPolicyDocumentController::class,'report'])->whereIn('format',['print','pdf'])->name('wmi-management.policies.report');
+    Route::post('/wmi-management/exam-committees/{committee}/test-notification',[\App\Http\Controllers\WmiExamCommitteeController::class,'testNotification'])->whereNumber('committee')->middleware('throttle:6,1')->name('wmi-management.committees.test-notification');
+    Route::get('/wmi-management/exam-committees/{committee}/assignment-preview',[\App\Http\Controllers\WmiExamCommitteeController::class,'assignmentPreview'])->whereNumber('committee')->name('wmi-management.committees.assignment-preview');
     Route::post('/wmi-management/exam-committees/{committee}/{action}',[\App\Http\Controllers\WmiExamCommitteeController::class,'transition'])->whereNumber('committee')->whereIn('action',['approve','issue','draft','revise'])->name('wmi-management.committees.transition');
     Route::get('/wmi-management/exam-committees/{committee}/{format}',[\App\Http\Controllers\WmiExamCommitteeController::class,'report'])->whereNumber('committee')->whereIn('format',['print','pdf'])->name('wmi-management.committees.report');
     Route::put('/wmi-management/online-registration/{year}',[\App\Http\Controllers\WmiOnlineController::class,'settings'])->name('wmi-management.online.settings');
@@ -929,6 +936,9 @@ Route::get('/settings/branding', [BrandingSettingController::class, 'index'])->n
 Route::post('/settings/branding', [BrandingSettingController::class, 'save'])->name('branding-settings.save');
 Route::get('/settings/database-backups', [DatabaseBackupController::class, 'index'])->name('database-backups.index');
 Route::post('/settings/database-backups', [DatabaseBackupController::class, 'create'])->name('database-backups.create');
+Route::post('/settings/database-backups/storage-usage', [DatabaseBackupController::class, 'storageUsage'])->middleware('auth')->name('database-backups.storage-usage');
+Route::post('/settings/database-backups/storage-sync/manifest', [\App\Http\Controllers\StorageSyncController::class, 'manifest'])->middleware('auth')->name('database-backups.storage-sync.manifest');
+Route::post('/settings/database-backups/storage-sync/chunk', [\App\Http\Controllers\StorageSyncController::class, 'chunk'])->middleware('auth')->name('database-backups.storage-sync.chunk');
 Route::get('/settings/database-backups/{filename}/download', [DatabaseBackupController::class, 'download'])->where('filename', '[A-Za-z0-9_.-]+')->name('database-backups.download');
 Route::delete('/settings/database-backups/{filename}', [DatabaseBackupController::class, 'delete'])->where('filename', '[A-Za-z0-9_.-]+')->name('database-backups.delete');
 Route::get('/settings/access', [AccessManagementController::class, 'index'])->name('access-management.index');

@@ -1,22 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Database Backups')
-@section('page-header')
-    <div class="container-fluid">
-        <div class="row g-2 align-items-center">
-            <div class="col">
-                <div class="page-pretitle">Administrator</div>
-                <h2 class="page-title">Database Backups</h2>
-            </div>
-            <div class="col-auto">
-                <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button class="btn btn-primary"><i
-                            class="ti ti-database-export me-1"></i>Backup Now</button></form>
-            </div>
-        </div>
-    </div>
-@endsection
-
 @section('content')
+    <div class="database-backups-page">
     @php
         $formatStorageSize = static function (int $bytes): string {
             $units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -29,14 +15,54 @@
             return number_format($value, $unit === 0 ? 0 : 2).' '.$units[$unit];
         };
     @endphp
-    <section class="card database-storage-card mb-3" aria-labelledby="databaseStorageTitle">
+    <header class="backup-page-heading">
+        <div><span class="backup-eyebrow">Administrator / Data Protection</span><h2>Database &amp; File Backups</h2><p>Create database snapshots and keep your server files synced to this computer.</p></div>
+        @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.create')))
+            <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button type="submit" class="btn btn-primary"><i class="ti ti-database-export me-2" aria-hidden="true"></i>Create Database Backup</button></form>
+        @endif
+    </header>
+    @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.download')))
+        <section class="card storage-sync-card" data-storage-sync data-sync-phase="idle"
+                 data-manifest-url="{{ route('database-backups.storage-sync.manifest') }}"
+                 data-chunk-url="{{ route('database-backups.storage-sync.chunk') }}" aria-labelledby="storageSyncTitle">
+            <div class="card-header storage-sync-heading">
+                <div class="storage-sync-heading-icon"><svg class="storage-sync-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 10V7a2 2 0 0 0-2-2h-6l-2-2H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8M17 13v8m-3-3 3 3 3-3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                <div><h3 class="card-title" id="storageSyncTitle">Storage Sync to Local Computer</h3><p>Keep a direct copy of your server files. No ZIP files needed.</p></div>
+                <span class="storage-sync-state" data-sync-state>Not connected</span>
+            </div>
+            <div class="card-body">
+                <div class="storage-sync-grid">
+                <div class="storage-sync-setup">
+                <div class="storage-sync-direction"><span><i class="ti ti-server" aria-hidden="true"></i> Server storage</span><svg class="storage-sync-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h16m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg><span><i class="ti ti-device-desktop" aria-hidden="true"></i> This computer</span><small>One-way sync</small></div>
+                <div class="storage-sync-destination"><svg class="storage-sync-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5" stroke-linecap="round"/></svg><div><span class="storage-sync-label">Backup destination</span><code>D:\WIS_SIS_Backup\<strong>System_files_backup</strong></code><small data-sync-folder>No folder selected</small></div></div>
+                <div class="storage-sync-actions">
+                    <button type="button" class="btn btn-outline-primary" data-sync-choose><svg class="storage-sync-icon me-2" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke-linejoin="round"/></svg>Choose Backup Folder</button>
+                    <button type="button" class="btn btn-primary" data-sync-start><svg class="storage-sync-icon me-2" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 7a9 9 0 0 0-15-2L2 8m0-6v6h6M4 17a9 9 0 0 0 15 2l3-3m0 6v-6h-6" stroke-linecap="round" stroke-linejoin="round"/></svg>Sync Storage to Local</button>
+                    <button type="button" class="btn btn-outline-secondary" data-sync-cancel hidden>Stop Sync</button>
+                </div>
+                <p class="storage-sync-hint">Select the destination once and allow folder access. Keep this page open while syncing.</p>
+                </div>
+                <div class="storage-sync-activity">
+                <div class="storage-sync-activity-title"><strong>Sync activity</strong><span data-sync-percent>Ready to set up</span></div>
+                <progress class="storage-sync-progress" data-sync-progress max="100" value="0" aria-label="Storage sync progress"></progress>
+                <div class="storage-sync-status" data-sync-status role="status" aria-live="polite">Choose your backup folder to begin. No ZIP files are created.</div>
+                <div class="storage-sync-totals"><div><strong data-sync-downloaded>—</strong><span>Downloaded</span></div><div><strong data-sync-skipped>—</strong><span>Unchanged</span></div><div><strong data-sync-deleted>—</strong><span>Removed locally</span></div></div>
+                <div class="storage-sync-last"><i class="ti ti-clock-check" aria-hidden="true"></i><span data-sync-last>No completed sync recorded in this folder.</span></div>
+                </div>
+                </div>
+                <div class="storage-sync-rule"><svg class="storage-sync-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z" stroke-linejoin="round"/><path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Server deletions remove synced local copies. <strong>Local edits or deletions never change the server.</strong></span></div>
+                <details class="storage-sync-details"><summary>What gets synced?</summary><p>Public and private uploads, imports and saved database backups keep their folder structure from <code>storage/app</code>. Generated reports, temporary files and local test tools are excluded. Unchanged files are skipped; unrelated local files are preserved. Use Chrome or Edge over HTTPS or localhost.</p></details>
+            </div>
+        </section>
+    @endif
+    <section class="card database-storage-card" aria-labelledby="databaseStorageTitle" data-storage-usage data-usage-url="{{ route('database-backups.storage-usage') }}">
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
                 <div>
                     <h3 class="card-title mb-1" id="databaseStorageTitle"><i class="ti ti-server-2 me-2"></i>Server Storage</h3>
                     <p class="text-secondary mb-0">Storage available on the server disk containing this system.</p>
                 </div>
-                <span class="badge bg-blue-lt">Updates every 5 minutes</span>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-storage-usage-refresh><i class="ti ti-refresh me-1" aria-hidden="true"></i>Calculate File Usage</button>
             </div>
             @if($storageUsage['total'] > 0)
                 <div class="database-storage-progress mb-3">
@@ -52,9 +78,10 @@
             <div class="database-storage-stats">
                 <div><span>Available</span><strong>{{ $formatStorageSize($storageUsage['available']) }}</strong><small>Space that can still be used</small></div>
                 <div><span>Server Used</span><strong>{{ $formatStorageSize($storageUsage['used']) }}</strong><small>System, database, logs and files</small></div>
-                <div><span>Application Files</span><strong>{{ $formatStorageSize($storageUsage['application_bytes']) }}</strong><small>{{ number_format($storageUsage['application_files']) }} files in storage/app</small></div>
+                <div><span>Application Files</span><strong data-storage-usage-bytes>{{ $storageUsage['application_bytes'] !== null ? $formatStorageSize($storageUsage['application_bytes']) : 'Not calculated' }}</strong><small data-storage-usage-files>{{ $storageUsage['application_files'] !== null ? number_format($storageUsage['application_files']).' files in storage/app' : 'Calculate when needed' }}</small></div>
                 <div><span>Database Backups</span><strong>{{ $formatStorageSize($storageUsage['backup_bytes']) }}</strong><small>{{ number_format($storageUsage['backup_files']) }} backup file(s)</small></div>
             </div>
+            <p class="small text-secondary mt-3 mb-0" data-storage-usage-status role="status">{{ !empty($storageUsage['measured_at']) ? 'File usage last calculated: '.\Carbon\Carbon::parse($storageUsage['measured_at'])->timezone('Asia/Phnom_Penh')->format('d-M-Y H:i') : 'Server capacity is live. File usage is calculated on request to keep this page fast.' }}</p>
         </div>
     </section>
     <div class="alert alert-info database-backup-notice"><i class="ti ti-info-circle me-2"></i><span>Backups contain sensitive school data and are stored
@@ -65,6 +92,8 @@
     @if ($errors->any())
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
+    <section class="database-backup-section" aria-labelledby="databaseFilesTitle">
+    <div class="database-backup-section-heading"><div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>Download or manage your saved SQL snapshots.</p></div><span class="badge bg-blue-lt">{{ number_format($backups->count()) }} saved</span></div>
     <div class="card database-backup-table-card database-backup-list-card">
         <div class="table-responsive">
             <table class="table table-vcenter card-table database-backup-table">
@@ -117,15 +146,15 @@
             <div class="card database-backup-mobile-card text-center text-secondary">No database backups created yet.</div>
         @endforelse
     </div>
-    <div class="card mt-3">
+    </section>
+    <div class="card backup-reminder-card">
         <div class="card-body">
             <h3 class="card-title">Backup reminder</h3>
-            <p class="text-secondary mb-0">A database backup does not include uploaded logos, photos, or documents. Back up
-                <code>storage/app/public</code> separately for a complete system backup.</p>
+            <p class="text-secondary mb-0">A database backup does not include uploaded logos, photos, or documents. Use
+                <strong>Storage Sync to Local Computer</strong> above to copy uploaded files and saved database backups to your local backup folder.</p>
         </div>
+    </div>
     </div>
 @endsection
 @vite('resources/js/databaseBackups.js')
 @vite('resources/css/pages/database-backups.css')
-
-

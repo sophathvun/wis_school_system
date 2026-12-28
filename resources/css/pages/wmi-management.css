@@ -1,5 +1,8 @@
 @import './wmi-registration-exports.css';
 @import './wmi-exam-committees.css';
+@import '../components/skipping-documents-upload.css';
+.wmi-template-upload-label{display:block;font-size:.85rem;font-weight:500;margin-bottom:9px}.wmi-template-upload .document-upload-icon svg{width:32px;height:32px}.wmi-template-upload .document-file-icon{overflow:hidden}.wmi-template-thumbnail{width:100%;height:100%;object-fit:contain}.wmi-template-upload .is-readonly{cursor:default}.wmi-template-upload .document-file-remove{flex:none}.wmi-template-upload .document-file-details{overflow:hidden}
+.wmi-template-upload .premium-document-file-list{grid-template-columns:minmax(0,1fr);min-width:0}.wmi-template-upload .premium-document-file-item{min-width:0}.wmi-template-upload .document-file-details{min-width:0;flex:1 1 0}.wmi-template-upload .premium-document-file-item>a{flex:none}
 .wmi-heading, .wmi-workspace .card { border-radius: 16px; box-shadow: 0 4px 20px rgb(15 23 42 / 4%); }
 .wmi-heading img { object-fit: contain; }
 .wmi-online-settings .premium-form-field { min-width: 0; }
@@ -799,3 +802,9 @@ body.wmi-answer-fullscreen-open{overflow:hidden}
     :is(.wmi-preregistration-list,.wmi-candidate-list) .wmi-registration-table td[data-label="Registration"]{font-size:clamp(.65rem,2.5cqi,.9rem)}
 }
 @container(max-width:450px){:is(.wmi-preregistration-list,.wmi-candidate-list) .wmi-registration-table tr{grid-template-columns:minmax(0,1fr)}}
+.wmi-template-preview{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;width:100%;min-height:110px;padding:10px;border:1px solid #e4ddf7;border-radius:12px;background:var(--tblr-bg-surface);color:var(--tblr-primary);cursor:zoom-in;transition:transform .2s,box-shadow .2s;overflow:hidden;margin-bottom:12px}
+.wmi-template-preview img{display:block;width:100%;height:210px;object-fit:contain}.wmi-template-preview [hidden],.wmi-template-preview[hidden]{display:none!important}.wmi-template-preview-caption{font-size:.75rem;font-weight:600}.wmi-template-preview:hover,.wmi-template-preview:focus-visible{transform:scale(1.035);box-shadow:0 8px 22px #24395726;outline:2px solid var(--tblr-primary);outline-offset:2px}
+.wmi-template-upload.has-template-preview .document-upload-icon,.wmi-template-upload.has-template-preview .premium-document-dropzone>.fw-bold{display:none}
+.wmi-template-viewer-stage{height:65vh;min-height:180px;overflow:auto;padding:16px;background:var(--tblr-bg-surface-secondary);overscroll-behavior:contain}.wmi-template-viewer-stage img{display:block;max-width:none;height:auto;margin:0 auto;box-shadow:0 5px 20px #20385920}.wmi-template-viewer-stage img[hidden]{display:none}.wmi-template-viewer-status{padding:10px 16px;border-bottom:1px solid var(--tblr-border-color)}
+@media(prefers-reduced-motion:reduce){.wmi-template-preview{transition:none}}
+@media(max-width:575px){.wmi-template-preview img{height:170px}#wmiTemplateViewer .wmi-receipt-toolbar{gap:8px}#wmiTemplateViewer [data-template-jpg]{font-size:.75rem;padding:8px}}

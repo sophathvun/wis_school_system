@@ -30,6 +30,7 @@ class WmiPermissions
             'settings.room-seats'=>['assign'=>'Assign Rooms and Seats'],
             'settings.invigilators'=>['update'=>'Manage Invigilators and Room Assignments','import'=>'Import Invigilators and Room Assignments','export'=>'Export Invigilators CSV'],
             'settings.date-time'=>['update'=>'Manage Exam and Issue Dates / Times'],
+            'settings.schedule-policies'=>['manage'=>'Prepare / Revise Schedule and Policies','approve'=>'Approve Schedule and Policies','print'=>'Print Schedule and Policies','pdf'=>'Download Schedule and Policies as PDF'],
             'settings.certificate-templates'=>['update'=>'Upload / Replace Certificate Templates'],
             'settings.awarding-ceremony'=>['update'=>'Manage Awarding Ceremony'],
             'import-export'=>['export-candidates'=>'Export Candidate Data','import-ids'=>'Import Committee WMI IDs','import-students'=>'Import Student History','export-students'=>'Export Students CSV'],
