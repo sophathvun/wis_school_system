@@ -333,3 +333,29 @@ test('permission failures retain their error and identify the affected source wi
     await assert.rejects(syncStorage({root, ...remote}), /Could not sync private\/a.pdf .*Permission denied/);
     assert.equal(await text(root, 'owned.txt'), 'keep');
 });
+
+test('file-system AbortError identifies the file instead of pretending the user stopped sync', async () => {
+    const root = new Directory(), remote = server({'a.pdf': 'old', 'owned.txt': 'keep'});
+    await syncStorage({root, ...remote});
+    remote.source['a.pdf'] = 'new';
+    delete remote.source['owned.txt'];
+    const original = root.getFileHandle.bind(root);
+    root.getFileHandle = async (name, options) => {
+        const handle = await original(name, options);
+        if (name === 'a.pdf') handle.createWritable = async () => {
+            throw new DOMException('The operation was aborted.', 'AbortError');
+        };
+        return handle;
+    };
+    const signal = new AbortController().signal;
+    await assert.rejects(syncStorage({root, ...remote, signal}), error => {
+        assert.equal(error.name, 'Error');
+        assert.match(error.message, /Could not sync a.pdf/);
+        assert.match(error.message, /browser or operating system interrupted/);
+        assert.equal(error.cause.name, 'AbortError');
+        return true;
+    });
+    assert.equal(await text(root, 'a.pdf'), 'old');
+    assert.equal(await text(root, 'owned.txt'), 'keep');
+    assert.equal(signal.aborted, false);
+});

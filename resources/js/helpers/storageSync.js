@@ -124,8 +124,11 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
                 result.downloaded++;
             }
         } catch (error) {
-            if (error.name === 'AbortError') throw error;
-            throw new Error(`Could not sync ${path} (local: ${paths.local(path)}). ${error.message}`, {cause: error});
+            if (signal?.aborted) throw error;
+            const detail = error.name === 'AbortError'
+                ? `The browser or operating system interrupted this file operation. ${error.message} Check free space, folder access and any antivirus or Windows Security notice, then retry.`
+                : error.message;
+            throw new Error(`Could not sync ${path} (local: ${paths.local(path)}). ${detail}`, {cause: error});
         }
     }
     progress('Verifying server listing before local deletions…', 92);
@@ -266,10 +269,13 @@ export function setupStorageSync() {
                 notify('Storage synced successfully', 'success');
             });
         } catch (error) {
-            status.textContent = error.name === 'AbortError' ? 'Sync stopped. Click Sync to resume.' : error.message;
-            phase(error.name === 'AbortError' ? 'stopped' : 'error', error.name === 'AbortError' ? 'Sync stopped' : 'Needs attention');
-            if (percent) percent.textContent = error.name === 'AbortError' ? 'Stopped' : 'Please retry';
-            notify(status.textContent, error.name === 'AbortError' ? 'info' : 'error');
+            const stopped = controller.signal.aborted;
+            const activity = status.textContent;
+            status.textContent = stopped ? 'Sync stopped. Click Sync to resume.'
+                : error.name === 'AbortError' ? `Sync was interrupted by the browser or file system while: ${activity}. ${error.message} Check folder access and free space, then retry.` : error.message;
+            phase(stopped ? 'stopped' : 'error', stopped ? 'Sync stopped' : 'Needs attention');
+            if (percent) percent.textContent = stopped ? 'Stopped' : 'Please retry';
+            notify(stopped ? status.textContent : 'Sync needs attention. See Sync activity for details.', stopped ? 'info' : 'error');
         } finally {busy = false; panel.setAttribute('aria-busy', 'false'); start.disabled = choose.disabled = false; cancel.hidden = true;}
     });
     cancel.addEventListener('click', () => controller?.abort());
