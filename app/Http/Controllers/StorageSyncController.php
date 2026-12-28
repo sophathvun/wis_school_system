@@ -22,6 +22,7 @@ class StorageSyncController
             Cache::put('storage-sync:'.$token, ['user' => (string) $request->user()->getAuthIdentifier(), 'manifest' => $manifest], now()->addHours(4));
             $payload = $manifest + ['token' => $token];
             $payload['files'] = (object) $manifest['files'];
+            $payload['scopes'] = (object) $manifest['scopes'];
             return response()->json($payload)->header('Cache-Control', 'private, no-store');
         } catch (\Throwable $exception) {
             Log::warning('Storage backup scan failed.', ['exception_type' => get_class($exception)]);

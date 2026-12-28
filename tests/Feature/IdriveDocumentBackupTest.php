@@ -105,6 +105,21 @@ it('rejects cached cloud sessions after changing buckets and returns sanitized c
     expect($response->getStatusCode())->toBe(503)->and($response->getContent())->not->toContain('secret-signed-provider-url');
 });
 
+it('downloads cloud chunks through the production database cache with object deserialization disabled', function () {
+    Schema::create('cache', function (Blueprint $table) {
+        $table->string('key')->primary(); $table->mediumText('value'); $table->integer('expiration');
+    });
+    config(['cache.default' => 'database', 'cache.serializable_classes' => false]);
+    \Illuminate\Support\Facades\Cache::purge('database');
+    $document = ($this->cloudDocument)('verified cloud bytes');
+    $controller = new StorageSyncController($this->sync);
+    $manifest = $controller->manifest(($this->request)())->getData(true);
+    $request = ($this->request)(['token' => $manifest['token'], 'path' => 'idrive-documents/'.$document->file_path, 'index' => 0]);
+    expect($controller->chunk($request)->getContent())->toBe('verified cloud bytes');
+    config(['filesystems.disks.idrive_documents.bucket' => 'different-bucket']);
+    expect(fn () => $controller->chunk($request))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'configuration changed');
+});
+
 it('preserves the existing source identity and performs no cloud requests when disabled', function () {
     $source = $this->sync->source();
     config(['backups.idrive_student_documents_sync' => false]);

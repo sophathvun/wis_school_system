@@ -58,7 +58,9 @@ class StorageSyncService
         }
         ksort($files);
         return ['version' => $scopes ? 2 : 1, 'source' => $this->source(), 'complete' => true,
-            'chunk_bytes' => self::CHUNK_BYTES, 'files' => $files, 'scopes' => (object) $scopes,
+            // Cache snapshots must contain arrays/scalars only: production cache
+            // deliberately disables object deserialization.
+            'chunk_bytes' => self::CHUNK_BYTES, 'files' => $files, 'scopes' => $scopes,
             'preserve_prefixes' => self::RUNTIME_EXCLUSIONS,
             'fingerprint' => hash('sha256', json_encode($files, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))];
     }
