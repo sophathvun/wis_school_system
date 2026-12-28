@@ -1,3 +1,5 @@
+import {CONFLICTS, planStoragePaths} from './storageSyncPaths.js';
+
 const STATE = '.wis-storage-sync.json';
 const check = (signal) => signal?.throwIfAborted();
 const digest = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
@@ -23,16 +25,8 @@ async function save(root, value) {
 
 function validate(manifest) {
     if (manifest?.version !== 1 || manifest.complete !== true || !manifest.source || !manifest.fingerprint || manifest.chunk_bytes !== 4194304 || !manifest.files || Array.isArray(manifest.files)) throw new Error('Incomplete server listing. No deletions applied.');
-    const seen = new Map();
     for (const [path, file] of Object.entries(manifest.files)) {
-        const segments = parts(path);
-        for (let i = 1; i <= segments.length; i++) {
-            const prefix = segments.slice(0, i).join('/'), key = prefix.toLowerCase();
-            const kind = i === segments.length ? 'file' : 'directory';
-            const prior = seen.get(key);
-            if (prior && (prior.path !== prefix || prior.kind !== kind)) throw new Error('Server filenames conflict on Windows. Sync stopped.');
-            seen.set(key, {path: prefix, kind});
-        }
+        parts(path);
         if (!Number.isSafeInteger(file.size) || file.size < 0 || !Array.isArray(file.chunks) || file.chunks.length !== Math.ceil(file.size / manifest.chunk_bytes) || file.chunks.some(hash => !/^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid server file information. Sync stopped.');
     }
 }
@@ -47,7 +41,7 @@ async function matches(root, path, expected, chunkBytes, signal) {
             if (await digest(await file.slice(i * chunkBytes, (i + 1) * chunkBytes).arrayBuffer()) !== expected.chunks[i]) return false;
         }
         return true;
-    } catch (error) { if (error.name === 'NotFoundError') return false; throw error; }
+    } catch (error) { if (['NotFoundError', 'TypeMismatchError'].includes(error.name)) return false; throw error; }
 }
 
 // Remote requests are read-only. Deletions are limited to previously synced local files.
@@ -59,26 +53,40 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     let state;
     try {
         state = JSON.parse(await (await (await root.getFileHandle(STATE)).getFile()).text());
-        if (state.version !== 1 || state.source !== manifest.source || !state.files || Array.isArray(state.files)) throw new Error('This folder belongs to another server or sync configuration. Choose a separate backup folder.');
+        if (![1, 2].includes(state.version) || state.source !== manifest.source || !state.files || typeof state.files !== 'object' || Array.isArray(state.files)) throw new Error('This folder belongs to another server or sync configuration. Choose a separate backup folder.');
+        if (state.version === 2 && (!state.paths || typeof state.paths !== 'object' || Array.isArray(state.paths))) throw new Error('Backup path records are unreadable. Sync stopped.');
         Object.keys(state.files).forEach(parts);
     } catch (error) {
         if (error.name !== 'NotFoundError') throw error;
         state = {version: 1, source: manifest.source, files: {}, lastSuccess: null};
     }
     const entries = Object.entries(manifest.files);
+    const paths = await planStoragePaths(state, entries.map(([path]) => path), parts, digest);
     // Record the complete mirror scope before writes, including files in interrupted runs.
     // A single checkpoint avoids rewriting a growing manifest for every photo/document.
-    for (const [path] of entries) Object.defineProperty(state.files, path, {value: true, enumerable: true, configurable: true, writable: true});
     await save(root, state);
     const result = {downloaded: 0, skipped: 0, deleted: 0, bytes: 0};
     for (let n = 0; n < entries.length; n++) {
         check(signal);
         const [path, expected] = entries[n];
         progress(`Checking ${n + 1} / ${entries.length}: ${path}`, Math.round(n / Math.max(1, entries.length) * 90));
-        if (await matches(root, path, expected, manifest.chunk_bytes, signal)) result.skipped++;
+        if (await matches(root, paths.local(path), expected, manifest.chunk_bytes, signal)) result.skipped++;
         else {
-            const {directory, name} = await parent(root, path, true);
-            const stream = await (await directory.getFileHandle(name, {create: true})).createWritable();
+            let handle;
+            try {
+                const {directory, name} = await parent(root, paths.local(path), true);
+                handle = await directory.getFileHandle(name, {create: true});
+            } catch (error) {
+                if (error.name !== 'TypeMismatchError') throw error;
+                // An empty directory from an earlier sync or a local file may
+                // occupy the source name. Preserve it and allocate a distinct file.
+                const local = await paths.alias(path);
+                await save(root, state);
+                if (await matches(root, local, expected, manifest.chunk_bytes, signal)) {result.skipped++; continue;}
+                const {directory, name} = await parent(root, local, true);
+                handle = await directory.getFileHandle(name, {create: true});
+            }
+            const stream = await handle.createWritable();
             try {
                 for (let i = 0; i < expected.chunks.length; i++) {
                     check(signal);
@@ -99,22 +107,24 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     validate(final);
     if (final.source !== manifest.source || final.fingerprint !== manifest.fingerprint) throw new Error('Server storage changed during sync. Copied files are kept; no deletions applied. Run sync again.');
     check(signal);
-    const currentPaths = new Set(Object.keys(manifest.files).map(path => path.toLowerCase()));
+    const currentPaths = new Set(Object.keys(manifest.files).map(path => paths.local(path).toLowerCase()));
     for (const path of Object.keys(state.files)) {
         if (Object.hasOwn(manifest.files, path)) continue;
         // Windows paths are case-insensitive; a server case-only rename must not delete the new copy.
-        if (currentPaths.has(path.toLowerCase())) {delete state.files[path]; continue;}
+        if (currentPaths.has(paths.local(path).toLowerCase())) {delete state.files[path]; delete state.paths[path]; continue;}
         check(signal);
         progress(`Removing server-deleted file: ${path}`, 96);
         try {
-            const {directory, name} = await parent(root, path);
+            const {directory, name} = await parent(root, paths.local(path));
             await directory.getFileHandle(name);
             await directory.removeEntry(name); // Never recursively delete folders.
         } catch (error) { if (error.name !== 'NotFoundError') throw error; }
         delete state.files[path];
+        delete state.paths[path];
         result.deleted++;
     }
     state.lastSuccess = new Date().toISOString();
+    result.mapped = Object.keys(manifest.files).filter(path => paths.local(path).startsWith(CONFLICTS+'/')).length;
     state.result = result;
     await save(root, state);
     progress('Sync complete', 100);
@@ -221,7 +231,7 @@ export function setupStorageSync() {
                     chunk: async (token, path, index, signal) => (await post(panel.dataset.chunkUrl, {token, path, index}, signal)).arrayBuffer(),
                     progress: (message, value) => {status.textContent = message; bar.value = value; if (percent) percent.textContent = value ? `${value}%` : 'Scanning server…';},
                 });
-                status.textContent = `Complete: ${result.downloaded} downloaded, ${result.skipped} unchanged, ${result.deleted} removed locally.`;
+                status.textContent = `Complete: ${result.downloaded} downloaded, ${result.skipped} unchanged, ${result.deleted} removed locally.${result.mapped ? ` ${result.mapped} files use distinct Windows-safe paths in ${CONFLICTS}; original server paths are recorded in ${STATE}.` : ''}`;
                 await showFolder();
                 totals(result);
                 phase('complete', 'Sync complete');

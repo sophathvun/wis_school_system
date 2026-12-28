@@ -7,10 +7,17 @@ const stateName = '.wis-storage-sync.json';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const missing = () => new DOMException('Missing', 'NotFoundError');
 
+class WindowsMap extends Map {
+    get(key) {return super.get(key.toLowerCase());}
+    has(key) {return super.has(key.toLowerCase());}
+    set(key, value) {return super.set(key.toLowerCase(), value);}
+    delete(key) {return super.delete(key.toLowerCase());}
+}
+
 class Directory {
-    entries = new Map();
+    constructor(windows = false) {this.windows = windows; this.entries = windows ? new WindowsMap() : new Map();}
     async getDirectoryHandle(name, {create = false} = {}) {
-        if (!this.entries.has(name) && create) this.entries.set(name, new Directory());
+        if (!this.entries.has(name) && create) this.entries.set(name, new Directory(this.windows));
         const entry = this.entries.get(name);
         if (!entry) throw missing();
         if (!(entry instanceof Directory)) throw new DOMException('Not a directory', 'TypeMismatchError');
@@ -104,19 +111,16 @@ test('incomplete or changed server listing never authorizes deletions', async ()
     assert.equal(await text(root, 'old.txt'), 'keep');
 });
 
-test('invalid paths, Windows collisions and a different server are refused', async () => {
+test('invalid paths and a different server are refused', async () => {
     const root = new Directory(), remote = server({'a.txt': 'keep'});
     await syncStorage({root, ...remote});
     await assert.rejects(syncStorage({root, ...remote, manifest: async () => ({...await remote.manifest(), source: 'different'})}), /another server/);
     await assert.rejects(syncStorage({root, ...server({'../escape': 'bad'})}), /Unsafe/);
-    await assert.rejects(syncStorage({root, ...server({'A.txt': 'one', 'a.txt': 'two'})}), /conflict/);
-    await assert.rejects(syncStorage({root, ...server({'Public/a.txt': 'one', 'public/b.txt': 'two'})}), /conflict/);
-    await assert.rejects(syncStorage({root, ...server({'public': 'one', 'public/a.txt': 'two'})}), /conflict/);
     assert.equal(await text(root, 'a.txt'), 'keep');
 });
 
 test('case-only remote renames never delete the current Windows path', async () => {
-    const root = new Directory(), remote = server({'a.txt': 'keep'});
+    const root = new Directory(true), remote = server({'a.txt': 'keep'});
     await syncStorage({root, ...remote});
     remote.source['A.txt'] = remote.source['a.txt'];
     delete remote.source['a.txt'];
@@ -125,6 +129,88 @@ test('case-only remote renames never delete the current Windows path', async () 
     assert.equal(await text(root, 'A.txt'), 'keep');
     const state = JSON.parse(await text(root, stateName));
     assert.deepEqual(Object.keys(state.files), ['A.txt']);
+    assert.equal(state.version, 2);
+});
+
+test('Windows file and directory case collisions preserve every source and reuse their mapped paths', async () => {
+    const root = new Directory(true), remote = server({
+        'public/Logo.png': 'upper logo', 'public/logo.png': 'lower logo',
+        'Public/other.txt': 'different directory', 'public/Other.txt': 'another file',
+    });
+    const first = await syncStorage({root, ...remote});
+    assert.equal(first.downloaded, 4);
+    assert.ok(first.mapped > 0);
+    const state = JSON.parse(await text(root, stateName));
+    const destinations = Object.values(state.paths).map(path => path.toLowerCase());
+    assert.equal(new Set(destinations).size, 4);
+    for (const [source, content] of Object.entries(remote.source)) assert.equal(await text(root, state.paths[source]), content);
+    const second = await syncStorage({root, ...remote});
+    assert.equal(second.skipped, 4);
+    assert.equal(remote.downloads, 4);
+    assert.deepEqual(JSON.parse(await text(root, stateName)).paths, state.paths);
+    assert.equal(remote.source['public/Logo.png'], 'upper logo');
+    remote.source['public/logo.png'] = 'updated lower logo';
+    await syncStorage({root, ...remote});
+    assert.equal(await text(root, state.paths['public/Logo.png']), 'upper logo');
+    assert.equal(await text(root, state.paths['public/logo.png']), 'updated lower logo');
+    const mapped = state.paths['public/logo.png'].split('/');
+    const mappedName = mapped.pop();
+    let directory = root;
+    for (const segment of mapped) directory = await directory.getDirectoryHandle(segment);
+    await directory.removeEntry(mappedName);
+    await syncStorage({root, ...remote});
+    assert.equal(await text(root, state.paths['public/logo.png']), 'updated lower logo');
+});
+
+test('removing one colliding source deletes only its mapped copy and keeps the other copy', async () => {
+    const root = new Directory(true), remote = server({'A.txt': 'first', 'a.txt': 'second'});
+    await syncStorage({root, ...remote});
+    const state = JSON.parse(await text(root, stateName));
+    const secondPath = state.paths['a.txt'];
+    delete remote.source['A.txt'];
+    const result = await syncStorage({root, ...remote});
+    assert.equal(result.deleted, 1);
+    assert.equal(await text(root, secondPath), 'second');
+    assert.equal(JSON.parse(await text(root, stateName)).paths['a.txt'], secondPath);
+    await assert.rejects(text(root, state.paths['A.txt']));
+});
+
+test('a source file conflicting with a directory or an empty local directory is kept under a mapped name', async () => {
+    const root = new Directory(true), remote = server({'public': 'a file', 'public/a.txt': 'inside directory'});
+    await root.getDirectoryHandle('public', {create: true});
+    const result = await syncStorage({root, ...remote});
+    const state = JSON.parse(await text(root, stateName));
+    assert.equal(result.downloaded, 2);
+    assert.equal(await text(root, state.paths.public), 'a file');
+    assert.equal(await text(root, state.paths['public/a.txt']), 'inside directory');
+    await root.getDirectoryHandle('public');
+});
+
+test('version one destinations upgrade without redownloading or losing tracked deletions', async () => {
+    const root = new Directory(true), remote = server({'old.txt': 'old', 'keep.txt': 'keep'});
+    await syncStorage({root, ...remote});
+    const saved = JSON.parse(await text(root, stateName));
+    saved.version = 1; delete saved.paths;
+    root.entries.set(stateName, new Blob([JSON.stringify(saved)]));
+    delete remote.source['old.txt'];
+    const result = await syncStorage({root, ...remote});
+    assert.equal(result.skipped, 1);
+    assert.equal(result.deleted, 1);
+    assert.equal(JSON.parse(await text(root, stateName)).version, 2);
+    assert.equal(await text(root, 'keep.txt'), 'keep');
+});
+
+test('corrupted version two path records stop before any writes or deletions', async () => {
+    const root = new Directory(true), remote = server({'A.txt': 'one', 'a.txt': 'two'});
+    await syncStorage({root, ...remote});
+    const saved = JSON.parse(await text(root, stateName));
+    const mapped = saved.paths['a.txt'];
+    delete saved.paths['a.txt'];
+    root.entries.set(stateName, new Blob([JSON.stringify(saved)]));
+    delete remote.source['A.txt'];
+    await assert.rejects(syncStorage({root, ...remote}), /path records conflict/);
+    assert.equal(await text(root, 'A.txt'), 'one');
+    assert.equal(await text(root, mapped), 'two');
 });
 
 test('abort keeps prior files and prevents deletion phase', async () => {

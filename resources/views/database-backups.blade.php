@@ -67,7 +67,7 @@
                 </div>
                 </div>
                 <div class="storage-sync-rule"><svg class="storage-sync-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z" stroke-linejoin="round"/><path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Server deletions remove synced local copies. <strong>Local edits or deletions never change the server.</strong></span></div>
-                <details class="storage-sync-details"><summary>What gets synced?</summary><p>Public and private uploads, imports and saved database backups keep their folder structure from <code>storage/app</code>. Generated reports, temporary files and local test tools are excluded. Unchanged files are skipped; unrelated local files are preserved. Use Chrome or Edge over HTTPS or localhost.</p></details>
+                <details class="storage-sync-details"><summary>What gets synced?</summary><p>Public and private uploads, imports and saved database backups keep their folder structure from <code>storage/app</code>. Generated reports, temporary files and local test tools are excluded. Unchanged files are skipped; unrelated local files are preserved. Names that conflict on Windows use distinct paths in <code>.wis-sync-conflicts</code>; original paths are recorded in <code>.wis-storage-sync.json</code>. Keep this mapping file with your backup for restoration. Use Chrome or Edge over HTTPS or localhost.</p></details>
             </div>
         </section>
     @endif
