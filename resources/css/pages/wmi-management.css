@@ -511,6 +511,14 @@
 .wmi-receipt-stage{height:65vh;overflow:auto;padding:16px;background:var(--tblr-bg-surface-secondary)}
 .wmi-receipt-stage img{display:block;max-width:none;height:auto;margin:0 auto}
 .wmi-receipt-stage iframe{display:block;width:100%;height:100%;border:0}
+.wmi-receipt-dialog{width:min(640px,calc(100% - 32px));max-width:none;margin:16px auto;min-height:calc(100% - 32px)}
+.wmi-receipt-dialog .modal-content{overflow:hidden}
+.wmi-receipt-dialog .wmi-receipt-stage{height:min(65vh,720px);min-height:120px;overscroll-behavior:contain}
+.wmi-receipt-toolbar [data-receipt-fullscreen]{display:inline-flex;align-items:center;gap:6px}
+.wmi-receipt-fullscreen .wmi-receipt-dialog{width:100%;height:100dvh;min-height:100dvh;margin:0}
+.wmi-receipt-fullscreen .modal-content{height:100%;border:0;border-radius:0}
+.wmi-receipt-fullscreen .wmi-receipt-stage{flex:1;min-height:0;height:auto}
+@media(max-width:575.98px){.wmi-receipt-toolbar{gap:8px;padding:10px}.wmi-receipt-toolbar [data-receipt-fullscreen-label]{display:none}}
 @media(max-width:991.98px){.wmi-review-information{grid-template-columns:minmax(0,1fr)}.wmi-review-slip{width:100%;max-width:360px;justify-self:center}.wmi-receipt-toolbar .btn{font-size:.8rem}}
 
 .wmi-scoring-filter-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
