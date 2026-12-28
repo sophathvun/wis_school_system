@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
-    config(['student_photos.cloud_copy' => false, 'backups.idrive_student_photos_sync' => false,
+    config(['student_photos.cloud_copy' => false, 'student_photos.cloud_serve' => false, 'backups.idrive_student_photos_sync' => false,
         'backups.idrive_student_documents_sync' => false,
         'filesystems.disks.idrive_documents.key' => 'test-key', 'filesystems.disks.idrive_documents.secret' => 'test-secret']);
     Schema::create('tb_student', function (Blueprint $table) {
@@ -122,4 +122,71 @@ it('writes private options without exposing provider errors through the command'
     $this->artisan('student-photos:copy-idrive', ['--record-id' => [$this->student->id], '--copy' => true])
         ->doesntExpectOutputToContain('secret-provider-url')->assertFailed();
     expect(DB::table('student_photo_cloud_copies')->count())->toBe(0);
+});
+
+it('serves signed authenticated photo links from IDrive with verified local fallback', function () {
+    $this->withoutMiddleware([
+        \App\Http\Middleware\IsolateVerificationHost::class,
+        \App\Http\Middleware\TrackUserPresence::class,
+        \App\Http\Middleware\ResolveProgramWorkspace::class,
+    ]);
+    $user = Mockery::mock(\App\Models\User::class)->makePartial();
+    $user->forceFill(['id' => 10, 'name' => 'Photo Viewer']);
+    $this->actingAs($user);
+    config(['student_photos.cloud_serve' => true]);
+    $copy = $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $url = $this->student->photo_url;
+    $response = $this->get($url)->assertOk()->assertHeader('X-Student-Photo-Source', 'idrive')
+        ->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($response->getContent())->toBe($this->bytes)->and($response->headers->get('Cache-Control'))->toContain('private');
+    Storage::disk('idrive_documents')->put($copy['object_key'], 'corrupt');
+    $this->get($url)->assertOk()->assertHeader('X-Student-Photo-Source', 'local');
+    Storage::disk('idrive_documents')->delete($copy['object_key']);
+    $this->get($url)->assertOk()->assertHeader('X-Student-Photo-Source', 'local');
+    Storage::disk('public')->delete($this->student->photo_path);
+    $this->get($url)->assertStatus(503);
+});
+
+it('rejects missing tampered expired and guest photo links and invalidates links after a photo change', function () {
+    $this->withoutMiddleware([
+        \App\Http\Middleware\IsolateVerificationHost::class,
+        \App\Http\Middleware\TrackUserPresence::class,
+        \App\Http\Middleware\ResolveProgramWorkspace::class,
+    ]);
+    $user = Mockery::mock(\App\Models\User::class)->makePartial();
+    $user->forceFill(['id' => 10, 'name' => 'Photo Viewer']);
+    $this->actingAs($user);
+    config(['student_photos.cloud_serve' => true]);
+    $url = $this->student->photo_url;
+    $this->get('/student-photos/'.$this->student->id.'/image')->assertForbidden();
+    $this->get($url.'&tampered=1')->assertForbidden();
+    $this->travel(9)->hours();
+    $this->get($url)->assertForbidden();
+    $this->travelBack();
+    DB::table('tb_student')->where('id', $this->student->id)->update(['photo_path' => 'student_photos/replaced.png']);
+    $this->get($url)->assertNotFound();
+    auth()->logout();
+    $this->get($url)->assertRedirect('/login');
+});
+
+it('does not issue lookup queries when serializing signed photo URLs and supports uncopied legacy photos', function () {
+    config(['student_photos.cloud_serve' => true]);
+    DB::enableQueryLog(); DB::flushQueryLog();
+    $url = $this->student->toArray()['photo_url'];
+    expect($url)->toContain('/student-photos/'.$this->student->id.'/image')->toContain('signature=')
+        ->and(DB::getQueryLog())->toBe([]);
+    expect($this->cloud->image($this->student)->getStatusCode())->toBe(200);
+});
+
+it('avoids stale archive delivery after an in-place photo edit and can deliver verified cloud copies without local files', function () {
+    config(['student_photos.cloud_serve' => true]);
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    Storage::disk('public')->delete($this->student->photo_path);
+    $response = $this->cloud->image($this->student);
+    expect($response->headers->get('X-Student-Photo-Source'))->toBe('idrive')->and($response->getContent())->toBe($this->bytes);
+    $newPhoto = UploadedFile::fake()->image('changed.png', 30, 40);
+    $newBytes = file_get_contents($newPhoto->getRealPath());
+    Storage::disk('public')->put($this->student->photo_path, $newBytes);
+    $response = $this->cloud->image($this->student);
+    expect($response->headers->get('X-Student-Photo-Source'))->toBe('local')->and($response->getContent())->toBe($newBytes);
 });

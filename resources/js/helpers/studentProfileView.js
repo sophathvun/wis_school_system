@@ -1,9 +1,10 @@
+import { studentPhotoUrl } from './studentPhotoUrl.js';
 import { formatStudentBirthplace } from './student-profile.js';
 import birthplaceStyles from '../../css/components/student-profile-birthplace.css?raw';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const studentProfileMarkup = (student = {}) => {
     const photo = student.photo_path
-        ? `<button type="button" class="btn p-0 border-0 student-profile-photo-view-trigger student-photo-view-trigger" data-photo-url="/storage/${escapeHtml(student.photo_path)}" data-photo-title="${escapeHtml(student.full_name_en || student.student_id || "Student Photo")}" aria-label="View student photo"><img src="/storage/${escapeHtml(student.photo_path)}" alt="Student photo" style="width:120px;height:160px;object-fit:cover;border-radius:.75rem;border:1px solid var(--tblr-border-color);cursor:zoom-in;"></button>`
+        ? `<button type="button" class="btn p-0 border-0 student-profile-photo-view-trigger student-photo-view-trigger" data-photo-url="${escapeHtml(studentPhotoUrl(student))}" data-photo-title="${escapeHtml(student.full_name_en || student.student_id || "Student Photo")}" aria-label="View student photo"><img src="${escapeHtml(studentPhotoUrl(student))}" alt="Student photo" style="width:120px;height:160px;object-fit:cover;border-radius:.75rem;border:1px solid var(--tblr-border-color);cursor:zoom-in;"></button>`
         : `<div class="avatar avatar-xl" style="width:120px;height:160px;border-radius:.75rem;">${escapeHtml((student.full_name_en || student.student_no || "?").charAt(0).toUpperCase())}</div>`;
     const profileRow = (label, value) =>
         `<div class="d-flex align-items-start py-2"><div class="fw-semibold text-nowrap" style="flex:0 0 155px;">${label}</div><div class="fw-semibold text-center me-3" style="flex:0 0 12px;">:</div><div class="flex-fill">${value || "-"}</div></div>`;

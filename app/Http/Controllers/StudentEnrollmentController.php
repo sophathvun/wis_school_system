@@ -401,6 +401,7 @@ class StudentEnrollmentController
                     'student_no' => $sibling->student_no,
                     'student_id' => $sibling->student_id,
                     'photo_path' => $sibling->photo_path,
+                    'photo_url' => $sibling->photo_url,
                     'full_name_en' => $sibling->full_name_en,
                     'full_name_kh' => $sibling->full_name_kh,
                     'status' => $sibling->status,

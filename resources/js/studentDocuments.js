@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import '../css/components/student-document-description.css';
 import { setupDocumentDescriptionEditor } from './helpers/documentDescriptionEditor.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
@@ -219,7 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const father = familyMember(student, 'father');
         const enrollment = enrollmentForStudent(student);
         const photo = student.photo_path
-            ? `<img class="student-document-profile-photo" src="/storage/${esc(student.photo_path)}" alt="Student photo">`
+            ? `<img class="student-document-profile-photo" src="${esc(studentPhotoUrl(student))}" alt="Student photo">`
             : '<div class="student-document-profile-photo student-document-profile-photo-empty"><i class="ti ti-user"></i></div>';
         const genderText = student.gender || student.gender_kh || '-';
 
@@ -444,7 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         const photo = student.photo_path
-            ? `<img class="student-document-upload-photo" src="/storage/${esc(student.photo_path)}" alt="Student photo">`
+            ? `<img class="student-document-upload-photo" src="${esc(studentPhotoUrl(student))}" alt="Student photo">`
             : '<div class="student-document-upload-photo student-document-upload-photo-empty"><i class="ti ti-user"></i></div>';
         uploadStudentInfo.innerHTML = `
             <div class="student-document-upload-photo-wrap">

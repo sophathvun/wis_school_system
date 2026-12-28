@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import * as bootstrap from "bootstrap";
 import { showWarning } from "./helpers/sweet-alert2.js";
@@ -572,7 +573,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const historyStudentKh = student => student?.full_name_kh || '';
             const historyStudentEn = student => student?.full_name_en || '';
             const historyStudentId = student => student?.student_id || student?.student_no || '-';
-            const historyPhoto = student => student?.photo_path ? '<img src="/storage/' + esc(student.photo_path) +
+            const historyPhoto = student => student?.photo_path ? '<img src="' + esc(studentPhotoUrl(student)) +
                 '" alt="Student photo" class="withdrawal-history-photo">' :
                 '<span class="withdrawal-history-photo withdrawal-history-photo-placeholder bg-secondary-lt"><i class="ti ti-user"></i></span>';
             const historyDate = value => {

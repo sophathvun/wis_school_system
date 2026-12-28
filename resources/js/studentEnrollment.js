@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import {formatCambodiaPhoneDisplay,normalizeCambodiaPhoneValue} from './helpers/cambodiaPhone.js';
 import '../css/components/student-document-description.css';
 import { setupDocumentDescriptionEditor } from './helpers/documentDescriptionEditor.js';
@@ -731,7 +732,7 @@ const renderSiblingCards = (siblings = []) =>
                       enrollment.enrollment_status ||
                       (enrollment.status ? "active" : "inactive");
                   const photo = sibling.photo_path
-                      ? `<img class="student-sibling-photo" src="/storage/${escapeHtml(sibling.photo_path)}" alt="Sibling photo">`
+                      ? `<img class="student-sibling-photo" src="${escapeHtml(studentPhotoUrl(sibling))}" alt="Sibling photo">`
                       : `<div class="student-sibling-photo d-flex align-items-center justify-content-center"><i class="ti ti-user"></i></div>`;
                   const academicYear =
                       enrollment.academic_year?.academic_year || "-";
@@ -1021,7 +1022,7 @@ const enrollmentAcademicYearsMarkup = (item = {}) => {
 
 const studentPhotoMarkup = (student) => {
     if (student?.photo_path) {
-        const url = `/storage/${escapeHtml(student.photo_path)}`;
+        const url = escapeHtml(studentPhotoUrl(student));
         const name = escapeHtml(
             student.full_name_en || student.student_id || "Student Photo",
         );
@@ -3852,7 +3853,7 @@ const populateEnrollmentForm = async (row, editing) => {
     initPhoneInputs();
     populateSelectedFamily();
     if (student.photo_path)
-        showStudentPhotoPreview(`/storage/${student.photo_path}`);
+        showStudentPhotoPreview(studentPhotoUrl(student));
     loadEnrollmentDocuments(row.student_id);
     [
         "nationality_country_id",

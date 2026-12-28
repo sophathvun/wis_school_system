@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { renderPagination } from './helpers/pagination.js';
 
@@ -234,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const photoMarkup = item => item.student?.photo_path
-        ? `<img class="reentry-table-photo" src="/storage/${escapeHtml(item.student.photo_path)}" alt="Student photo">`
+        ? `<img class="reentry-table-photo" src="${escapeHtml(studentPhotoUrl(item.student))}" alt="Student photo">`
         : '<span class="reentry-table-photo d-grid place-items-center"><i class="ti ti-user"></i></span>';
     const returnReason = item => ({'study_gap':'Study gap','completed_year':'Completed previous year','withdrawn':'Withdrawn'}[item.return_type] || 'Returning student');
 
@@ -299,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         card.classList.remove('d-none');
-        field('reentry-source-photo').src = item.student?.photo_path ? `/storage/${item.student.photo_path}` : '';
+        field('reentry-source-photo').src = item.student?.photo_path ? studentPhotoUrl(item.student) : '';
         field('reentry-source-id').textContent = item.student?.student_id || item.student?.student_no || '';
         field('reentry-source-name').textContent = name(item);
         field('reentry-source-info').textContent = [returnReason(item), formatDate(item.effective_on), item.academic_year?.academic_year || '-', item.campus?.campus_name_en || '-', grade(item), item.session?.session_short_name || '-'].join(' · ');

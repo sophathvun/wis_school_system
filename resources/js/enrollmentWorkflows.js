@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { promotionPreviewRow } from './helpers/promotionPreview';
 
@@ -100,7 +101,7 @@ import { promotionPreviewRow } from './helpers/promotionPreview';
                     </div>
                 `;
                 const workflowStudentPhoto = (student = {}) => student.photo_path ?
-                    `<img class="workflow-student-photo" src="/storage/${esc(student.photo_path)}" alt="${esc(studentName(student) || 'Student photo')}">` :
+                    `<img class="workflow-student-photo" src="${esc(studentPhotoUrl(student))}" alt="${esc(studentName(student) || 'Student photo')}">` :
                     `<span class="workflow-student-photo-placeholder"><i class="ti ti-user"></i></span>`;
                 const uniqueBy = (items, keyGetter) => {
                     const map = new Map();

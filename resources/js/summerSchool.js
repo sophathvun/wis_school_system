@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import intlTelInput from "intl-tel-input";
 import "intl-tel-input/styles";
@@ -1015,7 +1016,7 @@ const summerRenderInternalStudents = () => {
     if (info) {
         info.classList.toggle("d-none", !student);
         if (student) {
-            const photo = student.photo_path ? `<img src="/storage/${summerEsc(student.photo_path)}" alt="Student photo">` : `<span><i class="ti ti-user"></i></span>`;
+            const photo = student.photo_path ? `<img src="${summerEsc(studentPhotoUrl(student))}" alt="Student photo">` : `<span><i class="ti ti-user"></i></span>`;
             const members = Object.fromEntries((student.family_members || []).map((member) => [member.pivot?.relationship_type || member.relationship_type, member]));
             const formatDob = (value) => { if (!value) return "-"; const date = new Date(`${value}T00:00:00`); return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }); };
             const memberColumn = (title, key) => { const member = members[key] || {}; return `<div class="summer-western-info-column summer-western-family-column"><h5>${title}</h5><strong>${summerEsc(member.full_name_kh || "-")}</strong><strong>${summerEsc(member.full_name_en || "-")}</strong><strong>${summerEsc(member.phone || "-")}</strong></div>`; };
@@ -1238,7 +1239,7 @@ const summerLoadOptions = async () => {
     });
 };
 const summerStudentPhotoMarkup = (student = {}) => student?.photo_path
-    ? `<img class="summer-student-photo" src="/storage/${summerEsc(student.photo_path)}" alt="Student photo">`
+    ? `<img class="summer-student-photo" src="${summerEsc(studentPhotoUrl(student))}" alt="Student photo">`
     : `<span class="summer-student-photo-placeholder"><i class="ti ti-user"></i></span>`;
 const summerStudentNameMarkup = (student = {}) => {
     const nameKh = student?.full_name_kh || "-";

@@ -104,6 +104,11 @@ before writes/deletions. Restore the same configuration to continue, as for clou
 
 ## Next cutover work
 
+An optional [interactive screen delivery pilot](idrive-student-photo-delivery.md) now
+adds signed authenticated IDrive delivery with local fallback for the main WIS student
+screens. It is independently disabled by default. It does not convert report/public
+photo consumers or authorize removal of originals.
+
 This preserves existing display and report behavior by using the originals, rather than
 claiming those consumers already read from IDrive. A later phase must convert photo URL
 delivery, authenticated/report image loading, editor source reads, export rendering and

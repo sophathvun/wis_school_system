@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Student;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /** Copy-only portrait pilot. Public paths remain valid for editing and reports. */
@@ -47,6 +48,42 @@ class StudentPhotoCloud
     }
 
     public function enabled(): bool { return (bool) config('backups.idrive_student_photos_sync', false); }
+
+    public function image(Student $student)
+    {
+        abort_unless($student->photo_path, 404);
+        $local = null;
+        try { $local = $this->localBytes($student->photo_path); } catch (\Throwable) {}
+        $row = null;
+        if (config('student_photos.cloud_serve')) {
+            $query = DB::table('student_photo_cloud_copies')->where('source_path_hash', hash('sha256', $student->photo_path))
+                ->where('source_path', $student->photo_path);
+            // A file changed in place must never show a stale archived portrait.
+            if ($local !== null) $query->where('sha256', hash('sha256', $local));
+            $row = $query->orderByDesc('id')->first();
+        }
+        $bytes = null;
+        $source = 'local';
+        if ($row) {
+            try {
+                $this->configuration();
+                $bytes = $this->cloudBytes($row);
+                $source = 'idrive';
+            } catch (\Throwable) {
+                Log::warning('Student photo using local delivery fallback.', ['student_record_id' => $student->id]);
+            }
+        }
+        $bytes ??= $local;
+        abort_unless(is_string($bytes), 503, 'Student photo is temporarily unavailable.');
+        $info = @getimagesizefromstring($bytes);
+        $mime = $info['mime'] ?? '';
+        abort_unless(in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true), 503, 'Student photo is temporarily unavailable.');
+        return response($bytes)->withHeaders([
+            'Content-Type' => $mime, 'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
+            'X-Student-Photo-Source' => $source,
+        ]);
+    }
 
     public function scope(): array
     {

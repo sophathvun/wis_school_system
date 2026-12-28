@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { setupBackToTop } from './helpers/backToTop.js';
 
@@ -64,7 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return cls && grade && cls.toLowerCase().startsWith(grade.toLowerCase()) ? `Grade ${cls}` : `Grade ${grade}${cls}` || cls || '-';
     };
     const studentPhoto = (student = {}) => student.photo_path
-        ? `<img class="graduation-student-photo" src="/storage/${esc(student.photo_path)}" alt="${esc(studentName(student) || 'Student photo')}">`
+        ? `<img class="graduation-student-photo" src="${esc(studentPhotoUrl(student))}" alt="${esc(studentName(student) || 'Student photo')}">`
         : '<span class="graduation-student-photo-placeholder"><i class="ti ti-user"></i></span>';
     const graduationStatusBadge = (item = {}) =>
         `<span class="badge bg-${item.status === 'cancelled' ? 'danger' : (item.status === 'pending_result' ? 'warning' : 'success')}-lt" title="${esc(item.cancellation_reason || '')}">${item.status === 'cancelled' ? 'Cancelled' : (item.status === 'pending_result' ? 'Pending Exam Result' : 'Completed')}</span>`;

@@ -1,3 +1,4 @@
+import { studentPhotoUrl } from './helpers/studentPhotoUrl.js';
 import {formatCambodiaPhoneDisplay,normalizeCambodiaPhoneValue} from './helpers/cambodiaPhone.js';
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 import { renderPagination, renderPageInfo } from "./helpers/pagination.js";
@@ -602,7 +603,7 @@ const familyStudentsMarkup = (family) => {
     };
     const photo = (student) =>
         student.photo_path
-            ? `<img src="/storage/${encodeURIComponent(student.photo_path).replace(/%2F/g, "/")}" alt="Student photo" class="family-student-photo family-student-photo-large">`
+            ? `<img src="${escapeHtml(studentPhotoUrl(student))}" alt="Student photo" class="family-student-photo family-student-photo-large">`
             : `<span class="family-student-photo family-student-photo-large family-student-photo-placeholder"><i class="ti ti-user"></i></span>`;
     const enrollment = (item) => {
         const lifecycleStatus = item.academic_year?.lifecycle_status;
