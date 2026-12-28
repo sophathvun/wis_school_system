@@ -5,6 +5,13 @@ namespace App\Services;
 class StorageSyncService
 {
     public const CHUNK_BYTES = 4 * 1024 * 1024;
+    // Rebuildable application dependencies, not school records. Keep these separate
+    // from the original scope configuration so existing destination identity stays valid.
+    public const RUNTIME_EXCLUSIONS = [
+        'private/student-photo-ai/venv',
+        'private/student-photo-ai/numba-cache',
+        'private/student-photo-ai/tmp',
+    ];
 
     public function root(): string
     {
@@ -52,6 +59,7 @@ class StorageSyncService
         ksort($files);
         return ['version' => $scopes ? 2 : 1, 'source' => $this->source(), 'complete' => true,
             'chunk_bytes' => self::CHUNK_BYTES, 'files' => $files, 'scopes' => (object) $scopes,
+            'preserve_prefixes' => self::RUNTIME_EXCLUSIONS,
             'fingerprint' => hash('sha256', json_encode($files, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))];
     }
 
@@ -107,6 +115,9 @@ class StorageSyncService
 
     private function excluded(string $path): bool
     {
+        foreach (self::RUNTIME_EXCLUSIONS as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix.'/')) return true;
+        }
         foreach (config('backups.storage_sync_exclude', []) as $pattern) {
             if (fnmatch($pattern, $path, FNM_PATHNAME)) return true;
         }

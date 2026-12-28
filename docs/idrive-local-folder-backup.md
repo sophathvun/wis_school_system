@@ -75,6 +75,14 @@ start with a small number of documents and review storage/transfer usage in IDri
 
 ## Browser-rejected filenames
 
+The photo-AI Python environment (`private/student-photo-ai/venv`), its `numba-cache`
+and temporary work folder are excluded. They contain rebuildable application libraries,
+including DLLs that Safe Browsing can block even after a filename change. Actual uploaded
+photos and the AI model are still included. Server files are not removed. Previously
+copied runtime files are left locally in place; incomplete runtime backups need not be
+completed. Recreate the Python environment using `scripts/student-photo-ai/setup.py`
+when restoring the application. Do not disable browser protection to copy these libraries.
+
 If Chrome or Edge rejects a filename with `Name is not allowed`, sync stores those
 bytes as `.wis-sync-conflicts/{source-path-hash}.wis-backup`. This inert filename is
 only a backup representation: the original server name and destination remain recorded

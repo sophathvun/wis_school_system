@@ -31,6 +31,10 @@ function validate(manifest) {
         if (!Number.isSafeInteger(file.size) || file.size < 0 || !Array.isArray(file.chunks) || file.chunks.length !== Math.ceil(file.size / manifest.chunk_bytes) || file.chunks.some(hash => !/^[a-f0-9]{64}$/.test(hash))) throw new Error('Invalid server file information. Sync stopped.');
     }
     validateScopes(manifest.scopes);
+    if (manifest.preserve_prefixes !== undefined) {
+        if (!Array.isArray(manifest.preserve_prefixes)) throw new Error('Invalid preservation scope. No deletions applied.');
+        manifest.preserve_prefixes.forEach(parts);
+    }
     if (manifest.version === 2 && !Object.keys(manifest.scopes || {}).length) throw new Error('Missing cloud backup scope. No deletions applied.');
 }
 
@@ -141,6 +145,10 @@ export async function syncStorage({root, manifest: getManifest, chunk: getChunk,
     const currentPaths = new Set(Object.keys(manifest.files).map(path => paths.local(path).toLowerCase()));
     for (const path of Object.keys(state.files)) {
         if (Object.hasOwn(manifest.files, path)) continue;
+        // Runtime folders are out of backup scope, not deleted server records.
+        // Keep any copies made by earlier versions, without reading blocked names.
+        const preserved = prefix => path === prefix || path.startsWith(prefix+'/');
+        if ((manifest.preserve_prefixes || []).some(preserved) || (final.preserve_prefixes || []).some(preserved)) continue;
         // Windows paths are case-insensitive; a server case-only rename must not delete the new copy.
         if (currentPaths.has(paths.local(path).toLowerCase())) {delete state.files[path]; delete state.paths[path]; continue;}
         check(signal);

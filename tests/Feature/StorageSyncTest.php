@@ -18,6 +18,25 @@ beforeEach(function () {
 
 afterEach(function () { File::deleteDirectory($this->syncRoot); });
 
+it('excludes rebuildable photo AI environments while retaining models uploads and existing sync identity', function () {
+    $source = $this->syncService->source();
+    foreach (['venv/Lib/site-packages/scipy.libs', 'numba-cache', 'tmp', 'uploads'] as $directory) {
+        File::ensureDirectoryExists($this->syncRoot.'/private/student-photo-ai/'.$directory);
+    }
+    file_put_contents($this->syncRoot.'/private/student-photo-ai/venv/Lib/site-packages/scipy.libs/component.dll', 'runtime');
+    file_put_contents($this->syncRoot.'/private/student-photo-ai/numba-cache/cache.bin', 'runtime');
+    file_put_contents($this->syncRoot.'/private/student-photo-ai/tmp/work.png', 'temporary');
+    file_put_contents($this->syncRoot.'/private/student-photo-ai/uploads/photo.png', 'photo');
+    file_put_contents($this->syncRoot.'/private/student-photo-ai/modnet.onnx', 'model');
+    $manifest = $this->syncService->manifest();
+    expect($manifest['source'])->toBe($source)->and($manifest['files'])->toHaveCount(2)
+        ->toHaveKeys(['private/student-photo-ai/modnet.onnx', 'private/student-photo-ai/uploads/photo.png'])
+        ->and($manifest['preserve_prefixes'])->toContain('private/student-photo-ai/venv');
+    expect(fn () => $this->syncService->chunk('private/student-photo-ai/venv/Lib/site-packages/scipy.libs/component.dll', 0,
+        ['size' => 7, 'chunks' => [hash('sha256', 'runtime')]]))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(file_get_contents($this->syncRoot.'/private/student-photo-ai/venv/Lib/site-packages/scipy.libs/component.dll'))->toBe('runtime');
+});
+
 it('lists complete content with chunk hashes and omits excluded subtrees', function () {
     file_put_contents($this->syncRoot.'/public/photo.jpg', 'photo');
     file_put_contents($this->syncRoot.'/empty.txt', '');

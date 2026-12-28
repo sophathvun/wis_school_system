@@ -359,3 +359,16 @@ test('file-system AbortError identifies the file instead of pretending the user 
     assert.equal(await text(root, 'owned.txt'), 'keep');
     assert.equal(signal.aborted, false);
 });
+
+test('excluded runtime copies from previous runs are preserved without reading blocked files', async () => {
+    const root = new Directory(), runtime = 'private/student-photo-ai/venv/library.dll';
+    const remote = server({[runtime]: 'runtime bytes', 'private/student-photo-ai/uploads/photo.jpg': 'photo', 'old.txt': 'deleted later'});
+    await syncStorage({root, ...remote});
+    delete remote.source[runtime];
+    delete remote.source['old.txt'];
+    const result = await syncStorage({root, ...remote, manifest: async () => ({...await remote.manifest(), preserve_prefixes: ['private/student-photo-ai/venv']})});
+    assert.equal(result.deleted, 1);
+    assert.equal(await text(root, runtime), 'runtime bytes');
+    assert.equal(await text(root, 'private/student-photo-ai/uploads/photo.jpg'), 'photo');
+    assert.ok(JSON.parse(await text(root, stateName)).files[runtime]);
+});
