@@ -1,8 +1,10 @@
 import {setupStorageSync} from './helpers/storageSync';
 import {setupStorageCleanup} from './helpers/storageCleanup';
+import {setupIdriveTest} from './helpers/idriveTest';
 
 setupStorageSync();
 setupStorageCleanup();
+setupIdriveTest();
 
 const usagePanel = document.querySelector('[data-storage-usage]');
 if (usagePanel) {

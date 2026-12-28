@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*')
+                || ($request->is('settings/idrive-test/*') && $request->expectsJson())
                 || ($request->is('settings/database-backups/storage-sync/*', 'settings/database-backups/storage-cleanup/*', 'settings/database-backups/storage-usage') && $request->expectsJson())
                 || ($request->is('wmi/register/*/student-lookup','wmi/register/*/receipt-check') && $request->expectsJson())
                 || ($request->is('student-discipline', 'student-discipline/*', 'attendance', 'attendance/*') && $request->expectsJson())

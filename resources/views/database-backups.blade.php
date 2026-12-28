@@ -22,6 +22,7 @@
         @endif
     </header>
     @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage')))
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded-3 p-3"><div><strong>IDrive e2 Storage Trial</strong><div class="text-secondary small">Test your separate bucket before moving school uploads.</div></div><a class="btn btn-outline-primary" href="{{ route('idrive-test.index') }}">Open IDrive Test</a></div>
         <section class="card storage-cleanup-card" data-storage-cleanup
                  data-review-url="{{ route('database-backups.storage-cleanup.review') }}"
                  data-clean-url="{{ route('database-backups.storage-cleanup.clean') }}" aria-labelledby="storageCleanupTitle">

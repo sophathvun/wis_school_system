@@ -935,6 +935,11 @@ Route::get('/settings/locations', [LocationController::class, 'index'])->name('l
 Route::get('/settings/branding', [BrandingSettingController::class, 'index'])->name('branding-settings.index');
 Route::post('/settings/branding', [BrandingSettingController::class, 'save'])->name('branding-settings.save');
 Route::get('/settings/database-backups', [DatabaseBackupController::class, 'index'])->name('database-backups.index');
+Route::get('/settings/idrive-test', [\App\Http\Controllers\IdriveTestController::class, 'index'])->middleware('auth')->name('idrive-test.index');
+Route::post('/settings/idrive-test/probe', [\App\Http\Controllers\IdriveTestController::class, 'probe'])->middleware(['auth', 'throttle:10,1'])->name('idrive-test.probe');
+Route::post('/settings/idrive-test/files', [\App\Http\Controllers\IdriveTestController::class, 'upload'])->middleware(['auth', 'throttle:10,1'])->name('idrive-test.upload');
+Route::get('/settings/idrive-test/files/{id}', [\App\Http\Controllers\IdriveTestController::class, 'download'])->middleware('auth')->whereUuid('id')->name('idrive-test.download');
+Route::delete('/settings/idrive-test/files/{id}', [\App\Http\Controllers\IdriveTestController::class, 'delete'])->middleware('auth')->whereUuid('id')->name('idrive-test.delete');
 Route::post('/settings/database-backups', [DatabaseBackupController::class, 'create'])->name('database-backups.create');
 Route::post('/settings/database-backups/storage-usage', [DatabaseBackupController::class, 'storageUsage'])->middleware('auth')->name('database-backups.storage-usage');
 Route::post('/settings/database-backups/storage-cleanup/review', [\App\Http\Controllers\StorageCleanupController::class, 'review'])->middleware('auth')->name('database-backups.storage-cleanup.review');
