@@ -12,13 +12,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
-    config(['student_photos.cloud_copy' => false, 'student_photos.cloud_serve' => false, 'backups.idrive_student_photos_sync' => false,
+    config(['student_photos.cloud_copy' => false, 'student_photos.cloud_serve' => false, 'student_photos.cloud_layout' => 'legacy', 'backups.idrive_student_photos_sync' => false,
         'backups.idrive_student_documents_sync' => false,
         'filesystems.disks.idrive_documents.key' => 'test-key', 'filesystems.disks.idrive_documents.secret' => 'test-secret']);
     Schema::create('tb_student', function (Blueprint $table) {
         $table->id(); $table->string('student_id'); $table->string('photo_path')->nullable(); $table->timestamps();
     });
     (require base_path('database/migrations/2026_12_28_000003_create_student_photo_cloud_copies.php'))->up();
+    (require base_path('database/migrations/2026_12_29_000002_track_student_photo_previous_cloud_keys.php'))->up();
     Storage::fake('public'); Storage::fake('idrive_documents');
     $this->samplePhoto = UploadedFile::fake()->image('portrait.png', 20, 30);
     $this->bytes = file_get_contents($this->samplePhoto->getRealPath());
@@ -189,4 +190,72 @@ it('avoids stale archive delivery after an in-place photo edit and can deliver v
     Storage::disk('public')->put($this->student->photo_path, $newBytes);
     $response = $this->cloud->image($this->student);
     expect($response->headers->get('X-Student-Photo-Source'))->toBe('local')->and($response->getContent())->toBe($newBytes);
+});
+
+it('aligns photos to original public names while retaining old cloud objects and signed delivery behavior', function () {
+    $old = $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $this->artisan('student-photos:align-folders')->assertSuccessful();
+    expect(DB::table('student_photo_cloud_copies')->first()->object_key)->toBe($old['object_key']);
+    $this->artisan('student-photos:align-folders', ['--record-id' => [$this->student->id], '--copy' => true])->assertSuccessful();
+    $row = DB::table('student_photo_cloud_copies')->first();
+    expect($row->object_key)->toBe('public/student_photos/sample.png')
+        ->and(json_decode($row->previous_object_keys, true)[0]['object_key'])->toBe($old['object_key'])
+        ->and($this->student->fresh()->photo_path)->toBe('student_photos/sample.png');
+    Storage::disk('idrive_documents')->assertExists($old['object_key']);
+    Storage::disk('public')->assertExists('student_photos/sample.png');
+    config(['student_photos.cloud_serve' => true]);
+    $response = $this->cloud->image($this->student);
+    expect($response->headers->get('X-Student-Photo-Source'))->toBe('idrive')->and($response->getContent())->toBe($this->bytes);
+    $this->artisan('student-photos:align-folders', ['--record-id' => [$this->student->id], '--copy' => true])->assertSuccessful();
+    expect(json_decode(DB::table('student_photo_cloud_copies')->first()->previous_object_keys, true))->toHaveCount(1);
+});
+
+it('stores new folder-mode copies and refuses to overwrite different contents at the same original filename', function () {
+    config(['student_photos.cloud_layout' => 'folders']);
+    $review = $this->cloud->review($this->student);
+    $result = $this->cloud->copy($this->student, $review);
+    expect($result['object_key'])->toBe('public/student_photos/sample.png');
+    $new = UploadedFile::fake()->image('new.png', 25, 35);
+    Storage::disk('public')->put($this->student->photo_path, file_get_contents($new->getRealPath()));
+    expect(fn () => $this->cloud->copy($this->student, $this->cloud->review($this->student)))->toThrow(RuntimeException::class, 'verification');
+    expect(Storage::disk('idrive_documents')->get($result['object_key']))->toBe($this->bytes)
+        ->and(DB::table('student_photo_cloud_copies')->count())->toBe(1);
+});
+
+it('requires copied current photos and rejects corrupt alignment sources without switching mappings', function () {
+    $this->artisan('student-photos:align-folders', ['--copy' => true])->assertFailed();
+    $this->artisan('student-photos:align-folders', ['--record-id' => [$this->student->id], '--copy' => true])->assertFailed();
+    $old = $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    Storage::disk('idrive_documents')->put($old['object_key'], 'corrupt');
+    $this->artisan('student-photos:align-folders', ['--record-id' => [$this->student->id], '--copy' => true])->assertFailed();
+    expect(DB::table('student_photo_cloud_copies')->first()->object_key)->toBe($old['object_key']);
+    Storage::disk('idrive_documents')->assertMissing('public/student_photos/sample.png');
+});
+
+it('preserves aligned mappings when switching future copies back to legacy mode', function () {
+    $review = $this->cloud->review($this->student);
+    $this->cloud->copy($this->student, $review, 'folders');
+    $this->cloud->copy($this->student, $review, 'legacy');
+    expect(DB::table('student_photo_cloud_copies')->first()->object_key)->toBe('public/student_photos/sample.png')
+        ->and(Storage::disk('idrive_documents')->allFiles())->toHaveCount(1);
+});
+
+it('backs up aligned photos at their public path and detects disagreement with a retained server original', function () {
+    $this->cloud->copy($this->student, $this->cloud->review($this->student), 'folders');
+    config(['backups.idrive_student_photos_sync' => true]);
+    $root = storage_path('framework/testing/photo-aligned-'.Str::uuid());
+    File::ensureDirectoryExists($root.'/public/student_photos');
+    file_put_contents($root.'/public/student_photos/sample.png', $this->bytes);
+    $sync = new class($root) extends StorageSyncService {
+        public function __construct(private string $directory) {}
+        public function root(): string { return $this->directory; }
+    };
+    try {
+        $manifest = $sync->manifest();
+        $path = 'public/student_photos/sample.png';
+        expect($manifest['files'])->toHaveCount(1)->and($manifest['files'][$path])->toHaveKey('cloud_photo_id')
+            ->and($sync->chunk($path, 0, $manifest['files'][$path]))->toBe($this->bytes);
+        file_put_contents($root.'/'.$path, 'different file');
+        expect(fn () => $sync->manifest())->toThrow(RuntimeException::class, 'differ');
+    } finally { File::deleteDirectory($root); }
 });

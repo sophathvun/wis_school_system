@@ -24,7 +24,7 @@ class StudentPhotoCloud
             'path' => $student->photo_path, 'size' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'mime_type' => $mime];
     }
 
-    public function copy(Student $student, array $review): array
+    public function copy(Student $student, array $review, ?string $layout = null): array
     {
         $this->configuration();
         $bytes = $this->localBytes($review['path']);
@@ -32,22 +32,58 @@ class StudentPhotoCloud
         $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$review['mime_type']] ?? throw new RuntimeException('Unsupported portrait.');
         $pathHash = hash('sha256', $review['path']);
         $key = 'student-photos/'.$pathHash.'/'.$review['sha256'].'.'.$extension;
+        $layout ??= config('student_photos.cloud_layout', 'legacy');
+        if (!in_array($layout, ['legacy', 'folders'], true)) throw new RuntimeException('Invalid photo cloud layout.');
+        $existing = DB::table('student_photo_cloud_copies')->where('source_path_hash', $pathHash)->where('sha256', $review['sha256'])->first();
+        // Turning off folder mode must not move already aligned mappings backwards.
+        if ($layout === 'folders') $key = StudentPhotoPaths::folderKey($review['path']);
+        elseif ($existing && str_starts_with($existing->object_key, 'public/')) $key = $existing->object_key;
         $disk = Storage::disk('idrive_documents');
         $exists = $disk->exists($key);
         if (!$exists && !$disk->put($key, $bytes, ['visibility' => 'private', 'ContentType' => $review['mime_type']])) throw new RuntimeException('Photo cloud copy failed.');
-        $this->cloudBytes((object) ['object_key' => $key, 'sha256' => $review['sha256'], 'size' => $review['size']]);
+        $this->cloudBytes((object) ['object_key' => $key, 'source_path' => $review['path'], 'sha256' => $review['sha256'], 'size' => $review['size']]);
         DB::transaction(function () use ($student, $review, $pathHash, $key) {
             $current = Student::whereKey($student->id)->lockForUpdate()->firstOrFail();
             if ($this->review($current) !== $review) throw new RuntimeException('Student photo changed during copying.');
+            $previous = DB::table('student_photo_cloud_copies')->where('source_path_hash', $pathHash)->where('sha256', $review['sha256'])->lockForUpdate()->first();
+            $values = ['source_path' => $review['path'], 'object_key' => $key, 'size' => $review['size'],
+                'mime_type' => $review['mime_type'], 'updated_at' => now()];
+            if (!$previous) $values['created_at'] = now();
+            if ($previous && $previous->object_key !== $key) {
+                $history = $previous->previous_object_keys ? json_decode($previous->previous_object_keys, true, 512, JSON_THROW_ON_ERROR) : [];
+                if (!is_array($history)) throw new RuntimeException('Invalid photo history.');
+                $history[] = ['object_key' => $previous->object_key, 'changed_at' => now()->toIso8601String()];
+                $values['previous_object_keys'] = json_encode($history, JSON_THROW_ON_ERROR);
+            }
             DB::table('student_photo_cloud_copies')->updateOrInsert(
                 ['source_path_hash' => $pathHash, 'sha256' => $review['sha256']],
-                ['source_path' => $review['path'], 'object_key' => $key, 'size' => $review['size'],
-                    'mime_type' => $review['mime_type'], 'created_at' => now(), 'updated_at' => now()]);
+                $values);
         });
         return ['object_key' => $key, 'already_copied' => $exists];
     }
 
     public function enabled(): bool { return (bool) config('backups.idrive_student_photos_sync', false); }
+
+    public function folderReview(Student $student): array
+    {
+        $review = $this->review($student);
+        $row = DB::table('student_photo_cloud_copies')->where('source_path_hash', hash('sha256', $review['path']))
+            ->where('source_path', $review['path'])->where('sha256', $review['sha256'])->first();
+        if (!$row || !StudentPhotoPaths::validKey($row)) throw new RuntimeException('Copy this current photo before aligning it.');
+        $target = StudentPhotoPaths::folderKey($review['path']);
+        return $review + ['from' => $row->object_key, 'to' => $target, 'status' => $row->object_key === $target ? 'already-aligned' : 'ready'];
+    }
+
+    public function alignFolders(Student $student, array $review): array
+    {
+        if ($this->folderReview($student) !== $review) throw new RuntimeException('Photo mapping changed after review.');
+        $row = DB::table('student_photo_cloud_copies')->where('source_path_hash', hash('sha256', $review['path']))
+            ->where('sha256', $review['sha256'])->first();
+        // An alignment must verify the old cloud source too, not conceal its loss
+        // by using the retained server image.
+        $this->cloudBytes($row);
+        return $this->copy($student, $this->review($student), 'folders');
+    }
 
     public function image(Student $student)
     {
@@ -107,7 +143,9 @@ class StudentPhotoCloud
                 $bytes = $this->cloudBytes($row);
                 $chunks = [];
                 for ($i = 0; $i < strlen($bytes); $i += StorageSyncService::CHUNK_BYTES) $chunks[] = hash('sha256', substr($bytes, $i, StorageSyncService::CHUNK_BYTES));
-                $files[self::PREFIX.$row->object_key] = ['size' => (int) $row->size, 'chunks' => $chunks,
+                $backupPath = StudentPhotoPaths::backup($row->object_key);
+                if (isset($files[$backupPath])) throw new RuntimeException('Duplicate cloud photo destinations.');
+                $files[$backupPath] = ['size' => (int) $row->size, 'chunks' => $chunks,
                     'cloud_photo_id' => $row->id, 'cloud_path' => $row->object_key, 'sha256' => $row->sha256];
             }
         });
@@ -118,7 +156,7 @@ class StudentPhotoCloud
     {
         abort_unless($this->enabled(), 409, 'Cloud photo backup was disabled. Restart sync.');
         $row = DB::table('student_photo_cloud_copies')->find($expected['cloud_photo_id']);
-        abort_unless($row && self::PREFIX.$row->object_key === $path && $row->object_key === $expected['cloud_path']
+        abort_unless($row && StudentPhotoPaths::backup($row->object_key) === $path && $row->object_key === $expected['cloud_path']
             && $row->sha256 === $expected['sha256'] && (int) $row->size === $expected['size'], 409, 'Photo backup mapping changed. Restart sync.');
         $bytes = substr($this->cloudBytes($row), $index * StorageSyncService::CHUNK_BYTES, StorageSyncService::CHUNK_BYTES);
         abort_unless(isset($expected['chunks'][$index]) && hash_equals($expected['chunks'][$index], hash('sha256', $bytes)), 409, 'Photo backup changed. Restart sync.');
@@ -127,7 +165,7 @@ class StudentPhotoCloud
 
     private function cloudBytes(object $row): string
     {
-        if (!preg_match('/^student-photos\/[a-f0-9]{64}\/[a-f0-9]{64}\.(jpg|png|webp)$/D', $row->object_key ?? '')
+        if (!StudentPhotoPaths::validKey($row)
             || !preg_match('/^[a-f0-9]{64}$/D', $row->sha256 ?? '') || $row->size < 1 || $row->size > self::MAX_BYTES) throw new RuntimeException('Invalid photo mapping.');
         $stream = Storage::disk('idrive_documents')->readStream($row->object_key);
         if (!is_resource($stream)) throw new RuntimeException('Photo cloud copy unavailable.');

@@ -104,6 +104,10 @@ before writes/deletions. Restore the same configuration to continue, as for clou
 
 ## Next cutover work
 
+[Matching photo folder paths](idrive-photo-folder-alignment.md) can now be enabled
+separately for future copies, with reviewed alignment of existing mappings. This keeps
+original filenames under `public/student_photos` while retaining old cloud objects.
+
 An optional [interactive screen delivery pilot](idrive-student-photo-delivery.md) now
 adds signed authenticated IDrive delivery with local fallback for the main WIS student
 screens. It is independently disabled by default. It does not convert report/public
