@@ -103,6 +103,31 @@ Deploy `PreviewStudentDocumentLegacyCleanup.php` first. This command requires ex
 IDs, freshly verifies cloud objects and local bytes, requires current fallbacks to be
 absent, rejects blocked/shared copies, and lists only remaining legacy originals and
 older mirrors. It includes exact paths, hashes, sizes and a context-bound plan fingerprint.
-It has no deletion option. It never touches quarantine folders or database records.
-The review code is for comparing preview results, not a command to execute. Permanent
-cleanup remains a separate, explicitly reviewed operation after confirming this list.
+Without flags it is read-only and never touches quarantine folders or database records.
+
+## Step 5: Explicitly confirmed removal of reviewed legacy copies
+
+Deploy the updated preview command. After reviewing the exact paths, preserving an
+independent restore backup, completing all reference-audit segments and cloud-only
+delivery tests, repeat the same ID selection with `--delete`, `--confirm=CODE` (the
+exact 64-character review code), and `--backup-confirmed`. The latter acknowledges
+those prerequisite checks; it does not perform them automatically. A stale/wrong code
+or absent confirmation is refused. The default invocation remains read-only.
+
+The command locks/rechecks selected document mappings, rereads cloud bytes, checks local
+hashes/references again, and verifies an identical candidate list before any unlink.
+It writes a private journal in `storage/idrive-document-cleanup/legacy-deletions`, then
+removes only reviewed legacy originals/older mirrors. It does not remove quarantined
+current fallbacks, cloud objects, unrelated files or database metadata. Cloud availability
+is now required for these records unless their current fallback is manually restored.
+
+Unlinks are permanent and cannot be rolled back by the database transaction. If a later
+unlink or journal update fails, earlier files may already be gone. Keep the journal and
+restore only exact needed paths from the independent backup. The journal contains paths,
+hashes, sizes and completed unlinks, not recovery bytes. Rerun the read-only preview after
+any partial failure, and review its new code instead of reusing a stale selection.
+
+After success, retest View/Download and retain the recovery/quarantine copies. Regular
+browser sync can remove these legacy paths from its local mirror, so keep
+`Before_IDrive_Cleanup` outside that destination. This reclaims only the previewed bytes;
+quarantine disk space and other modules are separate future work.

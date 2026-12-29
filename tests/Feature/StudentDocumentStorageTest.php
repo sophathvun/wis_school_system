@@ -193,6 +193,42 @@ it('prepares an exact read-only legacy cleanup list only after the current mirro
     $this->artisan('student-documents:preview-legacy-cleanup', ['--id' => [$document->id]])->assertFailed();
 });
 
+it('requires the reviewed code and backup confirmation and deletes only the exact legacy copies', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = Storage::disk('local')->get($document->local_mirror_path);
+    $document->legacy_public_path = 'student-documents/to-clean.png';
+    $document->previous_storage_locations = [['local_mirror_path' => 'idrive-student-documents/old-clean.png']];
+    $document->save();
+    Storage::disk('public')->put($document->legacy_public_path, $bytes);
+    Storage::disk('local')->put('idrive-student-documents/old-clean.png', $bytes);
+    Storage::disk('local')->put('unrelated/keep.pdf', 'keep');
+    Storage::disk('local')->delete($document->local_mirror_path);
+    $before = (array) DB::table('tb_student_document')->first();
+    $options = ['--id' => [$document->id]];
+    \Illuminate\Support\Facades\Artisan::call('student-documents:preview-legacy-cleanup', $options);
+    preg_match('/Review code: ([a-f0-9]{64})/', \Illuminate\Support\Facades\Artisan::output(), $match);
+    $code = $match[1];
+    $this->artisan('student-documents:preview-legacy-cleanup', $options + ['--delete' => true, '--confirm' => $code])->assertFailed();
+    $this->artisan('student-documents:preview-legacy-cleanup', $options + ['--delete' => true, '--confirm' => str_repeat('0', 64), '--backup-confirmed' => true])->assertFailed();
+    Storage::disk('public')->assertExists($document->legacy_public_path);
+    $journalRoot = storage_path('idrive-document-cleanup/legacy-deletions');
+    $oldJournals = glob($journalRoot.'/*.json') ?: [];
+    try {
+        $this->artisan('student-documents:preview-legacy-cleanup', $options + ['--delete' => true, '--confirm' => $code, '--backup-confirmed' => true])
+            ->expectsOutputToContain('Removed 2 reviewed legacy local files')->assertSuccessful();
+        Storage::disk('public')->assertMissing($document->legacy_public_path);
+        Storage::disk('local')->assertMissing('idrive-student-documents/old-clean.png');
+        Storage::disk('local')->assertExists('unrelated/keep.pdf');
+        Storage::disk('idrive_documents')->assertExists($document->file_path);
+        expect((array) DB::table('tb_student_document')->first())->toBe($before);
+        expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+    } finally {
+        foreach (array_diff(glob($journalRoot.'/*.json') ?: [], $oldJournals) as $journal) unlink($journal);
+    }
+});
+
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {
     ($this->uploadDocument)()->assertOk()->assertJsonPath('data.storage_disk', 'public');
     $document = StudentDocument::firstOrFail();
