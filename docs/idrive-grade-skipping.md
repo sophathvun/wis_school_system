@@ -41,3 +41,29 @@ The already-authorized approval print and share endpoints now read signature/sta
 Settings images, sequential workflow signer copies, uploads, archive operations and approval creation remain local. Brand new approval snapshot copies work locally until the scheduled general sync verifies them and creates receipts. This change does not migrate attachments or authorize local cleanup.
 
 With all local copies still present, test several approved requests' approval print pages and share/download-image flow. Inspect that both signature and stamp appear. A successful test at this stage does not prove cloud-only delivery because fallback is still available. A later pilot must identify a request, freshly verify both mapped images, quarantine them reversibly, and retest before any bulk cleanup. Do not delete settings, workflow signer images, attachments, archives or untracked files based on this update.
+
+## Reversible approval image pilot
+
+Deploy `app/Services/GradeSkippingApprovalQuarantine.php` and `app/Console/Commands/StageGradeSkippingApprovalImages.php`. Live pilot request 554 has reference `SG2728-554`; its `student_id=53582` is an internal student record ID, not the school-facing student ID. The preview displays the school ID stored in `student_snapshot` if present.
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:stage-approval-images --id=554
+```
+
+Preview verifies both mapped images against fresh cloud bytes and local hashes, limits paths to that request's `grade-skipping/approvals/{id}/` directory and rejects shared approval/workflow-signer references from other requests, including soft-deleted ones. It writes nothing.
+
+After reviewing the exact pair, stage only this request:
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:stage-approval-images --id=554 --stage
+```
+
+Save the printed restore UUID/command. The command locks the request, rechecks image bytes/mapping, and moves the two copies to `storage/idrive-grade-skipping-approval-quarantine/{uuid}/` on the same filesystem. A private manifest is written before either move for interrupted-run recovery. Recovery is outside `storage/app`, so general/browser upload inventories do not include it. No bytes are permanently deleted and no disk space is freed. Settings, working signer copies, attachments, other requests, database snapshots and cloud objects remain unchanged.
+
+Freshly reload this request's approval print and share/image-export pages and verify both signature and stamp. Do not correct, replace or delete the pilot while staged. Then restore using the exact printed command:
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:stage-approval-images --restore=RUN_UUID
+```
+
+Restore validates the current request snapshot/storage scope and saved size/hash, prechecks both destinations, refuses conflicting files and supports partial/repeated restores. Parent directories must still exist. A changed/deleted request or tampered recovery data requires manual review. Restoring needs the same configured storage scope but does not read IDrive. Keep the independent backup and recovery manifest. A successful pilot is not a cross-module reference audit or approval for bulk cleanup.
