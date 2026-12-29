@@ -188,3 +188,48 @@ it('reports missing owners and soft-deleted snapshot references for unmapped ima
     $this->artisan('grade-skipping:review-unmapped-approval-images')
         ->expectsOutputToContain('verification failures: 1.')->assertFailed();
 });
+
+it('includes explicitly reviewed owner-absent images in the exact plan and preserves their cloud copies on removal', function () {
+    $path = 'grade-skipping/approvals/999/old-signature.png';
+    Storage::disk('local')->put($path, $this->png);
+    $sync = app(IdriveUploadSync::class); $source = ['key' => 'private/'.$path, 'absolute' => Storage::disk('local')->path($path)];
+    $sync->copy($sync->scope(), $source, $sync->describe($source));
+    expect(fn () => $this->cleanup->plan())->toThrow(RuntimeException::class, 'Unmapped local approval images');
+    $plan = $this->cleanup->plan(null, true);
+    expect($plan['files'])->toBe(3)->and($plan['unmapped'])->toHaveCount(1);
+    $this->artisan('grade-skipping:cleanup-approval-images', ['--include-unmapped' => true])
+        ->expectsOutputToContain('Reviewed unmapped images included: 1.')
+        ->expectsOutputToContain('Review fingerprint: '.$plan['fingerprint'])->assertSuccessful();
+    $result = $this->cleanup->deleteReviewed($plan['fingerprint'], 3, $plan['bytes'], true, null, true);
+    expect($result['files'])->toBe(3);
+    Storage::disk('local')->assertMissing([$path, ...array_values($this->record->approval_snapshot)]);
+    expect(Storage::disk('idrive_documents')->get('private/'.$path))->toBe($this->png);
+});
+
+it('refuses unmapped images with existing owners or request references even with inclusion selected', function () {
+    $path = 'grade-skipping/approvals/1/unmapped.png';
+    Storage::disk('local')->put($path, $this->png);
+    expect(fn () => $this->cleanup->plan(null, true))->toThrow(RuntimeException::class, 'existing owner');
+    Storage::disk('local')->delete($path);
+    $path = 'grade-skipping/approvals/999/old.png';
+    Storage::disk('local')->put($path, $this->png);
+    $this->record->update(['workflow_signer_snapshot' => ['signature_path' => $path]]);
+    expect(fn () => $this->cleanup->plan(null, true))->toThrow(RuntimeException::class, 'referenced by a request snapshot');
+    Storage::disk('local')->assertExists($path);
+});
+
+it('rechecks absent owners immediately before removing reviewed unmapped images', function () {
+    $path = 'grade-skipping/approvals/999/old.png';
+    Storage::disk('local')->put($path, $this->png);
+    $sync = app(IdriveUploadSync::class); $source = ['key' => 'private/'.$path, 'absolute' => Storage::disk('local')->path($path)];
+    $sync->copy($sync->scope(), $source, $sync->describe($source));
+    $plan = $this->cleanup->plan(null, true);
+    $progress = function ($message) {
+        if (str_starts_with($message, 'Cleanup journal:')) {
+            $new = $this->record->replicate(); $new->forceFill(['id' => 999, 'approval_snapshot' => []]); $new->save();
+        }
+    };
+    expect(fn () => $this->cleanup->deleteReviewed($plan['fingerprint'], 3, $plan['bytes'], true, $progress, true))
+        ->toThrow(RuntimeException::class, 'some images may already be removed');
+    Storage::disk('local')->assertExists([$path, ...array_values($this->record->approval_snapshot)]);
+});

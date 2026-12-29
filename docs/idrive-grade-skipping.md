@@ -97,3 +97,17 @@ sudo -u www-data /usr/bin/php artisan grade-skipping:review-unmapped-approval-im
 ```
 
 It reports every physical approval image absent from current active approved-request signature/stamp mappings, the request ID inferred from its folder, the owner's existence/status/reference (including soft-deleted records), and reference counts in approval/workflow-signer snapshot fields across active/soft-deleted requests. It freshly compares local bytes, the scoped receipt, and cloud bytes. No data or files are changed. This is not an exhaustive text/JSON or filename-only reference scan, and a zero snapshot-reference count is not proof of non-use. Review the resulting eight exact paths before extending any cleanup scope to legacy/orphan images.
+
+### Including the eight reviewed owner-absent images
+
+The live review identified two images per folder for absent requests 1, 2, 3 and 4: eight images totaling 4,419,872 bytes. Each had zero approval/workflow snapshot references across active/soft-deleted requests and a freshly verified IDrive copy. The user requested all 672 local approval images, so an explicit owner-absent inclusion mode was added after reviewing those results.
+
+Deploy the updated `GradeSkippingApprovalCleanup.php` and `CleanupGradeSkippingApprovalImages.php` and preview the combined set:
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:cleanup-approval-images --include-unmapped
+```
+
+The default still blocks every unmapped image. With inclusion selected, every additional image must have a safe request-scoped path, an absent inferred owner (including soft-deleted owners), zero known approval/workflow snapshot references, a scoped matching receipt and fresh matching local/cloud size/hash. The exact sorted extra rows and inclusion mode enter the new fingerprint and totals. No existing-owner image is eligible through this mode. Review the complete new preview before removal; adding the flag to an old review cannot pass its fingerprint comparison.
+
+Deletion uses the same flag alongside the new fingerprint, exact totals and backup acknowledgement. Immediately before each owner-absent unlink, the owner slot is checked under the database transaction's lock where supported, known snapshot references and fresh cloud/local bytes are rechecked, and the journal records intent/completion. New ownership or references stop cleanup. Cloud objects for these images remain retained even though no active request uses the reviewed snapshot paths. This narrow ownership check does not replace examination of other database fields or external/filename-only references; the existing backup and that review limitation remain relevant.
