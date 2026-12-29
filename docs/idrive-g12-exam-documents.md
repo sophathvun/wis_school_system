@@ -1,5 +1,17 @@
 # G12 national-exam documents: cloud readiness
 
+## Exact read-only local cleanup preview
+
+After byte verification and reference review, deploy `app/Console/Commands/PreviewG12DocumentCleanup.php`. It uses the already deployed `G12ExamDocumentQuarantine` and `G12ExamDocumentReader` services for fresh verification without moving files. Run the complete previously verified live range and retain the output:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:preview-local-cleanup --all --through-id=6173 2>&1 | tee "storage/logs/g12-cleanup-preview-$(date +%Y%m%d-%H%M%S).log"
+```
+
+The ID upper bound is specific to the reviewed live installation. The command processes 100 records at a time, printing exact local master/thumbnail paths, bytes, hashes and totals. Without `--all`, it previews at most `--limit=100` records and prints a continuation. It stops on shared G12 paths, missing or changed local/cloud bytes, missing receipts, disabled cloud serving or changed mappings. Partial output after a failure is not a completed plan.
+
+The review fingerprint binds the storage scope, database identity, range, selected mappings and verified file rows. It is not a deletion token or a persisted executable plan. No preview files, manifests, receipts or database records are written by the command itself (the optional shell `tee` stores console output). There is no delete option. The preview is not a frozen snapshot or a scan of every physical file: untracked folder contents, portraits, quarantine recovery copies and backups are excluded. New IDs above 6173 and edits after verification require separate fresh checks. Earlier folder-reference results do not cover filename-only/external links. Review those limitations and the exact output before implementing any later cleanup.
+
 ## Database folder-reference review
 
 Deploy `app/Console/Commands/AuditG12DocumentReferences.php`. It uses the existing `app/Services/StudentDocumentReferenceAudit.php` bounded scanner, which must also be present on the server.

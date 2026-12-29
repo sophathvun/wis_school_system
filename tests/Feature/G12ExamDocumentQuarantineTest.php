@@ -56,6 +56,25 @@ it('previews without moving files then stages one pair and restores it without c
         ->and(Storage::disk('idrive_documents')->get('private/'.$file->path))->toBe($master);
 });
 
+it('builds an exact all-record cleanup preview without moving files or writing manifests', function () {
+    $before = $this->examFile->fresh()->getAttributes();
+    $this->artisan('g12-exams:preview-local-cleanup', ['--all' => true])
+        ->expectsOutputToContain('Cleanup preview: 1 document records; 2 local files;')
+        ->expectsOutputToContain('Review fingerprint:')
+        ->expectsOutputToContain('Reached the end')->assertSuccessful();
+    expect($this->examFile->fresh()->getAttributes())->toBe($before)
+        ->and(is_dir($this->recoveryRoot))->toBeFalse();
+    Storage::disk('local')->assertExists([$this->examFile->path, $this->examFile->thumbnail_path]);
+});
+
+it('withholds a completed cleanup preview when fresh verification fails', function () {
+    Storage::disk('idrive_documents')->put('private/'.$this->examFile->thumbnail_path, 'bad');
+    $this->artisan('g12-exams:preview-local-cleanup', ['--all' => true])
+        ->expectsOutputToContain('Preview INCOMPLETE')->assertFailed();
+    Storage::disk('local')->assertExists([$this->examFile->path, $this->examFile->thumbnail_path]);
+    $this->artisan('g12-exams:preview-local-cleanup', ['--limit' => 101])->assertFailed();
+});
+
 it('refuses corrupt cloud bytes before moving either local copy', function () {
     Storage::disk('idrive_documents')->put('private/'.$this->examFile->thumbnail_path, 'wrong');
     $this->artisan('g12-exams:stage-local-document', ['--id' => $this->examFile->id, '--stage' => true])->assertFailed();
