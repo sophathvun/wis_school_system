@@ -24,7 +24,7 @@ Test a certificate thumbnail, full JPG preview, original download and JPG downlo
 
 ## Remaining work before cleanup
 
-`G12NationalExamFiles` creates local uploads and thumbnails; certificate renaming (`RenameG12CertificateFiles`) also operates locally. These workflows require separate review before quarantining any G12 documents. Candidate lists and reports separately read local portraits, which must remain available. This change does not automatically remove files or make all G12 storage cloud-only.
+`G12NationalExamFiles` creates local uploads and thumbnails. Certificate renaming can now prepare local copies from freshly verified IDrive sources if the original local files are absent. With cloud serving enabled, renamed masters and thumbnails are uploaded and read back through the general sync before their database mappings change. Original cloud objects remain available. Candidate lists and reports separately read local portraits, which must remain available. This change does not automatically remove files or make all G12 storage cloud-only.
 
 ## Step 3: reversible cloud-only pilot
 
@@ -51,3 +51,24 @@ sudo -u www-data /usr/bin/php artisan g12-exams:stage-local-document --restore=R
 Restoration verifies saved size/hash and the current mapping, refuses conflicting destinations, and supports partial/interrupted and repeated restores. It requires the same configured storage scope but does not need to read IDrive. Local parent directories must still exist. If staging fails after creating a manifest, retain it and restore that run before trying another stage. Cloud copies, database mappings and upload receipts are unchanged.
 
 Keep the independent `Before_IDrive_Cleanup` backup and existing student-document recovery quarantine. Broader cleanup requires its own fresh verification, reference review, and exact reviewed plan. Editing/renaming workflows still require separate cloud-only review before any wider G12 cleanup.
+
+## Step 4: workflow review and rename compatibility
+
+Deploy the updated `app/Services/RenameG12CertificateFiles.php`. Preview only:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12:rename-certificate-files --academic-year=2025-2026
+```
+
+Do not add `--apply` until the actual changes and blockers have been reviewed. When cloud serving is enabled the general receipt migration and sync configuration are required. An apply operation must successfully verify each new cloud object before updating its database path. Cloud outages or unknown conflicting destinations block the rename. Old cloud objects are never deleted, including on rollback. Prepared new objects may remain after rollback; retained cloud objects need separate reference review before any future cleanup. The existing recovery mapping records old/new paths and whether each source was local or IDrive. Local working copies are prepared for renamed files; this operation is not disk cleanup.
+
+Workflow findings:
+
+- New certificate uploads create unique version directories and local thumbnails. They remain readable locally while awaiting the scheduled archive sync.
+- Re-uploading identical optimized bytes reuses the existing file record; this works when that record's bytes are cloud-only.
+- Uploading different bytes creates another file record and preserves the older version. The `replace` flag does not purge certificate versions. Portrait replacement is a separate local workflow.
+- Collection receipts also create versioned certificate files. Database rollback cleanup removes only newly created local files; this change adds no cloud writes inside upload transactions.
+- No G12 document-delete route/action was found in the reviewed application. No new delete action has been added.
+- The reviewed certificate readers are the authenticated thumbnail, original and JPG endpoints. Candidate reports use separate portrait paths and remain outside document cleanup scope.
+
+Automated checks cover cloud-only rename, fresh verification of new mappings, blocked corrupt sources, rollback on destination conflict, repeated uploads, new version fallback before sync, and preservation of older cloud versions. These checks and a successful one-document pilot do not certify every stored file or external reference; a full bounded inventory/reference review is still required before bulk cleanup.

@@ -22,10 +22,23 @@ class RenameG12CertificateFiles
             foreach(['path','thumbnail_path'] as $column){
                 $old=$file->$column;if(!$old)continue;
                 $resolved=realpath($disk->path($old));
-                if(!$root||!$resolved||!is_file($resolved)||is_link($disk->path($old))
+                $parent=realpath(dirname($disk->path($old)));
+                if(!$root||!$parent||is_link($disk->path($old))
                     ||!str_starts_with($old,'g12_national_exam_documents/')||str_contains($old,'..')||str_contains($old,'\\')
-                    ||!str_starts_with($resolved,$root.DIRECTORY_SEPARATOR)){
+                    ||!str_starts_with($parent,$root.DIRECTORY_SEPARATOR)){
                     $blockers[]='Document '.$file->id.': missing or unsafe '.$column.'.';continue;
+                }
+                $source='local';
+                if($resolved&&is_file($resolved)&&str_starts_with($resolved,$root.DIRECTORY_SEPARATOR)){
+                    $digest=app(IdriveUploadSync::class)->describe(['key'=>'private/'.$old,'absolute'=>$resolved]);
+                }elseif(!file_exists($disk->path($old))){
+                    $bytes=app(G12ExamDocumentReader::class)->verifiedCloudBytes($file,$column==='thumbnail_path');
+                    if($bytes===null){$blockers[]='Document '.$file->id.': local '.$column.' absent and cloud copy not verified.';continue;}
+                    $digest=['size'=>strlen($bytes),'sha256'=>hash('sha256',$bytes)];$source='idrive';unset($bytes);
+                }else{$blockers[]='Document '.$file->id.': unsupported '.$column.'.';continue;}
+                if($digest['size']!==($column==='path'?$file->size:$file->thumbnail_size)
+                    ||($column==='path'&&$digest['sha256']!==$file->sha256)){
+                    $blockers[]='Document '.$file->id.': bytes differ from '.$column.' metadata.';continue;
                 }
                 $new=dirname($old).'/'.($column==='path'?$filename:pathinfo($filename,PATHINFO_FILENAME).'_thumbnail.webp');
                 if(mb_strlen($new)>255){$blockers[]='Document '.$file->id.': target path exceeds database limit.';continue;}
@@ -34,7 +47,10 @@ class RenameG12CertificateFiles
                     $blockers[]='Document '.$file->id.': filename conflict or shared source: '.$new;continue;
                 }
                 $targets[$new]=true;$sources[$old]=true;
-                $mapping[$column]=['old'=>$old,'new'=>$new,'sha256'=>hash_file('sha256',$resolved),'bytes'=>filesize($resolved)];
+                if(G12ExamFile::where('id','!=',$file->id)->where(fn($q)=>$q->where('path',$old)->orWhere('thumbnail_path',$old))->exists()){
+                    $blockers[]='Document '.$file->id.': source is shared by another document.';continue;
+                }
+                $mapping[$column]=['old'=>$old,'new'=>$new,'sha256'=>$digest['sha256'],'bytes'=>$digest['size'],'source'=>$source];
             }
             if(!$mapping){$unchanged++;continue;}
             $changes[]=['id'=>$file->id,'student'=>$candidate->name_en,'student_id'=>$candidate->student_code,
@@ -68,14 +84,30 @@ class RenameG12CertificateFiles
                 if(!$disk->put($backup,json_encode($snapshot,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE),'private'))throw new RuntimeException('Cannot write private recovery mapping. Nothing renamed.');
                 foreach($plan['changes'] as $change){
                     $updates=[];
+                    $record=$records->firstWhere('id',$change['id']);
                     foreach($change['files'] as $column=>$file){
-                        if($disk->exists($file['new'])||hash_file('sha256',$disk->path($file['old']))!==$file['sha256'])throw new RuntimeException('A file changed after preview. Nothing committed.');
+                        if($disk->exists($file['new']))throw new RuntimeException('A target appeared after preview. Nothing committed.');
                         // Keep the old file until every new copy and database reference commits.
                         $copied[]=$file;
-                        if(!$disk->copy($file['old'],$file['new'])||hash_file('sha256',$disk->path($file['new']))!==$file['sha256'])throw new RuntimeException('Could not prepare a verified certificate copy. Nothing committed.');
+                        if($file['source']==='idrive'){
+                            $bytes=app(G12ExamDocumentReader::class)->verifiedCloudBytes($record,$column==='thumbnail_path');
+                            if($bytes===null||strlen($bytes)!==$file['bytes']||hash('sha256',$bytes)!==$file['sha256'])throw new RuntimeException('Cloud source changed or unavailable. Nothing committed.');
+                            if(!$disk->put($file['new'],$bytes,'private'))throw new RuntimeException('Cannot prepare cloud certificate copy.');
+                            unset($bytes);
+                        }else{
+                            if(hash_file('sha256',$disk->path($file['old']))!==$file['sha256']||!$disk->copy($file['old'],$file['new']))throw new RuntimeException('Local source changed or unavailable. Nothing committed.');
+                        }
+                        if(hash_file('sha256',$disk->path($file['new']))!==$file['sha256'])throw new RuntimeException('Could not prepare a verified certificate copy. Nothing committed.');
+                        if(config('g12_exam_storage.cloud_serve')){
+                            // Verify the new object BEFORE changing its database mapping. Old cloud objects are retained.
+                            try{
+                                $sync=app(IdriveUploadSync::class);$source=['key'=>'private/'.$file['new'],'absolute'=>$disk->path($file['new'])];
+                                $sync->copy($sync->scope(),$source,['size'=>$file['bytes'],'sha256'=>$file['sha256']]);
+                            }catch(\Throwable){throw new RuntimeException('Renamed cloud copy could not be verified. Database paths unchanged; retry after checking IDrive.');}
+                        }
                         $updates[$column]=$file['new'];
                     }
-                    $record=$records->firstWhere('id',$change['id']);$record->forceFill($updates)->save();
+                    $record->forceFill($updates)->save();
                     foreach($updates as $column=>$path)if($record->fresh()->$column!==$path)throw new RuntimeException('Database path verification failed. Nothing committed.');
                 }
                 return $plan+['backup'=>$backup];
@@ -89,6 +121,7 @@ class RenameG12CertificateFiles
         $retained=[];
         foreach($copied as $file){
             try{
+                if(!$disk->exists($file['old']))continue; // Cloud-only source; nothing local to remove.
                 if(G12ExamFile::where('path',$file['old'])->orWhere('thumbnail_path',$file['old'])->exists()){$retained[]=$file['old'];continue;}
                 if(!$disk->exists($file['new'])||hash_file('sha256',$disk->path($file['new']))!==$file['sha256']
                     ||hash_file('sha256',$disk->path($file['old']))!==$file['sha256']||!$disk->delete($file['old']))$retained[]=$file['old'];
