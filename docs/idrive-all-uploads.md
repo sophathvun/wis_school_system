@@ -86,6 +86,14 @@ minute. A backlog may require many passes; cloud arrival is not guaranteed withi
 minute. Only one worker should run against this source/bucket. A file lock and scheduler
 overlap lock prevent concurrent invocations on this server.
 
+For a manual bulk run while the scheduler is active, use
+`sudo -u www-data /usr/bin/php artisan idrive:sync-uploads --copy --limit=100000 --wait=120`.
+It waits up to 120 seconds for the current scheduled worker to release its file lock.
+If the wait expires, retry the same command; never delete the lock file or kill a
+working scheduled copy. Scheduled invocations remain nonblocking and report contention
+without copying. Other inventory failures report the stage, including directory access,
+configuration or source traversal, without exposing provider exception details.
+
 Check scheduled failures in Laravel logs (`IDrive upload sync file failed` / inventory
 stopped). Run `php artisan idrive:sync-uploads` for remaining pending/failure counts.
 Failures return a nonzero exit code and are retried on later runs; repeated source or

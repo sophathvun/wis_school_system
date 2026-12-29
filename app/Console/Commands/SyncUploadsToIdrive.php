@@ -10,25 +10,49 @@ use Illuminate\Support\Facades\Storage;
 
 class SyncUploadsToIdrive extends Command
 {
-    protected $signature = 'idrive:sync-uploads {--copy : Copy new/changed retained files and verify cloud bytes} {--limit=250 : Maximum pending files per copy run, 1..100000}';
+    protected $signature = 'idrive:sync-uploads {--copy : Copy new/changed retained files and verify cloud bytes} {--limit=250 : Maximum pending files per copy run, 1..100000} {--wait=0 : Seconds to wait for a running copy, 0..300}';
     protected $description = 'Sync retained public/private files to private IDrive objects, keeping local working copies';
 
     public function handle(IdriveUploadSync $sync): int
     {
         $limit = (string) $this->option('limit');
+        $wait = (string) $this->option('wait');
+        if (!ctype_digit($wait) || strlen($wait) > 3 || (int) $wait > 300) {
+            $this->error('Use --wait=0..300.'); return self::FAILURE;
+        }
         if (!ctype_digit($limit) || strlen($limit) > 6 || (int) $limit < 1 || (int) $limit > 100000) {
             $this->error('Use --limit=1..100000.'); return self::FAILURE;
         }
         $lock = null;
+        $locked = false;
+        $stage = 'lock directory access';
         $seen = $unchanged = $pending = $copied = $failed = 0;
         try {
             if ($this->option('copy')) {
                 $directory = Storage::disk('local')->path('idrive-upload-sync');
                 File::ensureDirectoryExists($directory, 0700);
                 $lock = fopen($directory.'/run.lock', 'c');
-                if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new \RuntimeException('Another upload sync may be running.');
+                if (!$lock) throw new \RuntimeException('Cannot open sync lock.');
+                $wouldBlock = 0;
+                $locked = flock($lock, LOCK_EX | LOCK_NB, $wouldBlock);
+                if (!$locked && !$wouldBlock) throw new \RuntimeException('Cannot acquire sync lock.');
+                if (!$locked && (int) $wait > 0) {
+                    $this->line('Another upload sync is running. Waiting up to '.$wait.' seconds for its lock...');
+                    $deadline = microtime(true) + (int) $wait;
+                    do {
+                        usleep(250000);
+                        $locked = flock($lock, LOCK_EX | LOCK_NB, $wouldBlock);
+                        if (!$locked && !$wouldBlock) throw new \RuntimeException('Cannot acquire sync lock.');
+                    } while (!$locked && microtime(true) < $deadline);
+                }
+                if (!$locked) {
+                    $this->warn('Another upload sync is running. This invocation copied nothing. Keep the lock file; retry with --wait=120.');
+                    return self::FAILURE;
+                }
             }
+            $stage = 'cloud configuration';
             $scope = $sync->scope();
+            $stage = 'source inventory traversal';
             foreach ($sync->files() as $file) {
                 $seen++;
                 try {
@@ -52,11 +76,11 @@ class SyncUploadsToIdrive extends Command
                 : 'Preview only. No cloud requests or file changes. Use --copy to sync; pending sample is limited to 20 paths.');
             return $failed ? self::FAILURE : self::SUCCESS;
         } catch (\Throwable $exception) {
-            Log::warning('IDrive upload inventory stopped.', ['exception_type' => get_class($exception)]);
-            $this->error('Upload scan stopped. Check migration, source permissions, excluded runtime folders, lock and cloud configuration. No source files removed.');
+            Log::warning('IDrive upload inventory stopped.', ['stage' => $stage, 'exception_type' => get_class($exception)]);
+            $this->error('Upload scan stopped during '.$stage.'. Check source permissions, migration and configuration. No source files removed.');
             return self::FAILURE;
         } finally {
-            if (is_resource($lock)) { flock($lock, LOCK_UN); fclose($lock); }
+            if (is_resource($lock)) { if ($locked) flock($lock, LOCK_UN); fclose($lock); }
         }
     }
 }

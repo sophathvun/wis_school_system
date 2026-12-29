@@ -69,6 +69,23 @@ it('refuses changed reviewed bytes and does not advance receipts before verifica
     expect(DB::table('idrive_upload_receipts')->count())->toBe(0);
     Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
     $this->artisan('idrive:sync-uploads', ['--limit' => 0])->assertFailed();
+    $this->artisan('idrive:sync-uploads', ['--wait' => 301])->assertFailed();
+});
+
+it('identifies lock contention without copying or unlocking the other worker', function () {
+    Storage::disk('local')->makeDirectory('idrive-upload-sync');
+    $lock = fopen(Storage::disk('local')->path('idrive-upload-sync/run.lock'), 'c');
+    flock($lock, LOCK_EX | LOCK_NB);
+    try {
+        $this->artisan('idrive:sync-uploads', ['--copy' => true])
+            ->expectsOutputToContain('Another upload sync is running. This invocation copied nothing.')->assertFailed();
+        $second = fopen(Storage::disk('local')->path('idrive-upload-sync/run.lock'), 'c');
+        try { expect(flock($second, LOCK_EX | LOCK_NB))->toBeFalse(); }
+        finally { fclose($second); }
+        expect(DB::table('idrive_upload_receipts')->count())->toBe(0);
+        Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    } finally { flock($lock, LOCK_UN); fclose($lock); }
+    $this->artisan('idrive:sync-uploads', ['--copy' => true, '--wait' => 1])->assertSuccessful();
 });
 
 it('does not record a successful receipt when cloud read-back is corrupt', function () {
