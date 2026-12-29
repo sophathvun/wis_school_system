@@ -11,6 +11,17 @@ class IdriveStorageStaging
     public const MAX_BYTES = 250 * 1024 * 1024;
     public const MAX_FILES = 1000;
 
+    public function folderPlan(string $folder, array $paths): array
+    {
+        if (!in_array($folder, ['public', 'private'], true)) throw new RuntimeException('Choose public or private.');
+        $plan = $this->plan($folder === 'private' ? 'local' : 'public', $paths);
+        foreach ($plan['files'] as &$file) $file['object_key'] = $folder.'/'.$file['path'];
+        unset($file);
+        $plan['layout'] = 'storage-folders-v1';
+        $plan['destination_folder'] = $folder;
+        return $plan;
+    }
+
     public function plan(string $disk, array $paths): array
     {
         $root = $this->root($disk);
