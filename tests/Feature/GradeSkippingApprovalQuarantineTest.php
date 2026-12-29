@@ -168,3 +168,23 @@ it('journals partial cleanup failure and leaves the next request pair intact', f
     $last = json_decode(array_last(file($journals[0], FILE_IGNORE_NEW_LINES)), true);
     expect($last['event'])->toBe('stopped')->and($last['files'])->toBe(2);
 });
+
+it('reports missing owners and soft-deleted snapshot references for unmapped images without changes', function () {
+    $missing = 'grade-skipping/approvals/999/unmapped.png';
+    Storage::disk('local')->put($missing, $this->png);
+    $sync = app(IdriveUploadSync::class); $source = ['key' => 'private/'.$missing, 'absolute' => Storage::disk('local')->path($missing)];
+    $sync->copy($sync->scope(), $source, $sync->describe($source));
+    $before = DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('grade-skipping:review-unmapped-approval-images')
+        ->expectsTable(['Exact local path', 'Folder request ID', 'Owner reference', 'Owner state', 'Snapshot refs', 'Bytes', 'IDrive'],
+            [[$missing, '999', '-', 'owner absent', 0, strlen($this->png), 'fresh bytes verified']])
+        ->expectsOutputToContain('Unmapped images reviewed: 1;')->assertSuccessful();
+    expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before);
+    Storage::disk('local')->assertExists($missing);
+    $this->record->delete();
+    $this->artisan('grade-skipping:review-unmapped-approval-images')
+        ->expectsOutputToContain('Unmapped images reviewed: 3;')->assertSuccessful();
+    Storage::disk('idrive_documents')->put('private/'.$missing, 'bad');
+    $this->artisan('grade-skipping:review-unmapped-approval-images')
+        ->expectsOutputToContain('verification failures: 1.')->assertFailed();
+});

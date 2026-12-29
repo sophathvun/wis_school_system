@@ -85,3 +85,15 @@ Removal rebuilds the full plan, compares the exact review before the first unlin
 An interrupted cleanup may have partial removals because a database rollback cannot restore filesystem bytes. Do not blindly repeat a failed run; inspect its journal and exact path existence and recover needed files from the independent backup. An intent without a completed event after a crash requires manual inspection. This command has no automatic bulk restore. Once local fallback is gone, IDrive/receipt outages can cause missing signature/stamp images until recovery. Recheck approval print and share/image export for several requests after cleanup. Byte counts represent content size, not guaranteed filesystem block reclamation.
 
 Source review found approval snapshot images read by the authenticated print/share paths through `GradeSkippingApprovalImages`. Approvals still create new copies from local settings/workflow signer sources, which are retained. Shared approval/workflow snapshot mappings, including soft-deleted requests, are checked by the pair reviewer. This is not an exhaustive database text/JSON, filename-only or external-link scan; retain the independent backup and separately review any such dependencies before permanent removal.
+
+### Unmapped-image blocker
+
+The first live cleanup preview stopped before removal because eight physical approval images were not covered by current approved-request snapshot mappings. The first reported path was under request folder 2. Do not interpret an unmapped file as automatically unused, bypass the mapping checks or silently reduce the requested 672-file scope.
+
+Deploy `app/Console/Commands/ReviewUnmappedGradeSkippingImages.php` and run:
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:review-unmapped-approval-images
+```
+
+It reports every physical approval image absent from current active approved-request signature/stamp mappings, the request ID inferred from its folder, the owner's existence/status/reference (including soft-deleted records), and reference counts in approval/workflow-signer snapshot fields across active/soft-deleted requests. It freshly compares local bytes, the scoped receipt, and cloud bytes. No data or files are changed. This is not an exhaustive text/JSON or filename-only reference scan, and a zero snapshot-reference count is not proof of non-use. Review the resulting eight exact paths before extending any cleanup scope to legacy/orphan images.
