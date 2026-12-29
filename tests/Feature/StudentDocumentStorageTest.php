@@ -156,6 +156,19 @@ it('finds cross-module filename references including JSON and distinguishes trac
     expect($partial['complete'])->toBeFalse()->and($partial['stopped_table'])->not->toBeNull();
 });
 
+it('reads reference tables in batches and resumes from the printed row cursor without exposing values', function () {
+    Schema::create('cleanup_batch_references', function (Blueprint $table) { $table->id(); $table->text('payload'); });
+    DB::table('cleanup_batch_references')->insert(array_fill(0, 205, ['payload' => 'PRIVATE CONTENT file_123.pdf']));
+    $progress = [];
+    $result = app(\App\Services\StudentDocumentReferenceAudit::class)->search(['public/file_123.pdf'],
+        function ($line) use (&$progress) { $progress[] = $line; }, startTable: 'cleanup_batch_references', startCursor: 100);
+    $match = collect($result['matches'])->firstWhere('table', 'cleanup_batch_references');
+    expect($match['count'])->toBe(105)->and($result['resumed'])->toBeTrue()->and($result['complete'])->toBeTrue()
+        ->and(implode(' ', $progress))->toContain('resume cursor 200')->not->toContain('PRIVATE CONTENT');
+    expect(fn () => app(\App\Services\StudentDocumentReferenceAudit::class)->search(['public/file.pdf'], startTable: 'unknown_table'))
+        ->toThrow(RuntimeException::class, 'Unknown resume table');
+});
+
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {
     ($this->uploadDocument)()->assertOk()->assertJsonPath('data.storage_disk', 'public');
     $document = StudentDocument::firstOrFail();

@@ -78,9 +78,15 @@ Absence of matches cannot rule out hardcoded links, external references, binary 
 encoded data, dynamic path construction or tables in another database. No deletion is
 enabled by this option. Report all matches for review before preparing cleanup.
 
-The reference scanner prints each table before checking it and filters nonmatching
-tables in one query instead of counting every filename separately in every column.
-It checks a 60-second budget between queries and reports INCOMPLETE when exhausted;
-that result never approves cleanup. A single database query can exceed this budget.
-If one table remains displayed for a long time, Ctrl+C safely stops the read-only
-command; report that table for a narrower inspection rather than repeatedly retrying.
+The reference scanner prints tables and batch cursors. It reads at most 100 rows per
+query and inspects filename matches in process memory; record contents never appear
+in console output. Whole-table LIKE scans have been removed. Numeric ID tables use
+an ordered keyset cursor; tables without an integer ID use ordered offsets. It checks
+a 30-second budget between batches and reports INCOMPLETE with a continuation command.
+Keep all segment results and use exactly the printed cursor, including original --id
+selection. A resumed segment never certifies that earlier segments were completed.
+
+A single database query can still exceed the budget if blocked on database locks or
+an unindexed/offset scan. Ctrl+C safely stops the command; report the table for review.
+Avoid edits/schema changes during segmented auditing: live inserts, deletes and order
+changes can affect offset coverage. This remains reference evidence, not deletion approval.
