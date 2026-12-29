@@ -12,7 +12,7 @@ class G12ExamDocumentReader
 {
     public function bytes(G12ExamFile $file, bool $thumbnail = false): string
     {
-        $bytes = $this->cloudBytes($file, $thumbnail);
+        $bytes = $this->verifiedCloudBytes($file, $thumbnail);
         if ($bytes !== null) return $bytes;
         $path = $this->path($file, $thumbnail);
         abort_unless(Storage::disk('local')->exists($path), 404);
@@ -21,7 +21,7 @@ class G12ExamDocumentReader
 
     public function response(G12ExamFile $file, bool $thumbnail, string $name, array $headers, string $disposition)
     {
-        $bytes = $this->cloudBytes($file, $thumbnail);
+        $bytes = $this->verifiedCloudBytes($file, $thumbnail);
         if ($bytes === null) {
             $path = $this->path($file, $thumbnail);
             abort_unless(Storage::disk('local')->exists($path), 404);
@@ -37,7 +37,8 @@ class G12ExamDocumentReader
         return $thumbnail ? ($file->thumbnail_path ?: $file->path) : $file->path;
     }
 
-    private function cloudBytes(G12ExamFile $file, bool $thumbnail): ?string
+    /** Fresh cloud bytes only; null means unverified/unavailable, with no local fallback. */
+    public function verifiedCloudBytes(G12ExamFile $file, bool $thumbnail = false): ?string
     {
         if (!config('g12_exam_storage.cloud_serve') || $file->kind === 'portrait') return null;
         $path = $this->path($file, $thumbnail);

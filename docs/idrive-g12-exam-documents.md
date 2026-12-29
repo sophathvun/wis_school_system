@@ -26,4 +26,28 @@ Test a certificate thumbnail, full JPG preview, original download and JPG downlo
 
 `G12NationalExamFiles` creates local uploads and thumbnails; certificate renaming (`RenameG12CertificateFiles`) also operates locally. These workflows require separate review before quarantining any G12 documents. Candidate lists and reports separately read local portraits, which must remain available. This change does not automatically remove files or make all G12 storage cloud-only.
 
-After implementing authenticated cloud delivery, test one document with its local master and thumbnail reversibly quarantined, including preview, JPG conversion where applicable, download, and relevant editing/rename workflows. Keep the independent `Before_IDrive_Cleanup` backup and existing student-document recovery quarantine. Broader cleanup requires its own fresh verification, reference review, and exact reviewed plan.
+## Step 3: reversible cloud-only pilot
+
+Deploy the updated `app/Services/G12ExamDocumentReader.php` together with `app/Services/G12ExamDocumentQuarantine.php` and `app/Console/Commands/StageG12ExamDocument.php`. Preview the verified pilot (file 457, exam record 95 on the live installation):
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:stage-local-document --id=457
+```
+
+Once the preview identifies the intended master and thumbnail, stage that pair:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:stage-local-document --id=457 --stage
+```
+
+Staging locks the file record, verifies fresh cloud bytes without local fallback, rejects shared G12 paths, and rechecks local bytes before moving them. Recovery copies and a manifest live at `storage/idrive-g12-document-quarantine/{run-uuid}/`, outside `storage/app`. The general upload worker and browser backup do not enumerate that directory. A manifest is written before either move so an interrupted run can be restored. Nothing is permanently deleted and no disk space is freed. The copies must be on the same filesystem for atomic moves.
+
+Save the exact printed restore command. Test only thumbnail, full preview, original download and JPG download for this pilot, using a fresh browser reload to avoid cached thumbnails. Do not rename, replace or delete this pilot while it is staged: changed mappings require manual recovery review. Restore with the printed UUID:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:stage-local-document --restore=RUN_UUID
+```
+
+Restoration verifies saved size/hash and the current mapping, refuses conflicting destinations, and supports partial/interrupted and repeated restores. It requires the same configured storage scope but does not need to read IDrive. Local parent directories must still exist. If staging fails after creating a manifest, retain it and restore that run before trying another stage. Cloud copies, database mappings and upload receipts are unchanged.
+
+Keep the independent `Before_IDrive_Cleanup` backup and existing student-document recovery quarantine. Broader cleanup requires its own fresh verification, reference review, and exact reviewed plan. Editing/renaming workflows still require separate cloud-only review before any wider G12 cleanup.
