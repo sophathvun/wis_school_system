@@ -10,6 +10,8 @@ class StorageSyncService
     public const RUNTIME_EXCLUSIONS = [
         // CLI-owned progress/lock files may be root-only and change during copying.
         'private/idrive-photo-bulk',
+        'private/idrive-upload-sync',
+        'private/idrive-upload-sync',
         'private/student-photo-ai/venv',
         'private/student-photo-ai/numba-cache',
         'private/student-photo-ai/tmp',
