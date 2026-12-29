@@ -37,7 +37,7 @@ class IdriveDocumentBackup
         StudentDocument::where('storage_disk', 'idrive_documents')->orderBy('id')->chunkById(100, function ($documents) use (&$files) {
             foreach ($documents as $document) {
                 $this->validate($document);
-                $path = self::PREFIX.$document->file_path;
+                $path = StudentDocumentPaths::backup($document->file_path);
                 if (isset($files[$path])) throw new RuntimeException('Cloud records have duplicate object paths.');
                 $stream = Storage::disk('idrive_documents')->readStream($document->file_path);
                 if (!is_resource($stream)) throw new RuntimeException('A cloud document is unavailable.');
@@ -72,7 +72,7 @@ class IdriveDocumentBackup
         abort_unless($this->enabled() && isset($expected['cloud_document_id'], $expected['cloud_path'], $expected['sha256']), 409, 'Cloud backup configuration changed. Restart sync.');
         $document = StudentDocument::find($expected['cloud_document_id']);
         abort_unless($document && $document->storage_disk === 'idrive_documents'
-            && $document->file_path === $expected['cloud_path'] && $path === self::PREFIX.$document->file_path
+            && $document->file_path === $expected['cloud_path'] && $path === StudentDocumentPaths::backup($document->file_path)
             && $document->file_sha256 === $expected['sha256'] && (int) $document->file_size === $expected['size'],
             409, 'Cloud document changed. Restart sync.');
         $this->validate($document);
@@ -93,7 +93,7 @@ class IdriveDocumentBackup
 
     private function validate(StudentDocument $document): void
     {
-        if (!preg_match('/^student-documents\/[a-f0-9-]{36}\.[a-z0-9]+$/D', $document->file_path ?? '')
+        if (!StudentDocumentPaths::validCloud($document->file_path ?? '')
             || !preg_match('/^[a-f0-9]{64}$/D', $document->file_sha256 ?? '')
             || $document->file_size === null || $document->file_size < 0 || $document->file_size > 20 * 1024 * 1024) {
             throw new RuntimeException('Invalid cloud document metadata.');

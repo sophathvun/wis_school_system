@@ -54,7 +54,14 @@ class StorageSyncService
                     throw new \RuntimeException('A server folder conflicts with the cloud backup destination.');
                 }
             }
-            $files += $cloud->files();
+            foreach ($cloud->files() as $path => $file) {
+                if (isset($files[$path]) && ($files[$path]['size'] !== $file['size'] || $files[$path]['chunks'] !== $file['chunks'])) {
+                    throw new \RuntimeException('Server and cloud copies differ at a shared backup path. No local deletions permitted.');
+                }
+                // Matching folder-layout copies share one restore destination.
+                // Prefer direct verified cloud download over the physical original.
+                $files[$path] = $file;
+            }
             $files += app(StudentPhotoCloud::class)->files();
         }
         ksort($files);

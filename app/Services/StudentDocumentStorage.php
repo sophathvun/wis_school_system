@@ -22,7 +22,9 @@ class StudentDocumentStorage
         }
 
         $name = Str::uuid().'.'.$file->extension();
-        $attributes = ['storage_disk' => 'idrive_documents', 'file_path' => 'student-documents/'.$name,
+        $layout = config('student_documents.cloud_layout', 'legacy');
+        abort_unless(in_array($layout, ['legacy', 'folders'], true), 503, 'Document cloud layout is not configured.');
+        $attributes = ['storage_disk' => 'idrive_documents', 'file_path' => ($layout === 'folders' ? 'public/' : '').'student-documents/'.$name,
             'local_mirror_path' => 'idrive-student-documents/'.$name,
             'file_sha256' => hash_file('sha256', $file->getRealPath()), 'file_size' => $file->getSize()];
         $document = new StudentDocument($attributes);
@@ -116,8 +118,8 @@ class StudentDocumentStorage
         $disk = $document->storage_disk ?: 'public';
         abort_unless(in_array($disk, ['public', 'idrive_documents'], true), 503, 'Unknown document storage location.');
         if ($disk === 'idrive_documents') {
-            abort_unless(preg_match('/^student-documents\/[a-f0-9-]{36}\.[a-z0-9]+$/D', $document->file_path ?? '')
-                && $document->local_mirror_path === 'idrive-student-documents/'.basename($document->file_path),
+            abort_unless(StudentDocumentPaths::validCloud($document->file_path ?? '')
+                && $document->local_mirror_path === StudentDocumentPaths::mirror($document->file_path),
                 503, 'Invalid document storage location.');
         }
         return $disk;

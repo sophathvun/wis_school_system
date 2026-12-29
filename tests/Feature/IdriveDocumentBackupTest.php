@@ -135,3 +135,17 @@ it('fails rather than merging a physical server folder over the virtual cloud de
     expect(fn () => $this->sync->manifest())->toThrow(RuntimeException::class, 'conflicts');
     expect(file_get_contents($this->syncRoot.'/IDRIVE-DOCUMENTS/keep.txt'))->toBe('keep');
 });
+
+it('merges matching public folder copies and downloads their contents directly from cloud', function () {
+    $document = ($this->cloudDocument)('shared bytes');
+    $oldPath = $document->file_path;
+    $document->file_path = 'public/'.$oldPath; $document->save();
+    Storage::disk('idrive_documents')->put($document->file_path, 'shared bytes');
+    File::ensureDirectoryExists(dirname($this->syncRoot.'/'.$document->file_path));
+    file_put_contents($this->syncRoot.'/'.$document->file_path, 'shared bytes');
+    $manifest = $this->sync->manifest();
+    expect($manifest['files'])->toHaveCount(1)->and($manifest['files'][$document->file_path]['cloud_document_id'])->toBe($document->id)
+        ->and($this->sync->chunk($document->file_path, 0, $manifest['files'][$document->file_path]))->toBe('shared bytes');
+    file_put_contents($this->syncRoot.'/'.$document->file_path, 'different server content');
+    expect(fn () => $this->sync->manifest())->toThrow(RuntimeException::class, 'differ');
+});

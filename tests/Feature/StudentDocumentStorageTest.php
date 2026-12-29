@@ -31,6 +31,7 @@ beforeEach(function () {
     $this->migration = require base_path('database/migrations/2026_12_28_000001_add_storage_tracking_to_student_documents.php');
     $this->migration->up();
     (require base_path('database/migrations/2026_12_28_000002_track_student_document_migration_sources.php'))->up();
+    (require base_path('database/migrations/2026_12_29_000001_track_student_document_previous_locations.php'))->up();
     DB::table('tb_student')->insert(['id' => 1]);
     DB::table('tb_student_document_type')->insert(['id' => 1, 'name_en' => 'Other']);
     $user = Mockery::mock(User::class)->makePartial();
@@ -38,7 +39,7 @@ beforeEach(function () {
     $user->shouldReceive('isSuperAdmin')->andReturn(true);
     $this->actingAs($user);
     Storage::fake('public'); Storage::fake('local'); Storage::fake('idrive_documents');
-    config(['student_documents.upload_disk' => 'public',
+    config(['student_documents.upload_disk' => 'public', 'student_documents.cloud_layout' => 'legacy',
         'filesystems.disks.idrive_documents.key' => 'test-key',
         'filesystems.disks.idrive_documents.secret' => 'test-secret']);
     $this->uploadDocument = fn () => $this->post('/student-documents', ['student_id' => 1, 'document_type_id' => 1,
@@ -249,4 +250,65 @@ it('rejects source changes after review without touching cloud or database', fun
     expect(fn () => $migration->migrate($document, $review))->toThrow(RuntimeException::class, 'changed');
     Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
     expect($document->fresh()->storage_disk)->toBe('public');
+});
+
+it('stores new folder-layout uploads privately and serves downloads and fallback before deleting current copies', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents', 'student_documents.cloud_layout' => 'folders']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    expect($document->file_path)->toStartWith('public/student-documents/');
+    $bytes = Storage::disk('idrive_documents')->get($document->file_path);
+    expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+    Storage::disk('idrive_documents')->delete($document->file_path);
+    expect($this->get('/student-documents/'.$document->id.'/download')->assertOk()->streamedContent())->toBe($bytes);
+    $this->deleteJson('/student-documents/'.$document->id)->assertOk();
+    Storage::disk('local')->assertMissing($document->local_mirror_path);
+});
+
+it('aligns migrated documents to already copied original filenames and retains old copies and a history record', function () {
+    config(['student_documents.cloud_layout' => 'legacy']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $originalPath = $document->file_path;
+    $bytes = Storage::disk('public')->get($originalPath);
+    $this->artisan('student-documents:migrate-idrive', ['--id' => [$document->id], '--copy' => true])->assertSuccessful();
+    $document = $document->fresh();
+    $oldCloud = $document->file_path; $oldMirror = $document->local_mirror_path;
+    Storage::disk('idrive_documents')->put('public/'.$originalPath, $bytes);
+    $this->artisan('student-documents:align-folders', ['--id' => [$document->id]])->assertSuccessful();
+    expect($document->fresh()->file_path)->toBe($oldCloud);
+    $this->artisan('student-documents:align-folders', ['--id' => [$document->id], '--copy' => true])->assertSuccessful();
+    $document = $document->fresh();
+    expect($document->file_path)->toBe('public/'.$originalPath)->and($document->previous_storage_locations[0]['path'])->toBe($oldCloud);
+    Storage::disk('idrive_documents')->assertExists($oldCloud);
+    Storage::disk('local')->assertExists($oldMirror);
+    Storage::disk('public')->assertExists($originalPath);
+    expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+    $this->artisan('student-documents:align-folders', ['--id' => [$document->id], '--copy' => true])->assertSuccessful();
+    expect($document->fresh()->previous_storage_locations)->toHaveCount(1);
+    $this->deleteJson('/student-documents/'.$document->id)->assertOk();
+    Storage::disk('idrive_documents')->assertMissing($document->file_path);
+    Storage::disk('idrive_documents')->assertExists($oldCloud);
+});
+
+it('refuses conflicting folder copies and keeps active mappings unchanged', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents', 'student_documents.cloud_layout' => 'legacy']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    Storage::disk('idrive_documents')->put('public/'.$document->file_path, 'different existing file');
+    $this->artisan('student-documents:align-folders', ['--id' => [$document->id], '--copy' => true])->assertFailed();
+    expect($document->fresh()->file_path)->toBe($document->file_path)->and($document->fresh()->previous_storage_locations)->toBeNull()
+        ->and(Storage::disk('idrive_documents')->get('public/'.$document->file_path))->toBe('different existing file');
+    $this->artisan('student-documents:align-folders', ['--copy' => true])->assertFailed();
+});
+
+it('retains source mappings and reusable target copies if switching the database record fails', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents', 'student_documents.cloud_layout' => 'legacy']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    Schema::table('tb_student_document', fn (Blueprint $table) => $table->dropColumn('previous_storage_locations'));
+    $this->artisan('student-documents:align-folders', ['--id' => [$document->id], '--copy' => true])->assertFailed();
+    expect($document->fresh()->file_path)->toBe($document->file_path);
+    Storage::disk('idrive_documents')->assertExists($document->file_path);
+    Storage::disk('idrive_documents')->assertExists('public/'.$document->file_path);
 });

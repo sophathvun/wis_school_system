@@ -50,6 +50,10 @@ backup's exclusion configuration automatically.
 
 ## Integrity and existing data
 
+The [active Student Document alignment](idrive-document-folder-alignment.md) now offers
+a separate reviewed step to switch selected document records and future uploads to
+matching paths. The copy tool below still only creates additional copies by itself.
+
 The default command reads/hashes selected source files and makes no cloud requests.
 `--copy` snapshots and streams each selected file, privately writes missing objects,
 then reads them back and compares SHA-256. Matching existing objects are verified
