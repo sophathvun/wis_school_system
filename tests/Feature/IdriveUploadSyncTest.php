@@ -12,6 +12,23 @@ beforeEach(function () {
     $this->sync = app(IdriveUploadSync::class);
 });
 
+it('reports largest retained folders read-only and distinguishes missing receipts and size changes', function () {
+    Storage::disk('public')->put('chat/attachments/a.txt', str_repeat('a', 500));
+    Storage::disk('local')->put('exams/certificate.pdf', str_repeat('b', 2000));
+    Storage::disk('local')->put('idrive-photo-bulk/progress.json', 'excluded');
+    $this->artisan('idrive:sync-uploads', ['--copy' => true])->assertSuccessful();
+    Storage::disk('public')->put('chat/attachments/a.txt', 'short');
+    Storage::disk('public')->put('chat/attachments/new.txt', 'new');
+    $before = DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('idrive:upload-folder-usage')->expectsTable(
+        ['Retained folder', 'Files', 'Local MiB', 'Receipt + same size', 'Missing receipt/size differs'],
+        [['private/exams', 1, '0.00', 1, 0], ['public/chat', 2, '0.00', 0, 2]]
+    )->expectsOutputToContain('Retained files measured: 3')->assertSuccessful();
+    expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before);
+    Storage::disk('public')->assertExists('chat/attachments/a.txt');
+    $this->artisan('idrive:upload-folder-usage', ['--top' => 0])->assertFailed();
+});
+
 it('previews every retained upload type including native writes without touching cloud or source files', function () {
     Storage::disk('public')->put('chat/attachments/photo.jpg', 'photo');
     Storage::disk('local')->put('grade-skipping/attachments/proof.pdf', 'document');

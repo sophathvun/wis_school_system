@@ -1,5 +1,16 @@
 # Store all retained uploads in IDrive
 
+## Choose the next module for local-space cleanup
+
+`php artisan idrive:upload-folder-usage --top=20` prints the largest retained upload
+folders, file counts and local MiB. It only measures file sizes and compares recorded
+receipt sizes; it makes no IDrive requests, hashes no content, and changes no files or
+records. Matching size/receipts do not prove current cloud availability or unchanged
+content. This is prioritization evidence, not a deletion list. Runtime exclusions and
+quarantine outside storage/app are excluded. Each candidate module still needs complete
+reader/editor/report migration, fresh hashes/cloud checks, independent backup and a
+reviewed cleanup plan before any local file removal.
+
 The `idrive:sync-uploads` worker archives retained files under `storage/app/public`
 and `storage/app/private`. It covers photos, documents, chat/media, GEP, national exams,
 grade-skipping documents, WMI uploads, branding, signatures, receipts, supporting files
