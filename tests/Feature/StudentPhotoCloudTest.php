@@ -28,6 +28,34 @@ beforeEach(function () {
     $this->cloud = app(StudentPhotoCloud::class);
 });
 
+it('audits current mappings stale bytes shared paths and unreferenced local files without cloud reads', function () {
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    Student::create(['student_id' => 'SHARED', 'photo_path' => $this->student->photo_path]);
+    Storage::disk('public')->put('student_photos/unmapped.png', $this->bytes);
+    Student::create(['student_id' => 'UNMAPPED', 'photo_path' => 'student_photos/unmapped.png']);
+    Student::create(['student_id' => 'MISSING', 'photo_path' => 'student_photos/missing.png']);
+    Storage::disk('public')->put('student_photos/old.png', $this->bytes);
+    Storage::disk('public')->put('student_photos/notes.txt', 'not a photo');
+    $before = DB::table('student_photo_cloud_copies')->get()->toJson();
+    // Remote unavailable: this audit must still work and must not claim a remote verification.
+    Storage::disk('idrive_documents')->deleteDirectory('/');
+    $this->artisan('student-photos:audit-idrive')
+        ->expectsTable(['Measure', 'Count'], [
+            ['Student records with a photo path', 4], ['Distinct current photo paths', 3],
+            ['Current records matching cloud mapping', 2], ['Current records without matching cloud mapping', 1],
+            ['Current records with unreadable/unsupported local photo', 1], ['Cloud mapping rows (includes historical versions)', 1],
+            ['student_photos: local image files by extension', 3], ['student_photos: images not referenced by current WIS photo paths', 1],
+            ['student_photos: other files', 1], ['student_photos: links excluded', 0],
+            ['students: local image files by extension', 0], ['students: images not referenced by current WIS photo paths', 0],
+            ['students: other files', 0], ['students: links excluded', 0],
+        ])->assertSuccessful();
+    expect(DB::table('student_photo_cloud_copies')->get()->toJson())->toBe($before);
+    $changed = UploadedFile::fake()->image('changed.png', 40, 50);
+    Storage::disk('public')->put('student_photos/sample.png', file_get_contents($changed->getRealPath()));
+    $this->artisan('student-photos:audit-idrive')->expectsOutputToContain('Current bytes have no valid mapping')->assertSuccessful();
+    Storage::disk('public')->assertExists('student_photos/old.png');
+});
+
 it('bulk copies in bounded invocations and resumes without repeating completed records', function () {
     Storage::fake('local');
     config(['student_photos.cloud_layout' => 'folders']);

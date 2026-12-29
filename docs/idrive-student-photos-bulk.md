@@ -1,5 +1,28 @@
 # Bulk student photo copy
 
+## Compare completion counts
+
+After the bulk run and local sync complete, run:
+
+```bash
+php artisan student-photos:audit-idrive
+```
+
+This is read-only and makes no IDrive requests. It hashes current local portraits and
+compares path, hash, size and MIME with saved cloud mappings. It counts distinct current
+paths separately from student records, historical mapping rows, local image files in
+`student_photos/` and `students/`, and images not referenced by current WIS photo paths.
+It shows at most 20 affected Record IDs/Student IDs for missing or invalid sources and
+missing current mappings. It does not alter the bulk checkpoint. Folder images are
+counted by extension, not independently decoded. Linked entries are excluded and counted.
+
+An unreferenced image is not automatically obsolete: it may be historical or used by
+another workflow. Never infer permission to delete it from this report. A matching cloud
+mapping records previous verification, not a fresh cloud availability check. Run while
+photo editing is quiet; this is a live comparison, not a locked snapshot.
+
+## Copy and resume
+
 Deploy `BulkCopyStudentPhotosToIdrive.php`. No migration or frontend build is needed.
 Keep the existing photo cloud settings and `STUDENT_PHOTO_CLOUD_LAYOUT=folders`.
 
