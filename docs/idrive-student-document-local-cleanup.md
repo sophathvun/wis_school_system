@@ -77,3 +77,10 @@ tables are skipped. This is a potentially expensive read-only scan; run off peak
 Absence of matches cannot rule out hardcoded links, external references, binary or
 encoded data, dynamic path construction or tables in another database. No deletion is
 enabled by this option. Report all matches for review before preparing cleanup.
+
+The reference scanner prints each table before checking it and filters nonmatching
+tables in one query instead of counting every filename separately in every column.
+It checks a 60-second budget between queries and reports INCOMPLETE when exhausted;
+that result never approves cleanup. A single database query can exceed this budget.
+If one table remains displayed for a long time, Ctrl+C safely stops the read-only
+command; report that table for a narrower inspection rather than repeatedly retrying.

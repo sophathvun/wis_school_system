@@ -151,6 +151,9 @@ it('finds cross-module filename references including JSON and distinguishes trac
     $metadata = collect($result['matches'])->firstWhere('table', 'tb_student_document');
     expect($other['count'])->toBe(1)->and($other['kind'])->toBe('possible reference; retain file')
         ->and($metadata['kind'])->toBe('tracking metadata; review separately');
+    expect($result['complete'])->toBeTrue();
+    $partial = app(\App\Services\StudentDocumentReferenceAudit::class)->search(['public/source_123.pdf'], seconds: 0);
+    expect($partial['complete'])->toBeFalse()->and($partial['stopped_table'])->not->toBeNull();
 });
 
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {

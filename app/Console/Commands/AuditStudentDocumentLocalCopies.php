@@ -45,9 +45,13 @@ class AuditStudentDocumentLocalCopies extends Command
         if ($this->option('references') && $candidates) {
             $this->line('Searching database filename references. This may take time; no record contents are displayed.');
             try {
-                $references = app(\App\Services\StudentDocumentReferenceAudit::class)->search($candidates);
+                $references = app(\App\Services\StudentDocumentReferenceAudit::class)->search($candidates, fn ($message) => $this->line($message));
                 $this->table(['Candidate path', 'Table', 'Column', 'Matches', 'Classification'], array_map(fn ($match) => array_values($match), $references['matches']));
                 $this->info('Text/JSON columns scanned: '.$references['columns_scanned'].'.');
+                if (!$references['complete']) {
+                    $failed = true;
+                    $this->error('Reference scan INCOMPLETE: time budget reached near '.$references['stopped_table'].'. Retain every candidate.');
+                }
                 foreach ($references['matches'] as $match) {
                     if ($match['kind'] === 'possible reference; retain file') $failed = true;
                 }
