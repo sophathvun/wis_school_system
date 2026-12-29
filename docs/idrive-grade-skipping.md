@@ -67,3 +67,21 @@ sudo -u www-data /usr/bin/php artisan grade-skipping:stage-approval-images --res
 ```
 
 Restore validates the current request snapshot/storage scope and saved size/hash, prechecks both destinations, refuses conflicting files and supports partial/repeated restores. Parent directories must still exist. A changed/deleted request or tampered recovery data requires manual review. Restoring needs the same configured storage scope but does not read IDrive. Keep the independent backup and recovery manifest. A successful pilot is not a cross-module reference audit or approval for bulk cleanup.
+
+## Exact local approval-image cleanup
+
+The user explicitly selected all 672 local approval images for removal, retaining IDrive and the independent backup. Deploy `app/Services/GradeSkippingApprovalCleanup.php` and `app/Console/Commands/CleanupGradeSkippingApprovalImages.php`. Run the read-only exact-path preview first:
+
+```sh
+sudo -u www-data /usr/bin/php artisan grade-skipping:cleanup-approval-images
+```
+
+The service inventories every physical file under `private/grade-skipping/approvals/` and requires complete coverage by approved, non-deleted request signature/stamp snapshot mappings. It freshly verifies each pair through the existing quarantine reviewer and cloud-only image reader. Shared paths, soft-deleted/unapproved owners, unmapped images, missing local mates, invalid paths or failed receipt/cloud verification block the entire plan. It does not silently discard historical/orphan files to reach the requested count. If physical coverage is not complete, inspect the reported owners before deciding how those files should be handled. The read-only preview writes no journal or database data.
+
+The completed preview prints each path, size/hash, request count, file count, exact bytes and a fingerprint binding scope/database/current snapshots/file rows. Deletion requires `--delete`, that fingerprint in `--confirm`, matching `--expect-files` and `--expect-bytes`, and `--backup-confirmed`. Do not substitute new totals without reviewing changed scope. The pilot recovery and independent `Before_IDrive_Cleanup` backup remain separate. No backup source path is assumed or deleted by the command.
+
+Removal rebuilds the full plan, compares the exact review before the first unlink, then locks each request and re-verifies its cloud/local pair immediately before removal. A private `storage/idrive-grade-skipping-approval-cleanup/{uuid}/plan.json` and flushed `events.jsonl` preserve the exact plan plus removal intent/completion outside `storage/app`. Only the listed local files are unlinked. There are no cloud writes/deletions or database mapping changes; settings, workflow signer copies, attachments, archive/restore ZIPs, directories, backups and quarantine are retained. Newly created or changed request images cause a changed plan or are retained if created after planning; this is not a frozen live-system snapshot.
+
+An interrupted cleanup may have partial removals because a database rollback cannot restore filesystem bytes. Do not blindly repeat a failed run; inspect its journal and exact path existence and recover needed files from the independent backup. An intent without a completed event after a crash requires manual inspection. This command has no automatic bulk restore. Once local fallback is gone, IDrive/receipt outages can cause missing signature/stamp images until recovery. Recheck approval print and share/image export for several requests after cleanup. Byte counts represent content size, not guaranteed filesystem block reclamation.
+
+Source review found approval snapshot images read by the authenticated print/share paths through `GradeSkippingApprovalImages`. Approvals still create new copies from local settings/workflow signer sources, which are retained. Shared approval/workflow snapshot mappings, including soft-deleted requests, are checked by the pair reviewer. This is not an exhaustive database text/JSON, filename-only or external-link scan; retain the independent backup and separately review any such dependencies before permanent removal.
