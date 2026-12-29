@@ -10,26 +10,36 @@ use RuntimeException;
 
 class AuditG12ExamIdriveFiles extends Command
 {
-    protected $signature = 'g12-exams:audit-idrive-files {--id=* : G12 file record IDs, maximum 10} {--limit=10 : Sample size, 1..10}';
+    protected $signature = 'g12-exams:audit-idrive-files {--id=* : G12 file record IDs, maximum 10} {--limit=10 : Records per run; 1..10, or 1..100 with --batch} {--batch : Audit a bounded sequential batch} {--after-id=0 : With --batch, resume after this file ID} {--through-id= : With --batch, preserve the upper file ID printed by the first run}';
     protected $description = 'Read-only fresh local/cloud verification of G12 documents and thumbnails; never deletes files';
 
     public function handle(IdriveUploadSync $sync): int
     {
         $limit = (string) $this->option('limit');
         $ids = $this->option('id');
-        if (!ctype_digit($limit) || (int) $limit < 1 || (int) $limit > 10 || count($ids) > 10
+        $batch = (bool) $this->option('batch');
+        $after = (string) $this->option('after-id'); $through = (string) $this->option('through-id');
+        if (!ctype_digit($limit) || strlen($limit) > 3 || (int) $limit < 1 || (int) $limit > ($batch ? 100 : 10) || count($ids) > 10
+            || !ctype_digit($after) || strlen($after) > 15 || ($through !== '' && (!ctype_digit($through) || strlen($through) > 15))
+            || ($batch && $ids) || (!$batch && ($after !== '0' || $through !== ''))
+            || ($batch && $through !== '' && (int) $after > (int) $through)
             || collect($ids)->contains(fn ($id) => !ctype_digit((string) $id) || (int) $id < 1)) {
-            $this->error('Use --limit=1..10 and at most ten positive --id values.');
+            $this->error('Use --limit=1..10 with optional --id values, or --batch --limit=1..100 with valid --after-id/--through-id cursors.');
             return self::FAILURE;
         }
-        $this->line('READ-ONLY sample audit. Reading fresh local and IDrive bytes; no file or database changes.');
+        $this->line('READ-ONLY '.($batch ? 'batch' : 'sample').' audit. Reading fresh local and IDrive bytes; no file or database changes.');
         try {
             $scope = $sync->scope();
+            $upper = $through !== '' ? (int) $through : (int) G12ExamFile::where('kind', '!=', 'portrait')->max('id');
             $query = G12ExamFile::query()->orderBy('id');
             if ($ids) $query->whereIn('id', $ids);
-            else $query->where('path', 'like', 'g12_national_exam_documents/%');
+            else $query->where('kind', '!=', 'portrait');
+            if ($batch) {
+                $query->where('id', '>', (int) $after)->where('id', '<=', $upper);
+                $this->line('Batch scope: '.$scope.'; after ID: '.$after.'; through ID: '.$upper.'.');
+            }
             $files = $query->limit($ids ? 10 : (int) $limit)->get();
-            if ($files->isEmpty() || ($ids && $files->count() !== count(array_unique($ids)))) {
+            if ((!$batch && $files->isEmpty()) || ($ids && $files->count() !== count(array_unique($ids)))) {
                 throw new RuntimeException('Requested document records not found.');
             }
             $rows = []; $failed = 0;
@@ -50,7 +60,18 @@ class AuditG12ExamIdriveFiles extends Command
             }
             $this->table(['File ID', 'Exam record ID', 'Kind', 'Copy', 'Status'], $rows);
             $this->info('Exam file records checked: '.$files->count().'; copies checked: '.count($rows).'; failures: '.$failed.'.');
-            $this->line('Keep all local files. This sample does not approve cleanup; previews, downloads and editing still require local storage.');
+            if ($batch) {
+                if ($failed) {
+                    $this->error('Batch has failures. Resolve them and rerun this same batch before advancing.');
+                } else {
+                    $last = (int) ($files->last()?->id ?? $after);
+                    $more = G12ExamFile::where('kind', '!=', 'portrait')->where('id', '>', $last)->where('id', '<=', $upper)->exists();
+                    if ($more) $this->line('Continue: sudo -u www-data /usr/bin/php artisan g12-exams:audit-idrive-files --batch --limit='.$limit.' --after-id='.$last.' --through-id='.$upper);
+                    else $this->info('Reached the end of this bounded ID range. Keep earlier batch results; this run alone does not certify the entire collection.');
+                }
+                $this->line('This is not a frozen snapshot: additions above the upper ID and edits during or after the audit require fresh checks.');
+            }
+            $this->line('Keep all local files. Verification does not approve cleanup or establish that other modules no longer reference these files.');
             return $failed ? self::FAILURE : self::SUCCESS;
         } catch (\Throwable) {
             $this->error('Audit incomplete. Check requested IDs, receipts migration, storage permissions and IDrive configuration. Keep all local files.');

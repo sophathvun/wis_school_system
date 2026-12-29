@@ -1,5 +1,15 @@
 # G12 national-exam documents: cloud readiness
 
+## Resumable verification across all document records
+
+After the pilot and workflow checks, deploy the updated `AuditG12ExamIdriveFiles.php` and run:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:audit-idrive-files --batch --limit=100
+```
+
+Each run freshly verifies up to 100 non-portrait records and their thumbnails, using bounded cloud reads. Save every batch output. Run the exact printed continuation with its `--after-id` and preserved `--through-id` upper bound. A failed batch prints no continuation: resolve failures and rerun the same batch before advancing. Keep the printed storage scope consistent throughout. The last batch reports the end of that ID range, not a whole-collection certificate. There is no persistent audit ledger or frozen snapshot: retain all earlier results, and recheck edits and new records added during or after the audit. No local files are moved or deleted. Reference review and a fresh exact cleanup plan remain necessary.
+
 The general upload sync archives this module under `private/g12_national_exam_documents/` in IDrive. Receipts and matching sizes alone do not establish fresh cloud health or permit removal of local files.
 
 ## Step 1: verify a small sample

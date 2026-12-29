@@ -30,6 +30,27 @@ beforeEach(function () {
     foreach ($sync->files() as $source) $sync->copy($sync->scope(), $source, $sync->describe($source));
 });
 
+it('prints a bounded continuation and excludes records beyond the preserved upper ID', function () {
+    $second = $this->file->replicate(); $second->save();
+    $third = $this->file->replicate(); $third->save();
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--limit' => 1, '--through-id' => $second->id])
+        ->expectsOutputToContain('--after-id='.$this->file->id.' --through-id='.$second->id)->assertSuccessful();
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--after-id' => $this->file->id, '--through-id' => $second->id])
+        ->expectsOutputToContain('Exam file records checked: 1;')
+        ->expectsOutputToContain('Reached the end')->assertSuccessful();
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--after-id' => $third->id, '--through-id' => $third->id])
+        ->expectsOutputToContain('Exam file records checked: 0;')->assertSuccessful();
+});
+
+it('does not print a continuation when a batch contains failures', function () {
+    Storage::disk('idrive_documents')->put('private/'.$this->path, 'wrong');
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--limit' => 100])
+        ->expectsOutputToContain('rerun this same batch')->assertFailed();
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--id' => [$this->file->id]])->assertFailed();
+    $this->artisan('g12-exams:audit-idrive-files', ['--after-id' => 1])->assertFailed();
+    $this->artisan('g12-exams:audit-idrive-files', ['--batch' => true, '--limit' => 101])->assertFailed();
+});
+
 it('freshly verifies both copies without changing local files, cloud objects or database', function () {
     $before = DB::table('idrive_upload_receipts')->get()->toJson();
     $this->artisan('g12-exams:audit-idrive-files')->expectsOutputToContain('copies checked: 2; failures: 0')->assertSuccessful();
