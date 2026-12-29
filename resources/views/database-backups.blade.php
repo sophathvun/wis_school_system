@@ -17,9 +17,6 @@
     @endphp
     <header class="backup-page-heading">
         <div><span class="backup-eyebrow">Administrator / Data Protection</span><h2>Database &amp; File Backups</h2><p>Create database snapshots and keep your server files synced to this computer.</p></div>
-        @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.create')))
-            <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button type="submit" class="btn btn-primary"><i class="ti ti-database-export me-2" aria-hidden="true"></i>Create Database Backup</button></form>
-        @endif
     </header>
     @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage')))
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded-3 p-3"><div><strong>IDrive e2 Storage Trial</strong><div class="text-secondary small">Test your separate bucket before moving school uploads.</div></div><a class="btn btn-outline-primary" href="{{ route('idrive-test.index') }}">Open IDrive Test</a></div>
@@ -111,9 +108,17 @@
     @if ($errors->any())
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
-    <section class="database-backup-section" aria-labelledby="databaseFilesTitle">
-    <div class="database-backup-section-heading"><div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>New backups are stored as compressed ZIP files to save space. SQL downloads remain available.</p></div><span class="badge bg-blue-lt">{{ number_format($backups->count()) }} saved</span></div>
-    <div class="card database-backup-table-card database-backup-list-card">
+    <section class="card database-backup-section" aria-labelledby="databaseFilesTitle">
+    <div class="card-header database-backup-section-heading">
+        <div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>New backups are stored as compressed ZIP files to save space. SQL downloads remain available.</p></div>
+        <div class="database-backup-header-actions">
+            <span class="badge database-backup-count">{{ number_format($backups->count()) }} saved</span>
+            @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.create')))
+                <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button type="submit" class="btn btn-light"><i class="ti ti-database-export me-2" aria-hidden="true"></i>Create Database Backup</button></form>
+            @endif
+        </div>
+    </div>
+    <div class="database-backup-table-card database-backup-list-card">
         <div class="table-responsive">
             <table class="table table-vcenter card-table database-backup-table">
                 <thead>

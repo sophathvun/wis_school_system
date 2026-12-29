@@ -46,6 +46,59 @@ beforeEach(function () {
         'file' => UploadedFile::fake()->image('sample.png', 8, 8)], ['Accept' => 'application/json']);
 });
 
+it('quarantines only the current fallback reversibly and proves cloud-only view and download', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = Storage::disk('local')->get($document->local_mirror_path);
+    $root = storage_path('framework/testing/document-quarantine-'.bin2hex(random_bytes(6)));
+    $quarantine = new class($root) extends \App\Services\StudentDocumentMirrorQuarantine {
+        public function __construct(private string $directory) {}
+        public function root(): string { return $this->directory; }
+    };
+    app()->instance(\App\Services\StudentDocumentMirrorQuarantine::class, $quarantine);
+    try {
+        $document->legacy_public_path = 'student-documents/original.png'; $document->save();
+        Storage::disk('public')->put($document->legacy_public_path, $bytes);
+        $before = (array) DB::table('tb_student_document')->first();
+        $this->artisan('student-documents:stage-local-mirror', ['--id' => $document->id])->assertSuccessful();
+        Storage::disk('local')->assertExists($document->local_mirror_path);
+        $run = $quarantine->stage($document->id);
+        Storage::disk('local')->assertMissing($document->local_mirror_path);
+        Storage::disk('public')->assertExists($document->legacy_public_path);
+        expect(file_get_contents($root.'/'.$run.'/mirror.bin'))->toBe($bytes)
+            ->and((array) DB::table('tb_student_document')->first())->toBe($before);
+        expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+        expect($this->get('/student-documents/'.$document->id.'/download')->assertOk()->streamedContent())->toBe($bytes);
+        // Legacy original cannot mask a failed cloud-only delivery test.
+        Storage::disk('idrive_documents')->put($document->file_path, 'corrupt');
+        $this->getJson('/student-documents/'.$document->id.'/view')->assertStatus(503);
+        $quarantine->restore($run); // Restore does not require cloud availability.
+        $quarantine->restore($run); // Safe repeat.
+        expect(Storage::disk('local')->get($document->local_mirror_path))->toBe($bytes);
+        expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+        $this->artisan('student-documents:stage-local-mirror', ['--restore' => '../escape'])->assertFailed();
+    } finally { \Illuminate\Support\Facades\File::deleteDirectory($root); }
+});
+
+it('refuses to replace a different fallback while restoring a quarantined mirror', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $root = storage_path('framework/testing/document-quarantine-'.bin2hex(random_bytes(6)));
+    $quarantine = new class($root) extends \App\Services\StudentDocumentMirrorQuarantine {
+        public function __construct(private string $directory) {}
+        public function root(): string { return $this->directory; }
+    };
+    try {
+        $run = $quarantine->stage($document->id);
+        Storage::disk('local')->put($document->local_mirror_path, 'different');
+        expect(fn () => $quarantine->restore($run))->toThrow(RuntimeException::class, 'different contents');
+        expect(Storage::disk('local')->get($document->local_mirror_path))->toBe('different')
+            ->and(is_file($root.'/'.$run.'/mirror.bin'))->toBeTrue();
+    } finally { \Illuminate\Support\Facades\File::deleteDirectory($root); }
+});
+
 it('audits cloud document local copies without deleting originals mirrors or changing mappings', function () {
     config(['student_documents.upload_disk' => 'idrive_documents']);
     ($this->uploadDocument)()->assertOk();

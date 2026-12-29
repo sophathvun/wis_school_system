@@ -32,3 +32,33 @@ files. This rollout does not remove current or historical mirrors, nor cloud his
 Browser local-folder sync follows server deletions for tracked files. Before future
 cleanup, retain an independent snapshot outside that sync destination; an ordinary
 one-way mirror alone is not protection against a later intentional source deletion.
+
+## Step 2: Reversible cloud-only delivery test
+
+After the user has preserved an independent database/file backup and confirmed ordinary
+View/Download, deploy `StudentDocumentMirrorQuarantine` and `StageStudentDocumentMirror`.
+No migration or frontend build. Preview one explicit Document ID:
+
+```bash
+sudo -u www-data /usr/bin/php artisan student-documents:stage-local-mirror --id=2
+```
+
+After reviewing that single path, run the same command with `--stage`. It freshly verifies
+the cloud source and current fallback, checks other Student Document references, locks
+the record, and moves only the current fallback to
+`storage/idrive-document-cleanup/{run-uuid}/mirror.bin`, with a private recovery manifest.
+There is no database mapping change, cloud deletion or permanent local deletion, and no
+disk space is freed. Legacy originals and historical mirrors stay where they were.
+
+The command prints the exact restore command. Save it. Reopen View and Download and
+compare contents. The application only knows the active mirror path, so it cannot use
+the quarantined bytes or retained legacy/historical files as its fallback. Cloud failure
+while staged can make this single document unavailable; restore the fallback immediately
+if needed. Restore hash-checks the recovery bytes and refuses to overwrite a different
+file. It also refuses changed document mappings/source configuration. Interrupted staging
+can leave a `planned` manifest: retain the recovery folder and use its UUID to restore.
+
+The quarantine sits outside `storage/app`, is excluded from the browser sync and general
+upload sync, and is not a replacement for the independent recovery backup. Keep it until
+the cloud-only test has passed and a separate purge plan has been explicitly reviewed.
+No automatic quarantine purge is implemented.

@@ -87,8 +87,14 @@
 .storage-sync-details { margin-top: .9rem; font-size: .75rem; color: var(--tblr-secondary); }
 .storage-sync-details summary { width: fit-content; cursor: pointer; color: var(--tblr-primary); font-weight: 600; padding: .25rem 0; }
 .storage-sync-details p { line-height: 1.7; margin: .6rem 0 0; }
-.database-backup-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.database-backup-section-heading h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.database-backup-section { overflow: hidden; }
+.database-backup-section > .database-backup-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 0; padding: 1.25rem 1.5rem; background: #263c5c; color: #fff; }
+.database-backup-section-heading h3 { margin: 0 0 .25rem; font-size: 1.05rem; color: inherit; }
+.database-backup-section-heading p { color: #d5dfec; }
+.database-backup-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .75rem; margin-left: auto; }
+.database-backup-header-actions form { margin: 0; }
+.database-backup-header-actions .btn { min-height: 44px; border-radius: 10px; font-weight: 600; color: #263c5c; }
+.database-backup-count { color: #fff; background: rgb(255 255 255 / 12%); border: 1px solid rgb(255 255 255 / 24%); }
 .database-backup-section .table-responsive { max-height: 480px; }
 .database-backup-table th { position: sticky; top: 0; z-index: 1; }
 .database-backup-table td:first-child { min-width: 220px; white-space: normal; overflow-wrap: anywhere; }
@@ -100,6 +106,9 @@
 @media (prefers-reduced-motion: reduce) { [data-sync-phase="syncing"] .storage-sync-state::before { animation: none; } }
 @media (max-width: 1199px) { .storage-sync-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
+    .database-backup-section > .database-backup-section-heading { padding: 1rem; }
+    .database-backup-header-actions { width: 100%; }
+    .database-backup-section .database-backup-mobile-list { padding: 1rem; }
     .backup-page-heading { flex-direction: column; align-items: flex-start; }
     .storage-sync-card > .card-header, .storage-sync-card > .card-body { padding: 1rem; }
     .storage-sync-heading { gap: .7rem !important; }
