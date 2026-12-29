@@ -19,6 +19,3 @@ Schedule::command('student-support:reminders')->everyFiveMinutes()->withoutOverl
 
 Schedule::command('idrive:sync-uploads --copy --limit=100')->everyMinute()
     ->when(fn () => (bool) config('idrive_uploads.enabled'))->withoutOverlapping(120);
-
-Schedule::command('idrive:sync-uploads --copy --limit=100')->everyMinute()
-    ->when(fn () => (bool) config('idrive_uploads.enabled'))->withoutOverlapping(120);
