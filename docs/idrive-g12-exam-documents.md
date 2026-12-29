@@ -1,5 +1,23 @@
 # G12 national-exam documents: cloud readiness
 
+## Reviewed local removal
+
+Deploy `app/Services/G12DocumentLocalCleanup.php` and `app/Console/Commands/CleanupG12LocalDocuments.php`. First verify compatibility with the saved complete exact-path preview, without deleting anything:
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:cleanup-local-documents --through-id=6173
+```
+
+The record count, local file count, bytes and fingerprint must match the earlier complete preview. The initial reviewed live totals were 3,845 records, 7,686 files and 1,377,095,733 bytes. Later changes must be reviewed instead of accepting different totals automatically.
+
+The command defaults to read-only. Actual removal additionally requires `--delete`, the exact complete review fingerprint in `--confirm`, exact `--expect-files` and `--expect-bytes`, and `--backup-confirmed`. That acknowledgement means the independent backup is restorable and prior reference results and their filename-only/external-reference limitations have been reviewed. The earlier fingerprint is not a saved executable plan: the cleanup rebuilds and verifies the entire plan and compares it before removal. The general sync configuration, receipt migration and enabled G12 cloud reader are required.
+
+The removal service serializes its own runs, verifies the selected ID set before the first unlink, locks each document during its final fresh local/cloud check, verifies local bytes again before each unlink and removes only the exact master/thumbnail paths in that review. It does not delete directories, IDrive objects, upload receipts, database mappings, portraits, independent backups, untracked files or quarantine copies. IDs above the reviewed upper bound are retained. The prior pilot restore remains separate; it does not restore bulk cleanup files.
+
+A private `storage/idrive-g12-local-cleanup/{uuid}/plan.json` records every mapping/path/hash and the review identity before removal. `events.jsonl` is flushed for each removal intent and completion. The console prints that journal path. These files are outside `storage/app`, so the general upload worker and browser backup do not enumerate them. A failed or interrupted run can have partial local removals: database transactions cannot undo filesystem unlinks. Do not blindly rerun a failed operation. Inspect the journal and exact path existence, and restore needed paths from `Before_IDrive_Cleanup` or a separately verified recovery copy. An intent without completion after a crash needs manual inspection. No bulk restore command is provided.
+
+Keep the independent backup and logs. Once local copies are removed, IDrive outages or receipt failures can prevent viewing/downloading until local files are restored. Retest thumbnail, full JPG preview and both download formats after removal. Live edits and new rows are not a frozen snapshot; fresh validation stops detected conflicts but does not replace application-level coordination or external-reference review. Reported bytes represent file contents, not guaranteed filesystem block reclamation.
+
 ## Exact read-only local cleanup preview
 
 After byte verification and reference review, deploy `app/Console/Commands/PreviewG12DocumentCleanup.php`. It uses the already deployed `G12ExamDocumentQuarantine` and `G12ExamDocumentReader` services for fresh verification without moving files. Run the complete previously verified live range and retain the output:
