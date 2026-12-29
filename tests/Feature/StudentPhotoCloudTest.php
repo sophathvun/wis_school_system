@@ -43,6 +43,22 @@ it('previews without remote writes and copies privately without changing student
     expect(DB::table('student_photo_cloud_copies')->count())->toBe(1)->and(Storage::disk('idrive_documents')->allFiles())->toHaveCount(1);
 });
 
+it('previews subsequent batches without skipping the cursor boundary or writing cloud copies', function () {
+    $later = collect(range(1, 11))->map(fn ($i) => Student::create(['student_id' => 'BATCH-'.$i, 'photo_path' => 'student_photos/sample.png']));
+    $this->artisan('student-photos:copy-idrive', ['--after-id' => $this->student->id])
+        ->expectsOutputToContain('Next preview: php artisan student-photos:copy-idrive --after-id='.$later[9]->id)->assertSuccessful();
+    // An invalid source beyond the first page must not affect that page.
+    $later[10]->update(['photo_path' => 'missing.png']);
+    $this->artisan('student-photos:copy-idrive', ['--after-id' => $this->student->id])->assertSuccessful();
+    $this->artisan('student-photos:copy-idrive', ['--after-id' => $later[9]->id])->assertFailed();
+    $this->artisan('student-photos:copy-idrive', ['--after-id' => $later[10]->id])->expectsOutputToContain('No more student photos')->assertSuccessful();
+    foreach ([['--after-id' => '-1'], ['--after-id' => 'abc'], ['--after-id' => '1', '--copy' => true], ['--after-id' => '1', '--record-id' => [$this->student->id]]] as $options) {
+        $this->artisan('student-photos:copy-idrive', $options)->assertFailed();
+    }
+    expect(DB::table('student_photo_cloud_copies')->count())->toBe(0);
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+});
+
 it('copies committed photo changes automatically and preserves working local updates through cloud failure', function () {
     config(['student_photos.cloud_copy' => true]);
     Storage::disk('public')->put('student_photos/new.png', $this->bytes);

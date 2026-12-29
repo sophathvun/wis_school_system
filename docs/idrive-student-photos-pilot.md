@@ -38,6 +38,16 @@ no IDrive requests and changes nothing. A missing, unsupported, linked, redirect
 oversized source stops review. Correct that source or select another explicit record.
 Use the Record ID column with `--record-id`; these are not the printed school IDs.
 
+For subsequent batches, preview after the last reviewed Record ID, for example:
+
+```bash
+php artisan student-photos:copy-idrive --after-id=49334
+```
+
+Each preview prints the next cursor command. `--after-id` is preview-only and cannot
+be combined with `--copy` or `--record-id`. It does not check cloud completion; finish
+or explicitly revisit each reviewed batch before advancing the cursor.
+
 For a selected record, replacing 123 with a real Record ID:
 
 ```bash
