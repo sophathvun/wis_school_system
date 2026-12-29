@@ -39,6 +39,12 @@ no credentials or photo bytes are stored. Database, source-root, URL, cloud conf
 is restored. Do not deploy config changes during a run. The lock is local to this server;
 do not run a second bulk copy from another server against the same bucket/database.
 
+Local browser backup excludes `private/idrive-photo-bulk` before directory traversal.
+This operational directory can be owned by the CLI user with restrictive permissions;
+do not make it publicly readable or delete it to resolve a backup scan error. Existing
+backup folder identity is preserved, and any previously backed-up progress files are
+preserved locally rather than deleted. Database/cloud mappings remain in normal backups.
+
 To process a bounded number in one invocation, use `--limit=500` with `--copy` and,
 after the first invocation, `--resume`. The default `--limit=0` processes the remaining
 run. A pause at this limit is successful but does not mean the whole run is complete.

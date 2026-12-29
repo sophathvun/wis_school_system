@@ -37,6 +37,20 @@ it('excludes rebuildable photo AI environments while retaining models uploads an
     expect(file_get_contents($this->syncRoot.'/private/student-photo-ai/venv/Lib/site-packages/scipy.libs/component.dll'))->toBe('runtime');
 });
 
+it('excludes private CLI photo progress before traversal while preserving backup identity and school files', function () {
+    $source = $this->syncService->source();
+    File::ensureDirectoryExists($this->syncRoot.'/private/idrive-photo-bulk');
+    // Even an unsupported name must not be visited inside operational metadata.
+    file_put_contents($this->syncRoot.'/private/idrive-photo-bulk/CON.txt', 'private checkpoint');
+    file_put_contents($this->syncRoot.'/public/photo.jpg', 'photo');
+    $manifest = $this->syncService->manifest();
+    expect($manifest['source'])->toBe($source)->and(array_keys($manifest['files']))->toBe(['public/photo.jpg'])
+        ->and($manifest['preserve_prefixes'])->toContain('private/idrive-photo-bulk');
+    expect(fn () => $this->syncService->chunk('private/idrive-photo-bulk/progress.json', 0,
+        ['size' => 1, 'chunks' => [hash('sha256', 'x')]]))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(file_get_contents($this->syncRoot.'/private/idrive-photo-bulk/CON.txt'))->toBe('private checkpoint');
+});
+
 it('lists complete content with chunk hashes and omits excluded subtrees', function () {
     file_put_contents($this->syncRoot.'/public/photo.jpg', 'photo');
     file_put_contents($this->syncRoot.'/empty.txt', '');

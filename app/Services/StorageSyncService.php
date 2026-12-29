@@ -5,9 +5,11 @@ namespace App\Services;
 class StorageSyncService
 {
     public const CHUNK_BYTES = 4 * 1024 * 1024;
-    // Rebuildable application dependencies, not school records. Keep these separate
+    // Application runtime data, not school records. Keep these separate
     // from the original scope configuration so existing destination identity stays valid.
     public const RUNTIME_EXCLUSIONS = [
+        // CLI-owned progress/lock files may be root-only and change during copying.
+        'private/idrive-photo-bulk',
         'private/student-photo-ai/venv',
         'private/student-photo-ai/numba-cache',
         'private/student-photo-ai/tmp',
