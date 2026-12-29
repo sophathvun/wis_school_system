@@ -414,22 +414,21 @@ class G12NationalExamController {
         if($file->kind==='portrait')abort_unless(collect(['records','assign-centers','scoring','results','certificates','photos','reports'])->contains(fn($a)=>Access::allows($request->user(),$a,$file->record->campus_id)),403);
         else $this->exams->authorize($request->user(),'documents-view',$file->record->campus_id);
         $request->validate(['variant'=>'nullable|in:thumbnail','format'=>'nullable|in:jpg','quality'=>'nullable|integer|min:70|max:100']);
+        $reader=app(\App\Services\G12ExamDocumentReader::class);
         if($request->input('variant')==='thumbnail'&&$request->input('format')!=='jpg'){
-            $path=$file->thumbnail_path?:$file->path;abort_unless(Storage::disk('local')->exists($path),404);
-            return Storage::disk('local')->response($path,'certificate-thumbnail.webp',['Content-Type'=>$file->thumbnail_path?'image/webp':$file->mime,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, max-age=3600'],'inline');
+            return $reader->response($file,true,'certificate-thumbnail.webp',['Content-Type'=>$file->thumbnail_path?'image/webp':$file->mime,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, max-age=3600'],'inline');
         }
-        abort_unless(Storage::disk('local')->exists($file->path),404);
         if($request->input('format')==='jpg'){
             abort_unless(str_starts_with($file->mime,'image/'),422);
             $certificate=isset(\App\Support\G12CertificateFilename::SUFFIXES[$file->kind]);
-            $jpeg=$this->certificateImages->jpeg(Storage::disk('local')->get($file->path),$certificate?100:$request->integer('quality',94));
+            $jpeg=$this->certificateImages->jpeg($reader->bytes($file),$certificate?100:$request->integer('quality',94));
             $base=preg_replace('/[^A-Za-z0-9._-]+/','-',pathinfo($file->original_name,PATHINFO_FILENAME));$downloadName=trim($base,'-.')?:'certificate';
             $name=$certificate?\App\Support\G12CertificateFilename::make($file->record,$file->kind,'jpg'):$downloadName.'-high-quality.jpg';
             $disposition=\Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition($request->boolean('inline')?'inline':'attachment',$name,\Illuminate\Support\Str::ascii($name));
             return response($jpeg,200,['Content-Type'=>'image/jpeg','Content-Length'=>(string)strlen($jpeg),'Content-Disposition'=>$disposition,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-store, private']);
         }
         $name=isset(\App\Support\G12CertificateFilename::SUFFIXES[$file->kind])?\App\Support\G12CertificateFilename::make($file->record,$file->kind,$file->mime==='application/pdf'?'pdf':'webp'):($file->kind==='portrait'?basename($file->path):$file->original_name);
-        return Storage::disk('local')->response($file->path,$name,['Content-Type'=>$file->mime,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-store, private'],$request->boolean('download')?'attachment':'inline');
+        return $reader->response($file,false,$name,['Content-Type'=>$file->mime,'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'no-store, private'],$request->boolean('download')?'attachment':'inline');
     }
     public function photo(Request $request,G12ExamRecord $record){
         abort_unless(in_array((int)$record->campus_id,Access::reportCampuses($request->user(),'records'),true)||Access::allows($request->user(),'assign-centers',$record->campus_id)||Access::allows($request->user(),'scoring',$record->campus_id)||in_array((int)$record->campus_id,Access::reportCampuses($request->user()),true)||in_array((int)$record->campus_id,Access::reportCampuses($request->user(),'certificates'),true)||Access::allows($request->user(),'photos',$record->campus_id)||Access::allows($request->user(),'reports',$record->campus_id),403);

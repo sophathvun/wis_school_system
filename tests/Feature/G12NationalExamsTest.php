@@ -10,6 +10,36 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 require_once __DIR__.'/../Fixtures/G12NationalExam.php';
 beforeEach(fn()=>createG12NationalSchema());
 
+it('delivers authorized G12 cloud-only thumbnail JPG preview and original download', function () {
+    Storage::fake('public'); Storage::fake('idrive_documents');
+    config(['g12_exam_storage.cloud_serve'=>true, 'filesystems.disks.idrive_documents.key'=>'key',
+        'filesystems.disks.idrive_documents.secret'=>'secret']);
+    (require base_path('database/migrations/2026_12_29_000003_create_idrive_upload_receipts.php'))->up();
+    $user=User::find(1);
+    $record=app(G12NationalExams::class)->save($user,g12ExamData());
+    $file=app(G12NationalExamFiles::class)->store($user,$record,'soft_certificate',g12PhotoBytes(),'scan.png');
+    $sync=app(\App\Services\IdriveUploadSync::class);
+    foreach ([$file->path,$file->thumbnail_path] as $path) {
+        $source=['key'=>'private/'.$path,'absolute'=>Storage::disk('local')->path($path)];
+        $sync->copy($sync->scope(),$source,$sync->describe($source));
+    }
+    $master=Storage::disk('local')->get($file->path);
+    $thumbnail=Storage::disk('local')->get($file->thumbnail_path);
+    Storage::disk('local')->delete([$file->path,$file->thumbnail_path]);
+    $controller=app(G12NationalExamController::class);
+    expect($controller->file(g12Request($user,['variant'=>'thumbnail']),$file)->getContent())->toBe($thumbnail)
+        ->and($controller->file(g12Request($user,['download'=>true]),$file)->getContent())->toBe($master);
+    $jpg=$controller->file(g12Request($user,['format'=>'jpg','inline'=>true]),$file);
+    expect($jpg->headers->get('Content-Type'))->toBe('image/jpeg')
+        ->and(getimagesizefromstring($jpg->getContent())[0])->toBe(getimagesizefromstring($master)[0]);
+    try {
+        $controller->file(g12Request(User::find(2),['download'=>true]),$file);
+        test()->fail('Document access without permission must be rejected.');
+    } catch (HttpException $e) {
+        expect($e->getStatusCode())->toBe(403);
+    }
+});
+
 it('names each G12 certificate type for the student and preserves master resolution in JPG previews',function(string $kind,string $suffix){
     $user=User::find(1);$record=app(G12NationalExams::class)->save($user,g12ExamData(['student_id'=>'001913001','student_name_en'=>'VUN SOPHANITH']));
     $file=app(G12NationalExamFiles::class)->store($user,$record,$kind,g12PhotoBytes(),'legacy scan.png');
