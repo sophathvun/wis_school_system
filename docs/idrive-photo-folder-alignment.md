@@ -78,6 +78,9 @@ the same backup folder. Do not reset the folder or delete its mapping file.
 
 The database backup retains original names, hashes and cloud key history. Copying the
 backup `public` folder into `storage/app/public` recreates the photo filesystem paths;
-cloud delivery still needs the matching database and provider configuration. This is
+cloud delivery still needs the matching database and provider configuration. Routine
+browser photo listings use saved verified hashes for one-chunk portraits; downloaded
+photos remain byte-verified. To audit unchanged cloud objects separately use
+`php artisan student-photos:verify-cloud`. See the bulk guide for details. This is
 not a whole-system restore or authorization to delete server originals. Reports and
 other direct local consumers still need those originals.

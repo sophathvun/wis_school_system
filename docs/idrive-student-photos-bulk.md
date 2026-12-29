@@ -81,13 +81,23 @@ the initial total may therefore differ from the final verified count.
 
 After `Run complete`, test Enrollment display/editing for several students and run
 Storage Sync to Local to completion using the existing backup folder. The browser
-first scans server files, then verifies cloud photos in pages of ten, showing
-`Verifying IDrive photos: N / total`. After local file checks it performs another
-complete paged cloud scan before allowing local cleanup. Both verification rounds
-can take time for thousands of photos. A failed page stops sync without deleting
-local files. The saved bulk-copy checkpoint is separate from this browser scan.
+first hashes server files, then reads cloud photo mapping metadata in pages of 100,
+showing `Reading IDrive photo index`. Portraits up to 4 MiB use the stored SHA-256
+from their verified upload as their single chunk hash; no cloud read is needed to
+list them. Larger historical portraits still require cloud reads for per-chunk hashes.
+The browser hashes local files, skips matches and downloads only missing/changed files.
+Every actual cloud download is still read back and checked against its stored hashes.
+After local file checks, another complete listing must match before local cleanup.
+The saved bulk-copy checkpoint is separate from this browser scan.
+
+Routine sync is not a fresh availability/corruption audit of every unchanged cloud
+object. A missing/corrupt cloud photo can go unnoticed if its matching local backup
+already exists. For a separate read-only cloud health check, run
+`php artisan student-photos:verify-cloud --limit=100`, then follow its next-batch command.
+This reads full cloud bytes, changes no records and fails on unreadable/mismatching
+objects. In-place edits to provider objects are not supported: use application uploads.
 
 Deploy the updated PHP controller/services and run `npm run build` for the paged-scan
 frontend. Hard-refresh the backup page after deployment. No database migration is
-needed for paged scanning. Cloud reads still verify exact bytes and do not fall back
+needed for paged scanning. Actual cloud downloads still verify exact bytes and do not fall back
 to server originals. This does not imply that server disk space has been freed.

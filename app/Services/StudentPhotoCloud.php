@@ -131,7 +131,7 @@ class StudentPhotoCloud
         ], JSON_THROW_ON_ERROR))];
     }
 
-    public function files(int $afterId = 0, ?int $limit = null, ?int $upperId = null): array
+    public function files(int $afterId = 0, ?int $limit = null, ?int $upperId = null, bool $metadataOnly = false): array
     {
         if (!$this->enabled()) return [];
         $this->configuration();
@@ -142,9 +142,16 @@ class StudentPhotoCloud
         if ($upperId !== null) $query->where('id', '<=', $upperId);
         $rows = $limit === null ? $query->lazyById(100) : $query->limit($limit)->get();
         foreach ($rows as $row) {
-            $bytes = $this->cloudBytes($row);
-            $chunks = [];
-            for ($i = 0; $i < strlen($bytes); $i += StorageSyncService::CHUNK_BYTES) $chunks[] = hash('sha256', substr($bytes, $i, StorageSyncService::CHUNK_BYTES));
+            $this->validateMapping($row);
+            // For a one-chunk portrait the verified whole-file hash IS the chunk
+            // hash. Routine backup need not download it just to rediscover that.
+            // Larger historical portraits still require exact per-chunk hashes.
+            if ($metadataOnly && (int) $row->size <= StorageSyncService::CHUNK_BYTES) $chunks = [$row->sha256];
+            else {
+                $bytes = $this->cloudBytes($row);
+                $chunks = [];
+                for ($i = 0; $i < strlen($bytes); $i += StorageSyncService::CHUNK_BYTES) $chunks[] = hash('sha256', substr($bytes, $i, StorageSyncService::CHUNK_BYTES));
+            }
             $backupPath = StudentPhotoPaths::backup($row->object_key);
             if (isset($files[$backupPath])) throw new RuntimeException('Duplicate cloud photo destinations.');
             $files[$backupPath] = ['size' => (int) $row->size, 'chunks' => $chunks,
@@ -166,14 +173,19 @@ class StudentPhotoCloud
 
     private function cloudBytes(object $row): string
     {
-        if (!StudentPhotoPaths::validKey($row)
-            || !preg_match('/^[a-f0-9]{64}$/D', $row->sha256 ?? '') || $row->size < 1 || $row->size > self::MAX_BYTES) throw new RuntimeException('Invalid photo mapping.');
+        $this->validateMapping($row);
         $stream = Storage::disk('idrive_documents')->readStream($row->object_key);
         if (!is_resource($stream)) throw new RuntimeException('Photo cloud copy unavailable.');
         try { $bytes = stream_get_contents($stream, self::MAX_BYTES + 1); }
         finally { fclose($stream); }
         if (!is_string($bytes) || strlen($bytes) !== (int) $row->size || !hash_equals($row->sha256, hash('sha256', $bytes))) throw new RuntimeException('Photo cloud verification failed.');
         return $bytes;
+    }
+
+    private function validateMapping(object $row): void
+    {
+        if (!StudentPhotoPaths::validKey($row)
+            || !preg_match('/^[a-f0-9]{64}$/D', $row->sha256 ?? '') || $row->size < 1 || $row->size > self::MAX_BYTES) throw new RuntimeException('Invalid photo mapping.');
     }
 
     private function configuration(): void

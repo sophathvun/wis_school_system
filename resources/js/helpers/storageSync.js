@@ -284,8 +284,8 @@ export function setupStorageSync() {
                 const result = await syncStorage({root, signal: controller.signal,
                     manifest: signal => scanStorageManifest(async (body, signal) => (await post(panel.dataset.manifestUrl, body, signal)).json(),
                         (verified, total) => {
-                            status.textContent = `Verifying IDrive photos: ${verified} / ${total}. Keep this page open.`;
-                            if (percent) percent.textContent = 'Verifying cloud photos…';
+                            status.textContent = `Reading IDrive photo index: ${verified} / ${total}. Only missing or changed local photos need downloading.`;
+                            if (percent) percent.textContent = 'Reading photo index…';
                         }, signal),
                     chunk: async (token, path, index, signal) => (await post(panel.dataset.chunkUrl, {token, path, index}, signal)).arrayBuffer(),
                     progress: (message, value) => {status.textContent = message; bar.value = value; if (percent) percent.textContent = value ? `${value}%` : 'Scanning server…';},

@@ -128,31 +128,60 @@ it('builds large photo backup scans in bounded verified pages with user binding 
         return $request;
     };
     try {
-        foreach (range(1, 12) as $i) {
+        foreach (range(1, 102) as $i) {
             $path = 'student_photos/page-'.$i.'.png';
             Storage::disk('public')->put($path, $this->bytes);
             $student = Student::create(['student_id' => 'PAGE-'.$i, 'photo_path' => $path]);
             $this->cloud->copy($student, $this->cloud->review($student), 'folders');
         }
         $initial = $controller->manifest($request(['incremental' => true]))->getData(true);
-        expect($initial['scanning'])->toBeTrue()->and($initial['verified'])->toBe(0)->and($initial['total'])->toBe(12)
+        expect($initial['scanning'])->toBeTrue()->and($initial['verified'])->toBe(0)->and($initial['total'])->toBe(102)
             ->and($initial)->not->toHaveKey('files')->not->toHaveKey('token');
         $page = $controller->manifest($request(['scan_token' => $initial['scan_token']]))->getData(true);
-        expect($page['verified'])->toBe(10)->and($page)->not->toHaveKey('files');
+        expect($page['verified'])->toBe(100)->and($page)->not->toHaveKey('files');
         $other = $controller->manifest($request(['scan_token' => $initial['scan_token']], 2));
         expect($other->getStatusCode())->toBe(503);
         $final = $controller->manifest($request(['scan_token' => $initial['scan_token']]))->getData(true);
-        expect($final['complete'])->toBeTrue()->and($final['files'])->toHaveCount(12)->and($final)->toHaveKey('token')
+        expect($final['complete'])->toBeTrue()->and($final['files'])->toHaveCount(102)->and($final)->toHaveKey('token')
             ->and($final['fingerprint'])->toBe($sync->manifest()['fingerprint']);
-        // A corrupt object must never produce a complete listing or a chunk token.
+        // Routine metadata does not audit cloud health; an actual download still
+        // refuses corrupt bytes without substituting the retained server photo.
         $scan = $controller->manifest($request(['incremental' => true]))->getData(true);
         $controller->manifest($request(['scan_token' => $scan['scan_token']]));
-        Storage::disk('idrive_documents')->put('public/student_photos/page-12.png', 'corrupt');
-        $failed = $controller->manifest($request(['scan_token' => $scan['scan_token']]));
-        expect($failed->getStatusCode())->toBe(503)->and($failed->getData(true))->not->toHaveKey('token')->not->toHaveKey('files');
+        Storage::disk('idrive_documents')->put('public/student_photos/page-102.png', 'corrupt');
+        $listed = $controller->manifest($request(['scan_token' => $scan['scan_token']]))->getData(true);
+        $failed = $controller->chunk($request(['token' => $listed['token'], 'path' => 'public/student_photos/page-102.png', 'index' => 0]));
+        expect($failed->getStatusCode())->toBe(503);
+        $scan = $controller->manifest($request(['incremental' => true]))->getData(true);
         config(['filesystems.disks.idrive_documents.bucket' => 'changed']);
         expect($controller->manifest($request(['scan_token' => $scan['scan_token']]))->getStatusCode())->toBe(503);
     } finally { File::deleteDirectory($root); }
+});
+
+it('builds one-chunk photo metadata with no remote requests and validates all mapping fields', function () {
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    config(['backups.idrive_student_photos_sync' => true]);
+    Storage::shouldReceive('disk')->with('idrive_documents')->never();
+    $files = $this->cloud->files(metadataOnly: true);
+    expect(array_values($files)[0]['chunks'])->toBe([hash('sha256', $this->bytes)]);
+    DB::table('student_photo_cloud_copies')->update(['sha256' => 'invalid']);
+    expect(fn () => $this->cloud->files(metadataOnly: true))->toThrow(RuntimeException::class, 'Invalid photo mapping');
+});
+
+it('keeps full cloud auditing separate and reads larger portraits for exact multi-chunk hashes', function () {
+    config(['backups.idrive_student_photos_sync' => true]);
+    $large = $this->bytes.str_repeat('x', StorageSyncService::CHUNK_BYTES);
+    Storage::disk('public')->put($this->student->photo_path, $large);
+    $copy = $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $files = $this->cloud->files(metadataOnly: true);
+    expect(array_values($files)[0]['chunks'])->toBe([
+        hash('sha256', substr($large, 0, StorageSyncService::CHUNK_BYTES)),
+        hash('sha256', substr($large, StorageSyncService::CHUNK_BYTES)),
+    ]);
+    $this->artisan('student-photos:verify-cloud')->expectsOutputToContain('1 cloud photo objects read back and verified')->assertSuccessful();
+    Storage::disk('idrive_documents')->put($copy['object_key'], 'corrupt');
+    $this->artisan('student-photos:verify-cloud')->assertFailed();
+    expect(fn () => $this->cloud->files(metadataOnly: true))->toThrow(RuntimeException::class, 'verification failed');
 });
 
 it('previews without remote writes and copies privately without changing student or public paths', function () {

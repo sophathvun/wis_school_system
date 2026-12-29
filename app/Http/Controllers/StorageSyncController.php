@@ -44,7 +44,7 @@ class StorageSyncController
             abort_unless(is_array($state) && $state['user'] === $user, 409, 'Scan expired. Restart sync.');
             abort_unless($state['manifest']['source'] === $this->sync->source()
                 && $state['manifest']['scopes'] === app(IdriveDocumentBackup::class)->scopes(), 409, 'Storage configuration changed. Restart sync.');
-            $page = $photos->files($state['after_id'], 10, $state['upper_id']);
+            $page = $photos->files($state['after_id'], 100, $state['upper_id'], metadataOnly: true);
             foreach ($page as $path => $file) {
                 $existing = $state['manifest']['files'][$path] ?? null;
                 if ($existing && (isset($existing['cloud_photo_id']) || $existing['size'] !== $file['size'] || $existing['chunks'] !== $file['chunks'])) {
@@ -54,10 +54,10 @@ class StorageSyncController
                 $state['after_id'] = max($state['after_id'], (int) $file['cloud_photo_id']);
                 $state['verified']++;
             }
-            $complete = count($page) < 10 || $state['after_id'] >= $state['upper_id'];
+            $complete = count($page) < 100 || $state['after_id'] >= $state['upper_id'];
         } else {
-            // Hash local files and the small document collection first. Cloud photo
-            // reads are then bounded to ten objects per request, including the final scan.
+            // Hash local files and verify the small document collection first.
+            // Page photo metadata; downloaded chunks remain cloud/hash verified.
             $manifest = $this->sync->manifest(false);
             $enabled = (bool) $photos->scope();
             $upper = $enabled ? (int) DB::table('student_photo_cloud_copies')->max('id') : 0;

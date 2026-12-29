@@ -46,6 +46,48 @@ beforeEach(function () {
         'file' => UploadedFile::fake()->image('sample.png', 8, 8)], ['Accept' => 'application/json']);
 });
 
+it('audits cloud document local copies without deleting originals mirrors or changing mappings', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = Storage::disk('local')->get($document->local_mirror_path);
+    Storage::disk('public')->put('student-documents/original.png', $bytes);
+    $document->legacy_public_path = 'student-documents/original.png';
+    $document->save();
+    $before = DB::table('tb_student_document')->first();
+    $rows = app(\App\Services\StudentDocumentLocalAudit::class)->review($document);
+    expect(array_column($rows, 'status'))->toBe(['review candidate', 'review candidate']);
+    $this->artisan('student-documents:audit-local-copies', ['--id' => [$document->id]])->assertSuccessful();
+    expect((array) DB::table('tb_student_document')->first())->toBe((array) $before);
+    Storage::disk('public')->assertExists('student-documents/original.png');
+    Storage::disk('local')->assertExists($document->local_mirror_path);
+    expect($this->get('/student-documents/'.$document->id.'/view')->assertOk()->streamedContent())->toBe($bytes);
+    Storage::disk('idrive_documents')->put($document->file_path, 'corrupt');
+    $this->artisan('student-documents:audit-local-copies', ['--id' => [$document->id]])
+        ->expectsOutputToContain('blocked: cloud verification or metadata failed')->assertFailed();
+    Storage::disk('local')->assertExists($document->local_mirror_path);
+});
+
+it('blocks shared legacy originals divergent mirrors and unsafe paths during a local copy audit', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = Storage::disk('local')->get($document->local_mirror_path);
+    $document->legacy_public_path = 'student-documents/shared.png'; $document->save();
+    Storage::disk('public')->put($document->legacy_public_path, $bytes);
+    $shared = StudentDocument::create(['student_id' => 1, 'storage_disk' => 'public', 'file_path' => $document->legacy_public_path]);
+    $shared->delete(); // Soft-deleted references are still protected.
+    $audit = app(\App\Services\StudentDocumentLocalAudit::class);
+    $rows = $audit->review($document);
+    expect($rows[1]['status'])->toBe('blocked: another document references this path');
+    Storage::disk('local')->put($document->local_mirror_path, 'different');
+    expect($audit->review($document)[0]['status'])->toBe('blocked: unsafe, unreadable or different local bytes');
+    $document->legacy_public_path = '../outside.pdf';
+    expect($audit->review($document)[1]['status'])->toBe('blocked: unsafe, unreadable or different local bytes');
+    $this->artisan('student-documents:audit-local-copies', ['--id' => [$shared->id]])->assertFailed();
+    $this->artisan('student-documents:audit-local-copies', ['--id' => ['invalid']])->assertFailed();
+});
+
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {
     ($this->uploadDocument)()->assertOk()->assertJsonPath('data.storage_disk', 'public');
     $document = StudentDocument::firstOrFail();
