@@ -1,5 +1,17 @@
 # G12 national-exam documents: cloud readiness
 
+## Database folder-reference review
+
+Deploy `app/Console/Commands/AuditG12DocumentReferences.php`. It uses the existing `app/Services/StudentDocumentReferenceAudit.php` bounded scanner, which must also be present on the server.
+
+```sh
+sudo -u www-data /usr/bin/php artisan g12-exams:audit-document-references
+```
+
+Save all output segments and follow the exact printed continuation table/cursor. The scanner reads text/JSON columns in batches of 100 rows, with a 30-second cooperative budget between database reads. A single slow query can exceed that budget. No database values are printed, only matching table/column counts. Expected `tb_g12_exam_file.path/thumbnail_path` and `idrive_upload_receipts.object_key` mappings are reported separately; all other matching columns are potential dependencies requiring review. A possible dependency returns failure. Incomplete segments without dependencies return success and print a continuation: success alone does not mean the entire scan is complete. Normal queue/cache/session/security tables are excluded by the shared scanner.
+
+This search matches the literal folder name `g12_national_exam_documents` in database text/JSON. It does not resolve filename-only references, binary/encoded data, external systems, dynamically assembled paths or application code. Results can change while the live database is updated. Keep all local files and backups; a separate exact cleanup inventory with fresh checks is still required. The command has no move/delete option.
+
 ## Resumable verification across all document records
 
 After the pilot and workflow checks, deploy the updated `AuditG12ExamIdriveFiles.php` and run:
