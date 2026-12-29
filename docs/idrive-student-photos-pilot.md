@@ -1,5 +1,8 @@
 # WIS student photo cloud-copy pilot
 
+For large collections, use the [resumable bulk copy command](idrive-student-photos-bulk.md)
+instead of entering batches manually.
+
 ## Scope and current delivery
 
 This phase creates private, verified copies of WIS student photos in IDrive while

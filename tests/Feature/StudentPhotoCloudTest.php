@@ -28,6 +28,60 @@ beforeEach(function () {
     $this->cloud = app(StudentPhotoCloud::class);
 });
 
+it('bulk copies in bounded invocations and resumes without repeating completed records', function () {
+    Storage::fake('local');
+    config(['student_photos.cloud_layout' => 'folders']);
+    $second = Student::create(['student_id' => 'BULK-2', 'photo_path' => 'student_photos/sample.png']);
+    $third = Student::create(['student_id' => 'BULK-3', 'photo_path' => 'student_photos/sample.png']);
+    $this->artisan('student-photos:bulk-copy-idrive')->expectsOutputToContain('Current student records with photos: 3')->assertSuccessful();
+    Storage::disk('local')->assertMissing('idrive-photo-bulk/progress.json');
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--limit' => 1])->assertSuccessful();
+    $progress = fn () => json_decode(Storage::disk('local')->get('idrive-photo-bulk/progress.json'), true);
+    expect($progress()['last_id'])->toBe($this->student->id)->and($progress()['complete'])->toBeFalse();
+    // Later records are outside the saved high-water mark.
+    Student::create(['student_id' => 'LATER', 'photo_path' => 'missing.png']);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true])->assertFailed();
+    // A completed record is not re-read when resuming.
+    $this->student->update(['photo_path' => 'missing.png']);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--resume' => true])->expectsOutputToContain('Run complete. 3 verified; 1 copied; 2 existing copies verified.')->assertSuccessful();
+    expect($progress()['last_id'])->toBe($third->id)->and($progress()['complete'])->toBeTrue();
+    expect(Storage::disk('idrive_documents')->allFiles())->toBe(['public/student_photos/sample.png']);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--resume' => true])->assertSuccessful();
+    expect($progress()['verified'])->toBe(3);
+});
+
+it('stops bulk progress before a bad record and retries it after repair', function () {
+    Storage::fake('local');
+    $bad = Student::create(['student_id' => 'BAD', 'photo_path' => 'student_photos/missing.png']);
+    $third = Student::create(['student_id' => 'THIRD', 'photo_path' => 'student_photos/sample.png']);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true])->expectsOutputToContain('Stopped at record #'.$bad->id)->assertFailed();
+    $progress = fn () => json_decode(Storage::disk('local')->get('idrive-photo-bulk/progress.json'), true);
+    expect($progress()['last_id'])->toBe($this->student->id)->and($progress()['verified'])->toBe(1);
+    Storage::disk('public')->put($bad->photo_path, $this->bytes);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--resume' => true])->assertSuccessful();
+    expect($progress()['last_id'])->toBe($third->id)->and($progress()['verified'])->toBe(3);
+});
+
+it('rejects changed bulk scope concurrent runs and invalid options without cloud writes', function () {
+    Storage::fake('local');
+    foreach ([['--resume' => true], ['--copy' => true, '--limit' => '-1'], ['--copy' => true, '--limit' => '100001']] as $options) {
+        $this->artisan('student-photos:bulk-copy-idrive', $options)->assertFailed();
+    }
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--resume' => true])->assertFailed();
+    $path = Storage::disk('local')->path('idrive-photo-bulk/run.lock');
+    $lock = fopen($path, 'c');
+    flock($lock, LOCK_EX | LOCK_NB);
+    try {
+        $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true])->expectsOutputToContain('Another bulk photo copy is running.')->assertFailed();
+    } finally { flock($lock, LOCK_UN); fclose($lock); }
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true])->assertSuccessful();
+    $before = Storage::disk('local')->get('idrive-photo-bulk/progress.json');
+    config(['filesystems.disks.idrive_documents.bucket' => 'changed-bucket']);
+    $this->artisan('student-photos:bulk-copy-idrive', ['--copy' => true, '--resume' => true])->expectsOutputToContain('Checkpoint or storage configuration changed.')->assertFailed();
+    expect(Storage::disk('local')->get('idrive-photo-bulk/progress.json'))->toBe($before)->not->toContain('test-secret');
+});
+
 it('previews without remote writes and copies privately without changing student or public paths', function () {
     $this->artisan('student-photos:copy-idrive')->assertSuccessful();
     Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
