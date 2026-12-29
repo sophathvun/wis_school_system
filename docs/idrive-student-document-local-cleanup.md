@@ -62,3 +62,18 @@ The quarantine sits outside `storage/app`, is excluded from the browser sync and
 upload sync, and is not a replacement for the independent recovery backup. Keep it until
 the cloud-only test has passed and a separate purge plan has been explicitly reviewed.
 No automatic quarantine purge is implemented.
+
+## Step 3: Cross-module filename references
+
+Deploy the updated `AuditStudentDocumentLocalCopies` command and
+`StudentDocumentReferenceAudit` service, then run the audit with `--references`.
+It searches current-database text/JSON columns for each remaining candidate basename,
+including JSON-escaped paths and Windows separators. It prints only table/column names
+and counts. Other-module matches block progress and retain files. Known document/cloud
+tracking tables are reported separately as metadata; shared Document references are
+already checked by the local audit. Cache, sessions, queue infrastructure and token
+tables are skipped. This is a potentially expensive read-only scan; run off peak.
+
+Absence of matches cannot rule out hardcoded links, external references, binary or
+encoded data, dynamic path construction or tables in another database. No deletion is
+enabled by this option. Report all matches for review before preparing cleanup.

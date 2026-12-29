@@ -141,6 +141,18 @@ it('blocks shared legacy originals divergent mirrors and unsafe paths during a l
     $this->artisan('student-documents:audit-local-copies', ['--id' => ['invalid']])->assertFailed();
 });
 
+it('finds cross-module filename references including JSON and distinguishes tracking metadata', function () {
+    Schema::create('cleanup_other_module', function (Blueprint $table) { $table->id(); $table->text('documents'); });
+    DB::table('cleanup_other_module')->insert(['documents' => json_encode(['path' => 'private/idrive-student-documents/source_123.pdf'])]);
+    DB::table('cleanup_other_module')->insert(['documents' => 'sourceX123.pdf']);
+    StudentDocument::create(['student_id' => 1, 'file_path' => 'student-documents/source_123.pdf']);
+    $result = app(\App\Services\StudentDocumentReferenceAudit::class)->search(['private/idrive-student-documents/source_123.pdf']);
+    $other = collect($result['matches'])->firstWhere('table', 'cleanup_other_module');
+    $metadata = collect($result['matches'])->firstWhere('table', 'tb_student_document');
+    expect($other['count'])->toBe(1)->and($other['kind'])->toBe('possible reference; retain file')
+        ->and($metadata['kind'])->toBe('tracking metadata; review separately');
+});
+
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {
     ($this->uploadDocument)()->assertOk()->assertJsonPath('data.storage_disk', 'public');
     $document = StudentDocument::firstOrFail();
