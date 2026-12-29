@@ -90,3 +90,19 @@ A single database query can still exceed the budget if blocked on database locks
 an unindexed/offset scan. Ctrl+C safely stops the command; report the table for review.
 Avoid edits/schema changes during segmented auditing: live inserts, deletes and order
 changes can affect offset coverage. This remains reference evidence, not deletion approval.
+
+## Step 4: Exact legacy cleanup preview
+
+After all current-mirror quarantine and cloud-only delivery tests have succeeded, run:
+
+```bash
+sudo -u www-data /usr/bin/php artisan student-documents:preview-legacy-cleanup --id=2 --id=3 --id=4 --id=6
+```
+
+Deploy `PreviewStudentDocumentLegacyCleanup.php` first. This command requires explicit
+IDs, freshly verifies cloud objects and local bytes, requires current fallbacks to be
+absent, rejects blocked/shared copies, and lists only remaining legacy originals and
+older mirrors. It includes exact paths, hashes, sizes and a context-bound plan fingerprint.
+It has no deletion option. It never touches quarantine folders or database records.
+The review code is for comparing preview results, not a command to execute. Permanent
+cleanup remains a separate, explicitly reviewed operation after confirming this list.

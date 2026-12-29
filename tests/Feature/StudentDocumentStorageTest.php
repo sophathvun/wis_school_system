@@ -169,6 +169,30 @@ it('reads reference tables in batches and resumes from the printed row cursor wi
         ->toThrow(RuntimeException::class, 'Unknown resume table');
 });
 
+it('prepares an exact read-only legacy cleanup list only after the current mirror is absent', function () {
+    config(['student_documents.upload_disk' => 'idrive_documents']);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = Storage::disk('local')->get($document->local_mirror_path);
+    $document->legacy_public_path = 'student-documents/legacy.png';
+    $document->previous_storage_locations = [['local_mirror_path' => 'idrive-student-documents/previous.png']];
+    $document->save();
+    Storage::disk('public')->put($document->legacy_public_path, $bytes);
+    Storage::disk('local')->put('idrive-student-documents/previous.png', $bytes);
+    $this->artisan('student-documents:preview-legacy-cleanup')->assertFailed();
+    $this->artisan('student-documents:preview-legacy-cleanup', ['--id' => [$document->id]])->assertFailed();
+    Storage::disk('local')->delete($document->local_mirror_path);
+    $before = (array) DB::table('tb_student_document')->first();
+    $this->artisan('student-documents:preview-legacy-cleanup', ['--id' => [$document->id]])
+        ->expectsOutputToContain('Cleanup preview: 2 files; '.(strlen($bytes) * 2).' bytes.')
+        ->expectsOutputToContain('Review code:')->assertSuccessful();
+    Storage::disk('public')->assertExists($document->legacy_public_path);
+    Storage::disk('local')->assertExists('idrive-student-documents/previous.png');
+    expect((array) DB::table('tb_student_document')->first())->toBe($before);
+    Storage::disk('local')->put('idrive-student-documents/previous.png', 'changed');
+    $this->artisan('student-documents:preview-legacy-cleanup', ['--id' => [$document->id]])->assertFailed();
+});
+
 it('keeps new uploads local by default and serves legacy records without storage metadata', function () {
     ($this->uploadDocument)()->assertOk()->assertJsonPath('data.storage_disk', 'public');
     $document = StudentDocument::firstOrFail();
