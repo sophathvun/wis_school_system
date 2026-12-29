@@ -131,24 +131,25 @@ class StudentPhotoCloud
         ], JSON_THROW_ON_ERROR))];
     }
 
-    public function files(): array
+    public function files(int $afterId = 0, ?int $limit = null, ?int $upperId = null): array
     {
         if (!$this->enabled()) return [];
         $this->configuration();
         $files = [];
         // Retained historical versions remain backed up until a separately reviewed
         // retention policy is introduced. No deletion is inferred from a photo edit.
-        DB::table('student_photo_cloud_copies')->orderBy('id')->chunkById(100, function ($rows) use (&$files) {
-            foreach ($rows as $row) {
-                $bytes = $this->cloudBytes($row);
-                $chunks = [];
-                for ($i = 0; $i < strlen($bytes); $i += StorageSyncService::CHUNK_BYTES) $chunks[] = hash('sha256', substr($bytes, $i, StorageSyncService::CHUNK_BYTES));
-                $backupPath = StudentPhotoPaths::backup($row->object_key);
-                if (isset($files[$backupPath])) throw new RuntimeException('Duplicate cloud photo destinations.');
-                $files[$backupPath] = ['size' => (int) $row->size, 'chunks' => $chunks,
-                    'cloud_photo_id' => $row->id, 'cloud_path' => $row->object_key, 'sha256' => $row->sha256];
-            }
-        });
+        $query = DB::table('student_photo_cloud_copies')->where('id', '>', $afterId)->orderBy('id');
+        if ($upperId !== null) $query->where('id', '<=', $upperId);
+        $rows = $limit === null ? $query->lazyById(100) : $query->limit($limit)->get();
+        foreach ($rows as $row) {
+            $bytes = $this->cloudBytes($row);
+            $chunks = [];
+            for ($i = 0; $i < strlen($bytes); $i += StorageSyncService::CHUNK_BYTES) $chunks[] = hash('sha256', substr($bytes, $i, StorageSyncService::CHUNK_BYTES));
+            $backupPath = StudentPhotoPaths::backup($row->object_key);
+            if (isset($files[$backupPath])) throw new RuntimeException('Duplicate cloud photo destinations.');
+            $files[$backupPath] = ['size' => (int) $row->size, 'chunks' => $chunks,
+                'cloud_photo_id' => $row->id, 'cloud_path' => $row->object_key, 'sha256' => $row->sha256];
+        }
         return $files;
     }
 

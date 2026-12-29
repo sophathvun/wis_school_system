@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
 use App\Services\IdriveDocumentBackup;
+use App\Services\StudentPhotoCloud;
+use Illuminate\Support\Facades\DB;
 
 class StorageSyncController
 {
@@ -16,7 +18,9 @@ class StorageSyncController
     public function manifest(Request $request)
     {
         $this->authorize($request);
+        $input = $request->validate(['incremental' => 'sometimes|boolean', 'scan_token' => 'sometimes|string|size:48']);
         try {
+            if (($input['incremental'] ?? false) || isset($input['scan_token'])) return $this->scanPage($request, $input);
             $manifest = $this->sync->manifest();
             $token = Str::random(48);
             Cache::put('storage-sync:'.$token, ['user' => (string) $request->user()->getAuthIdentifier(), 'manifest' => $manifest], now()->addHours(4));
@@ -28,6 +32,55 @@ class StorageSyncController
             Log::warning('Storage backup scan failed.', ['exception_type' => get_class($exception)]);
             return response()->json(['message' => 'Storage scan failed. Check server file permissions and IDrive access. No local files were deleted.'], 503);
         }
+    }
+
+    private function scanPage(Request $request, array $input)
+    {
+        $user = (string) $request->user()->getAuthIdentifier();
+        $photos = app(StudentPhotoCloud::class);
+        if (isset($input['scan_token'])) {
+            $scanToken = $input['scan_token'];
+            $state = Cache::get('storage-scan:'.$scanToken);
+            abort_unless(is_array($state) && $state['user'] === $user, 409, 'Scan expired. Restart sync.');
+            abort_unless($state['manifest']['source'] === $this->sync->source()
+                && $state['manifest']['scopes'] === app(IdriveDocumentBackup::class)->scopes(), 409, 'Storage configuration changed. Restart sync.');
+            $page = $photos->files($state['after_id'], 10, $state['upper_id']);
+            foreach ($page as $path => $file) {
+                $existing = $state['manifest']['files'][$path] ?? null;
+                if ($existing && (isset($existing['cloud_photo_id']) || $existing['size'] !== $file['size'] || $existing['chunks'] !== $file['chunks'])) {
+                    throw new \RuntimeException('Server and cloud photo destinations conflict.');
+                }
+                $state['manifest']['files'][$path] = $file;
+                $state['after_id'] = max($state['after_id'], (int) $file['cloud_photo_id']);
+                $state['verified']++;
+            }
+            $complete = count($page) < 10 || $state['after_id'] >= $state['upper_id'];
+        } else {
+            // Hash local files and the small document collection first. Cloud photo
+            // reads are then bounded to ten objects per request, including the final scan.
+            $manifest = $this->sync->manifest(false);
+            $enabled = (bool) $photos->scope();
+            $upper = $enabled ? (int) DB::table('student_photo_cloud_copies')->max('id') : 0;
+            $scanToken = Str::random(48);
+            $state = ['user' => $user, 'manifest' => $manifest, 'after_id' => 0, 'upper_id' => $upper,
+                'verified' => 0, 'total' => $enabled ? DB::table('student_photo_cloud_copies')->where('id', '<=', $upper)->count() : 0];
+            $complete = $upper === 0;
+        }
+        if (!$complete) {
+            Cache::put('storage-scan:'.$scanToken, $state, now()->addHours(4));
+            return response()->json(['scanning' => true, 'scan_token' => $scanToken,
+                'verified' => $state['verified'], 'total' => $state['total']])->header('Cache-Control', 'private, no-store');
+        }
+        $manifest = $state['manifest'];
+        ksort($manifest['files']);
+        $manifest['fingerprint'] = hash('sha256', json_encode($manifest['files'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $token = Str::random(48);
+        Cache::put('storage-sync:'.$token, ['user' => $user, 'manifest' => $manifest], now()->addHours(4));
+        Cache::forget('storage-scan:'.$scanToken);
+        $payload = $manifest + ['token' => $token];
+        $payload['files'] = (object) $manifest['files'];
+        $payload['scopes'] = (object) $manifest['scopes'];
+        return response()->json($payload)->header('Cache-Control', 'private, no-store');
     }
 
     public function chunk(Request $request)

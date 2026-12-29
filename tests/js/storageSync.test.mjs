@@ -1,7 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {syncStorage} from '../../resources/js/helpers/storageSync.js';
+import {syncStorage, scanStorageManifest} from '../../resources/js/helpers/storageSync.js';
+
+test('cloud scan pages show progress and return only the completed manifest', async () => {
+    const token = 'a'.repeat(48), calls = [], updates = [];
+    const complete = {complete: true, files: {}};
+    const pages = [{scanning: true, scan_token: token, verified: 0, total: 12}, {scanning: true, scan_token: token, verified: 10, total: 12}, complete];
+    assert.equal(await scanStorageManifest(async body => {calls.push(body); return pages.shift();}, (...values) => updates.push(values)), complete);
+    assert.deepEqual(calls, [{incremental: true}, {scan_token: token}, {scan_token: token}]);
+    assert.deepEqual(updates, [[0, 12], [10, 12]]);
+});
+
+test('cloud scan aborts on failed pages stalled progress and cancellation', async () => {
+    const page = {scanning: true, scan_token: 'a'.repeat(48), verified: 0, total: 12};
+    await assert.rejects(scanStorageManifest(async () => page, () => {}), /Invalid scan progress/);
+    let calls = 0;
+    await assert.rejects(scanStorageManifest(async () => {if (calls++) throw new Error('cloud unavailable'); return page;}, () => {}), /cloud unavailable/);
+    const controller = new AbortController();
+    await assert.rejects(scanStorageManifest(async () => page, () => controller.abort(), controller.signal), {name: 'AbortError'});
+});
 
 const stateName = '.wis-storage-sync.json';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');

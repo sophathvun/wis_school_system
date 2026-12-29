@@ -25,7 +25,7 @@ class StorageSyncService
         return hash('sha256', config('app.url').'|'.realpath($this->root()).'|'.json_encode(config('backups.storage_sync_exclude', [])));
     }
 
-    public function manifest(): array
+    public function manifest(bool $includePhotos = true): array
     {
         if (function_exists('set_time_limit')) @set_time_limit((int) config('backups.timeout', 1800));
         $root = realpath($this->root());
@@ -56,7 +56,7 @@ class StorageSyncService
                     throw new \RuntimeException('A server folder conflicts with the cloud backup destination.');
                 }
             }
-            foreach ([$cloud->files(), app(StudentPhotoCloud::class)->files()] as $cloudFiles) {
+            foreach ([$cloud->files(), $includePhotos ? app(StudentPhotoCloud::class)->files() : []] as $cloudFiles) {
                 foreach ($cloudFiles as $path => $file) {
                     if (isset($files[$path]) && ($files[$path]['size'] !== $file['size'] || $files[$path]['chunks'] !== $file['chunks'])) {
                         throw new \RuntimeException('Server and cloud copies differ at a shared backup path. No local deletions permitted.');

@@ -2,6 +2,22 @@ import {CONFLICTS, planStoragePaths} from './storageSyncPaths.js';
 
 const STATE = '.wis-storage-sync.json';
 const check = (signal) => signal?.throwIfAborted();
+
+export async function scanStorageManifest(request, progress, signal) {
+    check(signal);
+    let scan = await request({incremental: true}, signal);
+    let previous = -1;
+    while (scan.scanning === true) {
+        check(signal);
+        if (!/^[A-Za-z0-9]{48}$/.test(scan.scan_token) || !Number.isSafeInteger(scan.verified) || scan.verified < 0
+            || scan.verified <= previous || !Number.isSafeInteger(scan.total) || scan.total < scan.verified) throw new Error('Invalid scan progress. Restart sync.');
+        previous = scan.verified;
+        progress(scan.verified, scan.total);
+        scan = await request({scan_token: scan.scan_token}, signal);
+    }
+    check(signal);
+    return scan;
+}
 const rejectedName = error => error?.name === 'TypeError' && /name is not allowed/i.test(error.message);
 const digest = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
 
@@ -266,7 +282,11 @@ export function setupStorageSync() {
             await navigator.locks.request('wis-storage-sync', {ifAvailable: true}, async lock => {
                 if (!lock) throw new Error('Storage sync is already running in another tab.');
                 const result = await syncStorage({root, signal: controller.signal,
-                    manifest: async signal => (await post(panel.dataset.manifestUrl, {}, signal)).json(),
+                    manifest: signal => scanStorageManifest(async (body, signal) => (await post(panel.dataset.manifestUrl, body, signal)).json(),
+                        (verified, total) => {
+                            status.textContent = `Verifying IDrive photos: ${verified} / ${total}. Keep this page open.`;
+                            if (percent) percent.textContent = 'Verifying cloud photos…';
+                        }, signal),
                     chunk: async (token, path, index, signal) => (await post(panel.dataset.chunkUrl, {token, path, index}, signal)).arrayBuffer(),
                     progress: (message, value) => {status.textContent = message; bar.value = value; if (percent) percent.textContent = value ? `${value}%` : 'Scanning server…';},
                 });

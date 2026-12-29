@@ -82,6 +82,51 @@ it('rejects changed bulk scope concurrent runs and invalid options without cloud
     expect(Storage::disk('local')->get('idrive-photo-bulk/progress.json'))->toBe($before)->not->toContain('test-secret');
 });
 
+it('builds large photo backup scans in bounded verified pages with user binding and no partial manifests', function () {
+    config(['backups.idrive_student_photos_sync' => true, 'cache.default' => 'array']);
+    $root = storage_path('framework/testing/photo-pages-'.bin2hex(random_bytes(5)));
+    File::ensureDirectoryExists($root);
+    $sync = new class($root) extends StorageSyncService {
+        public function __construct(private string $directory) {}
+        public function root(): string { return $this->directory; }
+    };
+    $controller = new \App\Http\Controllers\StorageSyncController($sync);
+    $request = function (array $data, int $id = 1) {
+        $user = Mockery::mock(\App\Models\User::class);
+        $user->shouldReceive('isSuperAdmin')->andReturn(true);
+        $user->shouldReceive('getAuthIdentifier')->andReturn($id);
+        $request = \Illuminate\Http\Request::create('/scan', 'POST', $data);
+        $request->setUserResolver(fn () => $user);
+        return $request;
+    };
+    try {
+        foreach (range(1, 12) as $i) {
+            $path = 'student_photos/page-'.$i.'.png';
+            Storage::disk('public')->put($path, $this->bytes);
+            $student = Student::create(['student_id' => 'PAGE-'.$i, 'photo_path' => $path]);
+            $this->cloud->copy($student, $this->cloud->review($student), 'folders');
+        }
+        $initial = $controller->manifest($request(['incremental' => true]))->getData(true);
+        expect($initial['scanning'])->toBeTrue()->and($initial['verified'])->toBe(0)->and($initial['total'])->toBe(12)
+            ->and($initial)->not->toHaveKey('files')->not->toHaveKey('token');
+        $page = $controller->manifest($request(['scan_token' => $initial['scan_token']]))->getData(true);
+        expect($page['verified'])->toBe(10)->and($page)->not->toHaveKey('files');
+        $other = $controller->manifest($request(['scan_token' => $initial['scan_token']], 2));
+        expect($other->getStatusCode())->toBe(503);
+        $final = $controller->manifest($request(['scan_token' => $initial['scan_token']]))->getData(true);
+        expect($final['complete'])->toBeTrue()->and($final['files'])->toHaveCount(12)->and($final)->toHaveKey('token')
+            ->and($final['fingerprint'])->toBe($sync->manifest()['fingerprint']);
+        // A corrupt object must never produce a complete listing or a chunk token.
+        $scan = $controller->manifest($request(['incremental' => true]))->getData(true);
+        $controller->manifest($request(['scan_token' => $scan['scan_token']]));
+        Storage::disk('idrive_documents')->put('public/student_photos/page-12.png', 'corrupt');
+        $failed = $controller->manifest($request(['scan_token' => $scan['scan_token']]));
+        expect($failed->getStatusCode())->toBe(503)->and($failed->getData(true))->not->toHaveKey('token')->not->toHaveKey('files');
+        config(['filesystems.disks.idrive_documents.bucket' => 'changed']);
+        expect($controller->manifest($request(['scan_token' => $scan['scan_token']]))->getStatusCode())->toBe(503);
+    } finally { File::deleteDirectory($root); }
+});
+
 it('previews without remote writes and copies privately without changing student or public paths', function () {
     $this->artisan('student-photos:copy-idrive')->assertSuccessful();
     Storage::disk('idrive_documents')->assertDirectoryEmpty('/');

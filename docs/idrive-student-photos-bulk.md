@@ -57,6 +57,14 @@ does not perform a new full audit. Deleted records or cleared photo paths are om
 the initial total may therefore differ from the final verified count.
 
 After `Run complete`, test Enrollment display/editing for several students and run
-Storage Sync to Local to completion using the existing backup folder. A large cloud
-photo set makes the backup's verified cloud scan slower; this command does not change
-that protocol or imply that server disk space has been freed.
+Storage Sync to Local to completion using the existing backup folder. The browser
+first scans server files, then verifies cloud photos in pages of ten, showing
+`Verifying IDrive photos: N / total`. After local file checks it performs another
+complete paged cloud scan before allowing local cleanup. Both verification rounds
+can take time for thousands of photos. A failed page stops sync without deleting
+local files. The saved bulk-copy checkpoint is separate from this browser scan.
+
+Deploy the updated PHP controller/services and run `npm run build` for the paged-scan
+frontend. Hard-refresh the backup page after deployment. No database migration is
+needed for paged scanning. Cloud reads still verify exact bytes and do not fall back
+to server originals. This does not imply that server disk space has been freed.
