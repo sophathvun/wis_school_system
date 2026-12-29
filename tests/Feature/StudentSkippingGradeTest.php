@@ -125,6 +125,32 @@ beforeEach(function () {
     };
 });
 
+it('prints and shares approval signatures from verified IDrive while local snapshot copies are absent', function () {
+    Storage::fake('public'); Storage::fake('idrive_documents');
+    config(['grade_skipping_storage.approval_cloud_serve'=>true, 'filesystems.disks.idrive_documents.key'=>'key',
+        'filesystems.disks.idrive_documents.secret'=>'secret']);
+    (require base_path('database/migrations/2026_12_29_000003_create_idrive_upload_receipts.php'))->up();
+    $record=($this->pending)(); ($this->configure)();
+    $record=$this->service->approve($this->central,$record,$this->approval);
+    $sync=app(\App\Services\IdriveUploadSync::class);
+    foreach (['signature_path','stamp_path'] as $field) {
+        $path=$record->approval_snapshot[$field];
+        $source=['key'=>'private/'.$path,'absolute'=>Storage::disk('local')->path($path)];
+        $sync->copy($sync->scope(),$source,$sync->describe($source));
+        Storage::disk('local')->delete($path);
+    }
+    $before=$record->fresh()->approval_snapshot;
+    foreach (['print/approval','share/approval'] as $endpoint) {
+        $this->actingAs($this->central)->get('/students/skipping-grade/'.$record->id.'/'.$endpoint)->assertOk()
+            ->assertSee('class="approval-stamp" src="data:image/png;base64,',false)
+            ->assertSee('class="approval-signature" src="data:image/png;base64,',false);
+    }
+    DB::table('users')->insert(['id'=>99,'name'=>'No print permission','active_campus_id'=>1]);
+    $this->actingAs(User::find(99))->get('/students/skipping-grade/'.$record->id.'/print/approval')->assertForbidden();
+    expect($record->fresh()->approval_snapshot)->toBe($before);
+    Storage::disk('local')->assertExists(['settings/signature.png','settings/stamp.png']);
+});
+
 it('creates submits and approves historical grade skipping without changing any enrollment', function () {
     ($this->configure)();
     DB::table('tb_academic_year')->where('id',1)->update(['academic_year'=>'2023-2024','academic_year_code'=>'2324','lifecycle_status'=>'finished']);

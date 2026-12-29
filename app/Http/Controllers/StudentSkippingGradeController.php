@@ -483,8 +483,8 @@ class StudentSkippingGradeController
             's'=>$skipping->student_snapshot,
             'logo'=>$logo,'logoObject'=>$templates->logo($form,$template,$logo,$preview),
             'dateKh'=>fn($date)=>$date?strtr($date->format('d-m-Y'),['0'=>'០','1'=>'១','2'=>'២','3'=>'៣','4'=>'៤','5'=>'៥','6'=>'៦','7'=>'៧','8'=>'៨','9'=>'៩']):'',
-            'signature'=>$form==='approval'?$this->imageData($skipping->approval_snapshot['signature_path']??null):null,
-            'stamp'=>$form==='approval'?$this->imageData($skipping->approval_snapshot['stamp_path']??null):null,
+            'signature'=>$form==='approval'?app(\App\Services\GradeSkippingApprovalImages::class)->data($skipping,'signature_path'):null,
+            'stamp'=>$form==='approval'?app(\App\Services\GradeSkippingApprovalImages::class)->data($skipping,'stamp_path'):null,
         ];
     }
 
