@@ -142,10 +142,12 @@ class StudentSupportController
             $caseHistories=$this->support->cases($r->user(),$program)->where('kind','discipline')
                 ->whereIn('student_key',$records->pluck('student_key')->filter()->unique())->with('assignee')
                 ->orderByDesc('occurred_on')->orderByDesc('id')->get()->groupBy('student_key');
-            $enrollmentIds=$records->pluck('enrollment_id')->filter()->all();
+            $historyRecords=$caseHistories->flatten(1);
+            $historyCampusNames=SchoolInfo::whereIn('id',$historyRecords->pluck('campus_id')->unique())->pluck('campus_name_en','id');
+            $enrollmentIds=$records->pluck('enrollment_id')->merge($historyRecords->pluck('enrollment_id'))->filter()->unique()->all();
             $casePlacements=$program==='wis'
-                ?StudentEnrollment::with(['student','session','schoolGroup'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id')
-                :GepEnrollment::withTrashed()->with(['gepStudent.student','group','termAssignment'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$caseCampuses)->get()->keyBy('id');
+                ?StudentEnrollment::with(['student','session','schoolGroup'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$ids)->get()->keyBy('id')
+                :GepEnrollment::withTrashed()->with(['gepStudent.student','group','termAssignment'])->whereIn('id',$enrollmentIds)->whereIn('campus_id',$ids)->get()->keyBy('id');
         }
         $meetingDate=$section==='dashboard'?$date:$r->input('date',$date);$r->validate(['date'=>'nullable|date_format:Y-m-d']);
         if($section==='dashboard'){

@@ -318,3 +318,12 @@
 .sd-case-list td[data-label="Case"]>.sd-case-number{white-space:nowrap}
 .sd-case-list td[data-label="Case"]>small{display:flex;justify-content:center}
 .sd-case-list td[data-label="Case"] .support-status{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+
+.sd-case-concerned-date{display:inline-flex;align-items:center;gap:.35em;white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:clamp(.7rem,.85vw,.85rem)}
+.sd-case-concerned-date>i{flex:none}
+
+/* Consistent case actions on table and mobile card layouts. */
+.sd-case-list .sd-case-actions>.btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:142px;max-width:100%;min-height:38px;padding:.5rem .75rem;border:1px solid rgba(var(--tblr-primary-rgb),.3);border-radius:10px;background:linear-gradient(180deg,var(--tblr-bg-surface),rgba(var(--tblr-primary-rgb),.06));color:var(--tblr-primary);box-shadow:0 2px 5px rgba(var(--tblr-primary-rgb),.08);font-size:.75rem;font-weight:600;white-space:nowrap;transition:background .15s,box-shadow .15s,border-color .15s}
+.sd-case-list .sd-case-actions>.btn:hover{border-color:var(--tblr-primary);background:rgba(var(--tblr-primary-rgb),.1);box-shadow:0 3px 8px rgba(var(--tblr-primary-rgb),.15)}
+.sd-case-list .sd-case-actions>.btn:focus-visible{outline:2px solid var(--tblr-primary);outline-offset:3px}
+.sd-case-actions>.btn>i{flex:none;font-size:1rem}

@@ -1315,3 +1315,32 @@ it('validates report categories and reversed date ranges',function(){
     expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'reports','from'=>'2026-12-18','to'=>'2026-12-01'])))->toThrow(ValidationException::class);
     expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'reports','from'=>'2027-01-01'])))->toThrow(ValidationException::class);
 });
+
+it('shows the concerned occurrence date with a calendar icon and omits priority from the discipline list',function(){
+    supportCase(['kind'=>'discipline','priority'=>'high','occurred_on'=>'2026-12-17','review_on'=>null]);
+    supportCase(['kind'=>'discipline','student_key'=>2,'occurred_on'=>'2026-12-16','review_on'=>'2026-12-23']);
+    $html=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]))->render();
+    $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($document);
+    $dates=$xpath->query('//td[@data-label="Concerned Date"]');
+    expect($dates->length)->toBe(2);
+    $values=[];
+    foreach($dates as $cell){
+        expect($xpath->query('.//i[contains(@class,"ti-calendar")]',$cell)->length)->toBe(1);
+        $values[]=$xpath->evaluate('string(.//time/@datetime)',$cell);
+    }
+    expect($values)->toContain('2026-12-17','2026-12-16')->not->toContain('2026-12-23');
+    foreach($xpath->query('//td[@data-label="Concern"]') as $cell)expect(strtolower($cell->textContent))->not->toContain('priority');
+});
+
+it('shows each expanded history entry with its own year campus class and group',function(){
+    DB::table('tb_session')->insert([['id'=>1,'session_short_name'=>'III'],['id'=>2,'session_short_name'=>'II']]);
+    DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1]);
+    DB::table('tb_student_enrollment')->where('id',2)->update(['session_id'=>2]);
+    supportCase(['kind'=>'discipline','academic_label'=>'2026-2027','class_label'=>'10A','enrollment_id'=>1]);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'academic_label'=>'2025-2026','class_label'=>'9B','enrollment_id'=>2]);
+    $html=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]))->render();
+    $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($document);
+    $labels=[];
+    foreach($xpath->query('//footer[contains(@class,"sd-history-record-footer")]/span[1]') as $label)$labels[]=trim($label->textContent);
+    expect($labels)->toContain('2026-2027 - BCH - 10A - III','2025-2026 - BKK - 9B - II');
+});
