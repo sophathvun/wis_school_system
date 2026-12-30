@@ -37,8 +37,15 @@ it('limits Overview campuses and counts to School Information availability for t
     supportCase(['kind'=>'discipline','campus_id'=>1]);
     supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2]);
     supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>4]);
-    $data=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']))->getData();
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']));
+    $data=$view->getData();
     expect($data['campuses']->modelKeys())->toBe([1])->and($data['stats']['open'])->toBe(1)->and($data['openCaseCampuses']->pluck('name')->all())->toBe([$data['campuses']->first()->campus_name_en]);
+    $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$view->render());$xpath=new DOMXPath($document);
+    $rows=$xpath->query('//div[@aria-label="Open discipline cases by campus"]//tr[@data-support-campus-row]');
+    expect($rows->length)->toBe(1);
+    parse_str(parse_url($rows->item(0)->getAttribute('data-support-campus-row'),PHP_URL_QUERY),$rowQuery);
+    expect($rowQuery['campus_id'])->toBe('1')->and($rowQuery['academic_year_id'])->toBe('1')->and($rowQuery['status'])->toBe('active');
+    expect($xpath->evaluate('string(.//a/@href)',$rows->item(0)))->toBe($rows->item(0)->getAttribute('data-support-campus-row'));
     $past=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>2]))->getData();
     expect($past['campuses']->modelKeys())->toBe([2])->and($past['stats']['open'])->toBe(1);
     expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>1,'campus_id'=>2])))->toThrow(ValidationException::class);
@@ -56,8 +63,8 @@ it('limits Overview campuses and counts to School Information availability for t
 it('shows today discipline cases by campus with links to the matching dated list',function(){
     // Cambodia has reached the next day while UTC is still on December 18.
     $this->travelTo(\Carbon\Carbon::parse('2026-12-18 18:00:00','UTC'));
-    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19']);
-    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19','status'=>'closed']);
+    $todayCase=supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19','student_gender'=>'M']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-19','status'=>'closed','student_gender'=>'M']);
     supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'occurred_on'=>'2026-12-19']);
     supportCase(['kind'=>'discipline','occurred_on'=>'2026-12-18']);
     supportCase(['kind'=>'counselling','occurred_on'=>'2026-12-19']);
@@ -68,17 +75,70 @@ it('shows today discipline cases by campus with links to the matching dated list
     expect($data['stats']['today_cases'])->toBe(3)
         ->and($data['todayCaseCampuses']->pluck('total')->all())->toBe([2,1])
         ->and($data['todayCaseCampuses']->pluck('percentage')->all())->toBe([66.7,33.3]);
+    expect($data['todayDisciplineSummary']['totals']['cases'])->toBe(3)
+        ->and($data['todayCaseCampuses']->first()['students'])->toBe(1)
+        ->and($data['todayCaseCampuses']->first()['male'])->toBe(1)
+        ->and($data['todayCaseCampuses']->first()['male_percentage'])->toBe(100.0);
     foreach($data['todayCaseCampuses'] as $row){
         parse_str(parse_url($row['url'],PHP_URL_QUERY),$query);
         $list=$this->supportController->index(supportRequest($this->admin,$query))->getData();
         expect($query['case_date'])->toBe('2026-12-19')->and($list['records']->total())->toBe($row['total']);
     }
     expect($view->render())->toContain('Open Discipline Cases','Today&#039;s Discipline Cases','Total Cases');
+    $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$view->render());$xpath=new DOMXPath($document);
+    expect($xpath->query('//div[@aria-label="Today\'s discipline cases by campus"]//tr[@data-support-campus-row]')->length)->toBe(2);
     $user=supportUser(['view','discipline']);
     $limited=$this->supportController->index(supportRequest($user,['section'=>'dashboard']))->getData();
     expect($limited['stats']['today_cases'])->toBe(2)->and($limited['todayCaseCampuses'])->toHaveCount(1);
     $past=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','month_from'=>'2026-11','month_to'=>'2026-11']))->getData();
     expect($past['stats']['today_cases'])->toBe(0)->and($past['todayCaseCampuses']->pluck('percentage')->all())->toBe([0,0]);
+});
+
+it('summarizes unique open discipline students and applied consequences within the Overview filters',function(){
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');
+    $first=$options->firstWhere('code','DO-01');$second=$options->firstWhere('code','DO-02');$third=$options->firstWhere('code','DO-03');
+    DB::table('student_support_discipline_options')->where('id',$first->id)->update(['active'=>1,'sort_order'=>1]);
+    DB::table('student_support_discipline_options')->where('id',$second->id)->update(['active'=>1,'sort_order'=>2]);
+    $male=supportCase(['kind'=>'discipline','student_gender'=>'M']);
+    supportCase(['kind'=>'discipline','student_gender'=>'Male']); // Same student, second case.
+    $female=supportCase(['kind'=>'discipline','student_key'=>2,'student_gender'=>'ស្រី']);
+    $campusTwo=supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'student_key'=>1,'student_gender'=>'M']);
+    $closed=supportCase(['kind'=>'discipline','status'=>'closed','student_key'=>3,'student_gender'=>'F']);
+    $outside=supportCase(['kind'=>'discipline','occurred_on'=>'2026-11-01','student_key'=>4,'student_gender'=>'F']);
+    supportCase(['kind'=>'counselling','student_key'=>5,'student_gender'=>'F']);
+    $category=$options->firstWhere('kind','category');
+    $encounter=function($case,$option,$status='applied')use($category){
+        return DB::table('student_support_encounters')->insertGetId(['case_id'=>$case->id,'met_on'=>'2026-12-18','incident_on'=>'2026-12-18','category_id'=>$category->id,'consequence_id'=>$option->id,'data'=>'{}','status'=>$status,'created_by'=>1]);
+    };
+    $encounter($male,$first);$encounter($male,$first); // Repeated meetings count this case once.
+    $encounter($male,$second,'pending');$encounter($female,$second,'approved');
+    $encounter($female,$third); // Retired setting stays visible for its applied history.
+    $encounter($campusTwo,$first);$encounter($closed,$second);$encounter($outside,$second);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','month_from'=>'2026-12','month_to'=>'2026-12']));
+    $data=$view->getData();$summary=$data['openDisciplineSummary'];$campus=$summary['campuses']->firstWhere('id',1);
+    expect($campus['total'])->toBe(3)->and($campus['students'])->toBe(2)
+        ->and($campus['male'])->toBe(1)->and($campus['female'])->toBe(1)
+        ->and($campus['male_percentage'])->toBe(50.0)->and($campus['female_percentage'])->toBe(50.0)
+        ->and($campus['consequences'][$first->id])->toBe(1)->and($campus['consequences'][$third->id])->toBe(1)
+        ->and($summary['totals']['cases'])->toBe(4)->and($summary['totals']['students'])->toBe(2)
+        ->and($summary['totals']['consequences'][$first->id])->toBe(2)
+        ->and($summary['totals']['consequences'][$second->id]??0)->toBe(0)
+        ->and($summary['consequences']->pluck('code')->all())->toBe(['DO-01','DO-02','DO-03']);
+    expect($view->render())->toContain('ចំនួនករណីសរុប','Cases/Issues Dealing','សិស្សសរុប','# of Student','Consequence','M: 1 (50%)','F: 1 (50%)');
+    $limited=$this->supportController->index(supportRequest(supportUser(['view','discipline']),['section'=>'dashboard','month_from'=>'2026-12','month_to'=>'2026-12']))->getData()['openDisciplineSummary'];
+    expect($limited['totals']['cases'])->toBe(3)->and($limited['totals']['consequences'][$first->id])->toBe(1);
+});
+
+it('handles empty Open Discipline summaries and unspecified genders without dividing by zero',function(){
+    $empty=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']))->getData()['openDisciplineSummary'];
+    expect($empty['totals']['students'])->toBe(0)->and($empty['totals']['male_percentage'])->toBe(0)
+        ->and($empty['totals']['female_percentage'])->toBe(0)->and($empty['consequences'])->toBeEmpty();
+    supportCase(['kind'=>'discipline','student_gender'=>null]);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']));
+    $summary=$view->getData()['openDisciplineSummary'];
+    expect($summary['totals']['students'])->toBe(1)->and($summary['totals']['unknown_gender'])->toBe(1)
+        ->and($summary['totals']['male_percentage'])->toBe(0.0)->and($summary['totals']['female_percentage'])->toBe(0.0);
+    expect($view->render())->toContain('Unspecified: 1','No active settings');
 });
 
 it('filters Overview by inclusive month range and campus links match the open discipline list',function(){

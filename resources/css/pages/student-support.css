@@ -52,4 +52,29 @@
 @media(min-width:1101px){.support-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}.support-metrics .support-metric-card{grid-column:span 2}.support-metrics .support-open-card{grid-column:span 3}}
 .support-metrics .support-open-card .support-metric-label{display:flex;align-items:center;min-height:60px;margin-top:0;padding-left:76px}
 .support-open-campus[href]{text-decoration:none!important}
+.support-metrics .support-open-summary-card{min-width:0}
+.support-metrics .support-open-summary-card .support-metric-content{min-width:0;max-width:100%;flex:1}
+.support-open-summary-scroll{max-width:100%;overflow-x:auto;container-type:inline-size;margin-top:.55rem;border:1px solid var(--tblr-border-color);border-radius:9px}
+.support-open-summary-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.65rem;font-variant-numeric:tabular-nums}
+.support-summary-campus-column{width:12%}.support-summary-cases-column{width:17%}.support-summary-students-column{width:17%}
+.support-open-summary-table th,.support-open-summary-table td{min-width:0;padding:.45rem .2rem;text-align:center;vertical-align:middle;border:1px solid var(--tblr-border-color);white-space:normal;overflow-wrap:anywhere}
+.support-open-summary-table thead th{background:#203856;color:#fff;font-weight:600}
+.support-open-summary-table thead th>span{display:block}
+.support-open-summary-table thead th>span+span{margin-top:.15rem;font-size:.58rem;font-weight:500;white-space:normal}
+.support-summary-kh{font-family:'Khmer OS Siemreap','Khmer OS Siem Reap',sans-serif;font-size:.65rem;font-weight:400;line-height:1.6}
+.support-open-summary-table th:first-child{text-align:left}
+.support-open-summary-table .support-open-campus{padding:.15rem 0;font-size:.65rem}
+.support-open-summary-table .support-open-campus-name{min-width:0;flex-wrap:wrap;gap:.25rem}
+.support-open-summary-table .support-campus-number{min-width:18px;height:18px;padding:0 .2rem;border-radius:5px;font-size:.55rem}
+.support-open-summary-table tfoot{background:rgba(var(--metric-rgb),.06);font-weight:600}
+.support-open-summary-table tbody tr[data-support-campus-row]{cursor:pointer}
+.support-open-summary-table tbody tr[data-support-campus-row]:hover>*,.support-open-summary-table tbody tr[data-support-campus-row]:focus-within>*{background:rgba(var(--metric-rgb),.1)}
+.support-open-summary-table .support-open-campus[href]:hover,.support-open-summary-table .support-open-campus[href]:focus-visible{transform:none;background:transparent}
+.support-summary-student-total{display:block;font-size:.85rem}
+.support-summary-gender-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2rem;margin-top:.25rem;font-weight:400}
+.support-summary-gender-badges .badge{max-width:100%;padding:.2rem .25rem;font-size:.55rem;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+.support-metrics .support-open-summary-table .support-summary-case-share,.support-metrics .support-open-summary-table .support-summary-unknown{display:block;margin-top:.15rem;font-size:.58rem}
+.support-open-summary-note{font-size:.6rem;color:var(--tblr-secondary-color);line-height:1.5;margin:.5rem 0 0}
+@container(max-width:640px){.support-summary-gender-badges{flex-direction:column}.support-summary-gender-badges>span[aria-hidden]{display:none}}
+@container(max-width:450px){.support-open-summary-table{font-size:.55rem}.support-open-summary-table th,.support-open-summary-table td{padding:.35rem .1rem}.support-summary-kh{font-size:.58rem}.support-open-summary-table thead th>span+span{font-size:.53rem}.support-open-summary-table .support-open-campus{font-size:.58rem}.support-open-summary-table .support-campus-number{min-width:15px;height:15px;font-size:.5rem}.support-summary-gender-badges .badge{font-size:.5rem;padding:.2rem .15rem}}
 @media(max-width:600px){.support-metrics .support-open-card .support-metric-icon{top:1rem;left:.85rem}.support-metrics .support-open-card .support-metric-label{min-height:46px;padding-left:54px}.support-open-campus{flex-wrap:wrap}.support-open-campus b{font-size:.75rem}}

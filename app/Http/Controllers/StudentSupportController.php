@@ -96,12 +96,16 @@ class StudentSupportController
             $campusBreakdown=function($counts,$total,$filters)use($campuses,$caseCampuses,$r,$program){
                 return $campuses->whereIn('id',$caseCampuses)->map(function($item)use($counts,$total,$filters,$r,$program){
                     $count=(int)($counts[$item->id]??0);
-                    return ['name'=>$item->campus_name_en,'total'=>$count,'percentage'=>$total?round($count/$total*100,1):0,
+                    return ['id'=>(int)$item->id,'name'=>$item->campus_name_en,'total'=>$count,'percentage'=>$total?round($count/$total*100,1):0,
                         'url'=>Access::allows($r->user(),'discipline',$item->id)?route('student-discipline.index',array_filter(array_merge(['section'=>'discipline','program'=>$program,'campus_id'=>$item->id,'academic_year_id'=>$r->input('academic_year_id',''),'month_from'=>$r->input('month_from'),'month_to'=>$r->input('month_to')],$filters),fn($value)=>$value!==null)):null];
                 })->values();
             };
             $openCaseCampuses=$campusBreakdown($openCounts,$stats['open'],['status'=>'active']);
+            $openDisciplineSummary=app(\App\Services\StudentDisciplineOverview::class)->build($cases,$openCaseCampuses,$program);
+            $openCaseCampuses=$openDisciplineSummary['campuses'];
             $todayCaseCampuses=$campusBreakdown($todayCounts,$stats['today_cases'],['case_date'=>$date]);
+            $todayDisciplineSummary=app(\App\Services\StudentDisciplineOverview::class)->build((clone $cases)->whereDate('occurred_on',$date),$todayCaseCampuses,$program,false);
+            $todayCaseCampuses=$todayDisciplineSummary['campuses'];
         }
         if($section==='reports'){
             $r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from']);

@@ -7,6 +7,13 @@ import {setupCaseDocumentUpload} from './helpers/case-document-upload.js';
 
 const root=document.querySelector('[data-student-support]');
 if(root){
+    root.querySelectorAll('[data-support-campus-row]').forEach(row=>{
+        row.addEventListener('click',event=>{
+            if(event.target.closest('a,button,input,select,textarea')||window.getSelection()?.toString())return;
+            const link=row.querySelector('a.support-open-campus');
+            if(link)link.click();
+        });
+    });
     setupCaseDocumentUpload(root.querySelector('[data-case-document-upload]'));
     root.querySelectorAll('[data-case-photo]').forEach(photo=>{
         const fallback=()=>{photo.hidden=true;photo.parentElement.querySelector('[data-case-photo-fallback]').hidden=false;};
