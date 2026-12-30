@@ -1,7 +1,9 @@
 <?php
 
 return [
-    'enabled' => (bool) env('IDRIVE_UPLOADS_SYNC', false),
+    // Compatibility setting only. There is no scheduled upload inventory job.
+    // idrive:sync-uploads remains available for an explicit manual archive run.
+    'enabled' => false,
     // Relative to storage/app: uploads and retained business files are included.
     // Runtime environments, locks, temporary exports and inspection tools stay local.
     'exclude' => [

@@ -29,13 +29,26 @@ existing direct cloud-copy/delivery flows as well. Do not change `FILESYSTEM_DIS
 
 Deploy PHP, config, command, migration and `routes/console.php`; no frontend build.
 
-When enabled, the scheduled upload sync runs every five minutes with a 100-file
-copy limit and overlap protection. Each pass still hashes retained local files,
-including files with matching receipts. The five-minute interval reduces scan
-frequency to leave more CPU time for web requests. New uploads may wait up to five
-minutes before a sync starts, plus any time needed for an active run or backlog.
-Keep the Laravel scheduler cron running every minute; Laravel controls this job's
-five-minute interval.
+Automatic upload sync is disabled: there is no `idrive:sync-uploads` scheduler
+entry, even if an older environment still sets `IDRIVE_UPLOADS_SYNC=true`.
+Each inventory pass hashes retained local files and can compete with web requests.
+Use the commands below only for an intentional manual archive run, preferably off peak.
+Direct Student Document uploads and module cloud reads keep their existing settings.
+Files written only to local storage are no longer automatically archived by this worker.
+Keep the Laravel scheduler cron running for attendance, reminders and other tasks.
+
+On the live server, pull the committed change and clear cached configuration:
+
+```bash
+cd /var/www/wis_school_system
+git pull --ff-only origin main
+sudo -u www-data /usr/bin/php artisan config:clear
+sudo -u www-data /usr/bin/php artisan schedule:list
+```
+
+Confirm that `idrive:sync-uploads` is absent from the schedule. A previously started
+run can finish; removing the schedule does not terminate an active process.
+Check external cron or service definitions separately if the command still starts.
 
 ```bash
 cd /var/www/wis_school_system

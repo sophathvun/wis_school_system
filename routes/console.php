@@ -17,6 +17,5 @@ Artisan::command('inspire', function () {
 
 Schedule::command('student-support:reminders')->everyFiveMinutes()->withoutOverlapping();
 
-// Each pass hashes retained files; leave breathing room for web requests.
-Schedule::command('idrive:sync-uploads --copy --limit=100')->everyFiveMinutes()
-    ->when(fn () => (bool) config('idrive_uploads.enabled'))->withoutOverlapping(120);
+// Retained-file IDrive archival is manual only: repeated inventory hashing competes
+// with web requests. Direct module uploads and cloud reads use their own settings.
