@@ -3,15 +3,21 @@ namespace App\Services;
 
 class StudentDisciplineCategoriesWorkbook
 {
-    public function create($categories,bool $specificIssues=false,?string $logoPath=null): string
+    public function create($categories,bool $specificIssues=false,?string $logoPath=null,bool $levels=false,bool $consequences=false): string
     {
+        if($specificIssues)return app(StudentDisciplineIssuesWorkbook::class)->create($categories,$logoPath);
         $xml=fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_XML1,'UTF-8');
         $cell=fn($ref,$value,$style=0)=>'<c r="'.$ref.'" s="'.$style.'" t="inlineStr"><is><t xml:space="preserve">'.$xml($value).'</t></is></c>';
         $title=$specificIssues?'Specific Issue List':'Case Categories';$titleKh=$specificIssues?'តារាងបញ្ហាលម្អិត':'តារាងប្រភេទនៃបញ្ញា';$last=$specificIssues?'D':'C';
+        if($levels){$title='List of Disciplinary Level';$titleKh='តារាងកម្រិតនៃវិន័យ';$last='D';}
+        if($consequences){$title='List of Consequences';$titleKh='List of Consequences';}
         $sheet='<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="40" customWidth="1"/><col min="3" max="3" width="70" customWidth="1"/></cols><sheetData>';
         if($specificIssues)$sheet=str_replace('<col min="2" max="2" width="40" customWidth="1"/><col min="3" max="3" width="70" customWidth="1"/>','<col min="2" max="2" width="30" customWidth="1"/><col min="3" max="3" width="38" customWidth="1"/><col min="4" max="4" width="50" customWidth="1"/>',$sheet);
+        if($levels)$sheet=str_replace('<col min="2" max="2" width="40" customWidth="1"/><col min="3" max="3" width="70" customWidth="1"/>','<col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="4" width="48" customWidth="1"/>',$sheet);
         $sheet.='<row r="1" ht="38" customHeight="1">'.$cell('A1',$titleKh,2).'</row><row r="2" ht="26" customHeight="1">'.$cell('A2',$title,1).'</row><row r="4" ht="28" customHeight="1">';
-        foreach($specificIssues?['Number','Categories','Specific Issue','Description']:['Number','Case Category Name','Description'] as $index=>$header)$sheet.=$cell(chr(65+$index).'4',$header,1);
+        if($consequences)$sheet=str_replace($cell('A1',$titleKh,2),$cell('A1',''),$sheet);
+        foreach($levels?['Number','Level','Consequences','Description']:($specificIssues?['Number','Categories','Specific Issue','Description']:['Number','Case Category Name','Description']) as $index=>$header)$sheet.=$cell(chr(65+$index).'4',$header,1);
+        if($consequences)$sheet=str_replace('Case Category Name','Consequence Name',$sheet);
         $sheet.='</row>';
         $merges=['A1:'.$last.'1','A2:'.$last.'2'];$issueNumber=0;$previousParent=null;
         if($specificIssues){
@@ -21,10 +27,16 @@ class StudentDisciplineCategoriesWorkbook
         foreach($categories as $index=>$category){
             if($specificIssues){$firstInGroup=$index===0||$previousParent!==$category->parent_id;if($firstInGroup)$issueNumber=0;$issueNumber++;$previousParent=$category->parent_id;}
             $row=$index+5;$name=implode("\n",array_filter([$category->name_kh,$category->name_en]));
-            $description=$specificIssues?implode("\n",array_filter([$category->description_kh??null,$category->description])):$category->description;
+            $description=$specificIssues||$levels||$consequences?implode("\n",array_filter([$category->description_kh??null,$category->description])):$category->description;
             $parent=$specificIssues?implode("\n",array_filter([$category->category_name_kh,$category->category_name_en])):null;
             $height=max(48,ceil(mb_strlen($name)/30)*20,ceil(mb_strlen($description??'')/($specificIssues?45:65))*20,substr_count($description??'',"\n")*20+20);
             $values=$specificIssues?[$issueNumber,$firstInGroup?$parent:'',$name,$description]:[$index+1,$name,$description];
+            if($levels){
+                $name=implode(' / ',array_filter([$category->name_kh,$category->name_en]));
+                $consequences=$category->assigned_consequences->map(fn($item)=>implode(' / ',array_filter([$item->name_kh,$item->name_en])))->implode('   |   ');
+                $values=[$index+1,$name,$consequences,$description];
+                $height=max($height,ceil(mb_strlen($consequences)/42)*20,(substr_count($consequences,"\n")+1)*20);
+            }
             $sheet.='<row r="'.$row.'" ht="'.min(409,$height).'" customHeight="1">';
             foreach($values as $column=>$value)$sheet.=$cell(chr(65+$column).$row,$value,$column===0?3:0);
             $sheet.='</row>';
@@ -32,6 +44,7 @@ class StudentDisciplineCategoriesWorkbook
         $sheet.='</sheetData><autoFilter ref="A4:'.$last.max(4,$categories->count()+4).'"/><mergeCells count="'.count($merges).'">';
         foreach($merges as $merge)$sheet.='<mergeCell ref="'.$merge.'"/>';
         $sheet.='</mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>';
+        if($levels||$consequences)$sheet=str_replace('</worksheet>','<headerFooter><oddFooter>&amp;CPage &amp;P of &amp;N</oddFooter></headerFooter></worksheet>',$sheet);
         $path=tempnam(sys_get_temp_dir(),'case-categories-');
         try{
             file_put_contents($path,app(StudentSupportWorkbook::class)->create(collect()));

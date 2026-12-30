@@ -78,6 +78,8 @@ export default defineConfig({
                 "resources/js/reportsIndex.js",
                 "resources/js/k3Certificate.js",
                 "resources/js/g9Certificate.js",
+                "resources/js/studentCouncilCertificates.js",
+                "resources/css/pages/student-council-certificates.css",
                 "resources/js/gepcCertificate.js",
                 "resources/js/g12Certificate.js",
                 "resources/js/g12NationalExams.js",

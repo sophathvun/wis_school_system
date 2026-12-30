@@ -189,8 +189,7 @@ function initializeDiscipline() {
         paginatePolicy('category');
         const selectKind=kind=>{
             policy.classList.toggle('sd-policy-category',kind==='category');
-            policy.querySelector('[data-policy-category-actions]').hidden=kind!=='category';
-            policy.querySelector('[data-policy-issue-actions]').hidden=kind!=='issue';
+            policy.querySelectorAll('[data-policy-export-kind]').forEach(actions=>actions.hidden=actions.dataset.policyExportKind!==kind);
             policy.classList.toggle('sd-policy-issue',kind==='issue');
             policy.classList.toggle('sd-policy-level',kind==='level');
             policy.classList.toggle('sd-policy-consequence',kind==='consequence');
@@ -215,8 +214,8 @@ function initializeDiscipline() {
         }));
         const refresh=()=>{
             if(!form)return;const issue=form.elements.kind.value==='issue',consequence=form.elements.kind.value==='consequence';
-            form.querySelector('[data-policy-khmer-description]').hidden=!issue;form.elements.description_kh.disabled=!issue;
-            form.elements.description.closest('.sd-field').querySelector('label').textContent=issue?'Description (English)':'Description / school policy';
+            form.querySelector('[data-policy-khmer-description]').hidden=!(issue||consequence);form.elements.description_kh.disabled=!(issue||consequence);
+            form.elements.description.closest('.sd-field').querySelector('label').textContent=issue||consequence?'Description (English)':'Description / school policy';
             const category=['category','issue','level','consequence'].includes(form.elements.kind.value);
             form.elements.code.closest('.sd-field').hidden=category;
             form.elements.code.required=!category;

@@ -10,13 +10,13 @@ use Illuminate\Validation\{Rule,ValidationException};
 
 class StudentCouncilCertificateController
 {
-    private function query(Request $request,string $action)
+    private function query(Request $request,string $action,bool $filtered=true)
     {
         $ids=StudentCouncilAccess::campuses($request,$action);abort_unless($ids,403);
         $request->validate(['academic_year_id'=>['required','integer',Rule::exists('tb_academic_year','id')->where('period_type','regular')->whereNull('deleted_at')],'campus_id'=>'nullable|integer|min:1','leadership_position'=>'nullable|string|max:150','student_id'=>'nullable|integer|min:1','certificate_member_id'=>'nullable|integer|min:1','include_frame'=>'nullable|in:0,1']);
         if($request->filled('campus_id'))abort_unless(in_array($request->integer('campus_id'),$ids,true),403);
-        return StudentCouncilMember::whereHas('enrollment',function($query)use($request,$ids){$query->whereIn('campus_id',$ids)->where('academic_year_id',$request->integer('academic_year_id'));if($request->filled('campus_id'))$query->where('campus_id',$request->integer('campus_id'));if($request->filled('student_id'))$query->where('student_id',$request->integer('student_id'));})
-            ->when($request->filled('leadership_position'),fn($query)=>$query->where('leadership_position',$request->input('leadership_position')))
+        return StudentCouncilMember::whereHas('enrollment',function($query)use($request,$ids,$filtered){$query->whereIn('campus_id',$ids)->where('academic_year_id',$request->integer('academic_year_id'));if($filtered&&$request->filled('campus_id'))$query->where('campus_id',$request->integer('campus_id'));if($filtered&&$request->filled('student_id'))$query->where('student_id',$request->integer('student_id'));})
+            ->when($filtered&&$request->filled('leadership_position'),fn($query)=>$query->where('leadership_position',$request->input('leadership_position')))
             ->with(['certificate','enrollment.student','enrollment.campus','enrollment.academicYear','enrollment.grade','enrollment.schoolClass','enrollment.session','enrollment.schoolGroup'])->leadershipOrder();
     }
     private function redirect(Request $request)
@@ -25,7 +25,7 @@ class StudentCouncilCertificateController
     }
     public function saveSettings(Request $request)
     {
-        $query=$this->query($request,'certificates');
+        $query=$this->query($request,'certificates',false);
         $data=$request->validate(['action'=>'required|in:save,assign','settings_version'=>'required|integer|min:0','given_date'=>'required|date_format:Y-m-d','number_prefix'=>'required|string|max:20|regex:/^[A-Za-z0-9-]+$/','given_location'=>'required|string|max:250']);
         $count=DB::transaction(function()use($data,$query,$request){
             $year=AcademicYear::whereKey($request->integer('academic_year_id'))->lockForUpdate()->firstOrFail();
@@ -37,6 +37,7 @@ class StudentCouncilCertificateController
             if($data['action']==='save')return 0;
             $members=$query->get();if($members->isEmpty())throw ValidationException::withMessages(['academic_year_id'=>'No council members match the selected filters.']);
             if($members->contains(fn($member)=>blank($member->enrollment?->student?->full_name_en)))throw ValidationException::withMessages(['student_id'=>'Enter an English name for each member before assigning certificate numbers.']);
+            // One sequence per academic year; screen filters must not give a later position 001.
             $sequence=(int)StudentCouncilCertificate::where('setting_id',$setting->id)->max('sequence');$count=0;
             foreach($members as $member){
                 if($member->certificate)continue;

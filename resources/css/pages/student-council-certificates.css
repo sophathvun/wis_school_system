@@ -1,0 +1,8 @@
+.council-certificate-page{width:210mm;height:297mm}.council-certificate-field{line-height:1.25}.council-field-completion,.council-field-given_date{line-height:1.4}
+.council-certificate-preview{aspect-ratio:210/297;max-width:794px;margin-inline:auto;border:1px solid #dce3ed;background:white}
+.council-certificate-preview .council-certificate-page{position:absolute;left:0;top:0;transform-origin:top left}
+.council-certificate-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.council-certificate-location,.council-certificate-setting-actions{grid-column:1/-1}.council-certificate-setting-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.council-certificate-document .council-certificate-page{margin:0 auto}.council-certificate-document .g9-certificate-frame{display:none}.council-certificate-document.council-print-with-frame .g9-certificate-frame{display:block!important}
+@page{size:A4 portrait;margin:0}
+@media print{.council-certificate-preview{width:210mm!important;height:297mm!important;aspect-ratio:auto;border:0}.council-certificate-page{width:210mm!important;height:297mm!important;transform:none!important}.council-certificate-document .g9-certificate-frame{display:none!important}.council-certificate-document.council-print-with-frame .g9-certificate-frame{display:block!important}}
+@media(max-width:575.98px){.council-certificate-settings-grid{grid-template-columns:minmax(0,1fr)}}

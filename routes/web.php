@@ -786,6 +786,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/discipline-summary',[\App\Http\Controllers\StudentDisciplineController::class,'report'])->name('discipline.summary');
         Route::get('/case-categories',[\App\Http\Controllers\StudentDisciplineController::class,'categories'])->name('categories.export');
         Route::get('/specific-issues',[\App\Http\Controllers\StudentDisciplineController::class,'issues'])->name('issues.export');
+        Route::get('/disciplinary-levels',[\App\Http\Controllers\StudentDisciplineController::class,'levels'])->name('levels.export');
+        Route::get('/consequences',[\App\Http\Controllers\StudentDisciplineController::class,'consequences'])->name('consequences.export');
         Route::get('/','index')->middleware('permission:student-discipline.view')->name('index');
         Route::get('/students','students')->name('students');
         Route::get('/appointment-cases','appointmentCases')->name('appointment-cases');
@@ -1099,6 +1101,9 @@ Route::get('/students/update', function () {
 Route::get('/students/transfer', fn () => app(\App\Http\Controllers\EnrollmentWorkflowController::class)->index('transfer'))->name('studentTransfer.index');
 Route::get('/students/documents', [StudentDocumentController::class, 'index'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.index');
 Route::get('/students/council', [\App\Http\Controllers\StudentCouncilController::class, 'index'])->middleware(['auth', 'campus.context', 'permission:student-council.view'])->name('student-council.index');
+Route::post('/students/council/certificates/settings', [\App\Http\Controllers\StudentCouncilCertificateController::class, 'saveSettings'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.certificates.settings');
+Route::post('/students/council/certificates/template', [\App\Http\Controllers\StudentCouncilCertificateController::class, 'saveTemplate'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.certificates.template');
+Route::get('/students/council/certificates/report', [\App\Http\Controllers\StudentCouncilCertificateController::class, 'report'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.certificates.report');
 Route::get('/students/council/students', [\App\Http\Controllers\StudentCouncilController::class, 'students'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.students');
 Route::post('/students/council/members', [\App\Http\Controllers\StudentCouncilController::class, 'store'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.store');
 Route::put('/students/council/members/{member}', [\App\Http\Controllers\StudentCouncilController::class, 'update'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.update');

@@ -55,6 +55,7 @@ class StudentCouncilController
             if($pdf)return response(app(\App\Support\StudentSupportCasePdf::class)->render(compact('rows','branding','yearLabel','pdf'),'student-council.members-print',\App\Support\StudentCouncilMemberReport::TITLE_EN),200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="'.$filename.'.pdf"','Cache-Control'=>'private, no-store']);
             return response()->view('student-council.members-print',compact('rows','branding','yearLabel','pdf'))->header('Cache-Control','private, no-store');
         }
+        if($activeTab==='certificates')$base->with('certificate');
         $certificatePayload=$activeTab==='certificates'?app(\App\Services\StudentCouncilCertificates::class)->payload($request,clone $base):[];
         $members=$base->paginate(20)->withQueryString();
         $createCampuses=$this->campuses($request,'create');$updateCampuses=$this->campuses($request,'update');$deleteCampuses=$this->campuses($request,'delete');

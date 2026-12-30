@@ -11,6 +11,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_30_000003_create_student_council_members.php'))->up();
     (require database_path('migrations/2026_12_30_000004_create_student_council_positions.php'))->up();
     (require database_path('migrations/2026_12_30_000005_add_student_council_report_permissions.php'))->up();
+    (require database_path('migrations/2026_12_30_000006_create_student_council_certificates.php'))->up();
     view()->share('errors',new \Illuminate\Support\ViewErrorBag);
     $this->actingAs($this->admin)->withoutVite();
     app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
@@ -186,6 +187,52 @@ it('orders members and reports by position order campus and numeric grade before
     expect($view->getData()['members']->pluck('id')->all())->toBe(array_slice($ordered,0,20))->and($view->getData()['members']->total())->toBe(25);
     $html=app(StudentCouncilController::class)->index(councilRequest($this->admin,['format'=>'print']))->getContent();
     expect(strpos($html,'2A'))->toBeLessThan(strpos($html,'10A'));
+});
+
+it('assigns permanent council certificate numbers previews and prints portrait certificates',function(){
+    $member=councilMember(['leadership_position'=>'Class Monitor']);
+    $controller=app(\App\Http\Controllers\StudentCouncilCertificateController::class);
+    $data=['academic_year_id'=>1,'action'=>'assign','settings_version'=>0,'given_date'=>'2026-12-15','number_prefix'=>'SCL26-27-','given_location'=>'Phnom Penh, Cambodia'];
+    $controller->saveSettings(councilRequest($this->admin,$data));
+    expect($member->fresh()->certificate->certificate_number)->toBe('SCL26-27-001');
+    $controller->saveSettings(councilRequest($this->admin,array_replace($data,['settings_version'=>1])));
+    expect(\App\Models\StudentCouncilCertificate::count())->toBe(1);
+    expect(fn()=>$controller->saveSettings(councilRequest($this->admin,$data)))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $view=app(StudentCouncilController::class)->index(councilRequest($this->admin,['tab'=>'certificates','academic_year_id'=>1]));
+    $html=$view->render();expect($html)->toContain('Certificate of Recognition','data-g9-template-editor','data-g9-page-width="210"','scholarship/certificates/frame.jpg','SCL26-27-001','Class Monitor','15th');
+    file_put_contents(storage_path('app/private/council-certificate-check.html'),$html);
+    $request=councilRequest($this->admin,['academic_year_id'=>1,'format'=>'print']);
+    $print=$controller->report($request,app(\App\Services\StudentCouncilCertificates::class))->getContent();expect($print)->toContain('Certificate of Recognition','SCL26-27-001')->not->toContain('<img class="g9-certificate-frame"');
+    $request=councilRequest($this->admin,['academic_year_id'=>1,'format'=>'pdf','include_frame'=>1]);
+    $pdf=$controller->report($request,app(\App\Services\StudentCouncilCertificates::class));expect($pdf->getContent())->toStartWith('%PDF-');file_put_contents(storage_path('app/private/council-certificate.pdf'),$pdf->getContent());
+});
+
+it('validates and versions council certificate templates and enforces certificate permissions',function(){
+    $controller=app(\App\Http\Controllers\StudentCouncilCertificateController::class);
+    $layout=\App\Support\StudentCouncilCertificateLayout::defaults();$layout['fields']['director']['text']='Updated signer';
+    $controller->saveTemplate(councilRequest($this->admin,['template_data'=>json_encode($layout),'template_version'=>1]));
+    expect(\App\Models\StudentCouncilCertificateTemplate::find(1)->layout['fields']['director']['text'])->toBe('Updated signer');
+    expect(fn()=>$controller->saveTemplate(councilRequest($this->admin,['template_data'=>json_encode($layout),'template_version'=>1])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $layout['fields']['director']['text']='{{unknown_value}}';expect(fn()=>$controller->saveTemplate(councilRequest($this->admin,['template_data'=>json_encode($layout),'template_version'=>2])))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $user=councilUser(['view']);expect(fn()=>$controller->saveTemplate(councilRequest($user,['template_data'=>json_encode($layout),'template_version'=>2])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    councilMember(['enrollment_id'=>2]);
+    expect(fn()=>app(StudentCouncilController::class)->index(councilRequest($user,['tab'=>'certificates','academic_year_id'=>1,'certificate_member_id'=>1])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
+
+it('assigns from 001 by position campus and grade class independently of list filters',function(){
+    foreach(['President'=>1,'Class Monitor'=>2] as $name=>$order)\App\Models\StudentCouncilPosition::create(['name_en'=>$name,'sort_order'=>$order]);
+    foreach([10,11] as $grade)DB::table('tb_grade')->insert(['id'=>$grade,'grade'=>'Grade '.$grade,'grade_short_name'=>'G'.$grade]);
+    DB::table('tb_class')->insert(['id'=>2,'class_name'=>'B']);$expected=[];
+    foreach(['Class Monitor','President'] as $position)foreach([2,1] as $campus)foreach([11,10] as $grade)foreach([2,1] as $class){
+        $enrollment=DB::table('tb_student_enrollment')->insertGetId(['student_id'=>1,'campus_id'=>$campus,'grade_id'=>$grade,'class_id'=>$class,'academic_year_id'=>1]);
+        $expected[($position==='President'?1:2).$campus.$grade.$class]=councilMember(['enrollment_id'=>$enrollment,'leadership_position'=>$position])->id;
+    }
+    ksort($expected,SORT_NATURAL);
+    $controller=app(\App\Http\Controllers\StudentCouncilCertificateController::class);
+    $data=['academic_year_id'=>1,'campus_id'=>2,'leadership_position'=>'Class Monitor','student_id'=>1,'action'=>'assign','settings_version'=>0,'given_date'=>'2026-12-15','number_prefix'=>'SCL26-27-','given_location'=>'Phnom Penh'];
+    $controller->saveSettings(councilRequest($this->admin,$data));
+    $certificates=\App\Models\StudentCouncilCertificate::orderBy('sequence')->get();
+    expect($certificates->pluck('member_id')->all())->toBe(array_values($expected))->and($certificates->first()->certificate_number)->toBe('SCL26-27-001')->and($certificates->last()->certificate_number)->toBe('SCL26-27-016');
 });
 
 it('scopes Council lists lookups and mutations to granted campuses and action permissions',function(){

@@ -1443,7 +1443,7 @@ it('requires settings and output permissions for Issue Category reports',functio
     foreach(['print','excel','pdf'] as $format)expect(fn()=>$controller->categories(supportRequest($user,['campus_id'=>1,'format'=>$format]),$this->service,app(App\Services\StudentDiscipline::class)))->toThrow(HttpException::class);
 });
 
-it('exports Specific Issues with Logo 1 and Khmer above English in all four columns',function(){
+it('exports Specific Issues with Logo 1 and the three column Excel template print layout',function(){
     Schema::table('tb_branding_setting',fn(Blueprint $table)=>$table->string('report_logo_2_path')->nullable());
     $options=app(App\Services\StudentDiscipline::class)->options('wis');
     $category=$options->firstWhere('kind','category');$issue=$options->firstWhere('kind','issue');
@@ -1456,18 +1456,17 @@ it('exports Specific Issues with Logo 1 and Khmer above English in all four colu
     $controller=app(App\Http\Controllers\StudentDisciplineController::class);$discipline=app(App\Services\StudentDiscipline::class);
     $request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
     $html=$controller->issues($request('print'),$this->service,$discipline)->getContent();
-    expect($html)->toContain('តារាងបញ្ហាលម្អិត','Specific Issue List','KhmerOSmuollight.ttf','branding/logo1.png','Categories','Specific Issue','English description &lt;escaped&gt;')->not->toContain('wrong-logo2.png');
+    expect($html)->toContain('តារាងបញ្ហាលម្អិត','Specific Issue List','KhmerOSmuollight.ttf','branding/logo1.png','Specific Issue','English description &lt;escaped&gt;')->not->toContain('wrong-logo2.png');
     $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($doc);
-    expect($xpath->query('//table/thead/tr/th')->length)->toBe(4)->and($xpath->query('//table/tbody/tr')->length)->toBe(2);
-    $description=$xpath->query('//table/tbody/tr[1]/td[4]/p');
-    expect($description->item(0)->getAttribute('lang'))->toBe('km')->and($description->item(1)->getAttribute('lang'))->toBe('en');
+    expect($xpath->query('//table/thead/tr/th')->length)->toBe(3)->and($xpath->query('//table/tbody/tr')->length)->toBe(6);
+    expect($xpath->query('//tr[@class="issue-kh"]/td[@lang="km"]')->length)->toBe(4)->and($xpath->query('//tr[@class="issue-en"]/td[@lang="en"]')->length)->toBe(4);
     $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0755,true);
     file_put_contents($directory.'/issues.html',$html);
     $excel=$controller->issues($request('excel'),$this->service,$discipline);$path=$directory.'/issues.xlsx';file_put_contents($path,$excel->getContent());
     $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
-    expect($sheet)->toContain('A8:D10','ប្រភេទសិក្សា',"ព័ត៌មានជាភាសាខ្មែរ\nEnglish description &lt;escaped&gt;",'=Literal specific issue')->not->toContain('<f>');
+    expect($sheet)->toContain('A1:C13','ប្រភេទសិក្សា','ព័ត៌មានជាភាសាខ្មែរ','English description &lt;escaped&gt;','=Literal specific issue')->not->toContain('<f>');
     expect($zip->getFromName('xl/styles.xml'))->toContain('Khmer OS Muol Light');
-    expect($zip->locateName('xl/media/school-logo-1.png'))->not->toBeFalse();
+    expect($zip->locateName('xl/media/image1.png'))->not->toBeFalse();
     expect($zip->getFromName('xl/drawings/drawing1.xml'))->toContain('School Logo 1');
     foreach(['xl/worksheets/sheet1.xml','xl/styles.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();$zip->close();
     $pdf=$controller->issues($request('pdf'),$this->service,$discipline);
@@ -1493,17 +1492,124 @@ it('groups Specific Issue exports by category and restarts badge numbering withi
     $request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
     $html=$controller->issues($request('print'),$this->service,$discipline)->getContent();
     $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xp=new DOMXPath($doc);
-    $numbers=[];foreach($xp->query('//table/tbody/tr/td[@class="number"]/span') as $badge)$numbers[]=trim($badge->textContent);
-    expect($numbers)->toBe(['1','2','1'])->and($xp->query('//td[@class="category-group" and @rowspan="2"]')->length)->toBe(1);
+    $numbers=[];foreach($xp->query('//table/tbody/tr/td[@class="number"]') as $badge)$numbers[]=trim($badge->textContent);
+    expect($numbers)->toBe(['1.1','1.2','2.1'])->and($xp->query('//tr[@class="category-heading"]/td[@colspan="3"]')->length)->toBe(2);
     $path=tempnam(sys_get_temp_dir(),'grouped-issues-');
     try{
         file_put_contents($path,$controller->issues($request('excel'),$this->service,$discipline)->getContent());
         $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
-        expect($sheet)->toContain('<mergeCell ref="B5:B6"/>');$xml=simplexml_load_string($sheet);$xml->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-        foreach(['A5'=>'1','A6'=>'2','A7'=>'1'] as $cell=>$value)expect((string)$xml->xpath('//s:c[@r="'.$cell.'"]/s:is/s:t')[0])->toBe($value);
+        expect($sheet)->toContain('<mergeCell ref="A8:C8"/>');$xml=simplexml_load_string($sheet);$xml->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach(['A9'=>'1.1','A11'=>'1.2','A14'=>'2.1'] as $cell=>$value)expect((string)$xml->xpath('//s:c[@r="'.$cell.'"]/s:is/s:t')[0])->toBe($value);
         $zip->close();
     }finally{unlink($path);}
     $pdf=$controller->issues($request('pdf'),$this->service,$discipline)->getContent();
     expect(preg_match_all('~/Type /Page\b~',$pdf))->toBe(1);
     file_put_contents(storage_path('app/private/student-support-check/issues-grouped.pdf'),$pdf);
+});
+
+it('prints and exports Disciplinary Levels with assigned bilingual consequences and Logo 1',function(){
+    $discipline=app(App\Services\StudentDiscipline::class);$options=$discipline->options('wis');
+    $level=$options->firstWhere('kind','level');$consequences=$options->where('kind','consequence')->take(2)->values();
+    DB::table('student_support_discipline_options')->where('kind','level')->where('id','!=',$level->id)->delete();
+    DB::table('student_support_discipline_options')->where('id',$level->id)->update(['name_en'=>'=Literal level','name_kh'=>'កម្រិតទី១','description_kh'=>'ការពិពណ៌នា','description'=>'Level <description>','consequence_ids'=>json_encode([$consequences[0]->id])]);
+    DB::table('student_support_discipline_options')->where('id',$consequences[0]->id)->update(['name_kh'=>'ជួបមាតាបិតា','name_en'=>'Parent conference']);
+    Storage::fake('public');$logo=\Illuminate\Http\UploadedFile::fake()->image('logo.png',180,55);Storage::disk('public')->put('branding/level-logo.png',file_get_contents($logo->getRealPath()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'branding/level-logo.png']);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);
+    $request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
+    $html=$controller->levels($request('print'),$this->service,$discipline)->getContent();
+    expect($html)->toContain('តារាងកម្រិតនៃវិន័យ','List of Disciplinary Level','KhmerOSmuollight.ttf','branding/level-logo.png','ជួបមាតាបិតា','Parent conference','ការពិពណ៌នា','Level &lt;description&gt;')->not->toContain($consequences[1]->name_en);
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($doc);
+    expect($xpath->query('//thead/tr/th')->length)->toBe(4)->and($xpath->query('//tbody/tr')->length)->toBe(1);
+    $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0755,true);
+    file_put_contents($directory.'/levels.html',$html);
+    $path=$directory.'/levels.xlsx';file_put_contents($path,$controller->levels($request('excel'),$this->service,$discipline)->getContent());
+    $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($sheet)->toContain('Consequences','ជួបមាតាបិតា',"ជួបមាតាបិតា / Parent conference",'Level &lt;description&gt;','=Literal level','Page &amp;P of &amp;N')->not->toContain('<f>',$consequences[1]->name_en);
+    expect($zip->getFromName('xl/media/school-logo-1.png'))->not->toBeFalse();
+    foreach(['xl/worksheets/sheet1.xml','xl/styles.xml','xl/workbook.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();
+    $zip->close();
+    $pdf=$controller->levels($request('pdf'),$this->service,$discipline);
+    expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')->and($pdf->getContent())->toStartWith('%PDF-');
+    expect(preg_match_all('~/Type /Page\b~',$pdf->getContent()))->toBe(1);
+    file_put_contents($directory.'/levels.pdf',$pdf->getContent());
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab=level')->assertOk()->assertSee('data-policy-level-actions',false)->assertSee('disciplinary-levels',false);
+});
+
+it('requires settings and output permissions for Disciplinary Level reports',function(){
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$discipline=app(App\Services\StudentDiscipline::class);
+    foreach([['view','settings'],['view','print','export']] as $actions){
+        DB::table('access_user_permission_overrides')->where('user_id',2)->delete();
+        $user=supportUser($actions);
+        foreach(['print','excel','pdf'] as $format)expect(fn()=>$controller->levels(supportRequest($user,['campus_id'=>1,'format'=>$format]),$this->service,$discipline))->toThrow(HttpException::class);
+    }
+});
+
+it('prints and exports bilingual Consequences with Logo 1 and three columns',function(){
+    $discipline=app(App\Services\StudentDiscipline::class);$options=$discipline->options('wis');$consequence=$options->firstWhere('kind','consequence');
+    DB::table('student_support_discipline_options')->where('kind','consequence')->where('id','!=',$consequence->id)->delete();
+    $discipline->saveOption(supportRequest($this->admin,['kind'=>'consequence','option_id'=>$consequence->id,'version'=>$consequence->version,'name_en'=>'=Parent conference','name_kh'=>'ជួបមាតាបិតា','description_kh'=>'ការពិពណ៌នា','description'=>'English <description>','sort_order'=>1,'active'=>1]),'wis',1);
+    Storage::fake('public');$logo=\Illuminate\Http\UploadedFile::fake()->image('logo.png',180,55);Storage::disk('public')->put('branding/consequence-logo.png',file_get_contents($logo->getRealPath()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'branding/consequence-logo.png']);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
+    $html=$controller->consequences($request('print'),$this->service,$discipline)->getContent();
+    expect($html)->toContain('List of Consequences','Consequence Name','branding/consequence-logo.png','ជួបមាតាបិតា','=Parent conference','ការពិពណ៌នា','English &lt;description&gt;')->not->toContain('Case Categories','Case Category Name','Homework not submitted');
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($doc);
+    expect($xpath->query('//thead/tr/th')->length)->toBe(3)->and($xpath->query('//tbody/tr')->length)->toBe(1);
+    $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0755,true);
+    file_put_contents($directory.'/consequences.html',$html);
+    $path=$directory.'/consequences.xlsx';file_put_contents($path,$controller->consequences($request('excel'),$this->service,$discipline)->getContent());
+    $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($sheet)->toContain('List of Consequences','Consequence Name',"ជួបមាតាបិតា\n=Parent conference", "ការពិពណ៌នា\nEnglish &lt;description&gt;",'Page &amp;P of &amp;N')->not->toContain('<f>');
+    expect($zip->getFromName('xl/media/school-logo-1.png'))->not->toBeFalse();
+    foreach(['xl/worksheets/sheet1.xml','xl/styles.xml','xl/workbook.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();
+    $zip->close();
+    $pdf=$controller->consequences($request('pdf'),$this->service,$discipline);
+    expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')->and($pdf->getContent())->toStartWith('%PDF-');
+    expect(preg_match_all('~/Type /Page\b~',$pdf->getContent()))->toBe(1);
+    file_put_contents($directory.'/consequences.pdf',$pdf->getContent());
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    $this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab=consequence')->assertOk()->assertSee('data-policy-consequence-actions',false)->assertSee('consequences?program',false)->assertSee('ការពិពណ៌នា');
+});
+
+it('requires settings and output permissions for Consequence reports',function(){
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$discipline=app(App\Services\StudentDiscipline::class);
+    foreach([['view','settings'],['view','print','export']] as $actions){
+        DB::table('access_user_permission_overrides')->where('user_id',2)->delete();$user=supportUser($actions);
+        foreach(['print','excel','pdf'] as $format)expect(fn()=>$controller->consequences(supportRequest($user,['campus_id'=>1,'format'=>$format]),$this->service,$discipline))->toThrow(HttpException::class);
+    }
+});
+it('isolates settings export buttons by the selected policy tab',function(){
+    $this->withoutMiddleware(\App\Http\Middleware\TrackUserPresence::class);
+    foreach(['category','issue','level','consequence'] as $kind){
+        $html=$this->withSession(['selected_program'=>'wis'])->get('/student-discipline?section=settings&campus_id=1&settings_tab='.$kind)->assertOk()->getContent();
+        $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($doc);
+        $visible=$xpath->query('//div[@data-policy-export-kind and not(@hidden)]');
+        expect($visible->length)->toBe(1)->and($visible->item(0)->getAttribute('data-policy-export-kind'))->toBe($kind);
+        if($kind==='issue')file_put_contents(storage_path('app/private/student-support-check/export-tabs.html'),$html);
+    }
+});
+it('preserves the Specific Issue Excel template formatting and text numbering beyond nine issues',function(){
+    $template=resource_path('templates/student-support/specific-issues.xlsx');$originalHash=hash_file('sha256',$template);
+    $issues=collect(range(1,11))->map(fn($i)=>(object)['parent_id'=>4,'category_name_kh'=>'ប្រភេទ','category_name_en'=>'Academic','name_kh'=>'បញ្ហា '.$i,'name_en'=>'=Issue '.$i,'description_kh'=>'ការពិពណ៌នា '.$i,'description'=>'Description '.$i]);
+    $service=app(App\Services\StudentDisciplineIssuesWorkbook::class);$path=tempnam(sys_get_temp_dir(),'issue-template-check-');
+    $source=new ZipArchive;$source->open($template);
+    try{
+        foreach([$issues,collect()] as $records){
+            file_put_contents($path,$service->create($records));$zip=new ZipArchive;$zip->open($path);
+            expect($zip->getFromName('xl/styles.xml'))->toBe($source->getFromName('xl/styles.xml'));
+            $sheet=simplexml_load_string($zip->getFromName('xl/worksheets/sheet1.xml'));$sheet->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            expect((string)$sheet->cols->col[1]['width'])->toBe('38')->and((string)$sheet->cols->col[2]['width'])->toBe('60.796875');
+            expect((string)$sheet->pageSetup['paperSize'])->toBe('9')->and((string)$sheet->pageSetup['orientation'])->toBe('portrait');
+            expect((string)$sheet->headerFooter->oddFooter)->toBe('&CPage &P of &N');
+            expect($sheet->xpath('//s:c[starts-with(@r,"D")]'))->toBeEmpty();
+            if($records->isNotEmpty()){
+                foreach(['A27'=>'1.10','A29'=>'1.11','B27'=>'បញ្ហា 10','B28'=>'=Issue 10','C27'=>'ការពិពណ៌នា 10','C28'=>'Description 10'] as $cell=>$value)expect((string)$sheet->xpath('//s:c[@r="'.$cell.'"]/s:is/s:t')[0])->toBe($value);
+                expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('ref="A27:A28"')->not->toContain('<f>');
+            }else expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('No specific issues configured.','ref="A8:C8"');
+            expect(simplexml_load_string($zip->getFromName('xl/sharedStrings.xml')))->not->toBeFalse();$zip->close();
+        }
+    }finally{$source->close();unlink($path);}
+    expect(hash_file('sha256',$template))->toBe($originalHash);
 });

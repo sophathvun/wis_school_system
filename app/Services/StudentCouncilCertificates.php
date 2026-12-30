@@ -7,13 +7,15 @@ use Illuminate\Http\Request;
 
 class StudentCouncilCertificates
 {
+    private $positions;
     public static function prefix(?string $year): string
     {
         preg_match_all('/\d{4}/',$year??'',$matches);return 'SCL'.implode('-',array_map(fn($year)=>substr($year,-2),$matches[0])).'-';
     }
     public function values($member,?StudentCouncilCertificateSetting $settings): array
     {
-        $date=$settings?->given_date;$row=$member?app(StudentCouncilMemberReport::class)->rows(collect([$member]),StudentCouncilPosition::withTrashed()->get())->first():null;
+        $this->positions??=StudentCouncilPosition::withTrashed()->orderByDesc('id')->get()->unique('name_en');
+        $date=$settings?->given_date;$row=$member?app(StudentCouncilMemberReport::class)->rows(collect([$member]),$this->positions)->first():null;
         return ['student_name'=>$row?mb_strtoupper($row['name_en']??''):'STUDENT NAME','student_name_kh'=>$row['name_kh']??'','student_id'=>$row['student_id']??'',
             'position'=>$row['position_en']??'[Leadership Position]','position_kh'=>$row['position_kh']??'','academic_year'=>$row['academic_year']??'[Academic Year]',
             'campus'=>$row['campus']??'','class'=>$row['grade_group']??'','service_from'=>$row['from']??'','service_to'=>$row['to']??'',

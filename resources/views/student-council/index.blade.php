@@ -14,7 +14,6 @@
             </nav>
         </aside>
         <section class="council-content" aria-label="{{ $tabs[$activeTab][2] }}">
-            @if($activeTab==='certificates')<header class="council-content-heading"><h2 id="council-section-heading">{{ $tabs[$activeTab][2] }}</h2></header>@endif
             <div class="council-content-body">
                 @if(session('success'))<noscript><div class="alert alert-success" role="status">{{ session('success') }}</div></noscript>@endif
                 @if($errors->any())<div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
@@ -23,6 +22,8 @@
                     @include('student-council.members')
                 @elseif($activeTab==='settings')
                     @include('student-council.positions')
+                @elseif($activeTab==='certificates')
+                    @include('student-council.certificates')
                 @else
                     <div class="council-empty"><span class="council-empty-icon"><i class="ti {{ $tabs[$activeTab][1] }}" aria-hidden="true"></i></span><h3>{{ $activeTab==='certificates'?'Council certificates':'Council configuration' }}</h3><p>{{ $activeTab==='certificates'?'Certificate templates and generation options will be configured here.':'Council positions and other module settings will be configured here.' }}</p></div>
                 @endif
