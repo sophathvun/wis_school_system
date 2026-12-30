@@ -72,6 +72,7 @@ class AccessFoundationSeeder extends Seeder
             'student-reentry' => ['view' => 'View student re-entry', 'manage' => 'Manage student re-entry'],
             'student-id-card-qr' => \App\Support\StudentIdCardPermissions::catalog(),
             'student-documents' => ['view' => 'View student documents', 'manage' => 'Manage student documents', 'preview' => 'View student document files', 'download' => 'Download student documents', 'delete' => 'Delete student documents'],
+            'student-council' => ['view' => 'View Student Council','create'=>'Add Student Council Members','update'=>'Edit Student Council Members','delete'=>'Delete Student Council Members','settings'=>'Manage Student Council Settings','print'=>'Print Student Council Members','export'=>'Export Student Council Members'],
             'student-data-transfer' => ['view' => 'View student data transfer', 'import' => 'Import student data', 'export' => 'Export student data'],
             'student-withdrawals' => ['view' => 'View student withdrawals', 'manage' => 'Manage student withdrawals', 'approve' => 'Approve student withdrawals', 'delete' => 'Delete student withdrawals'],
             'campuses' => ['view' => 'View campuses', 'manage' => 'Manage campuses'],

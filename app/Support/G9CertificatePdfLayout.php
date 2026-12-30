@@ -40,7 +40,7 @@ class G9CertificatePdfLayout
     }
 
     /** Apply saved font data on the server: DomPDF cannot execute the browser module. */
-    public static function prepareHtml(string $html): string
+    public static function prepareHtml(string $html,float $pageWidth=297): string
     {
         $document = new DOMDocument('1.0', 'UTF-8');
         $previous = libxml_use_internal_errors(true);
@@ -82,9 +82,9 @@ class G9CertificatePdfLayout
                 $bold = $field->getAttribute('data-g9-bold')==='1' ? 'bold' : 'normal';
                 $field->setAttribute('style', 'font-family:'.G9CertificateTypography::family($style['font'], true).';font-size:'.$size.'pt;color:'.$style['color'].$position.';text-align:'.$align.';font-weight:'.$bold);
                 foreach ($field->childNodes as $line) {
-                    if ($line instanceof DOMElement && str_contains($line->getAttribute('class'),'g9-certificate-line')) $line->setAttribute('style','width:'.(297*$width/100).'mm');
+                    if ($line instanceof DOMElement && str_contains($line->getAttribute('class'),'g9-certificate-line')) $line->setAttribute('style','width:'.($pageWidth*$width/100).'mm');
                 }
-                if ($key === 'title') self::curveTitle($document, $field, $style, $width, $bold === 'bold');
+                if ($key === 'title') self::curveTitle($document, $field, $style, $width, $bold === 'bold',$pageWidth);
             }
             return $document->saveHTML();
         } finally {
@@ -93,9 +93,9 @@ class G9CertificatePdfLayout
         }
     }
 
-    private static function curveTitle(DOMDocument $document, DOMElement $field, array $style, float $width, bool $bold): void
+    private static function curveTitle(DOMDocument $document, DOMElement $field, array $style, float $width, bool $bold,float $pageWidth=297): void
     {
-        $available = 297 * 72 / 25.4 * $width / 100;
+        $available = $pageWidth * 72 / 25.4 * $width / 100;
         $lines = [];
         $widest = 0;
         foreach ($field->childNodes as $line) {

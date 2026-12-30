@@ -1098,6 +1098,16 @@ Route::get('/students/update', function () {
 
 Route::get('/students/transfer', fn () => app(\App\Http\Controllers\EnrollmentWorkflowController::class)->index('transfer'))->name('studentTransfer.index');
 Route::get('/students/documents', [StudentDocumentController::class, 'index'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.index');
+Route::get('/students/council', [\App\Http\Controllers\StudentCouncilController::class, 'index'])->middleware(['auth', 'campus.context', 'permission:student-council.view'])->name('student-council.index');
+Route::get('/students/council/students', [\App\Http\Controllers\StudentCouncilController::class, 'students'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.students');
+Route::post('/students/council/members', [\App\Http\Controllers\StudentCouncilController::class, 'store'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.store');
+Route::put('/students/council/members/{member}', [\App\Http\Controllers\StudentCouncilController::class, 'update'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.update');
+Route::delete('/students/council/members/{member}', [\App\Http\Controllers\StudentCouncilController::class, 'destroy'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.destroy');
+Route::post('/students/council/positions', [\App\Http\Controllers\StudentCouncilController::class, 'storePosition'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.positions.store');
+Route::put('/students/council/positions/{position}', [\App\Http\Controllers\StudentCouncilController::class, 'updatePosition'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.positions.update');
+Route::patch('/students/council/positions/{position}/status', [\App\Http\Controllers\StudentCouncilController::class, 'togglePosition'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.positions.status');
+Route::delete('/students/council/positions/{position}', [\App\Http\Controllers\StudentCouncilController::class, 'destroyPosition'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.positions.destroy');
+
 Route::get('/student-photos/{student}/image', \App\Http\Controllers\StudentPhotoDeliveryController::class)->middleware(['auth', 'signed'])->whereNumber('student')->name('student-photos.image');
 Route::get('/student-documents/options', [StudentDocumentController::class, 'options'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.options');
 Route::get('/student-documents/fetch/{student}', [StudentDocumentController::class, 'fetch'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.fetch');

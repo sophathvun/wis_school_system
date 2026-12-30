@@ -1,0 +1,93 @@
+.council-workspace{--council-blue:#293959;color:var(--tblr-body-color)}
+.council-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:1.25rem;align-items:start}
+.council-sidebar,.council-card{min-width:0;border:1px solid var(--tblr-border-color);border-radius:8px;background:var(--tblr-bg-surface);box-shadow:0 2px 5px #24395705}
+.council-sidebar{position:sticky;top:1rem;overflow:hidden}
+.council-nav-header,.council-card-header,.council-content-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:1rem 1.25rem;min-height:72px;background:var(--council-blue);color:#fff;border-radius:8px 8px 0 0}
+.council-nav-header{padding:.75rem 1rem;min-height:64px}
+.council-nav-header h2,.council-card-header h2,.council-card-header h3,.council-content-heading h2{margin:0;font-size:1rem;font-weight:600;color:inherit}
+.council-nav-header h2{white-space:nowrap;font-size:.95rem}
+.council-nav-toggle{display:grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid #ffffff80;border-radius:7px;background:transparent;color:#fff;font-size:1.1rem}
+.council-nav-toggle:hover{background:#ffffff18}
+.council-sidebar nav{display:grid;padding:.4rem;gap:.15rem}
+.council-tab{display:flex;align-items:center;gap:.65rem;padding:.65rem .75rem;border-radius:8px;text-decoration:none;color:inherit;font-size:.9rem;min-height:44px}
+.council-tab:hover{background:var(--tblr-primary-lt);color:var(--tblr-primary);text-decoration:none}
+.council-tab.active{background:var(--tblr-primary-lt);color:var(--tblr-primary);box-shadow:inset 3px 0 var(--tblr-primary);font-weight:600}
+.council-tab-icon{font-size:1.25rem;flex:none}.council-tab-arrow{display:none}
+.council-content{min-width:0}.council-content-body{padding:0}.council-card-header small{color:#ffdf6b;display:block;margin-top:.3rem}.council-card-header .btn{flex:none}
+.council-workspace [hidden]{display:none!important}
+.council-workspace :focus-visible{outline:2px solid var(--tblr-primary);outline-offset:3px}
+.council-form-grid,.council-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;padding:1rem 1.25rem;align-items:start}
+.council-form-grid>div,.council-filter-grid>div{min-width:0}
+.council-form-grid :is(.staff-form-field,.council-field),.council-filter-grid .staff-form-field{position:relative}
+.council-workspace :is(.council-form-grid,.council-filter-grid) .form-label{position:absolute;top:.4rem;left:.8rem;z-index:2;margin:0;padding:0;background:transparent!important;font-size:.66rem;line-height:1.2;pointer-events:none;color:var(--tblr-secondary-color)}
+.council-workspace :is(.council-form-grid,.council-filter-grid) :is(.form-control,.form-select,.location-combobox-toggle){width:100%;height:54px;min-height:54px;padding:1.3rem .8rem .35rem;border:1px solid var(--tblr-border-color);border-radius:10px;font-size:.8125rem;background-color:var(--tblr-bg-surface);color:var(--tblr-body-color);box-shadow:0 2px 8px #24395705}
+.council-workspace .location-combobox-selected{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.council-workspace .location-combobox-toggle>i{position:absolute;right:.7rem;top:1.35rem}
+.council-workspace .location-combobox-toggle{padding-right:2rem!important;text-align:left}
+.council-workspace .location-combobox-menu{max-width:calc(100vw - 2rem);border-radius:12px}
+.council-form-buttons{display:flex;gap:.5rem;grid-column:span 2}.council-form-buttons .btn{min-height:54px;border-radius:10px;font-size:.8125rem}
+.council-filter-actions{grid-column:1/-1;display:flex;gap:.5rem}.council-filter-actions .btn{border-radius:8px}
+.council-search-message{margin:0;padding:0 1.25rem 1rem;font-size:.8rem;color:var(--tblr-secondary-color)}
+.council-member-table{margin:0;font-size:.8125rem}.council-workspace .table.council-member-table thead th{background:#3d73c8;color:white;border-color:#ffffff24;font-size:.72rem;white-space:normal;padding:1rem .8rem}
+.council-member-table td{vertical-align:middle;padding:1rem .8rem;overflow-wrap:anywhere}.council-member-table td small{display:block;margin-top:.3rem;color:var(--tblr-secondary-color);font-size:.75rem}
+.council-member-info{min-width:200px}.council-member-info strong{display:block;margin-top:.3rem;font-size:.8125rem;font-weight:500}.council-member-info strong[lang=km]{font-size:.95rem;line-height:1.8}
+.council-number{display:inline-grid;place-items:center;min-width:30px;min-height:30px;padding:.3rem;border-radius:9px;border:1px solid #d5e1f4;background:#edf3ff;color:#345b9b;font-weight:700}
+.council-member-photo{display:grid;place-items:center;width:60px;height:80px;overflow:hidden;border-radius:6px;border:1px solid var(--tblr-border-color);background:var(--tblr-bg-surface-secondary);font-size:1.5rem;color:var(--tblr-secondary-color)}.council-member-photo img{width:100%;height:100%;object-fit:cover}
+.council-service-date{white-space:nowrap;font-size:.75rem}.council-member-actions{display:flex;gap:.5rem;flex-wrap:wrap}.council-member-actions .btn{width:88px;border-radius:6px}
+.council-empty{text-align:center;padding:3rem 1rem;border:1px solid var(--tblr-border-color);border-top:0;border-radius:0 0 8px 8px;background:var(--tblr-bg-surface)}.council-empty-icon{font-size:2rem;color:var(--tblr-primary)}.council-empty h3{margin-top:1rem;font-size:1rem}.council-empty p{color:var(--tblr-secondary-color);font-size:.85rem}
+@media(min-width:768px){.council-workspace.is-collapsed .council-layout{grid-template-columns:80px minmax(0,1fr)}.is-collapsed .council-nav-header h2,.is-collapsed .council-tab-label{display:none}.is-collapsed .council-nav-header,.is-collapsed .council-tab{justify-content:center}.is-collapsed .council-nav-header{padding:.75rem .25rem}}
+@media(max-width:1199.98px){.council-form-grid,.council-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:767.98px){.council-layout{grid-template-columns:minmax(0,1fr);gap:1rem}.council-sidebar{position:static}.council-form-grid,.council-filter-grid{padding:1rem;gap:.75rem}.council-search-message{padding:0 1rem 1rem}.council-card-header{padding:1rem;flex-wrap:wrap}.council-card-header h2,.council-card-header h3{font-size:.9rem}}
+@media(max-width:575.98px){.council-form-grid,.council-filter-grid{grid-template-columns:minmax(0,1fr)}.council-form-buttons{grid-column:auto;flex-wrap:wrap}.council-form-buttons .btn{flex:1}.council-member-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.council-member-table,.council-member-table tbody{display:block}.council-member-table tbody tr{display:grid;grid-template-columns:68px minmax(0,1fr);gap:.5rem;padding:1rem;border-bottom:1px solid var(--tblr-border-color)}.council-member-table td{display:block;border:0;padding:.25rem;min-width:0}.council-member-table td:first-child{grid-column:1;grid-row:1}.council-member-table td:nth-child(2){grid-column:1;grid-row:2}.council-member-table td:nth-child(3){grid-column:2;grid-row:1/span 2;min-width:0}.council-member-table td:nth-child(n+4),.council-member-table td[colspan]{grid-column:1/-1}.council-member-table td:nth-child(n+4):before{content:attr(data-label);display:block;font-size:.7rem;font-weight:600;color:var(--tblr-secondary-color);margin-bottom:.3rem}}
+/* Council membership opens in a focused dialog while retaining the workspace field style. */
+#councilMemberForm .modal-content{border-radius:14px;overflow:hidden}
+#councilMemberForm .modal-header{border-radius:13px 13px 0 0}
+#councilMemberForm .modal-body{padding:0;overflow-x:hidden}
+#councilMemberForm form{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#councilMemberForm .council-form-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)}
+#councilMemberForm .modal-footer{flex-shrink:0;padding:1rem 1.25rem}
+#councilMemberForm .modal-footer .btn{min-height:42px;border-radius:8px}
+@media(max-width:575.98px){#councilMemberForm .council-form-grid{grid-template-columns:minmax(0,1fr)}}.council-selected-student{grid-column:1/-1;display:grid;grid-template-columns:76px minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:1rem;padding:1rem;margin:.25rem 0;border:1px solid var(--tblr-border-color);border-radius:12px;background:var(--tblr-bg-surface-secondary)}
+.council-selected-photo{display:grid;place-items:center;width:76px;height:96px;overflow:hidden;border-radius:9px;background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);color:var(--tblr-secondary-color);font-size:1.8rem}
+.council-selected-photo img{width:100%;height:100%;object-fit:cover}
+.council-selected-info,.council-selected-enrollment{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;min-width:0;overflow-wrap:anywhere;font-size:.85rem}
+.council-selected-info strong[lang=km]{font-size:1.05rem;line-height:1.7}.council-card-caption{font-size:.7rem;color:var(--tblr-secondary-color);font-weight:600}
+@media(max-width:575.98px){.council-selected-student{grid-template-columns:64px minmax(0,1fr);gap:.75rem}.council-selected-photo{width:64px;height:84px}.council-selected-enrollment{grid-column:1/-1}}
+.council-service-picker{position:relative;min-width:0}
+#councilMemberForm .council-service-picker>[data-premium-date-input]{padding-right:2.6rem}
+.council-calendar-toggle{position:absolute;right:.4rem;top:1.1rem;display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--tblr-secondary-color)}
+.council-calendar-footer{position:sticky;bottom:0;display:flex;justify-content:flex-end;padding:.6rem .8rem;border-top:1px solid var(--tblr-border-color);background:var(--tblr-bg-surface)}
+#councilMemberForm .date-picker-popup{z-index:1060;overscroll-behavior:contain}
+/* Soft mint waves match the student support summary cards. */
+.council-selected-student{position:relative;isolation:isolate;overflow:hidden;border:1px solid #e8f1ee;border-radius:22px;background:#fff;padding:1.25rem;box-shadow:0 8px 24px rgba(36,74,62,.04)}
+.council-student-wave{position:absolute;inset:auto 0 0;width:100%;height:85%;z-index:-1;pointer-events:none}
+.council-student-wave-back{fill:#f5faf8}.council-student-wave-front{fill:#e7f2ee;fill-opacity:.85}
+.council-selected-photo{background:#edf6f2;border-color:#e1efea;color:#559d8d;box-shadow:0 0 0 6px rgba(247,251,249,.8)}
+[data-bs-theme="dark"] .council-selected-student{background:var(--tblr-bg-surface);border-color:#304b44}
+[data-bs-theme="dark"] .council-student-wave-back{fill:#20382f}[data-bs-theme="dark"] .council-student-wave-front{fill:#2b4b40;fill-opacity:.55}
+[data-bs-theme="dark"] .council-selected-photo{background:#263e35;border-color:#36564a;box-shadow:0 0 0 6px rgba(38,62,53,.3)}
+/* Compact member dialog, with room for the three desktop fields. */
+#councilMemberForm .modal-dialog{max-width:900px}
+#councilMemberForm .modal-header{min-height:58px;padding:.75rem 1rem}
+#councilMemberForm .council-form-grid{padding:.85rem 1rem;gap:.65rem}
+#councilMemberForm .council-selected-student{padding:.85rem 1rem;gap:.85rem;grid-template-columns:64px minmax(0,1.2fr) minmax(0,1fr);border-radius:18px}
+#councilMemberForm .council-selected-photo{width:64px;height:80px}
+#councilMemberForm .council-search-message{padding:0 1rem .75rem;font-size:.75rem}
+#councilMemberForm .modal-footer{padding:.65rem 1rem}
+#councilMemberForm .modal-footer .btn{min-height:38px;font-size:.8rem}
+@media(max-width:575.98px){#councilMemberForm .modal-dialog{margin:.5rem}#councilMemberForm .council-selected-student{grid-template-columns:56px minmax(0,1fr)}#councilMemberForm .council-selected-photo{width:56px;height:72px}}
+.council-position-table{margin:0;font-size:.85rem}.council-position-table th{background:#3d73c8!important;color:#fff!important;font-size:.72rem;white-space:normal;padding:1rem .8rem}.council-position-table td{padding:1rem .8rem;vertical-align:middle}.council-position-table td[lang=km]{min-width:150px}.council-position-table .form-switch{white-space:nowrap}
+#councilPositionModal .modal-content{border-radius:14px;overflow:hidden}#councilPositionModal .council-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:1rem}#councilPositionModal .council-position-wide{grid-column:1/-1}.council-position-switch{display:flex;align-items:center;padding-left:.5rem}#councilPositionModal .modal-footer{padding:.75rem 1rem}#councilPositionModal .modal-header{min-height:60px;padding:.8rem 1rem}
+#councilPositionModal .modal-dialog{max-width:560px}
+
+.council-campus-representation{display:inline-block;margin-top:.5rem;max-width:100%;white-space:pre-line;line-height:1.5;text-align:left}
+
+.council-position-names>div{white-space:nowrap;overflow-wrap:normal}.council-position-names>div[lang=km]{font-size:.95rem;line-height:1.8;margin-bottom:.2rem}
+
+.council-list-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;margin-left:auto}
+.council-list-toolbar .council-header-button{min-height:40px;padding:.5rem .8rem;border:1px solid #ffffff70;border-radius:9px;background:rgba(255,255,255,.04);color:#fff;font-size:.8rem;font-weight:600;box-shadow:0 2px 6px #17243b14;transition:background .15s,border-color .15s}
+.council-list-toolbar .council-header-button:hover,.council-list-toolbar .council-header-button:focus-visible{background:#ffffff1f;color:#fff;border-color:#fff}
+.council-list-toolbar .council-add-button{background:#3d73c8;border-color:#6396e4;color:#fff;box-shadow:0 3px 9px #101c3030}.council-list-toolbar .council-add-button:hover,.council-list-toolbar .council-add-button:focus-visible{background:#4b83dc;border-color:#91b8f4;color:#fff}
+@media(max-width:575.98px){.council-list-toolbar{width:100%;justify-content:flex-start;margin:0}.council-list-toolbar .council-header-button{flex:1;white-space:nowrap;justify-content:center}}
+.council-member-photo{border-radius:10px;margin-inline:auto}
+.council-workspace .table.council-member-table thead th,.council-position-table th{text-align:center}

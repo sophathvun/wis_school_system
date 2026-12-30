@@ -267,7 +267,7 @@
                         request()->routeIs('withdrawStudent.*') ||
                         request()->routeIs('student-reentry.*') ||
                         request()->routeIs('student-id-card-qr.*') ||
-                        request()->routeIs('student-documents.*') ||
+                        request()->routeIs('student-documents.*', 'student-council.*') ||
                         request()->routeIs('student-skipping-grade.*') ||
                         request()->routeIs('western-scholarship.*') ||
                         request()->routeIs('placement-tests.*') ||
@@ -293,7 +293,7 @@
                             request()->routeIs('withdrawStudent.*') ||
                             request()->routeIs('student-reentry.*') ||
                             request()->routeIs('student-id-card-qr.*') ||
-                            request()->routeIs('student-documents.*') ||
+                            request()->routeIs('student-documents.*', 'student-council.*') ||
                             request()->routeIs('student-skipping-grade.*') ||
                             request()->routeIs('western-scholarship.*') ||
                             request()->routeIs('placement-tests.*') ||
@@ -367,6 +367,9 @@
                                             href="{{ route('student-id-card-qr.index') }}">
                                             <i class="ti ti-qrcode me-2"></i> Stu. ID Card (QR)
                                         </a>
+                                    @endif
+                                    @if ($canView('student-council.view'))
+                                        <a class="dropdown-item {{ request()->routeIs('student-council.*') ? 'active' : '' }}" href="{{ route('student-council.index') }}"><i class="ti ti-users-group me-2" aria-hidden="true"></i> Student Council</a>
                                     @endif
                                     @if ($canView('student-documents.view'))
                                         <a class="dropdown-item {{ request()->routeIs('student-documents.*') ? 'active' : '' }}"

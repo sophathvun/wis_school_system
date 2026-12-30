@@ -1,6 +1,5 @@
 import { showAlert } from './helpers/sweet-alert2';
 
-const PAGE = { x: 297, y: 210, width: 297, height: 210 };
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 export function initG9CertificateEditor({ applyFieldStyle, loadFontsAndFit }) {
@@ -8,6 +7,8 @@ export function initG9CertificateEditor({ applyFieldStyle, loadFontsAndFit }) {
     const preview = document.querySelector('[data-g9-certificate-preview]');
     const page = preview?.querySelector('.g9-certificate-page');
     if (!form || !page) return;
+    const pageWidth=Number(page.dataset.g9PageWidth)||297,pageHeight=Number(page.dataset.g9PageHeight)||210;
+    const PAGE={x:pageWidth,y:pageHeight,width:pageWidth,height:pageHeight};
     let layout = JSON.parse(form.dataset.g9Layout);
     const original = clone(layout), defaults = JSON.parse(form.dataset.g9DefaultLayout);
     const values = JSON.parse(page.dataset.g9Values);
