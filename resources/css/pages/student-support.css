@@ -71,10 +71,10 @@
 .support-open-summary-table tbody tr[data-support-campus-row]:hover>*,.support-open-summary-table tbody tr[data-support-campus-row]:focus-within>*{background:rgba(var(--metric-rgb),.1)}
 .support-open-summary-table .support-open-campus[href]:hover,.support-open-summary-table .support-open-campus[href]:focus-visible{transform:none;background:transparent}
 .support-summary-student-total{display:block;font-size:.85rem}
-.support-summary-gender-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2rem;margin-top:.25rem;font-weight:400}
-.support-summary-gender-badges .badge{max-width:100%;padding:.2rem .25rem;font-size:.55rem;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+.support-summary-student-cell{width:100%;min-width:0;container-type:inline-size}
+.support-summary-gender-badges{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:.15em;margin-top:.25rem;font-size:clamp(.25rem,7cqi,.65rem);font-weight:400;white-space:nowrap}
+.support-summary-gender-badges .badge{flex:none;padding:.3em .25em;font-size:1em;letter-spacing:0;white-space:nowrap}
 .support-metrics .support-open-summary-table .support-summary-case-share,.support-metrics .support-open-summary-table .support-summary-unknown{display:block;margin-top:.15rem;font-size:.58rem}
 .support-open-summary-note{font-size:.6rem;color:var(--tblr-secondary-color);line-height:1.5;margin:.5rem 0 0}
-@container(max-width:640px){.support-summary-gender-badges{flex-direction:column}.support-summary-gender-badges>span[aria-hidden]{display:none}}
-@container(max-width:450px){.support-open-summary-table{font-size:.55rem}.support-open-summary-table th,.support-open-summary-table td{padding:.35rem .1rem}.support-summary-kh{font-size:.58rem}.support-open-summary-table thead th>span+span{font-size:.53rem}.support-open-summary-table .support-open-campus{font-size:.58rem}.support-open-summary-table .support-campus-number{min-width:15px;height:15px;font-size:.5rem}.support-summary-gender-badges .badge{font-size:.5rem;padding:.2rem .15rem}}
+@container(max-width:450px){.support-open-summary-table{font-size:.55rem}.support-open-summary-table th,.support-open-summary-table td{padding:.35rem .1rem}.support-summary-kh{font-size:.58rem}.support-open-summary-table thead th>span+span{font-size:.53rem}.support-open-summary-table .support-open-campus{font-size:.58rem}.support-open-summary-table .support-campus-number{min-width:15px;height:15px;font-size:.5rem}}
 @media(max-width:600px){.support-metrics .support-open-card .support-metric-icon{top:1rem;left:.85rem}.support-metrics .support-open-card .support-metric-label{min-height:46px;padding-left:54px}.support-open-campus{flex-wrap:wrap}.support-open-campus b{font-size:.75rem}}
