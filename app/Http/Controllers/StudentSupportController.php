@@ -261,6 +261,7 @@ class StudentSupportController
     public function show(Request $r,StudentSupportCase $case)
     {
         $this->support->caseAccess($r,$case);$program=$case->program;$campus=(int)$case->campus_id;$case->load(['assignee','creator','actions.owner','documents']);
+        $involvedPeople=app(\App\Services\StudentReferralStaff::class)->overview($case);
         if($case->kind==='discipline'){
             [$casePlacement,$caseCampus]=$this->caseIdentity($case);
         }

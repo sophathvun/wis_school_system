@@ -64,7 +64,7 @@ class StudentReferralIntake
         $staffIds=$people->reject(fn($id)=>$id==='homeroom')->map(fn($id)=>(int)$id)->values();
         $involvedStaff=app(StudentReferralStaff::class)->query($campus)->whereIn('id',$staffIds)->get();
         $support->require($involvedStaff->count()===$staffIds->count(),'involved_people','Select active staff from the selected campus or Central.');
-        $staffSnapshot=$involvedStaff->map(fn($person)=>['id'=>$person->id,'name_en'=>$person->name_en,'name_kh'=>$person->name_kh,'position'=>$person->position?->name])->all();
+        $staffSnapshot=$involvedStaff->map(fn($person)=>['id'=>$person->id,'name_en'=>$person->name_en,'name_kh'=>$person->name_kh,'position'=>$person->position?->name,'photo_path'=>$person->photo_path])->all();
         $homeroom=null;
         if($people->contains('homeroom')){
             $contact=$r->validate(['homeroom_name'=>'required|string|max:150','homeroom_phone'=>'required|string|max:40']);

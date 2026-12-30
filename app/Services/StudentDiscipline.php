@@ -41,6 +41,7 @@ class StudentDiscipline
         if(in_array($r->input('kind'),['category','issue','level','consequence'],true))$r->merge(['code'=>null]);
         $d=$r->validate(['option_id'=>'nullable|integer','version'=>'nullable|integer','kind'=>['required',Rule::in(array_keys(self::KINDS))],
             'code'=>[in_array($r->input('kind'),['category','issue','level','consequence'],true)?'nullable':'required','string','max:40','regex:/^[A-Z0-9_-]+$/'],'name_en'=>'required|string|max:200','name_kh'=>'nullable|string|max:200','description'=>'nullable|string|max:4000',
+            'description_kh'=>'nullable|string|max:4000',
             'parent_id'=>'nullable|integer','sort_order'=>'required|integer|min:0|max:9999','active'=>'required|boolean','requires_approval'=>'nullable|boolean','requires_document'=>'nullable|boolean',
             'level_ids'=>'nullable|array|max:10','level_ids.*'=>'integer|distinct','consequence_ids'=>'nullable|array|max:200','consequence_ids.*'=>'integer|distinct']);
         DB::transaction(function()use($r,$program,$campus,$d){

@@ -189,6 +189,8 @@ function initializeDiscipline() {
         paginatePolicy('category');
         const selectKind=kind=>{
             policy.classList.toggle('sd-policy-category',kind==='category');
+            policy.querySelector('[data-policy-category-actions]').hidden=kind!=='category';
+            policy.querySelector('[data-policy-issue-actions]').hidden=kind!=='issue';
             policy.classList.toggle('sd-policy-issue',kind==='issue');
             policy.classList.toggle('sd-policy-level',kind==='level');
             policy.classList.toggle('sd-policy-consequence',kind==='consequence');
@@ -213,6 +215,8 @@ function initializeDiscipline() {
         }));
         const refresh=()=>{
             if(!form)return;const issue=form.elements.kind.value==='issue',consequence=form.elements.kind.value==='consequence';
+            form.querySelector('[data-policy-khmer-description]').hidden=!issue;form.elements.description_kh.disabled=!issue;
+            form.elements.description.closest('.sd-field').querySelector('label').textContent=issue?'Description (English)':'Description / school policy';
             const category=['category','issue','level','consequence'].includes(form.elements.kind.value);
             form.elements.code.closest('.sd-field').hidden=category;
             form.elements.code.required=!category;
@@ -245,14 +249,14 @@ function initializeDiscipline() {
         }));
         policy.querySelectorAll('[data-policy-edit]').forEach(button=>button.addEventListener('click',()=>{
             const option=JSON.parse(button.dataset.option);form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;form.elements.option_id.value=option.id;form.elements.version.value=option.version;
-            for(const name of ['kind','code','name_en','name_kh','description','parent_id','sort_order','active','requires_approval','requires_document'])if(form.elements[name])form.elements[name].value=option[name]??'';
+            for(const name of ['kind','code','name_en','name_kh','description','description_kh','parent_id','sort_order','active','requires_approval','requires_document'])if(form.elements[name])form.elements[name].value=option[name]??'';
             const consequences=JSON.parse(option.consequence_ids||'[]');[...form.querySelector('[name="consequence_ids[]"]').options].forEach(value=>value.selected=consequences.includes(Number(value.value)));
             const levels=JSON.parse(option.level_ids||'[]');[...form.querySelector('[name="level_ids[]"]').options].forEach(value=>value.selected=levels.includes(Number(value.value)));
             form.elements.code.readOnly=true;form.dataset.lockedKind=option.kind;selectKind(option.kind);refresh();openEditor(true,button);
         }));
         policy.querySelector('[data-policy-add]')?.addEventListener('click',event=>{
             form.dataset.hydrating='1';form.reset();delete form.dataset.hydrating;delete form.dataset.lockedKind;
-            for(const name of ['option_id','version','code','name_en','name_kh','description','parent_id'])form.elements[name].value='';
+            for(const name of ['option_id','version','code','name_en','name_kh','description','description_kh','parent_id'])form.elements[name].value='';
             form.elements.kind.value=activeKind;form.elements.sort_order.value='1';form.elements.active.value='1';form.elements.requires_approval.value='0';form.elements.requires_document.value='0';form.elements.code.readOnly=false;
             [...form.querySelector('[name="level_ids[]"]').options,...form.querySelector('[name="consequence_ids[]"]').options].forEach(option=>option.selected=false);
             refresh();openEditor(false,event.currentTarget);

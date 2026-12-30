@@ -15,6 +15,7 @@ beforeEach(function(){
     (require database_path('migrations/2026_12_18_000008_create_student_support_module.php'))->up();
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
     (require database_path('migrations/2026_12_24_000001_add_discipline_level_consequences.php'))->up();
+    (require database_path('migrations/2026_12_30_000001_add_khmer_discipline_issue_descriptions.php'))->up();
     (require database_path('migrations/2026_12_21_000003_add_student_referral_intake.php'))->up();
     ProgramWorkspace::registerMissing();
     Schema::create('access_positions',function(Blueprint $t){$t->id();$t->string('name');});
@@ -1137,6 +1138,7 @@ it('can safely resume the discipline migration without replacing configured opti
     $count=DB::table('student_support_discipline_options')->count();
     (require database_path('migrations/2026_12_21_000002_add_student_discipline_workflow.php'))->up();
     (require database_path('migrations/2026_12_24_000001_add_discipline_level_consequences.php'))->up();
+    (require database_path('migrations/2026_12_30_000001_add_khmer_discipline_issue_descriptions.php'))->up();
     expect(DB::table('student_support_discipline_options')->count())->toBe($count)
         ->and(DB::table('student_support_discipline_options')->where('id',$id)->value('name_en'))->toBe('School academic policy');
 });
@@ -1380,4 +1382,126 @@ it('rejects referral staff outside the campus scope and requires selected homero
     expect(fn()=>$intake->create(supportRequest($this->admin,referralIntakeData(['involved_people'=>['homeroom']])),'wis',1))->toThrow(ValidationException::class);
     expect(fn()=>$intake->create(supportRequest($this->admin,referralIntakeData(['involved_people'=>['homeroom'],'homeroom_name'=>'Teacher One'])),'wis',1))->toThrow(ValidationException::class);
     expect(StudentSupportCase::count())->toBe(0);
+});
+
+it('shows involved staff profile cards and includes the current case manager once',function(){
+    Schema::table('users',fn(Blueprint $table)=>$table->integer('staff_profile_id')->nullable());
+    DB::table('access_positions')->insert(['id'=>1,'name'=>'School Counsellor']);
+    DB::table('hrm_staff')->insert([
+        ['id'=>1,'name_en'=>'Manager English','name_kh'=>'Manager Khmer','position_id'=>1,'photo_path'=>'staff/manager.jpg'],
+        ['id'=>2,'name_en'=>'Next Manager','name_kh'=>'Next Khmer','position_id'=>1,'photo_path'=>'staff/next.jpg'],
+    ]);
+    DB::table('users')->where('id',1)->update(['staff_profile_id'=>1]);
+    DB::table('users')->where('id',2)->update(['staff_profile_id'=>2]);
+    $case=supportCase(['kind'=>'discipline','referral_data'=>['involved_staff'=>[['id'=>1,'name_en'=>'Manager English','name_kh'=>'Manager Khmer','position'=>'School Counsellor']]]]);
+    $view=$this->supportController->show(supportRequest($this->admin),$case);
+    expect($view->getData()['involvedPeople'])->toHaveCount(1)
+        ->and($view->getData()['involvedPeople'][0])->toMatchArray(['name_en'=>'Manager English','name_kh'=>'Manager Khmer','position'=>'School Counsellor','photo_url'=>asset('storage/staff/manager.jpg'),'manager'=>true]);
+    $html=$view->render();
+    expect($html)->toContain('sd-involved-card','Manager Khmer','Manager English','School Counsellor','Case manager');
+    $case->update(['assigned_to'=>2]);
+    $updated=$this->supportController->show(supportRequest($this->admin),$case);
+    expect($updated->getData()['involvedPeople'])->toHaveCount(2)
+        ->and(collect($updated->getData()['involvedPeople'])->where('manager',true)->pluck('name_en')->all())->toBe(['Next Manager']);
+});
+
+it('shows a case manager on legacy cases without referral intake details',function(){
+    $case=supportCase(['kind'=>'discipline','referral_data'=>null]);
+    $view=$this->supportController->show(supportRequest($this->admin),$case);
+    expect($view->getData()['involvedPeople'])->toHaveCount(1);
+    expect($view->render())->toContain('Involved Person','Case manager','National Exam Admin');
+});
+
+it('prints and exports configured Issue Categories with Logo 1 and three columns',function(){
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');
+    $category=$options->firstWhere('kind','category');
+    DB::table('student_support_discipline_options')->where('id',$category->id)->update(['name_en'=>'=Literal category','name_kh'=>'ប្រភេទ','description'=>'A description <with> details']);
+    Storage::fake('public');$logoFile=\Illuminate\Http\UploadedFile::fake()->image('logo.png',180,55);Storage::disk('public')->put('branding/category-logo.png',file_get_contents($logoFile->getRealPath()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'branding/category-logo.png']);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);
+    $request=fn($format)=>supportRequest($this->admin,['program'=>'wis','campus_id'=>1,'format'=>$format]);
+    $print=$controller->categories($request('print'),$this->service,app(App\Services\StudentDiscipline::class))->getContent();
+    expect($print)->toContain('តារាងប្រភេទនៃបញ្ញា','Case Categories','Number','Case Category Name','Description','branding/category-logo.png','=Literal category','A description &lt;with&gt; details');
+    expect($print)->not->toContain('Homework not submitted');
+    $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0755,true);
+    file_put_contents($directory.'/categories.html',$print);
+    $excel=$controller->categories($request('excel'),$this->service,app(App\Services\StudentDiscipline::class));
+    $path=$directory.'/categories.xlsx';file_put_contents($path,$excel->getContent());
+    $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($sheet)->toContain('Case Category Name','=Literal category','A description &lt;with&gt; details')->not->toContain('<f>');
+    foreach(['xl/worksheets/sheet1.xml','xl/styles.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();
+    $zip->close();
+    $pdf=$controller->categories($request('pdf'),$this->service,app(App\Services\StudentDiscipline::class));
+    expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')->and($pdf->getContent())->toStartWith('%PDF-');
+    expect(preg_match_all('~/Type /Page\b~',$pdf->getContent()))->toBe(1);
+    file_put_contents($directory.'/categories.pdf',$pdf->getContent());
+});
+
+it('requires settings and output permissions for Issue Category reports',function(){
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);
+    $user=supportUser(['view','settings']);
+    foreach(['print','excel','pdf'] as $format)expect(fn()=>$controller->categories(supportRequest($user,['campus_id'=>1,'format'=>$format]),$this->service,app(App\Services\StudentDiscipline::class)))->toThrow(HttpException::class);
+});
+
+it('exports Specific Issues with Logo 2 and Khmer above English in all four columns',function(){
+    Schema::table('tb_branding_setting',fn(Blueprint $table)=>$table->string('report_logo_2_path')->nullable());
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');
+    $category=$options->firstWhere('kind','category');$issue=$options->firstWhere('kind','issue');
+    $second=$options->where('kind','issue')->where('parent_id','!=',$category->id)->first();
+    DB::table('student_support_discipline_options')->where('kind','issue')->whereNotIn('id',[$issue->id,$second->id])->delete();
+    DB::table('student_support_discipline_options')->where('id',$category->id)->update(['name_kh'=>'ប្រភេទសិក្សា']);
+    DB::table('student_support_discipline_options')->where('id',$issue->id)->update(['name_en'=>'=Literal specific issue','name_kh'=>'បញ្ហាលម្អិត','description_kh'=>'ព័ត៌មានជាភាសាខ្មែរ','description'=>'English description <escaped>']);
+    Storage::fake('public');$logo=\Illuminate\Http\UploadedFile::fake()->image('logo2.png',180,55);Storage::disk('public')->put('branding/logo2.png',file_get_contents($logo->getRealPath()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'branding/wrong-logo1.png','report_logo_2_path'=>'branding/logo2.png']);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$discipline=app(App\Services\StudentDiscipline::class);
+    $request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
+    $html=$controller->issues($request('print'),$this->service,$discipline)->getContent();
+    expect($html)->toContain('តារាងបញ្ហាលម្អិត','Specific Issue List','KhmerOSmuollight.ttf','branding/logo2.png','Categories','Specific Issue','English description &lt;escaped&gt;')->not->toContain('wrong-logo1.png');
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($doc);
+    expect($xpath->query('//table/thead/tr/th')->length)->toBe(4)->and($xpath->query('//table/tbody/tr')->length)->toBe(2);
+    $description=$xpath->query('//table/tbody/tr[1]/td[4]/p');
+    expect($description->item(0)->getAttribute('lang'))->toBe('km')->and($description->item(1)->getAttribute('lang'))->toBe('en');
+    $directory=storage_path('app/private/student-support-check');if(!is_dir($directory))mkdir($directory,0755,true);
+    file_put_contents($directory.'/issues.html',$html);
+    $excel=$controller->issues($request('excel'),$this->service,$discipline);$path=$directory.'/issues.xlsx';file_put_contents($path,$excel->getContent());
+    $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+    expect($sheet)->toContain('A4:D6','ប្រភេទសិក្សា',"ព័ត៌មានជាភាសាខ្មែរ\nEnglish description &lt;escaped&gt;",'=Literal specific issue')->not->toContain('<f>');
+    expect($zip->getFromName('xl/styles.xml'))->toContain('Khmer OS Muol Light');
+    foreach(['xl/worksheets/sheet1.xml','xl/styles.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();$zip->close();
+    $pdf=$controller->issues($request('pdf'),$this->service,$discipline);
+    expect($pdf->getContent())->toStartWith('%PDF-')->and(preg_match_all('~/Type /Page\b~',$pdf->getContent()))->toBe(1);
+    file_put_contents($directory.'/issues.pdf',$pdf->getContent());
+    $user=supportUser(['view','settings']);
+    expect(fn()=>$controller->issues(supportRequest($user,['campus_id'=>1,'format'=>'excel']),$this->service,$discipline))->toThrow(HttpException::class);
+});
+
+it('saves a separate Khmer description for a Specific Issue',function(){
+    $service=app(App\Services\StudentDiscipline::class);$issue=$service->options('wis')->firstWhere('kind','issue');
+    $service->saveOption(supportRequest($this->admin,['option_id'=>$issue->id,'version'=>$issue->version,'kind'=>'issue','name_en'=>$issue->name_en,'name_kh'=>$issue->name_kh,'parent_id'=>$issue->parent_id,'sort_order'=>$issue->sort_order,'active'=>1,'description'=>'English description','description_kh'=>'ព័ត៌មានជាភាសាខ្មែរ']),'wis',1);
+    $saved=DB::table('student_support_discipline_options')->find($issue->id);
+    expect($saved->description)->toBe('English description')->and($saved->description_kh)->toBe('ព័ត៌មានជាភាសាខ្មែរ');
+});
+
+it('groups Specific Issue exports by category and restarts badge numbering within each category',function(){
+    $options=app(App\Services\StudentDiscipline::class)->options('wis');$first=$options->firstWhere('kind','category');
+    $same=$options->where('kind','issue')->where('parent_id',$first->id)->take(2)->values();
+    $other=$options->where('kind','issue')->where('parent_id','!=',$first->id)->first();
+    DB::table('student_support_discipline_options')->where('kind','issue')->whereNotIn('id',[...$same->pluck('id')->all(),$other->id])->delete();
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$discipline=app(App\Services\StudentDiscipline::class);
+    $request=fn($format)=>supportRequest($this->admin,['campus_id'=>1,'format'=>$format]);
+    $html=$controller->issues($request('print'),$this->service,$discipline)->getContent();
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$xp=new DOMXPath($doc);
+    $numbers=[];foreach($xp->query('//table/tbody/tr/td[@class="number"]/span') as $badge)$numbers[]=trim($badge->textContent);
+    expect($numbers)->toBe(['1','2','1'])->and($xp->query('//td[@class="category-group" and @rowspan="2"]')->length)->toBe(1);
+    $path=tempnam(sys_get_temp_dir(),'grouped-issues-');
+    try{
+        file_put_contents($path,$controller->issues($request('excel'),$this->service,$discipline)->getContent());
+        $zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->toContain('<mergeCell ref="B5:B6"/>');$xml=simplexml_load_string($sheet);$xml->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        foreach(['A5'=>'1','A6'=>'2','A7'=>'1'] as $cell=>$value)expect((string)$xml->xpath('//s:c[@r="'.$cell.'"]/s:is/s:t')[0])->toBe($value);
+        $zip->close();
+    }finally{unlink($path);}
+    $pdf=$controller->issues($request('pdf'),$this->service,$discipline)->getContent();
+    expect(preg_match_all('~/Type /Page\b~',$pdf))->toBe(1);
+    file_put_contents(storage_path('app/private/student-support-check/issues-grouped.pdf'),$pdf);
 });

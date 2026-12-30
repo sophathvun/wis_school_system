@@ -8,14 +8,14 @@ use Mpdf\Output\Destination;
 
 class StudentSupportCasePdf
 {
-    public function render(array $data): string
+    public function render(array $data,string $view='student-support.case-summary-pdf',?string $title=null): string
     {
         $temp=storage_path('app/private/student-support-pdf');
         if(!is_dir($temp))mkdir($temp,0755,true);
         $pdf=new Mpdf(['mode'=>'utf-8','format'=>'A4','tempDir'=>$temp,'margin_left'=>14,'margin_right'=>14,'margin_top'=>14,'margin_bottom'=>16,
             'fontDir'=>[...(new ConfigVariables)->getDefaults()['fontDir'],public_path('fonts/khmer')],
-            'fontdata'=>(new FontVariables)->getDefaults()['fontdata']+['casekhmer'=>['R'=>'KhmerOSsiemreap.ttf','useOTL'=>0xFF]],'default_font'=>'dejavusans','default_font_size'=>10]);
-        $pdf->SetTitle('Case Summary - Case '.$data['record']->id);
+            'fontdata'=>(new FontVariables)->getDefaults()['fontdata']+['casekhmer'=>['R'=>'KhmerOSsiemreap.ttf','useOTL'=>0xFF],'casemuol'=>['R'=>'KhmerOSmuollight.ttf','useOTL'=>0xFF]],'default_font'=>'dejavusans','default_font_size'=>10]);
+        $pdf->SetTitle($title??'Case Summary - Case '.$data['record']->id);
         $pdf->shrink_tables_to_fit=1;
         $pdf->SetHTMLFooter('<div style="text-align:right;font-size:8pt;color:#687b73">Page {PAGENO} of {nbpg}</div>');
         $data['pdfImage']=static function(?string $path): ?string {
@@ -24,7 +24,7 @@ class StudentSupportCasePdf
             if(!in_array($mime,['image/png','image/jpeg','image/webp','image/svg+xml'],true))return null;
             return 'data:'.$mime.';base64,'.base64_encode(Storage::disk('public')->get($path));
         };
-        $pdf->WriteHTML(view('student-support.case-summary-pdf',$data)->render());
+        $pdf->WriteHTML(view($view,$data)->render());
         return $pdf->Output('',Destination::STRING_RETURN);
     }
 }
