@@ -39,6 +39,17 @@ class IdriveStorageUsage
                 if (!is_array($contents) || count($contents) > 1000) throw new RuntimeException('Invalid cloud listing.');
                 foreach ($contents as $object) {
                     $size = $object['Size'] ?? null;
+                    // S3 SDK versions may decode XML long values as decimal strings.
+                    if (is_string($size) && preg_match('/^[0-9]+$/D', $size)) {
+                        $decimal = ltrim($size, '0');
+                        $decimal = $decimal === '' ? '0' : $decimal;
+                        $maximum = (string) PHP_INT_MAX;
+                        if (strlen($decimal) > strlen($maximum)
+                            || (strlen($decimal) === strlen($maximum) && strcmp($decimal, $maximum) > 0)) {
+                            throw new RuntimeException('Invalid cloud object size.');
+                        }
+                        $size = (int) $decimal;
+                    }
                     if (!is_int($size) || $size < 0 || $size > PHP_INT_MAX - $state['bytes']) throw new RuntimeException('Invalid cloud object size.');
                     $state['bytes'] += $size; ++$state['objects'];
                 }

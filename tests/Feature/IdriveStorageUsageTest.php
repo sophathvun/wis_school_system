@@ -58,6 +58,38 @@ it('binds continuation to the user destination and expiry', function () {
     expect($this->usage->cursors)->toHaveCount(1);
 });
 
+it('counts decimal string sizes returned by S3 alongside integer sizes', function () {
+    $this->usage->results = [
+        ['Contents' => [['Size' => '224518'], ['Size' => '0000']], 'IsTruncated' => true, 'NextContinuationToken' => 'next'],
+        ['Contents' => [['Size' => '880450'], ['Size' => 12]], 'IsTruncated' => false],
+    ];
+    $first = $this->usage->page(42);
+    $last = $this->usage->page(42, $first['scan']);
+    expect($last['complete'])->toBeTrue()->and($last['bytes'])->toBe(1104980)
+        ->and($last['objects'])->toBe(4)->and($this->usage->overview()['bytes'])->toBe(1104980);
+});
+
+it('rejects malformed or overflowing sizes without replacing completed totals', function ($size) {
+    $this->usage->results = [
+        ['Contents' => [['Size' => 12]], 'IsTruncated' => false],
+        ['Contents' => [['Size' => $size]], 'IsTruncated' => false],
+    ];
+    $this->usage->page(42);
+    expect(fn () => $this->usage->page(42))->toThrow(RuntimeException::class, 'Invalid cloud object size.');
+    expect($this->usage->overview()['bytes'])->toBe(12);
+})->with(['negative' => '-1', 'fraction' => '1.5', 'exponent' => '1e3', 'space' => ' 12',
+    'empty' => '', 'overflow' => (string) PHP_INT_MAX.'0', 'float' => 12.0, 'boolean' => true, 'missing' => null]);
+
+it('accepts the largest integer string but rejects overflow while adding objects', function () {
+    $this->usage->results = [
+        ['Contents' => [['Size' => (string) PHP_INT_MAX]], 'IsTruncated' => false],
+        ['Contents' => [['Size' => (string) PHP_INT_MAX], ['Size' => '1']], 'IsTruncated' => false],
+    ];
+    expect($this->usage->page(42)['bytes'])->toBe(PHP_INT_MAX);
+    expect(fn () => $this->usage->page(42))->toThrow(RuntimeException::class, 'Invalid cloud object size.');
+    expect($this->usage->overview()['bytes'])->toBe(PHP_INT_MAX);
+});
+
 it('retains the last completed result on listing failures and calculates optional budget estimates', function () {
     config(['backups.idrive_storage_limit_bytes' => '100']);
     $this->usage->results = [['Contents' => [['Size' => 125]], 'IsTruncated' => false], new RuntimeException('private provider details')];
