@@ -22,7 +22,8 @@ class DatabaseBackupController
         $storageUsage = $this->backups->storageOverview();
         $storageUsage['backup_bytes'] = (int) $files->sum('size');
         $storageUsage['backup_files'] = $files->count();
-        return view('database-backups', ['backups' => $files, 'storageUsage' => $storageUsage]);
+        return view('database-backups', ['backups' => $files, 'storageUsage' => $storageUsage,
+            'idriveStorage' => app(\App\Services\IdriveStorageUsage::class)->overview()]);
     }
 
     public function storageUsage(Request $request)
@@ -30,6 +31,20 @@ class DatabaseBackupController
         $this->authorize($request, 'database-backups.view');
         $this->backups->clearStorageUsageCache();
         return response()->json($this->backups->storageUsage())->header('Cache-Control', 'private, no-store');
+    }
+
+    public function idriveStorageUsage(Request $request)
+    {
+        $this->authorize($request, 'database-backups.view');
+        $data = $request->validate(['scan' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{40}$/D']]);
+        try {
+            $usage = app(\App\Services\IdriveStorageUsage::class)->page((int) $request->user()->getAuthIdentifier(), $data['scan'] ?? null);
+            return response()->json($usage)->header('Cache-Control', 'private, no-store');
+        } catch (\InvalidArgumentException) {
+            return response()->json(['message' => 'Calculation expired, is busy, or storage changed. Start again.'], 409)->header('Cache-Control', 'private, no-store');
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Unable to calculate IDrive usage. Check cloud configuration and bucket-listing permissions, then try again.'], 503)->header('Cache-Control', 'private, no-store');
+        }
     }
 
     public function create(Request $request)

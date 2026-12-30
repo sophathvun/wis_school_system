@@ -75,7 +75,7 @@
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
                 <div>
-                    <h3 class="card-title mb-1" id="databaseStorageTitle"><i class="ti ti-server-2 me-2"></i>Server Storage</h3>
+                    <h3 class="card-title mb-1 d-flex flex-wrap align-items-center gap-2" id="databaseStorageTitle"><span><i class="ti ti-server-2 me-2" aria-hidden="true"></i>Server Storage</span><span class="badge bg-blue-lt storage-provider-badge">DigitalOcean</span></h3>
                     <p class="text-secondary mb-0">Storage available on the server disk containing this system.</p>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" data-storage-usage-refresh><i class="ti ti-refresh me-1" aria-hidden="true"></i>Calculate File Usage</button>
@@ -98,6 +98,35 @@
                 <div><span>Database Backups</span><strong>{{ $formatStorageSize($storageUsage['backup_bytes']) }}</strong><small>{{ number_format($storageUsage['backup_files']) }} backup file(s)</small></div>
             </div>
             <p class="small text-secondary mt-3 mb-0" data-storage-usage-status role="status">{{ !empty($storageUsage['measured_at']) ? 'File usage last calculated: '.\Carbon\Carbon::parse($storageUsage['measured_at'])->timezone('Asia/Phnom_Penh')->format('d-M-Y H:i') : 'Server capacity is live. File usage is calculated on request to keep this page fast.' }}</p>
+        </div>
+    </section>
+    <section class="card database-storage-card idrive-storage-card" data-idrive-storage-usage
+             data-usage-url="{{ route('database-backups.idrive-storage-usage') }}" aria-labelledby="idriveStorageTitle">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+                <div>
+                    <h3 class="card-title mb-1 d-flex flex-wrap align-items-center gap-2" id="idriveStorageTitle"><span><i class="ti ti-cloud me-2" aria-hidden="true"></i>Cloud Storage</span><span class="badge bg-cyan-lt storage-provider-badge">IDrive e2</span></h3>
+                    <p class="text-secondary mb-0">Files stored in this system's IDrive e2 bucket, including retained upload history.</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-idrive-usage-refresh @disabled(!$idriveStorage['configured'])><i class="ti ti-refresh me-1" aria-hidden="true"></i>Calculate Cloud Usage</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-idrive-usage-stop hidden>Stop</button>
+                </div>
+            </div>
+            <div class="database-storage-progress mb-3" data-idrive-usage-progress @if($idriveStorage['used_percent'] === null) hidden @endif>
+                <div class="progress" role="progressbar" aria-label="IDrive configured bucket limit used" aria-valuenow="{{ min(100, $idriveStorage['used_percent'] ?? 0) }}" aria-valuemin="0" aria-valuemax="100" data-idrive-usage-progressbar>
+                    <div class="progress-bar" style="width: {{ min(100, $idriveStorage['used_percent'] ?? 0) }}%" data-idrive-usage-fill></div>
+                </div>
+                <div class="small text-secondary mt-2" data-idrive-usage-percent>{{ $idriveStorage['used_percent'] }}% of configured bucket limit</div>
+            </div>
+            <div class="database-storage-stats">
+                <div><span>Bucket Used</span><strong data-idrive-usage-bytes>{{ $idriveStorage['bytes'] !== null ? $formatStorageSize($idriveStorage['bytes']) : 'Not calculated' }}</strong><small>Current objects in this bucket</small></div>
+                <div><span>Available</span><strong data-idrive-usage-available>{{ $idriveStorage['available'] !== null ? $formatStorageSize($idriveStorage['available']) : 'Not reported' }}</strong><small>Based on a configured bucket limit</small></div>
+                <div><span>Stored Objects</span><strong data-idrive-usage-objects>{{ $idriveStorage['objects'] !== null ? number_format($idriveStorage['objects']) : 'Not calculated' }}</strong><small>Files and retained upload history</small></div>
+                <div><span>Configured Bucket Limit</span><strong data-idrive-usage-limit>{{ $idriveStorage['limit'] !== null ? $formatStorageSize($idriveStorage['limit']) : 'Not set' }}</strong><small>Check IDrive for your account's capacity</small></div>
+            </div>
+            <p class="small text-secondary mt-3 mb-0" data-idrive-usage-status role="status" aria-live="polite">@if(!$idriveStorage['configured']) IDrive storage is not configured. @elseif($idriveStorage['measured_at']) Cloud usage last calculated: {{ \Carbon\Carbon::parse($idriveStorage['measured_at'])->timezone('Asia/Bangkok')->format('d-M-Y H:i') }}. @else Calculate cloud usage when needed. No cloud scan runs when opening this page. @endif</p>
+            <p class="small text-secondary mt-2 mb-0">Bucket usage covers current objects. Account-wide billing and older object versions may differ. Files are counted without downloading or changing them.</p>
         </div>
     </section>
     <div class="alert alert-info database-backup-notice"><i class="ti ti-info-circle me-2"></i><span>Backups contain sensitive school data and are stored

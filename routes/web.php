@@ -942,6 +942,7 @@ Route::get('/settings/idrive-test/files/{id}', [\App\Http\Controllers\IdriveTest
 Route::delete('/settings/idrive-test/files/{id}', [\App\Http\Controllers\IdriveTestController::class, 'delete'])->middleware('auth')->whereUuid('id')->name('idrive-test.delete');
 Route::post('/settings/database-backups', [DatabaseBackupController::class, 'create'])->name('database-backups.create');
 Route::post('/settings/database-backups/storage-usage', [DatabaseBackupController::class, 'storageUsage'])->middleware('auth')->name('database-backups.storage-usage');
+Route::post('/settings/database-backups/idrive-storage-usage', [DatabaseBackupController::class, 'idriveStorageUsage'])->middleware(['auth', 'throttle:60,1'])->name('database-backups.idrive-storage-usage');
 Route::post('/settings/database-backups/storage-cleanup/review', [\App\Http\Controllers\StorageCleanupController::class, 'review'])->middleware('auth')->name('database-backups.storage-cleanup.review');
 Route::post('/settings/database-backups/storage-cleanup/clean', [\App\Http\Controllers\StorageCleanupController::class, 'clean'])->middleware('auth')->name('database-backups.storage-cleanup.clean');
 Route::post('/settings/database-backups/storage-sync/manifest', [\App\Http\Controllers\StorageSyncController::class, 'manifest'])->middleware('auth')->name('database-backups.storage-sync.manifest');

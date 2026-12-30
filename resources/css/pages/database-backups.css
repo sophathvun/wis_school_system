@@ -37,6 +37,9 @@
 @media(max-width: 767px) { .storage-cleanup-intro { flex-wrap: wrap; } .storage-cleanup-intro > div { min-width: 180px; } .storage-cleanup-intro .btn { width: 100%; } .storage-cleanup-card .card-body { padding: 1rem; } .storage-cleanup-footer { flex-direction: column; align-items: stretch; } }
 .backup-page-heading .btn, .storage-sync-actions .btn { min-height: 44px; border-radius: 10px; font-weight: 600; }
 .database-storage-card { overflow: hidden; }
+.storage-provider-badge { font-size: .7rem; letter-spacing: .01em; padding: .35rem .6rem; }
+.idrive-storage-card .progress-bar { background: #0891b2; }
+.idrive-storage-card [data-idrive-usage-stop][hidden] { display: none; }
 
 .storage-sync-card { overflow: hidden; }
 .storage-sync-card > .card-header { background: linear-gradient(110deg, #263c5c, #344969); color: #fff; padding: 1.3rem 1.5rem; gap: 1rem; flex-wrap: wrap; }
