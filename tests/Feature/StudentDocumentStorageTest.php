@@ -495,3 +495,43 @@ it('retains source mappings and reusable target copies if switching the database
     Storage::disk('idrive_documents')->assertExists($document->file_path);
     Storage::disk('idrive_documents')->assertExists('public/'.$document->file_path);
 });
+
+it('serves inline PDFs without the sandbox directive that blocks the Chromium viewer', function (string $disk) {
+    config(['student_documents.upload_disk' => $disk]);
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $bytes = "%PDF-1.4\nPDF preview header regression fixture\n%%EOF";
+    Storage::disk($disk)->put($document->file_path, $bytes);
+    if ($disk === 'idrive_documents') Storage::disk('local')->put($document->local_mirror_path, $bytes);
+    $document->update(['mime_type' => 'application/pdf', 'original_filename' => 'student-record.pdf',
+        'file_size' => strlen($bytes), 'file_sha256' => hash('sha256', $bytes)]);
+    $preview = $this->get('/student-documents/'.$document->id.'/view')->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($preview->headers->get('Content-Disposition'))->toContain('inline')
+        ->and($preview->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; style-src 'unsafe-inline'")
+        ->and($preview->headers->get('Cache-Control'))->toContain('private')
+        ->and($preview->streamedContent())->toBe($bytes);
+    $download = $this->get('/student-documents/'.$document->id.'/download')->assertOk();
+    expect($download->headers->get('Content-Disposition'))->toContain('attachment')
+        ->and($download->headers->get('Content-Security-Policy'))->toStartWith('sandbox;')
+        ->and($download->streamedContent())->toBe($bytes);
+    if ($disk === 'idrive_documents') {
+        Storage::disk($disk)->delete($document->file_path);
+        $fallback = $this->get('/student-documents/'.$document->id.'/view')->assertOk();
+        expect($fallback->headers->get('Content-Security-Policy'))->not->toContain('sandbox')
+            ->and($fallback->streamedContent())->toBe($bytes);
+    }
+})->with(['public', 'idrive_documents']);
+
+it('retains sandboxing for image previews and forces active content to download', function () {
+    ($this->uploadDocument)()->assertOk();
+    $document = StudentDocument::firstOrFail();
+    $image = $this->get('/student-documents/'.$document->id.'/view')->assertOk();
+    expect($image->headers->get('Content-Security-Policy'))->toStartWith('sandbox;');
+    $image->streamedContent();
+    $document->update(['mime_type' => 'text/html', 'original_filename' => 'document.html']);
+    $active = $this->get('/student-documents/'.$document->id.'/view')->assertOk();
+    expect($active->headers->get('Content-Disposition'))->toContain('attachment')
+        ->and($active->headers->get('Content-Security-Policy'))->toStartWith('sandbox;');
+    $active->streamedContent();
+});

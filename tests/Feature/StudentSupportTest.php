@@ -1275,3 +1275,43 @@ it('expands authorized student discipline history across years and prepares a st
         file_put_contents(storage_path('app/private/wmi-seat-check/discipline-history-filters.json'),$filters);
     }
 });
+
+it('provides report categories with searchable filters and preserves the statistics report',function(){
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'reports','from'=>'2026-12-01','to'=>'2026-12-18']));
+    $html=$view->render();
+    expect($view->getData()['reportTab'])->toBe('statistics');
+    expect($html)->toContain('Case Statistics','Case by Student','Stu. Discipline List','Discipline &amp; counselling report','data-report-date-range','Apply date range');
+    $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($document);
+    expect($xpath->query('//form[@data-support-auto-filter]')->length)->toBe(1)
+        ->and($xpath->query('//form[@data-support-auto-filter]//select[@data-support-select]')->length)->toBe(2);
+    foreach($xpath->query('//nav[@aria-label="Report categories"]/a') as $link){
+        parse_str(parse_url($link->getAttribute('href'),PHP_URL_QUERY),$query);
+        expect($query['from'])->toBe('2026-12-01')->and($query['to'])->toBe('2026-12-18')->and($query['campus_id'])->toBe('1');
+    }
+});
+
+it('groups readable report cases by student and scopes discipline rows to date campus and academic year',function(){
+    $user=supportUser(['view','reports','discipline']);
+    supportCase(['kind'=>'discipline','status'=>'closed','title'=>'Earlier discipline']);
+    $latest=supportCase(['kind'=>'discipline','title'=>'Latest discipline']);
+    supportCase(['kind'=>'counselling','title'=>'Hidden confidential case']);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'title'=>'Other campus']);
+    supportCase(['kind'=>'discipline','occurred_on'=>'2026-11-30','title'=>'Outside date range']);
+    supportCase(['kind'=>'discipline','academic_label'=>'2025-2026','enrollment_id'=>4,'title'=>'Other year']);
+    $filters=['section'=>'reports','report_tab'=>'student','campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
+    $view=$this->supportController->index(supportRequest($user,$filters));$data=$view->getData();
+    expect($data['studentReportRows']->total())->toBe(1)
+        ->and((int)$data['studentReportRows']->first()->case_count)->toBe(2)
+        ->and((int)$data['studentReportRows']->first()->resolved_count)->toBe(1)
+        ->and((int)$data['studentReportRows']->first()->latest_id)->toBe($latest->id);
+    expect($view->render())->toContain('Latest discipline')->not->toContain('Hidden confidential case','Other campus','Outside date range','Other year');
+    $discipline=$this->supportController->index(supportRequest($this->admin,array_replace($filters,['report_tab'=>'discipline'])));
+    expect((int)$discipline->getData()['studentReportRows']->first()->case_count)->toBe(2);
+    expect($discipline->render())->toContain('Latest discipline')->not->toContain('Hidden confidential case');
+});
+
+it('validates report categories and reversed date ranges',function(){
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'reports','report_tab'=>'invalid'])))->toThrow(ValidationException::class);
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'reports','from'=>'2026-12-18','to'=>'2026-12-01'])))->toThrow(ValidationException::class);
+    expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'reports','from'=>'2027-01-01'])))->toThrow(ValidationException::class);
+});

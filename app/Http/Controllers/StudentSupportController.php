@@ -108,10 +108,20 @@ class StudentSupportController
             $todayCaseCampuses=$todayDisciplineSummary['campuses'];
         }
         if($section==='reports'){
-            $r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from']);
-            $from=$r->input('from',substr($date,0,7).'-01');$to=$r->input('to',$date);
-            $reportCases=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->whereBetween('occurred_on',[$from,$to]);
+            $r->validate(['report_tab'=>'nullable|in:statistics,student,discipline','from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from']);
+            $reportTab=$r->input('report_tab')?:'statistics';
+            $from=$r->input('from')?:substr($date,0,7).'-01';$to=$r->input('to')?:$date;
+            if($from>$to)throw \Illuminate\Validation\ValidationException::withMessages(['to'=>'The end date must be on or after the start date.']);
+            $reportCases=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
             $this->support->filterAcademicYear($reportCases,$r,$program);
+            if($reportTab!=='statistics'){
+                $studentReportQuery=(clone $cases)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
+                if($reportTab==='discipline')$studentReportQuery->where('kind','discipline');
+                $studentReportRows=$studentReportQuery->reorder()->select('student_key')
+                    ->selectRaw("COUNT(*) as case_count, SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as resolved_count, MAX(id) as latest_id")
+                    ->groupBy('student_key')->orderByDesc('latest_id')->paginate(20)->withQueryString();
+                $studentReportCases=$this->support->cases($r->user(),$program)->whereIn('id',$studentReportRows->pluck('latest_id'))->with('assignee')->get()->keyBy('id');
+            }
             $breakdown=(clone $reportCases)->select('kind','status',DB::raw('COUNT(*) as total'))->groupBy('kind','status')->get();
             $reportStudents=(clone $reportCases)->distinct()->count('student_key');
             $reportMeetings=$this->support->filterAcademicYear(StudentSupportAppointment::query(),$r,$program)->where('program',$program)->where('campus_id',$campus)->whereBetween('starts_at',[Carbon::parse($from,StudentSupport::TIMEZONE)->utc(),Carbon::parse($to,StudentSupport::TIMEZONE)->endOfDay()->utc()])->select('status',DB::raw('COUNT(*) as total'))->groupBy('status')->get();
@@ -156,7 +166,7 @@ class StudentSupportController
         $support=$this->support;
         $discipline=app(\App\Services\StudentDiscipline::class);$disciplineOptions=$discipline->options($program);
         $canConfigurePolicy=$discipline->central($r->user())&&$permissions['policy'];
-        if($section==='reports')$disciplineReport=app(\App\Services\StudentDisciplineReport::class)->build($r,[$campus]);
+        if($section==='reports'&&$reportTab==='statistics')$disciplineReport=app(\App\Services\StudentDisciplineReport::class)->build($r,[$campus]);
         return view('student-support.index',get_defined_vars());
     }
     public function students(Request $r)

@@ -87,7 +87,9 @@ class StudentDocumentStorage
         }, $filename, [
             'Content-Type' => $mime, 'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
-            'Content-Security-Policy' => "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            // Chromium's built-in PDF viewer cannot load a sandboxed document response.
+            // Keep sandboxing for downloads and other content; only allowlisted inline PDFs need this exception.
+            'Content-Security-Policy' => ($inline && $mime === 'application/pdf' ? '' : 'sandbox; ')."default-src 'none'; style-src 'unsafe-inline'",
         ], $inline ? 'inline' : 'attachment');
     }
 

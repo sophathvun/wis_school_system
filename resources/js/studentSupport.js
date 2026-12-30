@@ -20,6 +20,21 @@ if(root){
         photo.addEventListener('error',fallback,{once:true});if(photo.complete&&!photo.naturalWidth)fallback();
     });
     setupSupportMonthRange(root.querySelector('[data-support-month-range]'));
+    root.querySelectorAll('[data-report-date-range]').forEach(range=>{
+        const from=range.querySelector('[name="from"]'),to=range.querySelector('[name="to"]');
+        from.addEventListener('change',()=>{to.min=from.value;if(to.value<from.value)to.value=from.value;});
+        range.querySelectorAll('[data-report-preset]').forEach(button=>button.addEventListener('click',()=>{
+            const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part=>[part.type,part.value]));
+            const today=new Date(`${parts.year}-${parts.month}-${parts.day}T12:00:00`);
+            const start=new Date(today);
+            if(button.dataset.reportPreset==='week')start.setDate(start.getDate()-6);
+            if(button.dataset.reportPreset==='month')start.setDate(1);
+            const dateValue=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            from.value=dateValue(start);to.value=dateValue(today);to.min=from.value;
+        }));
+        document.addEventListener('click',event=>{if(!range.contains(event.target))range.querySelector('details').open=false;});
+        range.addEventListener('keydown',event=>{if(event.key==='Escape'){range.querySelector('details').open=false;range.querySelector('summary').focus();}});
+    });
     const setDateTime=(input,value)=>{if(input._supportDateTime)input._supportDateTime(value);else input.value=value;};
     const context={program:root.dataset.program,campus_id:root.dataset.campus,academic_year_id:root.dataset.academicYear};
     const urlFor=(base,params={})=>{const url=new URL(base,window.location.origin);Object.entries({...context,...params}).forEach(([key,value])=>{if(value!==''&&value!=null)url.searchParams.set(key,value);});return url;};
@@ -45,7 +60,7 @@ if(root){
                 if(['academic_year_id','campus_id'].includes(name))form.elements.case_filter.value=form.elements.student_filter.value='';
                 else if(name==='case_filter')form.elements.student_filter.value='';
             }
-            if(event.target.matches('select[name],input[type="date"][name]'))apply();
+            if(event.target.matches('select[name],input[type="date"][name]')&&!event.target.closest('[data-report-date-range]'))apply();
         });
         form.addEventListener('input',event=>{
             if(event.target.name!=='q')return;
