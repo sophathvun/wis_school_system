@@ -26,6 +26,12 @@ export function setupReferralIntake(root,combos,sync) {
         }catch(error){if(error.name!=='AbortError')showError('Student information',error.message);}
     });
     const selected=name=>form.elements[name],issue=selected('specific_ids[]'),category=selected('category_id'),level=selected('level_id'),consequence=selected('consequence_id');
+    const people=form.querySelector('[data-referral-people]');
+    const refreshHomeroom=()=>{
+        const enabled=[...people.selectedOptions].some(option=>option.value==='homeroom'),block=form.querySelector('[data-referral-homeroom]');
+        block.hidden=!enabled;block.querySelectorAll('input').forEach(input=>{input.disabled=!enabled;input.required=enabled;});
+    };
+    people.addEventListener('change',refreshHomeroom);refreshHomeroom();
     const refresh=()=>{
         [...issue.options].forEach(option=>{option.disabled=option.hidden=option.dataset.parent!==category.value;if(option.disabled)option.selected=false;});combos.get(issue).sync();sync(issue.closest('.sd-field'));
         const discipline=selected('kind').value==='discipline';

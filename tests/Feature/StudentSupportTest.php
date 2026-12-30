@@ -1344,3 +1344,40 @@ it('shows each expanded history entry with its own year campus class and group',
     foreach($xpath->query('//footer[contains(@class,"sd-history-record-footer")]/span[1]') as $label)$labels[]=trim($label->textContent);
     expect($labels)->toContain('2026-2027 - BCH - 10A - III','2025-2026 - BKK - 9B - II');
 });
+
+it('lists active referral staff only from the selected campus and Central with profile details',function(){
+    DB::table('tb_school_info')->insert(['id'=>3,'campus_name_en'=>'Central Office','status'=>true]);
+    DB::table('access_positions')->insert(['id'=>1,'name'=>'School Principal']);
+    foreach([
+        ['id'=>1,'primary_campus_id'=>1],['id'=>2,'primary_campus_id'=>2],['id'=>3,'primary_campus_id'=>3],
+        ['id'=>4,'primary_campus_id'=>2],['id'=>5,'primary_campus_id'=>1,'status'=>false],
+        ['id'=>6,'primary_campus_id'=>1,'employment_status'=>'resigned'],['id'=>7,'primary_campus_id'=>2],
+    ] as $person)DB::table('hrm_staff')->insert(array_replace(['name_en'=>'Staff '.$person['id'],'name_kh'=>'Khmer '.$person['id'],'position_id'=>1,'photo_path'=>'staff/photo.png','status'=>true,'employment_status'=>'active'],$person));
+    DB::table('hrm_staff_campuses')->insert([['staff_id'=>4,'campus_id'=>1,'status'=>true],['staff_id'=>7,'campus_id'=>1,'status'=>false]]);
+    $lookup=app(App\Services\StudentReferralLookup::class);
+    $rows=collect($lookup->load(supportRequest($this->admin,['campus_id'=>1,'academic_year_id'=>1]))['staff']);
+    expect($rows->pluck('id')->all())->toEqualCanonicalizing(['1','3','4']);
+    expect($rows->firstWhere('id','1'))->toMatchArray(['name_en'=>'Staff 1','name_kh'=>'Khmer 1','position'=>'School Principal','photo_url'=>asset('storage/staff/photo.png')]);
+    $other=collect($lookup->load(supportRequest($this->admin,['campus_id'=>2,'academic_year_id'=>1]))['staff']);
+    expect($other->pluck('id')->all())->toEqualCanonicalizing(['2','3','4','7']);
+});
+
+it('saves referral staff snapshots and entered homeroom contact details',function(){
+    DB::table('access_positions')->insert(['id'=>1,'name'=>'Coordinator']);
+    DB::table('hrm_staff')->insert(['id'=>1,'name_en'=>'Staff English','name_kh'=>'Staff Khmer','position_id'=>1,'primary_campus_id'=>1]);
+    $case=app(App\Services\StudentReferralIntake::class)->create(supportRequest($this->admin,referralIntakeData([
+        'involved_people'=>['1','homeroom'],'homeroom_name'=>'Teacher One','homeroom_phone'=>'012345678',
+    ])),'wis',1);
+    expect($case->referral_data['involved_staff'][0])->toMatchArray(['id'=>1,'name_en'=>'Staff English','name_kh'=>'Staff Khmer','position'=>'Coordinator'])
+        ->and($case->referral_data['homeroom_teacher'])->toBe(['name'=>'Teacher One','phone'=>'012345678']);
+    expect($this->supportController->show(supportRequest($this->admin),$case)->render())->toContain('Staff English','Coordinator','Teacher One','012345678');
+});
+
+it('rejects referral staff outside the campus scope and requires selected homeroom contact inputs',function(){
+    DB::table('hrm_staff')->insert(['id'=>1,'name_en'=>'Other campus staff','primary_campus_id'=>2]);
+    $intake=app(App\Services\StudentReferralIntake::class);
+    expect(fn()=>$intake->create(supportRequest($this->admin,referralIntakeData(['involved_people'=>['1']])),'wis',1))->toThrow(ValidationException::class);
+    expect(fn()=>$intake->create(supportRequest($this->admin,referralIntakeData(['involved_people'=>['homeroom']])),'wis',1))->toThrow(ValidationException::class);
+    expect(fn()=>$intake->create(supportRequest($this->admin,referralIntakeData(['involved_people'=>['homeroom'],'homeroom_name'=>'Teacher One'])),'wis',1))->toThrow(ValidationException::class);
+    expect(StudentSupportCase::count())->toBe(0);
+});

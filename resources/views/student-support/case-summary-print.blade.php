@@ -27,6 +27,7 @@
     <dl class="case-details"><div><dt>Case category</dt><dd>{{ $intake['category']['name_en']??$record->category }}</dd></div><div><dt>Date of concern</dt><dd>{{ $record->occurred_on?->format('d M Y') }}</dd></div><div><dt>Status / Priority</dt><dd>{{ ucfirst(str_replace('_',' ',$record->status)) }} / {{ ucfirst($record->priority) }}</dd></div><div><dt>Referred by</dt><dd>{{ $record->creator?->name??'Not recorded' }}</dd></div><div><dt>Assigned staff</dt><dd>{{ $record->assignee?->name??'Awaiting assignment' }}</dd></div>@if($record->kind!=='discipline')<div><dt>Review date</dt><dd>{{ $record->review_on?->format('d M Y')??'Not set' }}</dd></div>@endif</dl>
     @if($intake['meeting_with']??[])<div class="field-label">Meeting with</div><p>{{ collect($intake['meeting_with'])->map(fn($role)=>ucfirst($role))->implode(', ') }}</p>@endif
     @include('student-support.meeting-contacts')
+@include('student-support.referral-involved-people')
     @if($intake['issues']??[])<div class="field-label">Issues</div><div class="issue-tags">@foreach($intake['issues'] as $issue)<span>{{ $issue['name_en']??$issue['name_kh']??'' }}</span>@endforeach</div>@endif
     <h2 class="section-title">Issue Description</h2><p class="prose">{{ $record->description }}</p>
     @if(filled($intake['additional_comment']??null))<h2 class="section-title">Additional Comment</h2><p class="prose">{{ $intake['additional_comment'] }}</p>@endif

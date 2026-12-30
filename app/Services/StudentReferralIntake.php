@@ -34,7 +34,10 @@ class StudentReferralIntake
             'meeting_with'=>'required|array|min:1|max:4','meeting_with.*'=>['required',Rule::in(['student','mother','father','guardian']),'distinct'],
             'guardian_name'=>'nullable|required_if:meeting_with.*,guardian|string|max:150','guardian_relationship'=>'nullable|string|max:100','guardian_phone'=>'nullable|string|max:40',
             'description_html'=>'required|string|max:100000','level_id'=>'nullable|integer','consequence_id'=>'nullable|integer','additional_comment'=>'nullable|string|max:4000','additional_comment_html'=>'nullable|string|max:100000',
-            'involved_roles'=>'nullable|array|max:15','involved_roles.*'=>'integer|distinct','intake_status'=>['required',Rule::in($r->has('meeting_audience')?['in_progress','closed']:['referred','open','in_progress','monitoring','closed'])],'closure_summary'=>'nullable|string|max:4000',
+            'involved_roles'=>'nullable|array|max:15','involved_roles.*'=>'integer|distinct',
+            'involved_people'=>'nullable|array|max:30','involved_people.*'=>['required','string','distinct','regex:/^(?:homeroom|[1-9][0-9]*)$/'],
+            'homeroom_name'=>'nullable|string|max:150','homeroom_phone'=>'nullable|string|max:40',
+            'intake_status'=>['required',Rule::in($r->has('meeting_audience')?['in_progress','closed']:['referred','open','in_progress','monitoring','closed'])],'closure_summary'=>'nullable|string|max:4000',
             'attachments'=>'nullable|array|max:10','attachments.*'=>'file|mimes:jpg,jpeg,png,webp,pdf|max:10240','editor_images'=>'nullable|array|max:5','editor_images.*'=>'image|mimes:jpg,jpeg,png,webp|max:10240']);
         $d['priority']=$d['priority']??'normal';
         if(in_array('guardian',$d['meeting_with'],true))$r->validate(['guardian_name'=>'required|string|max:150','guardian_relationship'=>'required|string|max:100','guardian_phone'=>'required|string|max:40']);
@@ -57,6 +60,16 @@ class StudentReferralIntake
         $consequence=filled($d['consequence_id']??null)?$policy->option($program,$d['consequence_id'],'consequence'):null;
         if($consequence){$levels=json_decode($consequence->level_ids??'[]',true);$support->require($d['kind']==='discipline'&&$level&&(!$levels||in_array($level->id,$levels,true)),'consequence_id','Select a compatible discipline level and consequence.');}
         $roles=[];foreach($d['involved_roles']??[] as $id)$roles[]=$policy->option($program,$id,'role');
+        $people=collect($d['involved_people']??[]);
+        $staffIds=$people->reject(fn($id)=>$id==='homeroom')->map(fn($id)=>(int)$id)->values();
+        $involvedStaff=app(StudentReferralStaff::class)->query($campus)->whereIn('id',$staffIds)->get();
+        $support->require($involvedStaff->count()===$staffIds->count(),'involved_people','Select active staff from the selected campus or Central.');
+        $staffSnapshot=$involvedStaff->map(fn($person)=>['id'=>$person->id,'name_en'=>$person->name_en,'name_kh'=>$person->name_kh,'position'=>$person->position?->name])->all();
+        $homeroom=null;
+        if($people->contains('homeroom')){
+            $contact=$r->validate(['homeroom_name'=>'required|string|max:150','homeroom_phone'=>'required|string|max:40']);
+            $homeroom=['name'=>$contact['homeroom_name'],'phone'=>$contact['homeroom_phone']];
+        }
         if($d['intake_status']!=='referred')abort_unless(Access::allows($r->user(),$d['kind'].'-manage',$campus),403);
         if($d['intake_status']==='closed'){
             $r->validate(['closure_summary'=>'required|string|max:4000']);
@@ -70,7 +83,7 @@ class StudentReferralIntake
         if($r->has('additional_comment_html'))$d['additional_comment']=app(StudentReferralRichText::class)->text($commentHtml);
         $support->require(mb_strlen($d['additional_comment']??'')<=4000,'additional_comment_html','Enter an additional comment of up to 4,000 characters.');
         $paths=[];$notice=[];
-        try{return DB::transaction(function()use($r,$program,$campus,$d,$student,$category,$issues,$level,$consequence,$roles,$plain,$support,$audience,$relationship,$parents,&$paths,&$notice){
+        try{return DB::transaction(function()use($r,$program,$campus,$d,$student,$category,$issues,$level,$consequence,$roles,$staffSnapshot,$homeroom,$plain,$support,$audience,$relationship,$parents,&$paths,&$notice){
             $case=StudentSupportCase::create([...$student,'program'=>$program,'campus_id'=>$campus,'created_by'=>$r->user()->id,'kind'=>$d['kind'],'category'=>$category->name_en,'title'=>$d['title'],'description'=>$plain,'priority'=>$d['priority'],'occurred_on'=>$d['occurred_on'],'status'=>$d['intake_status'],
                 'assigned_to'=>$d['intake_status']==='referred'?null:$r->user()->id,'closure_summary'=>$d['intake_status']==='closed'?$d['closure_summary']:null,'closed_at'=>$d['intake_status']==='closed'?now():null]);
             $imageUrls=[];$files=[];
@@ -90,6 +103,7 @@ class StudentReferralIntake
             }
             $guardian=in_array('guardian',$d['meeting_with'],true)?['name'=>$d['guardian_name'],'relationship'=>$d['guardian_relationship'],'phone'=>$d['guardian_phone'],'relationship_id'=>$relationship?->id,'relationship_kh'=>$relationship?->name_kh]:null;
             $case->update(['referral_data'=>['category'=>$category,'issues'=>$issues,'level'=>$level,'consequence'=>$consequence,'consequence_status'=>$consequence?'proposed':null,'meeting_with'=>$d['meeting_with'],'guardian'=>$guardian,'roles'=>$roles,'additional_comment'=>$d['additional_comment']??null,
+                'involved_staff'=>$staffSnapshot,'homeroom_teacher'=>$homeroom,
                 'description_html'=>app(StudentReferralRichText::class)->clean($d['description_html'],$imageUrls),'additional_comment_html'=>app(StudentReferralRichText::class)->clean($d['additional_comment_html']??'',$imageUrls),'meeting_audience'=>$audience,'parents'=>$parents,'files'=>$files,'pdf_unchanged'=>$notice]]);
             $support->audit($r,'referral.created',$case,metadata:['structured'=>true,'proposed_consequence'=>$consequence?->code,'status'=>$case->status]);return $case;
         });}catch(\Throwable $error){foreach($paths as $path)Storage::disk('local')->delete($path);throw $error;}

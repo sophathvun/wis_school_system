@@ -45,7 +45,11 @@
 <div class="support-span sr-referral-triple">
 @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'occurred_on','label'=>'Date of Concern','type'=>'date','value'=>$date,'required'=>true])
 @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'intake_status','label'=>'Case Status','type'=>'select','options'=>['in_progress'=>'In Progress','closed'=>'Resolved'],'value'=>'in_progress','required'=>true])
-@include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'involved_roles','label'=>'Involved Person','type'=>'select','multiple'=>true,'options'=>$disciplineOptions->where('kind','role')->where('active',true),'wide'=>false])
+<div class="sd-field sr-involved-people"><label class="form-label" for="referralPeople">Involved Person</label><select id="referralPeople" class="form-select" name="involved_people[]" multiple data-discipline-select data-referral-people data-initial="{{ json_encode(old('involved_people',[])) }}"><option value="homeroom" data-person="homeroom" @selected(in_array('homeroom',(array)old('involved_people',[]),true))>Homeroom Teacher</option></select></div>
+</div>
+<div class="support-span sr-homeroom-contact" data-referral-homeroom hidden>
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'homeroom_name','label'=>'Homeroom Teacher Name','max'=>150])
+    @include('student-support.discipline-field',['fieldPrefix'=>'referral','name'=>'homeroom_phone','label'=>'Homeroom Teacher Phone Number','type'=>'tel','max'=>40])
 </div>
 @include('student-support.referral-editor',['editorName'=>'description_html','editorLabel'=>'Purpose of the Meeting','editorRequired'=>true])
 <input type="file" name="editor_images[]" data-editor-image-files multiple hidden>

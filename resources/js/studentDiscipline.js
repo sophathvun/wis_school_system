@@ -109,6 +109,17 @@ function initializeDiscipline() {
                     select.value=String(data.selected[name]??'');select.disabled=rows.length===0;combos.get(select).toggle.disabled=select.disabled;
                     combos.get(select).sync();sync(select.closest('.sd-field'));
                 });
+                const people=form.querySelector('[data-referral-people]');
+                if(people){
+                    const previousCampus=people.dataset.campus,previous=[...people.selectedOptions].map(option=>option.value);
+                    const chosen=previousCampus===undefined?JSON.parse(people.dataset.initial||'[]'):previousCampus===String(data.selected.campus_id)?previous:previous.filter(value=>value==='homeroom');
+                    const homeroom=new Option('Homeroom Teacher','homeroom',false,chosen.includes('homeroom'));homeroom.dataset.person='homeroom';
+                    people.replaceChildren(homeroom,...(data.staff||[]).map(person=>{
+                        const option=new Option([person.name_kh,person.name_en,person.position].filter(Boolean).join(' | '),String(person.id),false,chosen.includes(String(person.id)));
+                        Object.assign(option.dataset,{person:'staff',kh:person.name_kh||'',en:person.name_en||'',position:person.position||'',photo:person.photo_url||''});return option;
+                    }));
+                    people.dataset.campus=String(data.selected.campus_id);combos.get(people).sync();people.dispatchEvent(new Event('change',{bubbles:true}));
+                }
                 loaded=true;hydrating=false;
                 const ready=Boolean(data.selected.academic_year_id&&data.selected.campus_id);query.disabled=submit.disabled=!ready;
                 message.textContent=ready?'Search by Student ID, English name or Khmer name.':'No eligible enrollments are available for this academic year.';

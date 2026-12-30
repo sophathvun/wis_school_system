@@ -73,6 +73,6 @@ class StudentReferralLookup
             $student=app(StudentSupport::class)->enrollment($program,$e->id,$campus);
             return ['id'=>$e->id,'photo_url'=>$student['student_photo']?asset('storage/'.$student['student_photo']):null,'label'=>implode(' | ',array_filter([$student['student_code'],$student['student_name'],$student['student_name_kh']??null,$student['academic_label'],$student['class_label']]))];
         })->values();
-        return ['years'=>$years->map(fn($y)=>['id'=>$y->id,'label'=>$y->academic_year])->values(),'campuses'=>$campuses->map(fn($c)=>['id'=>$c->id,'label'=>$c->campus_name_en])->values(),'grades'=>$grades,'groups'=>$groups,'selected'=>['academic_year_id'=>$year,'campus_id'=>$campus,'grade_id'=>$grade,'group_filter'=>$group],'students'=>$students];
+        return ['years'=>$years->map(fn($y)=>['id'=>$y->id,'label'=>$y->academic_year])->values(),'campuses'=>$campuses->map(fn($c)=>['id'=>$c->id,'label'=>$c->campus_name_en])->values(),'grades'=>$grades,'groups'=>$groups,'selected'=>['academic_year_id'=>$year,'campus_id'=>$campus,'grade_id'=>$grade,'group_filter'=>$group],'students'=>$students,'staff'=>$campus?app(StudentReferralStaff::class)->options((int)$campus):[]];
     }
 }
