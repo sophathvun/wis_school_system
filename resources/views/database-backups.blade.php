@@ -109,15 +109,15 @@
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
     <section class="card database-backup-section" aria-labelledby="databaseFilesTitle">
-    <div class="card-header database-backup-section-heading">
-        <div><h3 id="databaseFilesTitle">Database Backup Files</h3><p>New backups are stored as compressed ZIP files to save space. SQL downloads remain available.</p></div>
+    <header class="card-header database-backup-section-heading">
+        <div class="database-backup-header-copy"><h3 class="card-title" id="databaseFilesTitle">Database Backup Files</h3><p>New backups are stored as compressed ZIP files to save space. SQL downloads remain available.</p></div>
         <div class="database-backup-header-actions">
             <span class="badge database-backup-count">{{ number_format($backups->count()) }} saved</span>
             @if(auth()->user() && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('settings.manage') || auth()->user()->hasPermission('database-backups.create')))
                 <form method="POST" action="{{ route('database-backups.create') }}">@csrf<button type="submit" class="btn btn-light"><i class="ti ti-database-export me-2" aria-hidden="true"></i>Create Database Backup</button></form>
             @endif
         </div>
-    </div>
+    </header>
     <div class="database-backup-table-card database-backup-list-card">
         <div class="table-responsive">
             <table class="table table-vcenter card-table database-backup-table">
