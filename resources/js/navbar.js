@@ -163,7 +163,7 @@ import {startBackgroundPolling} from './helpers/backgroundPolling.js';
             chatUnread = unreadCount;
             updateAppBadge();
         } catch {}
-    }, {interval: 15000, hiddenInterval: 60000});
+    }, {interval: 30000, hiddenInterval: 120000});
     const refreshChatUnread = chatUnreadPolling.refresh;
 
     const notificationPolling = startBackgroundPolling(async () => {
@@ -195,7 +195,7 @@ import {startBackgroundPolling} from './helpers/backgroundPolling.js';
             refreshNotificationsUnread.previousUnread = unreadCount;
             updateAppBadge();
         } catch {}
-    }, {interval: 30000, hiddenInterval: 120000});
+    }, {interval: 60000, hiddenInterval: 180000});
     const refreshNotificationsUnread = notificationPolling.refresh;
 
     refreshChatUnread.previousUnread = null;
