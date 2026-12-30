@@ -71,7 +71,7 @@ class StudentDisciplineController
         });
         $title=$specificIssues?'Specific Issue List':'Case Categories';$filename=$specificIssues?'Specific-Issue-List':'Case-Categories';
         $branding=\App\Models\BrandingSetting::query()->first();
-        if($format==='excel')return response(app(\App\Services\StudentDisciplineCategoriesWorkbook::class)->create($categories,$specificIssues),200,[
+        if($format==='excel')return response(app(\App\Services\StudentDisciplineCategoriesWorkbook::class)->create($categories,$specificIssues,$branding?->report_logo_1_path),200,[
             'Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition'=>'attachment; filename="'.$filename.'.xlsx"','Cache-Control'=>'private, no-store']);
         $pdf=$format==='pdf';
         if($pdf)return response(app(\App\Support\StudentSupportCasePdf::class)->render(get_defined_vars(),'student-support.categories-print',$title),200,[

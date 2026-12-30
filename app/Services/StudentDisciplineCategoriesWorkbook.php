@@ -3,7 +3,7 @@ namespace App\Services;
 
 class StudentDisciplineCategoriesWorkbook
 {
-    public function create($categories,bool $specificIssues=false): string
+    public function create($categories,bool $specificIssues=false,?string $logoPath=null): string
     {
         $xml=fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_XML1,'UTF-8');
         $cell=fn($ref,$value,$style=0)=>'<c r="'.$ref.'" s="'.$style.'" t="inlineStr"><is><t xml:space="preserve">'.$xml($value).'</t></is></c>';
@@ -36,6 +36,26 @@ class StudentDisciplineCategoriesWorkbook
         try{
             file_put_contents($path,app(StudentSupportWorkbook::class)->create(collect()));
             $zip=new \ZipArchive;if($zip->open($path)!==true)throw new \RuntimeException('Unable to create categories workbook.');
+            if($logoPath&&\Illuminate\Support\Facades\Storage::disk('public')->exists($logoPath)){
+                $image=\Illuminate\Support\Facades\Storage::disk('public')->get($logoPath);
+                $source=@imagecreatefromstring($image);
+                if($source){
+                    $width=imagesx($source);$height=imagesy($source);ob_start();imagepng($source);$image=ob_get_clean();imagedestroy($source);
+                    $scale=min(208/$width,80/$height);$cx=(int)round($width*$scale*9525);$cy=(int)round($height*$scale*9525);
+                    // Reserve four rows for Logo 1 above the report title.
+                    $sheet=preg_replace_callback('/\b([A-Z]+)([0-9]+)\b/',fn($match)=>$match[1].((int)$match[2]+4),$sheet);
+                    $sheet=preg_replace_callback('/<row r="([0-9]+)"/',fn($match)=>'<row r="'.((int)$match[1]+4).'"',$sheet);
+                    $sheet=str_replace('ySplit="4"','ySplit="8"',$sheet);
+                    $sheet=str_replace('<sheetData>','<sheetData><row r="1" ht="22" customHeight="1"/><row r="2" ht="22" customHeight="1"/><row r="3" ht="22" customHeight="1"/><row r="4" ht="8" customHeight="1"/>',$sheet);
+                    $sheet=str_replace('</worksheet>','<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdLogo"/></worksheet>',$sheet);
+                    $zip->addFromString('xl/media/school-logo-1.png',$image);
+                    $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>');
+                    $zip->addFromString('xl/drawings/_rels/drawing1.xml.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdImage" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/school-logo-1.png"/></Relationships>');
+                    $zip->addFromString('xl/drawings/drawing1.xml','<?xml version="1.0"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="'.$cx.'" cy="'.$cy.'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="School Logo 1"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdImage"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>');
+                    $types=str_replace('</Types>','<Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>',$zip->getFromName('[Content_Types].xml'));
+                    $zip->addFromString('[Content_Types].xml',$types);
+                }
+            }
             $zip->addFromString('xl/worksheets/sheet1.xml',$sheet);
             $zip->addFromString('xl/workbook.xml',str_replace('name="Student Support"','name="'.$title.'"',$zip->getFromName('xl/workbook.xml')));
             $styles=$zip->getFromName('xl/styles.xml');

@@ -2,7 +2,7 @@
     $specificIssues=$specificIssues??false;
     $title=$specificIssues?'Specific Issue List':'Case Categories';
     $titleKh=$specificIssues?'តារាងបញ្ហាលម្អិត':'តារាងប្រភេទនៃបញ្ញា';
-    $logoPath=$specificIssues?$branding?->report_logo_2_path:$branding?->report_logo_1_path;
+    $logoPath=$branding?->report_logo_1_path;
 @endphp
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $title }}</title>
@@ -24,7 +24,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table
 </style></head><body>
 @unless($pdf)<div class="toolbar"><button type="button" onclick="window.print()">Print A4 Report</button> <button type="button" onclick="window.close()">Close</button></div>@endunless
 <div class="sheet">
-    <header>@if($logoPath)@php($logo=$pdf?$pdfImage($logoPath):asset('storage/'.$logoPath))@if($logo)<img class="school-logo" style="width:55mm;height:auto" src="{{ $logo }}" alt="School Logo {{ $specificIssues?2:1 }}">@endif @endif</header>
+    <header>@if($logoPath)@php($logo=$pdf?$pdfImage($logoPath):asset('storage/'.$logoPath))@if($logo)<img class="school-logo" style="width:55mm;height:auto" src="{{ $logo }}" alt="School Logo 1">@endif @endif</header>
     <h1 class="khmer" lang="km">{{ $titleKh }}</h1><h2>{{ $title }}</h2>
     <table><thead><tr><th style="width:9%">Number</th>@if($specificIssues)<th style="width:25%">Categories</th><th style="width:30%">Specific Issue</th><th style="width:36%">Description</th>@else<th style="width:36%">Case Category Name</th><th style="width:55%">Description</th>@endif</tr></thead><tbody>
         @if($specificIssues)
