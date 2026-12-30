@@ -17,5 +17,6 @@ Artisan::command('inspire', function () {
 
 Schedule::command('student-support:reminders')->everyFiveMinutes()->withoutOverlapping();
 
-Schedule::command('idrive:sync-uploads --copy --limit=100')->everyMinute()
+// Each pass hashes retained files; leave breathing room for web requests.
+Schedule::command('idrive:sync-uploads --copy --limit=100')->everyFiveMinutes()
     ->when(fn () => (bool) config('idrive_uploads.enabled'))->withoutOverlapping(120);

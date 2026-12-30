@@ -29,6 +29,14 @@ existing direct cloud-copy/delivery flows as well. Do not change `FILESYSTEM_DIS
 
 Deploy PHP, config, command, migration and `routes/console.php`; no frontend build.
 
+When enabled, the scheduled upload sync runs every five minutes with a 100-file
+copy limit and overlap protection. Each pass still hashes retained local files,
+including files with matching receipts. The five-minute interval reduces scan
+frequency to leave more CPU time for web requests. New uploads may wait up to five
+minutes before a sync starts, plus any time needed for an active run or backlog.
+Keep the Laravel scheduler cron running every minute; Laravel controls this job's
+five-minute interval.
+
 ```bash
 cd /var/www/wis_school_system
 php artisan migrate --force
