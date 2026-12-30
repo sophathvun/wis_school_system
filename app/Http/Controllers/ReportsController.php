@@ -1125,18 +1125,24 @@ class ReportsController
             'mother_phone' => ['key' => 'mother_phone', 'label' => 'Mother Phone', 'group' => 'Family'],
             'mother_email' => ['key' => 'mother_email', 'label' => 'Mother Email', 'group' => 'Family'],
             'mother_occupation' => ['key' => 'mother_occupation', 'label' => 'Mother Occupation', 'group' => 'Family'],
+            'mother_occupation_kh' => ['key' => 'mother_occupation_kh', 'label' => 'Mother Occupation Khmer', 'group' => 'Family'],
+            'mother_nationality_kh' => ['key' => 'mother_nationality_kh', 'label' => 'Mother Nationality Khmer', 'group' => 'Family'],
             'mother_workplace' => ['key' => 'mother_workplace', 'label' => 'Mother Workplace', 'group' => 'Family'],
             'father_name_en' => ['key' => 'father_name_en', 'label' => 'Father Name English', 'group' => 'Family'],
             'father_name_kh' => ['key' => 'father_name_kh', 'label' => 'Father Name Khmer', 'group' => 'Family'],
             'father_phone' => ['key' => 'father_phone', 'label' => 'Father Phone', 'group' => 'Family'],
             'father_email' => ['key' => 'father_email', 'label' => 'Father Email', 'group' => 'Family'],
             'father_occupation' => ['key' => 'father_occupation', 'label' => 'Father Occupation', 'group' => 'Family'],
+            'father_occupation_kh' => ['key' => 'father_occupation_kh', 'label' => 'Father Occupation Khmer', 'group' => 'Family'],
+            'father_nationality_kh' => ['key' => 'father_nationality_kh', 'label' => 'Father Nationality Khmer', 'group' => 'Family'],
             'father_workplace' => ['key' => 'father_workplace', 'label' => 'Father Workplace', 'group' => 'Family'],
             'guardian_name_en' => ['key' => 'guardian_name_en', 'label' => 'Guardian Name English', 'group' => 'Family'],
             'guardian_name_kh' => ['key' => 'guardian_name_kh', 'label' => 'Guardian Name Khmer', 'group' => 'Family'],
             'guardian_phone' => ['key' => 'guardian_phone', 'label' => 'Guardian Phone', 'group' => 'Family'],
             'guardian_email' => ['key' => 'guardian_email', 'label' => 'Guardian Email', 'group' => 'Family'],
             'guardian_occupation' => ['key' => 'guardian_occupation', 'label' => 'Guardian Occupation', 'group' => 'Family'],
+            'guardian_occupation_kh' => ['key' => 'guardian_occupation_kh', 'label' => 'Guardian Occupation Khmer', 'group' => 'Family'],
+            'guardian_nationality_kh' => ['key' => 'guardian_nationality_kh', 'label' => 'Guardian Nationality Khmer', 'group' => 'Family'],
             'guardian_workplace' => ['key' => 'guardian_workplace', 'label' => 'Guardian Workplace', 'group' => 'Family'],
         ];
     }
@@ -1188,6 +1194,7 @@ class ReportsController
         $father = $this->getStudentListFamilyMember($student, 'father');
         $guardian = $this->getStudentListFamilyMember($student, 'guardian');
         $occupation = static fn ($member) => trim((string) ($member?->occupation_en ?: $member?->occupation_kh ?: $member?->occupation));
+        $nationalityKh = static fn ($member) => $member?->nationalityCountry?->nationality_name_kh ?: $member?->nationality_kh;
 
         $value = match ($key) {
             'student_id' => $student?->student_id,
@@ -1255,18 +1262,24 @@ class ReportsController
             'mother_phone' => $mother?->phone,
             'mother_email' => $mother?->email,
             'mother_occupation' => $occupation($mother),
+            'mother_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($mother),
+            'mother_nationality_kh' => $nationalityKh($mother),
             'mother_workplace' => $mother?->workplace,
             'father_name_en' => $father?->full_name_en,
             'father_name_kh' => $father?->full_name_kh,
             'father_phone' => $father?->phone,
             'father_email' => $father?->email,
             'father_occupation' => $occupation($father),
+            'father_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($father),
+            'father_nationality_kh' => $nationalityKh($father),
             'father_workplace' => $father?->workplace,
             'guardian_name_en' => $guardian?->full_name_en,
             'guardian_name_kh' => $guardian?->full_name_kh,
             'guardian_phone' => $guardian?->phone,
             'guardian_email' => $guardian?->email,
             'guardian_occupation' => $occupation($guardian),
+            'guardian_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($guardian),
+            'guardian_nationality_kh' => $nationalityKh($guardian),
             'guardian_workplace' => $guardian?->workplace,
             default => null,
         };
@@ -3081,9 +3094,16 @@ JS;
             $relations[] = 'student.familyMembers:id,phone,relationship_type';
         }
         if ($type === 'moeys-id-number-book' || $type === 'moeys-sikkhakarik-book') {
-            $relations[] = 'student.familyMembers:id,full_name_en,full_name_kh,relationship_type,phone,email,occupation,occupation_en,occupation_kh,workplace,nationality_en,nationality_kh'.($type === 'moeys-sikkhakarik-book' ? ',occupation_id' : '');
-            if ($type === 'moeys-sikkhakarik-book') {
+            $familyColumns = [...($filters['selected_columns'] ?? []), $filters['sort_by'] ?? ''];
+            $needsKhmerOccupation = $type === 'moeys-id-number-book' && collect($familyColumns)->contains(fn ($key) => preg_match('/^(mother|father|guardian)_occupation_kh$/', $key));
+            $needsKhmerNationality = $type === 'moeys-id-number-book' && collect($familyColumns)->contains(fn ($key) => preg_match('/^(mother|father|guardian)_nationality_kh$/', $key));
+            $occupationColumns = $type === 'moeys-sikkhakarik-book' || $needsKhmerOccupation ? ',occupation_id' : '';
+            $relations[] = 'student.familyMembers:id,full_name_en,full_name_kh,relationship_type,phone,email,occupation,occupation_en,occupation_kh,workplace,nationality_en,nationality_kh'.$occupationColumns.($needsKhmerNationality ? ',nationality_country_id' : '');
+            if ($type === 'moeys-sikkhakarik-book' || $needsKhmerOccupation) {
                 $relations[] = 'student.familyMembers.occupationRecord:id,occupation_name_en,occupation_name_kh';
+            }
+            if ($needsKhmerNationality) {
+                $relations[] = 'student.familyMembers.nationalityCountry:id,nationality_name_kh';
             }
             $relations[] = 'student.nationalityCountry:id,country_name_en,country_name_kh,nationality_name_en,nationality_name_kh';
             $relations[] = 'student.birthCountry:id,country_name_en,country_name_kh';

@@ -132,6 +132,39 @@ it('sorts family columns and preserves the same order for export', function () {
     expect($occupations['enrollments']->take(2)->pluck('student_id')->all())->toBe([1,205]);
 });
 
+it('loads Khmer family lookups for selection sorting and saved preferences', function () {
+    Schema::table('tb_family_member', function (Blueprint $t) {
+        $t->integer('occupation_id')->nullable(); $t->integer('nationality_country_id')->nullable();
+    });
+    Schema::create('tb_occupation', function (Blueprint $t) {
+        $t->id(); $t->string('occupation_name_en'); $t->string('occupation_name_kh'); $t->softDeletes();
+    });
+    Schema::create('tb_country', function (Blueprint $t) {
+        $t->id(); foreach (['country_name_en','country_name_kh','nationality_name_en','nationality_name_kh'] as $field) $t->string($field)->nullable();
+    });
+    DB::table('tb_occupation')->insert(['id'=>1,'occupation_name_en'=>'Teacher','occupation_name_kh'=>'គ្រូបង្រៀន']);
+    DB::table('tb_country')->insert(['id'=>1,'nationality_name_kh'=>'ខ្មែរ']);
+    DB::table('tb_family_member')->where('id',1)->update(['occupation_id'=>1,'nationality_country_id'=>1]);
+    $this->user->id=1;
+    $request=Request::create('/reports/custom-student-list/preference','POST',['selected_columns'=>['mother_occupation_kh','mother_nationality_kh']]);
+    app()->instance('request',$request);$request->setUserResolver(fn()=>$this->user);
+    (new ReportsController)->saveCustomStudentListPreference($request);
+    $data=($this->payload)(['sort_by'=>'mother_occupation_kh','preview_page_size'=>'all']);
+    expect($data['filters']['selected_columns'])->toBe(['mother_occupation_kh','mother_nationality_kh']);
+    $row=$data['enrollments']->firstWhere('student_id',1);
+    $member=$row->student->familyMembers->first();
+    expect($member->relationLoaded('occupationRecord'))->toBeTrue()
+        ->and($member->relationLoaded('nationalityCountry'))->toBeTrue();
+    $method=new ReflectionMethod(ReportsController::class,'getStudentListColumnValue');$controller=new ReportsController;
+    expect($method->invoke($controller,$row,'mother_occupation_kh'))->toBe('គ្រូបង្រៀន')
+        ->and($method->invoke($controller,$row,'mother_nationality_kh'))->toBe('ខ្មែរ');
+    $export=($this->payload)(['sort_by'=>'mother_occupation_kh','preview_page_size'=>'all'],false);
+    expect($export['enrollments']->pluck('id')->all())->toBe($data['enrollments']->pluck('id')->all());
+    $sorted=($this->payload)(['selected_columns'=>['mother_nationality_kh'],'sort_by'=>'mother_nationality_kh','preview_page_size'=>'all']);
+    expect($sorted['enrollments']->firstWhere('student_id',1)->student->familyMembers->first()->relationLoaded('nationalityCountry'))->toBeTrue()
+        ->and($sorted['enrollments']->last()->student_id)->toBe(1);
+});
+
 it('renders sortable headers with matching arrow states and toggles while resetting the page', function () {
     $data=($this->payload)(['sort_by'=>'full_name_en','sort_dir'=>'asc','preview_page'=>2]);
     $document=new DOMDocument;

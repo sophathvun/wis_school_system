@@ -67,6 +67,7 @@
         $father = $familyMember($student, 'father');
         $guardian = $familyMember($student, 'guardian');
         $occupation = static fn ($member) => trim((string) ($member?->occupation_en ?: $member?->occupation_kh ?: $member?->occupation));
+        $nationalityKh = static fn ($member) => $member?->nationalityCountry?->nationality_name_kh ?: $member?->nationality_kh;
         $value = match ($key) {
             'student_id' => $student?->student_id,
             'student_no' => $student?->student_no,
@@ -133,18 +134,24 @@
             'mother_phone' => $mother?->phone,
             'mother_email' => $mother?->email,
             'mother_occupation' => $occupation($mother),
+            'mother_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($mother),
+            'mother_nationality_kh' => $nationalityKh($mother),
             'mother_workplace' => $mother?->workplace,
             'father_name_en' => $father?->full_name_en,
             'father_name_kh' => $father?->full_name_kh,
             'father_phone' => $father?->phone,
             'father_email' => $father?->email,
             'father_occupation' => $occupation($father),
+            'father_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($father),
+            'father_nationality_kh' => $nationalityKh($father),
             'father_workplace' => $father?->workplace,
             'guardian_name_en' => $guardian?->full_name_en,
             'guardian_name_kh' => $guardian?->full_name_kh,
             'guardian_phone' => $guardian?->phone,
             'guardian_email' => $guardian?->email,
             'guardian_occupation' => $occupation($guardian),
+            'guardian_occupation_kh' => \App\Support\FamilyMemberOccupation::khmer($guardian),
+            'guardian_nationality_kh' => $nationalityKh($guardian),
             'guardian_workplace' => $guardian?->workplace,
             default => null,
         };
