@@ -28,7 +28,13 @@
         <label class="support-case-filter">Student Name<select class="form-select" name="student_filter" data-support-select><option value="">All students</option>@foreach($studentChoices as $choice)<option value="{{ $choice->student_key }}" @selected((string)request('student_filter')===(string)$choice->student_key)>{{ implode(' | ',array_filter([$choice->student_code,$choice->student_name,$choice->student_name_kh])) }}</option>@endforeach</select></label>
         @endif
         @if(in_array($section,['referrals','counselling']))<label class="flex-fill">Search students or cases<input class="form-control" name="q" value="{{ request('q') }}" placeholder="Student ID, name or case title"></label>@endif
-        @if(in_array($section,['discipline','counselling']))<label>Status<select class="form-select" name="status" data-support-select><option value="">All statuses</option>@if($section==='discipline')<option value="active" @selected(request('status')==='active')>All open cases</option>@endif @foreach(['referred','open','in_progress','monitoring','closed'] as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst(str_replace('_',' ',$status)) }}</option>@endforeach</select></label>@endif
+        @if($section==='discipline')
+        <label>Case Status<select class="form-select" name="status" data-support-select>
+            <option value="">All Cases</option>
+            <option value="in_progress" @selected(in_array(request('status'),['active','in_progress'],true))>In Progress</option>
+            <option value="closed" @selected(request('status')==='closed')>Resolved</option>
+        </select></label>
+        @elseif($section==='counselling')<label>Status<select class="form-select" name="status" data-support-select><option value="">All statuses</option>@foreach(['referred','open','in_progress','monitoring','closed'] as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucfirst(str_replace('_',' ',$status)) }}</option>@endforeach</select></label>@endif
         @if($section==='appointments')<label>Appointment date<input type="date" class="form-control" name="date" value="{{ $meetingDate }}"></label>@endif
         @if($section==='reports')<label>From<input type="date" class="form-control" name="from" value="{{ $from }}"></label><label>To<input type="date" class="form-control" name="to" value="{{ $to }}"></label>@endif
     </form>

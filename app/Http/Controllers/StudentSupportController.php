@@ -119,7 +119,7 @@ class StudentSupportController
         if($r->filled('q')){ $r->validate(['q'=>'string|max:100']);$term='%'.$r->input('q').'%';$cases->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term)->orWhere('title','like',$term));$referrals->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term));}
         if(in_array($section,['discipline','counselling']))$cases->where('kind',$section);
         if($r->filled('status')){
-            if($section==='discipline'&&$r->input('status')==='active')$cases->where('status','!=','closed');
+            if($section==='discipline'&&in_array($r->input('status'),['active','in_progress'],true))$cases->where('status','!=','closed');
             else $cases->where('status',$r->input('status'));
         }
         if($section==='discipline'){

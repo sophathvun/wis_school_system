@@ -517,6 +517,24 @@ it('lets Central filter discipline cases across permitted campuses while keeping
     expect($limited->getData()['records']->pluck('id')->all())->toBe([$first->id]);
 });
 
+it('offers All Cases In Progress and Resolved discipline status filters including historical open statuses',function(){
+    $ids=[];
+    foreach(['referred','open','in_progress','monitoring','closed'] as $i=>$status)$ids[$status]=supportCase(['kind'=>'discipline','student_key'=>$i+1,'status'=>$status])->id;
+    $base=['section'=>'discipline','campus_id'=>1];
+    $all=$this->supportController->index(supportRequest($this->admin,$base));
+    expect($all->getData()['records']->total())->toBe(5);
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$all->render());$xp=new DOMXPath($doc);
+    $options=$xp->query('//select[@name="status"]/option');
+    expect(array_map(fn($o)=>trim($o->textContent),iterator_to_array($options)))->toBe(['All Cases','In Progress','Resolved']);
+    $progress=$this->supportController->index(supportRequest($this->admin,$base+['status'=>'in_progress']))->getData();
+    expect($progress['records']->total())->toBe(4)->and($progress['records']->pluck('id')->all())->not->toContain($ids['closed']);
+    $resolved=$this->supportController->index(supportRequest($this->admin,$base+['status'=>'closed']))->getData();
+    expect($resolved['records']->pluck('id')->all())->toBe([$ids['closed']]);
+    $legacy=$this->supportController->index(supportRequest($this->admin,$base+['status'=>'active']));
+    $doc=new DOMDocument;@$doc->loadHTML('<?xml encoding="UTF-8">'.$legacy->render());$xp=new DOMXPath($doc);
+    expect($xp->evaluate('string(//select[@name="status"]/option[@selected]/@value)'))->toBe('in_progress');
+});
+
 it('shows the latest matching discipline case per student before pagination and retains complete history',function(){
     $ids=[];for($i=0;$i<7;$i++)$ids[]=supportCase(['kind'=>'discipline','student_key'=>1,'status'=>$i===6?'closed':'open'])->id;
     for($student=2;$student<=23;$student++)supportCase(['kind'=>'discipline','student_key'=>$student]);
@@ -1083,7 +1101,8 @@ it('prints the A4 discipline case overview with Logo 1 and student enrollment de
     $case->update(['referral_data'=>array_replace($case->referral_data,['meeting_with'=>['student','guardian'],'guardian'=>['name'=>'Print Guardian','relationship'=>'Aunt','phone'=>'012345678']])]);
     $pdfView=$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id)->getOriginalContent();
     $pdfHtml=view('student-support.case-summary-pdf',$pdfView->getData()+['pdfImage'=>fn($path)=>null])->render();
-    expect($pdfHtml)->toContain('Print Guardian','012345678','Guardian','Meeting with','support-meeting-contact');
+    expect($pdfHtml)->toContain('Print Guardian','012345678','Guardian','Meeting with','support-meeting-contact','Confidential document','case-confidential-stamp','border-radius:15px','color:#c62828');
+    expect($html)->toContain('Confidential document','case-confidential-stamp','border-radius:15px','color:#c62828');
     expect(fn()=>$this->supportController->printRecord(supportRequest($reader),'case',$case->id))->toThrow(HttpException::class);
     expect(fn()=>$this->supportController->printRecord(supportRequest($reader,['format'=>'pdf']),'case',$case->id))->toThrow(HttpException::class);
     $pdf=$this->supportController->printRecord(supportRequest($this->admin,['format'=>'pdf']),'case',$case->id);
