@@ -122,7 +122,12 @@ class StudentSupportController
             if($section==='discipline'&&$r->input('status')==='active')$cases->where('status','!=','closed');
             else $cases->where('status',$r->input('status'));
         }
-        $records=$section==='referrals'?$referrals->with('assignee')->latest()->paginate(20)->withQueryString():$cases->with('assignee')->latest()->paginate(20)->withQueryString();
+        if($section==='discipline'){
+            // Collapse the fully filtered list before pagination; history remains accessible.
+            $latestPerStudent=(clone $cases)->reorder()->selectRaw('MAX(student_support_cases.id)')->groupBy('student_key');
+            $cases->whereIn('student_support_cases.id',$latestPerStudent);
+        }
+        $records=$section==='referrals'?$referrals->with('assignee')->latest()->orderByDesc('id')->paginate(20)->withQueryString():$cases->with('assignee')->latest()->orderByDesc('id')->paginate(20)->withQueryString();
         if($section==='discipline'){
             $caseHistories=$this->support->cases($r->user(),$program)->where('kind','discipline')
                 ->whereIn('student_key',$records->pluck('student_key')->filter()->unique())->with('assignee')

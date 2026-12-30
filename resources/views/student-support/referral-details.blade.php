@@ -2,8 +2,9 @@
 @php($intake=$case->referral_data)
 <section class="support-panel sr-saved-intake"><div class="support-panel-heading"><div><span class="sd-kicker">Referral intake</span><h2>Issue &amp; meeting details</h2></div></div>
     <div class="sd-issue-tags">@foreach($intake['issues']??[] as $issue)<span>{{ $issue['name_en'] }}</span>@endforeach</div>
-    <dl class="support-details"><dt>Meeting with</dt><dd>{{ collect($intake['meeting_with']??[])->map(fn($value)=>ucfirst($value))->implode(', ') }}</dd>
-    @if($intake['guardian']??null)<dt>Guardian</dt><dd>{{ $intake['guardian']['name'] }} · {{ $intake['guardian']['relationship'] }} · {{ $intake['guardian']['phone'] }}</dd>@endif
+    <dl class="support-details"><dt>Meeting with</dt><dd>{{ collect($intake['meeting_with']??[])->map(fn($value)=>ucfirst($value))->implode(', ') }}
+        @include('student-support.meeting-contacts')
+    </dd>
     <dt>Issue level</dt><dd>{{ $intake['level']['name_en']??'Not selected' }}</dd><dt>Proposed consequence</dt><dd>{{ $intake['consequence']['name_en']??'None' }}@if($intake['consequence']??null)<small class="d-block text-secondary">Proposal only. Review and record any decision in Meetings &amp; Decisions.</small>@endif</dd>
     <dt>Involved roles</dt><dd>{{ collect($intake['roles']??[])->pluck('name_en')->implode(', ')?:'None selected' }}</dd></dl>
     <h3>Issue description</h3><div class="sr-rich-content">{!! $intake['description_html']??e($case->description) !!}</div>

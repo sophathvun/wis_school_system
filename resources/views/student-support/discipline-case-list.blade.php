@@ -1,6 +1,6 @@
 <div class="table-responsive sd-case-list-wrap">
 <table class="table support-table sd-case-list">
-    <thead><tr><th scope="col">No.</th><th scope="col">Photo</th><th scope="col">Student Information</th><th scope="col">Case</th><th scope="col">Concern</th><th scope="col">Assigned To</th><th scope="col">Review</th><th scope="col">Action</th></tr></thead>
+    <thead><tr><th scope="col">No.</th><th scope="col">Photo</th><th scope="col">Student Information</th><th scope="col">Case</th><th scope="col">Concern</th><th scope="col">Assigned To</th><th scope="col">Concerned Date</th><th scope="col">Action</th></tr></thead>
     <tbody>
     @forelse($records as $record)
         @php
@@ -20,7 +20,7 @@
             <td data-label="Case"><a class="sd-case-number" href="{{ route('student-discipline.cases.show',$record) }}">#{{ $record->id }}</a><small><span class="support-status status-{{ $record->status }}">{{ ucfirst(str_replace('_',' ',$record->status)) }}</span></small></td>
             <td data-label="Concern">{{ $record->title }}<small>{{ $record->category }}</small><small>{{ ucfirst($record->priority) }} priority</small></td>
             <td data-label="Assigned To">{{ $record->assignee?->name??'Awaiting assignment' }}</td>
-            <td data-label="Review">{{ $record->review_on?->format('d M Y')??'—' }}</td>
+            <td data-label="Concerned Date">{{ $record->review_on?->format('d M Y')??'—' }}</td>
             <td data-label="Action"><div class="sd-case-actions">@if($support->canRead($r->user(),$record))<a class="btn btn-sm btn-outline-primary" href="{{ route('student-discipline.cases.show',$record) }}">Open case</a>@endif
                 @if($canRefer)<button type="button" class="btn btn-sm btn-outline-primary" data-case-referral="{{ json_encode(['academic_year_id'=>$referralYear,'campus_id'=>$record->campus_id,'enrollment_id'=>$record->enrollment_id]) }}"><i class="ti ti-plus me-1" aria-hidden="true"></i>New Referral</button>@endif</div></td>
         </tr>

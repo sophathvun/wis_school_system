@@ -82,7 +82,7 @@ it('shows today discipline cases by campus with links to the matching dated list
     foreach($data['todayCaseCampuses'] as $row){
         parse_str(parse_url($row['url'],PHP_URL_QUERY),$query);
         $list=$this->supportController->index(supportRequest($this->admin,$query))->getData();
-        expect($query['case_date'])->toBe('2026-12-19')->and($list['records']->total())->toBe($row['total']);
+        expect($query['case_date'])->toBe('2026-12-19')->and($list['records']->total())->toBe(1);
     }
     expect($view->render())->toContain('Open Discipline Cases','Today&#039;s Discipline Cases','Total Cases');
     $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$view->render());$xpath=new DOMXPath($document);
@@ -157,7 +157,7 @@ it('filters Overview by inclusive month range and campus links match the open di
     foreach($data['openCaseCampuses'] as $row){
         parse_str(parse_url($row['url'],PHP_URL_QUERY),$query);
         $list=$this->supportController->index(supportRequest($this->admin,$query))->getData();
-        expect($list['records']->total())->toBe($row['total']);
+        expect($list['records']->total())->toBe(1);
         expect($query['month_from'])->toBe('2026-10')->and($query['month_to'])->toBe('2026-11')->and($query['status'])->toBe('active');
     }
     $html=$view->render();expect($html)->toContain('Month Range','Total Cases','support-open-campus')->not->toContain('@else','@endif');
@@ -169,7 +169,7 @@ it('filters Overview by inclusive month range and campus links match the open di
     $allYears=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>'','month_from'=>'2026-10','month_to'=>'2026-11']))->getData();
     expect($allYears['stats']['open'])->toBe(4);
     parse_str(parse_url($allYears['openCaseCampuses']->first()['url'],PHP_URL_QUERY),$query);
-    expect($query['academic_year_id'])->toBe('')->and($this->supportController->index(supportRequest($this->admin,$query))->getData()['records']->total())->toBe(3);
+    expect($query['academic_year_id'])->toBe('')->and($this->supportController->index(supportRequest($this->admin,$query))->getData()['records']->total())->toBe(1);
     foreach([['month_from'=>'2026-12','month_to'=>'2026-10'],['month_from'=>'2026-13','month_to'=>'2026-14'],['month_from'=>'2026-10']] as $range){
         expect(fn()=>$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard']+$range)))->toThrow(ValidationException::class);
     }
@@ -436,6 +436,25 @@ it('stores referral images below 40 KB privately and keeps consequence proposals
     expect(fn()=>$service->create(supportRequest($this->admin,referralIntakeData(['intake_status'=>'closed','closure_summary'=>'Resolved','level_id'=>$options->firstWhere('code','LEVEL-1')->id,'consequence_id'=>$code->id])),'wis',1))->toThrow(ValidationException::class);
 });
 
+it('saves a resolved New Referral with a proposed consequence without applying it',function(){
+    $service=app(App\Services\StudentReferralIntake::class);$code=enabledDisciplineConsequence();
+    $level=app(App\Services\StudentDiscipline::class)->options('wis')->firstWhere('code','LEVEL-1');
+    $data=referralIntakeData(['referral_context'=>'discipline','meeting_audience'=>'student','intake_status'=>'closed',
+        'closure_summary'=>'Concern resolved during the student meeting.','level_id'=>$level->id,'consequence_id'=>$code->id]);
+    $case=$service->create(supportRequest($this->admin,$data),'wis',1);
+    expect($case->status)->toBe('closed')->and($case->closed_at)->not->toBeNull()
+        ->and($case->closure_summary)->toBe($data['closure_summary'])
+        ->and($case->referral_data['consequence']['id'])->toBe($code->id)
+        ->and($case->referral_data['consequence_status'])->toBe('proposed')
+        ->and(App\Models\StudentSupportEncounter::where('case_id',$case->id)->count())->toBe(0);
+    $count=StudentSupportCase::count();
+    expect(fn()=>$service->create(supportRequest($this->admin,array_replace($data,['closure_summary'=>''])),'wis',1))->toThrow(ValidationException::class);
+    expect(StudentSupportCase::count())->toBe($count);
+    $referrer=supportUser(['view','discipline','refer']);
+    expect(fn()=>$service->create(supportRequest($referrer,$data),'wis',1))->toThrow(HttpException::class);
+    expect(StudentSupportCase::count())->toBe($count);
+});
+
 it('returns campus-scoped appointment student details for ID English and Khmer searches without requiring referral permission',function(){
     $user=supportUser(['view','appointments','appointments-manage']);
     DB::table('tb_student')->where('id',1)->update(['full_name_en'=>'Appointment Student','full_name_kh'=>json_decode('"\u179f\u17b7\u179f\u17d2\u179f\u178f\u17c1\u179f"'),'photo_path'=>'students/appointment.webp']);
@@ -480,7 +499,7 @@ it('lets Central filter discipline cases across permitted campuses while keeping
     $second=supportCase(['kind'=>'discipline','campus_id'=>2,'title'=>'Campus two discipline']);
     supportCase(['kind'=>'counselling']);supportCase(['kind'=>'discipline','program'=>'gep']);
     $view=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>'all']));
-    expect($view->getData()['records']->pluck('id')->all())->toEqualCanonicalizing([$first->id,$second->id]);
+    expect($view->getData()['records']->pluck('id')->all())->toBe([$second->id]);
     expect($view->render())->toContain('value="all" selected','All campuses','Campus two discipline');
     $single=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>1]));
     expect($single->getData()['records']->pluck('id')->all())->toBe([$first->id]);
@@ -498,6 +517,24 @@ it('lets Central filter discipline cases across permitted campuses while keeping
     expect($limited->getData()['records']->pluck('id')->all())->toBe([$first->id]);
 });
 
+it('shows the latest matching discipline case per student before pagination and retains complete history',function(){
+    $ids=[];for($i=0;$i<7;$i++)$ids[]=supportCase(['kind'=>'discipline','student_key'=>1,'status'=>$i===6?'closed':'open'])->id;
+    for($student=2;$student<=23;$student++)supportCase(['kind'=>'discipline','student_key'=>$student]);
+    $base=['section'=>'discipline','campus_id'=>1];
+    $first=$this->supportController->index(supportRequest($this->admin,$base))->getData();
+    $second=$this->supportController->index(supportRequest($this->admin,$base+['page'=>2]))->getData();
+    expect($first['records']->total())->toBe(23)->and($first['records']->count())->toBe(20)
+        ->and($second['records']->count())->toBe(3);
+    $all=$first['records']->getCollection()->merge($second['records']->getCollection());
+    expect($all->pluck('student_key')->unique())->toHaveCount(23)
+        ->and($all->firstWhere('student_key',1)->id)->toBe($ids[6])
+        ->and($second['caseHistories'][1]->pluck('id')->all())->toEqualCanonicalizing($ids);
+    $open=$this->supportController->index(supportRequest($this->admin,$base+['student_filter'=>1,'status'=>'active']))->getData();
+    expect($open['records']->pluck('id')->all())->toBe([$ids[5]]);
+    $specific=$this->supportController->index(supportRequest($this->admin,$base+['case_filter'=>$ids[0]]))->getData();
+    expect($specific['records']->pluck('id')->all())->toBe([$ids[0]]);
+});
+
 it('filters discipline cases and student choices within the selected campus without exposing other cases',function(){
     $first=supportCase(['kind'=>'discipline','campus_id'=>1,'student_key'=>1,'title'=>'First concern']);
     $second=supportCase(['kind'=>'discipline','campus_id'=>1,'student_key'=>2,'student_code'=>'002','student_name'=>'Second Student','title'=>'Second concern']);
@@ -509,7 +546,7 @@ it('filters discipline cases and student choices within the selected campus with
         ->and($view->getData()['studentChoices']->pluck('student_key')->all())->toBe([1]);
     expect($view->render())->toContain('name="case_filter"','name="student_filter"');
     $student=$this->supportController->index(supportRequest($this->admin,['section'=>'discipline','campus_id'=>'all','student_filter'=>1]));
-    expect($student->getData()['records']->pluck('id')->all())->toEqualCanonicalizing([$first->id,$other->id]);
+    expect($student->getData()['records']->pluck('id')->all())->toBe([$other->id]);
     $mismatch=$this->supportController->index(supportRequest($this->admin,$base+['case_filter'=>$first->id,'student_filter'=>2]));
     expect($mismatch->getData()['records']->total())->toBe(0);
     $user=supportUser(['view','discipline']);
@@ -1006,6 +1043,28 @@ it('keeps discipline reports campus and year scoped and exports numeric totals a
     expect(fn()=>app(App\Services\StudentDisciplineReport::class)->build(supportRequest($user,['campus_id'=>2])))->toThrow(HttpException::class);
 });
 
+it('shows only selected saved meeting contacts in Case Overview and printed case summaries',function(array $roles){
+    $intake=['meeting_with'=>$roles,'parents'=>[
+        'mother'=>['name_en'=>'Mother Saved','name_kh'=>'ម្តាយ','phone'=>'012111111'],
+        'father'=>['name_en'=>'Father Saved','phone'=>'012222222']],
+        'guardian'=>['name'=>'Guardian Saved','phone'=>'012333333','relationship'=>'Aunt']];
+    $case=supportCase(['kind'=>'discipline','referral_data'=>$intake]);
+    $overview=$this->supportController->show(supportRequest($this->admin),$case)->render();
+    $print=$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id)->getContent();
+    foreach(['mother'=>['Mother Saved','012111111'],'father'=>['Father Saved','012222222'],'guardian'=>['Guardian Saved','012333333']] as $role=>$values){
+        foreach([$overview,$print] as $html){
+            if(in_array($role,$roles,true))expect($html)->toContain(...$values);
+            else expect($html)->not->toContain(...$values);
+        }
+    }
+    if(in_array('mother',$roles,true))expect($print)->toContain('ម្តាយ');
+    // Older snapshots must not borrow a different person's details.
+    expect(view('student-support.meeting-contacts',['intake'=>['meeting_with'=>['mother']]])->render())->toContain('Mother','Not recorded');
+})->with([
+    'parent'=>[['mother','father']], 'student and parent'=>[['student','mother']],
+    'guardian'=>[['guardian']], 'student and guardian'=>[['student','guardian']], 'student only'=>[['student']],
+]);
+
 it('prints the A4 discipline case overview with Logo 1 and student enrollment details',function(){
     Storage::fake('public');
     $logoImage=\Illuminate\Http\UploadedFile::fake()->image('logo.png',250,90);
@@ -1021,6 +1080,10 @@ it('prints the A4 discipline case overview with Logo 1 and student enrollment de
     expect($html)->toContain('Case Summary','(Case #: '.$case->id.')','School Logo 1','school_logo/report-logo-1.png','Student Information','SOK SOPHEA','សុខ សុភា','students/print-photo.jpg','Academic Year','2026-2027','STD - 11A - III','Additional Comment','Discuss the concern with the family.','size:A4 portrait','Print | Save as PDF')
         ->and($response->headers->get('Cache-Control'))->toContain('private','no-store');
     $reader=supportUser(['view','discipline']);
+    $case->update(['referral_data'=>array_replace($case->referral_data,['meeting_with'=>['student','guardian'],'guardian'=>['name'=>'Print Guardian','relationship'=>'Aunt','phone'=>'012345678']])]);
+    $pdfView=$this->supportController->printRecord(supportRequest($this->admin),'case',$case->id)->getOriginalContent();
+    $pdfHtml=view('student-support.case-summary-pdf',$pdfView->getData()+['pdfImage'=>fn($path)=>null])->render();
+    expect($pdfHtml)->toContain('Print Guardian','012345678','Guardian','Meeting with','support-meeting-contact');
     expect(fn()=>$this->supportController->printRecord(supportRequest($reader),'case',$case->id))->toThrow(HttpException::class);
     expect(fn()=>$this->supportController->printRecord(supportRequest($reader,['format'=>'pdf']),'case',$case->id))->toThrow(HttpException::class);
     $pdf=$this->supportController->printRecord(supportRequest($this->admin,['format'=>'pdf']),'case',$case->id);

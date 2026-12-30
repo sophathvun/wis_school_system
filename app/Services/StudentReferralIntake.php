@@ -60,7 +60,7 @@ class StudentReferralIntake
         if($d['intake_status']!=='referred')abort_unless(Access::allows($r->user(),$d['kind'].'-manage',$campus),403);
         if($d['intake_status']==='closed'){
             $r->validate(['closure_summary'=>'required|string|max:4000']);
-            $support->require(!$consequence,'intake_status','Review the proposed consequence before resolving this case.');
+            // Resolving the concern does not approve or apply the saved proposal.
         }
         if($consequence?->requires_document)$support->require(count($r->file('attachments',[]))+count($r->file('editor_images',[]))>0,'attachments','Attach a supporting image or PDF for this consequence.');
         $clean=app(StudentReferralRichText::class)->clean($d['description_html']);
