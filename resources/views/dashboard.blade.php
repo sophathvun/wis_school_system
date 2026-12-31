@@ -8,6 +8,12 @@
 
 @section('content')
     @vite('resources/css/pages/dashboard.css')
+    @if(!empty($disciplineDashboard))
+        @vite(['resources/css/pages/student-support.css','resources/css/pages/student-discipline.css'])
+    @endif
+    @vite('resources/css/pages/dashboard-themes.css')
+    <div class="dashboard-appearance" data-dashboard-theme="{{ $dashboardTheme??'classic' }}">
+    @include('dashboard-theme-picker')
     <style>
         /* Fallback for deployments serving a stale Vite dashboard bundle. */
         .premium-dashboard-card.premium-dashboard-card--student-statistics {
@@ -150,7 +156,9 @@
                         @endphp
 
                         <div class="{{ $columnClass }}" @if($sectionColumns > 1 && ($width === 'full' || $widgetColumn <= $sectionColumns)) style="grid-column: {{ $columnStart }} / span {{ $columnSpan }};" @endif>
-                            @if ($widget->type === 'hero')
+                            @if (\App\Support\DisciplineDashboardWidgets::isDiscipline($widget->code))
+                                @include('student-support.dashboard-widget', array_merge($disciplineDashboard, ['disciplineCode' => $widget->code]))
+                            @elseif ($widget->type === 'hero')
                                 @php
                                     $heroProfile = collect($metric['profiles'] ?? [])->first();
                                 @endphp
@@ -570,4 +578,5 @@
             @endforeach
     </div>
     @vite('resources/js/dashboard.js')
+    </div>
 @endsection

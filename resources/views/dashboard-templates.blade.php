@@ -47,6 +47,9 @@
             'executive' => 'Executive',
         ];
         $widgetCategory = function ($widget) {
+            if (\App\Support\DisciplineDashboardWidgets::isDiscipline($widget->code)) {
+                return \App\Support\DisciplineDashboardWidgets::GROUP;
+            }
             if ($widget->type === 'filter') {
                 return 'Filters';
             }

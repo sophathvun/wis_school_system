@@ -1788,3 +1788,9 @@ html[data-bs-theme="dark"] .premium-grouped-bar-bars {
 .dashboard-staff-hero.dashboard-staff-hero--accent:hover {
     border-left-color: #7950f2;
 }
+/* Discipline cards share their Overview presentation within the dashboard grid. */
+.discipline-dashboard-widget{min-width:0;max-width:100%;height:100%;margin:0;padding:0}
+.discipline-dashboard-widget.support-metrics{display:block;margin:0}
+.discipline-dashboard-widget>.support-metric-card,.discipline-dashboard-widget>.support-overview-card,.discipline-dashboard-widget>.support-team-summary,.discipline-dashboard-widget>.support-team-directory{height:100%;margin:0;width:100%;min-width:0}
+.discipline-dashboard-widget .support-overview-action{text-decoration:none;color:inherit}
+.discipline-dashboard-widget .support-team-table-wrap{max-width:100%;overflow-x:auto}

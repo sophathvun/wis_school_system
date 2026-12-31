@@ -402,6 +402,7 @@ Route::post('/gep/students/transfer',[\App\Http\Controllers\GepStudentTransferCo
 Route::get('/gep/students/{studentSection}',[\App\Http\Controllers\GepStudentController::class,'index'])->where('studentSection','enrollment|promotion|graduation|transfer|withdrawal|reentry|id-card|import-export|help-guide')->middleware('auth')->name('gep.students.section');
 Route::get('/gep/settings/{section}', [\App\Http\Controllers\GepSettingsController::class, 'index'])->where('section','academic-years|terms|assign-terms|levels|classes|class-types|groups')->middleware('auth')->name('gep.settings.section');
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+Route::post('/dashboard/theme', [DashboardController::class, 'saveTheme'])->middleware('auth')->name('dashboard.theme.save');
 Route::get('/dashboard/customize', [DashboardController::class, 'customize'])->name('dashboard.customize');
 Route::post('/dashboard/customize', [DashboardController::class, 'saveCustomization'])->name('dashboard.customize.save');
 Route::delete('/dashboard/customize', [DashboardController::class, 'resetCustomization'])->name('dashboard.customize.reset');

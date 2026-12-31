@@ -1764,3 +1764,64 @@ it('paginates every selected student case by descending case number within the s
     $this->app['request']->query->set('page',2);
     try{$second=$this->supportController->index(supportRequest($this->admin,$filters+['page'=>2]))->getData();expect($second['studentCaseRows']->pluck('id')->all())->toBe(array_slice(array_reverse($ids),20));}finally{$this->app['request']->query->remove('page');}
 });
+
+it('renders all Discipline dashboard widgets with the same year and campus scoped counts as Overview',function(){
+    supportCase(['kind'=>'discipline']);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2]);
+    supportCase(['kind'=>'discipline','status'=>'closed']);
+    supportCase(['kind'=>'counselling']);
+    $codes=array_column(App\Support\DisciplineDashboardWidgets::definitions(),'code');
+    $data=app(App\Services\DisciplineDashboard::class)->build($this->admin,1,null,$codes);
+    $overview=$this->supportController->index(supportRequest($this->admin,['section'=>'dashboard','academic_year_id'=>1,'campus_id'=>'all']))->getData();
+    expect($data['stats'])->toEqual($overview['stats'])
+        ->and($data['openDisciplineSummary']['totals'])->toEqual($overview['openDisciplineSummary']['totals']);
+    foreach($codes as $code){
+        $html=view('student-support.dashboard-widget',$data+['disciplineCode'=>$code])->render();
+        expect($html)->toContain('data-discipline-widget=')->not->toContain('data-support-open=');
+    }
+    $start=view('student-support.dashboard-widget',$data+['disciplineCode'=>'discipline_start'])->render();
+    expect($start)->toContain('open=referral','open=appointment');
+    $single=app(App\Services\DisciplineDashboard::class)->build($this->admin,1,1,$codes);
+    expect($single['stats']['open'])->toBe(1)->and($single['campuses']->modelKeys())->toBe([1]);
+});
+
+it('keeps Discipline dashboard widgets within case permissions and campus academic year availability',function(){
+    (require database_path('migrations/2026_12_01_000003_create_campus_academic_year_availability.php'))->up();
+    DB::table('campus_academic_year_availability')->insert(['campus_id'=>2,'academic_year_id'=>1,'is_operating'=>false]);
+    supportCase(['kind'=>'discipline']);
+    supportCase(['kind'=>'counselling','assigned_to'=>1]);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2]);
+    $user=supportUser(['view','discipline']);
+    $codes=['discipline_open','discipline_students','discipline_today_cases'];
+    $data=app(App\Services\DisciplineDashboard::class)->build($user,1,null,$codes);
+    expect($data['stats']['open'])->toBe(1)->and($data['stats']['students'])->toBe(1)->and($data['campuses']->modelKeys())->toBe([1]);
+    expect($data)->not->toHaveKeys(['directory','appointments','upcomingAppointments']);
+    $empty=app(App\Services\DisciplineDashboard::class)->build($user,1,2,$codes);
+    expect($empty['stats']['open'])->toBe(0)->and($empty['campuses'])->toBeEmpty();
+    $html=view('student-support.dashboard-widget',$empty+['disciplineCode'=>'discipline_open'])->render();
+    expect($html)->toContain('No permitted campuses');
+    $denied=App\Models\User::find(3);
+    if($denied)expect(App\Support\DisciplineDashboardWidgets::visible($denied,'discipline_open'))->toBeFalse();
+});
+
+
+it('registers Discipline dashboard widgets idempotently without changing assigned layouts',function(){
+    Schema::create('dashboard_widgets',function(Blueprint $t){$t->id();foreach(['name','code','type','icon','color','description','permission_code'] as $field)$t->string($field)->nullable();$t->boolean('status');$t->timestamps();});
+    $migration=require database_path('migrations/2026_12_31_000001_add_discipline_dashboard_widgets.php');
+    $migration->up();$migration->up();
+    expect(DB::table('dashboard_widgets')->count())->toBe(12)
+        ->and(DB::table('dashboard_widgets')->where('permission_code','student-discipline.view')->count())->toBe(12);
+    expect(App\Support\DisciplineDashboardWidgets::visible(App\Models\User::find(2),'discipline_open'))->toBeFalse();
+});
+
+it('scopes Discipline dashboard staff cards to the selected campus',function(){
+    DB::table('access_departments')->insert(['id'=>9,'name'=>'School Counselling']);
+    DB::table('hrm_staff')->insert([
+        ['id'=>1,'name_en'=>'Campus One Staff','department_id'=>9,'primary_campus_id'=>1],
+        ['id'=>2,'name_en'=>'Campus Two Staff','department_id'=>9,'primary_campus_id'=>2],
+    ]);
+    $data=app(App\Services\DisciplineDashboard::class)->build($this->admin,1,1,['discipline_staff_total','discipline_staff_campuses','discipline_directory']);
+    expect($data['directory']->pluck('name_en')->all())->toBe(['Campus One Staff'])->and($data['staffTotals']['total'])->toBe(1);
+    $html=view('student-support.dashboard-widget',$data+['disciplineCode'=>'discipline_directory'])->render();
+    expect($html)->toContain('Campus One Staff','Selected campuses')->not->toContain('Campus Two Staff');
+});

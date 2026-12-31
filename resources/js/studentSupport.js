@@ -104,6 +104,11 @@ if(root){
     });
     setupSupportReportStudentSearch(root);
     root.querySelectorAll('[data-support-open]').forEach(button=>button.addEventListener('click',()=>Modal.getOrCreateInstance(document.getElementById(button.dataset.supportOpen)).show()));
+    const launchModal={referral:'supportReferralModal',appointment:'supportAppointmentModal'}[new URLSearchParams(location.search).get('open')];
+    if(launchModal){
+        const modal=document.getElementById(launchModal);
+        if(modal)Modal.getOrCreateInstance(modal).show();
+    }
     const caseTabs=[...root.querySelectorAll('[data-case-tab]')];
     const activateCaseTab=button=>{
         caseTabs.forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});

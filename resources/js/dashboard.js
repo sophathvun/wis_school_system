@@ -1,5 +1,20 @@
 import { dropdownTextMatches } from './helpers/dropdownSearch.js';
 document.addEventListener("DOMContentLoaded", () => {
+    const appearance=document.querySelector('[data-dashboard-theme]');
+    document.querySelectorAll('[data-dashboard-theme-form] input[name="theme"]').forEach(radio=>{
+        radio.addEventListener('change',()=>{
+            if(!appearance||!radio.checked)return;
+            appearance.dataset.dashboardTheme=radio.value;
+            const label=appearance.querySelector('[data-dashboard-theme-name]');
+            if(label)label.textContent=radio.dataset.themeName;
+        });
+    });
+    document.querySelectorAll('[data-discipline-widget] [data-support-campus-row]').forEach(row => {
+        row.addEventListener('click', event => {
+            if(event.target.closest('a,button,input,select,textarea') || window.getSelection()?.toString()) return;
+            row.querySelector('a.support-open-campus')?.click();
+        });
+    });
     const escapeHtml = (value) =>
         String(value ?? "")
             .replace(/&/g, "&amp;")

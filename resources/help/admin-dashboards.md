@@ -13,6 +13,12 @@ Open **Administrator → Dashboard Templates** with a super administrator accoun
 
 Multiple widgets can create rows within a column. Keep related information together and avoid a layout that is difficult to scan on smaller screens.
 
+The **Discipline & Counselling** widget group includes the Overview case summaries, student and review counts, appointment cards, referral shortcuts, confidentiality guidance, and staff cards. Add the desired widgets to the assigned template; users with Dashboard Customize permission can then arrange those assigned widgets. Use full width for the case summary and appointment tables. These widgets use the dashboard Academic Year and Campus filters, School Information campus availability, and the user's existing case and appointment permissions. Data loads with the page and filter changes, without background polling.
+
+## Choose a visual theme
+
+On the dashboard, expand **Dashboard Theme**, choose **Classic**, **Soft Wave**, **Aurora**, or **Executive** to preview the appearance, then select **Save Theme**. The choice is saved for the signed-in user. Themes change card and panel styling while keeping the same assigned widgets, chart values, filters, and permissions. Saving or resetting a widget layout keeps the selected visual theme.
+
 ## Assign the dashboard
 
 Review the form's assignment sections and select the intended users, roles, or other available assignment targets. Check all selections before saving a shared template.

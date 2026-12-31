@@ -4,7 +4,7 @@
             <span class="support-overview-icon"><i class="ti ti-calendar-time" aria-hidden="true"></i></span>
             <div><span class="support-overview-eyebrow">Plan ahead</span><h2 id="support-upcoming-heading">Upcoming appointments <span class="support-overview-count">{{ number_format($upcomingTotal) }}</span></h2><p class="support-overview-date">Next scheduled meetings <span>&middot; Cambodia time</span></p></div>
         </div>
-        @if($permissions['calendar'])<a class="support-overview-list-link" href="{{ route('student-discipline.index',['section'=>'calendar','campus_id'=>$campus,'academic_year_id'=>request('academic_year_id')]) }}">Open calendar <i class="ti ti-arrow-right" aria-hidden="true"></i></a>@endif
+        @if($permissions['calendar'])<a class="support-overview-list-link" href="{{ route('student-discipline.index',['section'=>'calendar','campus_id'=>$campus,'academic_year_id'=>$widgetAcademicYear??request('academic_year_id')]) }}">Open calendar <i class="ti ti-arrow-right" aria-hidden="true"></i></a>@endif
     </div>
     @if($upcomingAppointments->isNotEmpty())
         <ul class="support-upcoming-list">
@@ -28,7 +28,8 @@
         <div class="support-overview-empty">
             <span class="support-overview-empty-icon"><i class="ti ti-calendar-time" aria-hidden="true"></i></span>
             <h3>No upcoming appointments</h3><p>Future scheduled meetings matching your filters will appear here.</p>
-            @if($permissions['appointments-manage']||$permissions['appointments-campus'])<button type="button" class="btn btn-outline-primary" data-support-open="supportAppointmentModal"><i class="ti ti-calendar-plus" aria-hidden="true"></i>Book an appointment</button>@endif
+            @if($permissions['appointments-manage']||$permissions['appointments-campus'])@if($dashboardWidget??false)<a class="btn btn-outline-primary" href="{{ route('student-discipline.index',['section'=>'dashboard','campus_id'=>$campus,'academic_year_id'=>$widgetAcademicYear??request('academic_year_id'),'open'=>'appointment']) }}"><i class="ti ti-calendar-plus" aria-hidden="true"></i>Book an appointment</a>@else<button type="button" class="btn btn-outline-primary" data-support-open="supportAppointmentModal"><i class="ti ti-calendar-plus" aria-hidden="true"></i>Book an appointment</button>@endif
+@endif
         </div>
     @endif
 </section>

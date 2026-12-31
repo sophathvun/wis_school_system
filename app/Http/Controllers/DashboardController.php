@@ -49,9 +49,7 @@ class DashboardController
         }
 
         $template = $this->resolveTemplate($user);
-        $templateWidgets = $template?->widgets
-            ->filter(fn ($widget) => (bool) $widget->status && (bool) $widget->pivot->status)
-            ->values() ?? collect();
+        $templateWidgets = $this->visibleWidgets($template?->widgets ?? collect(), $user);
         $preference = DashboardUserPreference::where('user_id', $user->id)->first();
         $widgets = $this->personalizedWidgets($templateWidgets, $preference);
         $dashboardSections = $this->dashboardSections($template, $preference);
@@ -62,9 +60,16 @@ class DashboardController
             'period_type' => $periodType,
         ];
         $permissionCampusId = $this->permissionCampusId($user, $selectedCampusId, $campusIds);
+        $disciplineCodes = $widgets->pluck('code')->filter(fn ($code) => \App\Support\DisciplineDashboardWidgets::isDiscipline($code))->all();
+        $disciplineDashboard = $disciplineCodes
+            ? app(\App\Services\DisciplineDashboard::class)->build($user, $selectedAcademicYearId, $selectedCampusId, $disciplineCodes)
+            : [];
 
         return view('dashboard', [
             'template' => $template,
+            'disciplineDashboard' => $disciplineDashboard,
+            'dashboardThemes' => \App\Support\DashboardThemes::catalog(),
+            'dashboardTheme' => \App\Support\DashboardThemes::normalize($preference?->settings['theme'] ?? null),
             'widgets' => $widgets,
             'metrics' => Cache::remember(
                 'dashboard.metrics.v2.' . $user->id . '.' . ($user->updated_at?->timestamp ?? 0) . '.' . md5(json_encode($dashboardFilters) . '|' . implode(',', $campusIds) . '|' . $academicYears->firstWhere('id', $selectedAcademicYearId)?->lifecycle_status),
@@ -89,9 +94,7 @@ class DashboardController
         $this->authorizeDashboardPermission($user, 'dashboard.customize');
 
         $template = $this->resolveTemplate($user);
-        $templateWidgets = $template?->widgets
-            ->filter(fn ($widget) => (bool) $widget->status && (bool) $widget->pivot->status)
-            ->values() ?? collect();
+        $templateWidgets = $this->visibleWidgets($template?->widgets ?? collect(), $user);
         $preference = DashboardUserPreference::where('user_id', $user->id)->first();
         $selectedWidgets = $this->personalizedWidgets($templateWidgets, $preference);
 
@@ -110,8 +113,7 @@ class DashboardController
         $this->authorizeDashboardPermission($user, 'dashboard.customize');
 
         $template = $this->resolveTemplate($user);
-        $allowedWidgetIds = ($template?->widgets ?? collect())
-            ->filter(fn ($widget) => (bool) $widget->status && (bool) $widget->pivot->status)
+        $allowedWidgetIds = $this->visibleWidgets($template?->widgets ?? collect(), $user)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -152,6 +154,7 @@ class DashboardController
             [
                 'dashboard_template_id' => $template?->id,
                 'settings' => [
+                    'theme' => \App\Support\DashboardThemes::normalize(DashboardUserPreference::where('user_id', $user->id)->first()?->settings['theme'] ?? null),
                     'sections' => $this->normalizedSections($request->input('sections_payload')),
                     'widgets' => $widgets,
                 ],
@@ -165,9 +168,32 @@ class DashboardController
     {
         $this->authorizeDashboardPermission($request->user(), 'dashboard.reset');
 
-        DashboardUserPreference::where('user_id', $request->user()->id)->delete();
+        $preference = DashboardUserPreference::where('user_id', $request->user()->id)->first();
+        if ($preference && isset($preference->settings['theme'])) {
+            $preference->update(['dashboard_template_id' => null, 'settings' => ['theme' => \App\Support\DashboardThemes::normalize($preference->settings['theme'])]]);
+        } else {
+            $preference?->delete();
+        }
 
         return redirect()->route('dashboard')->with('success', 'Your dashboard layout was reset to the assigned template.');
+    }
+
+    public function saveTheme(Request $request)
+    {
+        $data = $request->validate([
+            'theme' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\DashboardThemes::catalog()))],
+            'academic_year_id' => ['nullable','integer','min:1'],
+            'campus_id' => ['nullable','integer','min:1'],
+            'period_type' => ['nullable', \Illuminate\Validation\Rule::in(['regular','summer'])],
+        ]);
+        DB::transaction(function () use ($request, $data) {
+            $preference = DashboardUserPreference::where('user_id', $request->user()->id)->lockForUpdate()->first()
+                ?? new DashboardUserPreference(['user_id' => $request->user()->id]);
+            $preference->settings = array_merge($preference->settings ?? [], ['theme' => $data['theme']]);
+            $preference->save();
+        });
+        return redirect()->route('dashboard', array_filter(\Illuminate\Support\Arr::except($data, ['theme']), fn ($value) => $value !== null && $value !== ''))
+            ->with('success', 'Your dashboard theme was saved.');
     }
 
     private function authorizeDashboardPermission(User $user, string $permission): void
@@ -783,6 +809,16 @@ class DashboardController
             ->values();
     }
 
+    private function visibleWidgets($widgets, User $user)
+    {
+        $disciplineAccess = null;
+        return $widgets->filter(function ($widget) use ($user, &$disciplineAccess) {
+            if (!$widget->status || !$widget->pivot->status) return false;
+            if (!\App\Support\DisciplineDashboardWidgets::isDiscipline($widget->code)) return true;
+            return $disciplineAccess ??= \App\Support\DisciplineDashboardWidgets::visible($user, $widget->code);
+        })->values();
+    }
+
     private function widgetPayload($widgets): array
     {
         return $widgets->map(function ($widget) {
@@ -827,6 +863,7 @@ class DashboardController
 
     private function widgetCategory(DashboardWidget $widget): string
     {
+        if (\App\Support\DisciplineDashboardWidgets::isDiscipline($widget->code)) return \App\Support\DisciplineDashboardWidgets::GROUP;
         if ($widget->type === 'filter') return 'Filters';
         if (str_contains($widget->code, 'student') || str_contains($widget->code, 'enrollment') || str_contains($widget->code, 'class')) return 'Students';
         if (str_contains($widget->code, 'staff') || str_contains($widget->code, 'user')) return 'Staff';

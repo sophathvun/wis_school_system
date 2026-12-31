@@ -94,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
         };
 
         const renderPalette = () => {
-            const orderedGroups = ["Filters", "Students", "Staff", "Chats", "Communication", "System"];
+            const orderedGroups = ["Filters", "Students", "Discipline & Counselling", "Staff", "Chats", "Communication", "System"];
             const searchTerm = (widgetSearch?.value || "").trim().toLowerCase();
             const filteredWidgets = widgets.filter(
                 (widget) =>
