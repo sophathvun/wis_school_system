@@ -41,7 +41,18 @@ export function setupStaffLocationSelect(form, select, kind) {
         menu.style.top=`${upward?Math.max(8,rect.top-gap-menu.offsetHeight):rect.bottom+gap}px`;
     };
     if (multiple) results.setAttribute('aria-multiselectable','true');
-    const textFor = option => {
+    const textFor = (option,inMenu=false) => {
+        if(option?.dataset.student&&inMenu){
+            const row=document.createElement('span');row.className='support-report-student-option';
+            const avatar=document.createElement('span');avatar.className='support-report-student-result-photo';
+            const fallback=()=>{const icon=document.createElement('i');icon.className='ti ti-user';icon.setAttribute('aria-hidden','true');avatar.replaceChildren(icon);};fallback();
+            if(option.dataset.studentPhoto){const photo=document.createElement('img');photo.src=option.dataset.studentPhoto;photo.alt='';photo.loading='lazy';photo.addEventListener('error',fallback,{once:true});avatar.replaceChildren(photo);}
+            const info=document.createElement('span');info.className='support-report-student-result-info';
+            for(const [key,tag,lang] of [['studentCode','small',''],['studentKh','strong','km'],['studentEn','span','en']]){
+                const line=document.createElement(tag);line.textContent=option.dataset[key]||'—';if(lang)line.lang=lang;info.append(line);
+            }
+            row.append(avatar,info);return row;
+        }
         if(option?.dataset.person){
             const row=document.createElement('span');row.className='sr-staff-option';
             const avatar=document.createElement('span');avatar.className='sr-staff-option-avatar';
@@ -95,7 +106,7 @@ export function setupStaffLocationSelect(form, select, kind) {
                 button.appendChild(check);
                 button.disabled = option.dataset.locked === 'true';
             }
-            if (option.dataset.person || option.dataset.en || option.dataset.kh) button.appendChild(textFor(option));
+            if (option.dataset.student || option.dataset.person || option.dataset.en || option.dataset.kh) button.appendChild(textFor(option,true));
             else button.appendChild(document.createTextNode(option.textContent || `Clear ${locationLabel}`));
             if (multiple && option.dataset.locked === 'true') {
                 const badge = document.createElement('small');

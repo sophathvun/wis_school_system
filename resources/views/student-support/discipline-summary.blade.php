@@ -3,5 +3,5 @@
         @if($permissions[$format==='print'?'print':'export']&&$disciplineReport['campus_ids'])<a class="btn btn-outline-light btn-sm" href="{{ route('student-discipline.discipline.summary',['program'=>$program,'academic_year_id'=>request('academic_year_id'),'campus_id'=>$allCampuses?'all':$campus,'case_type'=>$disciplineReport['case_type'],'from'=>$from,'to'=>$to,'format'=>$format]) }}" @if($format==='print') target="_blank" rel="noopener" @endif><i class="ti {{ $icon }} me-1" aria-hidden="true"></i>{{ $label }}</a>@endif
     @endforeach
     </div></div>
-    @include('student-support.discipline-summary-table',['report'=>$disciplineReport])
+    @include('student-support.discipline-summary-table',['report'=>$disciplineReport,'showRemarks'=>false])
 </section>

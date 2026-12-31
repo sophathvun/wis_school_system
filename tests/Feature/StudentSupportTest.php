@@ -750,6 +750,11 @@ it('supports GEP identities and prevents cross-workspace collisions for linked W
     DB::table('tb_gep_term_assignment')->insert(['id'=>1,'academic_year_id'=>1,'term_id'=>1]);DB::table('tb_gep_level')->insert(['id'=>1,'level_name'=>'Level 11A']);DB::table('tb_gep_class')->insert(['id'=>1,'class_name'=>'A']);
     DB::table('tb_gep_enrollment')->insert(['id'=>1,'gep_student_id'=>1,'term_assignment_id'=>1,'campus_id'=>1,'level_id'=>1,'class_id'=>1,'enrollment_status'=>'active']);
     expect($this->service->enrollment('gep',1,1))->toMatchArray(['student_code'=>'G123','student_name'=>'GEP Test Student','academic_label'=>'2026 / Term 3','class_label'=>'Level 11A A']);
+    Schema::create('tb_gep_group',function(Blueprint $t){$t->id();$t->string('group_code');$t->string('session_name');});
+    Schema::table('tb_gep_enrollment',fn(Blueprint $t)=>$t->integer('group_id')->nullable());
+    DB::table('tb_gep_group')->insert(['id'=>1,'group_code'=>'III','session_name'=>'Evening']);DB::table('tb_gep_enrollment')->where('id',1)->update(['group_id'=>1]);
+    $reportFilters=app(App\Services\StudentSupportStudentReport::class)->filters(supportRequest($this->admin,['academic_year_id'=>1,'report_grade'=>'1','report_student_id'=>1]),'gep',[1]);
+    expect($reportFilters['students'])->toHaveCount(1)->and($reportFilters['selected'])->toMatchArray(['student_id'=>'G123','name_en'=>'GEP Test Student','academic_year'=>'2026','placement'=>'BCH - Level 11A - III']);
     $user=supportUser(['view','appointments','appointments-manage']);
     $id=DB::table('access_permissions')->where('code','program-workspaces.gep.view')->value('id');DB::table('access_user_permission_overrides')->insert(['user_id'=>2,'permission_id'=>$id,'allowed'=>true]);
     $this->service->book(supportRequest($this->admin),supportBooking());
@@ -1295,21 +1300,20 @@ it('provides report categories with searchable filters and preserves the statist
     }
 });
 
-it('groups readable report cases by student and scopes discipline rows to date campus and academic year',function(){
+it('lists readable student cases across the selected academic year and keeps the discipline summary grouped',function(){
     $user=supportUser(['view','reports','discipline']);
     supportCase(['kind'=>'discipline','status'=>'closed','title'=>'Earlier discipline']);
     $latest=supportCase(['kind'=>'discipline','title'=>'Latest discipline']);
     supportCase(['kind'=>'counselling','title'=>'Hidden confidential case']);
     supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'title'=>'Other campus']);
-    supportCase(['kind'=>'discipline','occurred_on'=>'2026-11-30','title'=>'Outside date range']);
+    $newest=supportCase(['kind'=>'discipline','occurred_on'=>'2026-11-30','title'=>'Outside date range']);
     supportCase(['kind'=>'discipline','academic_label'=>'2025-2026','enrollment_id'=>4,'title'=>'Other year']);
     $filters=['section'=>'reports','report_tab'=>'student','campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
     $view=$this->supportController->index(supportRequest($user,$filters));$data=$view->getData();
-    expect($data['studentReportRows']->total())->toBe(1)
-        ->and((int)$data['studentReportRows']->first()->case_count)->toBe(2)
-        ->and((int)$data['studentReportRows']->first()->resolved_count)->toBe(1)
-        ->and((int)$data['studentReportRows']->first()->latest_id)->toBe($latest->id);
-    expect($view->render())->toContain('Latest discipline')->not->toContain('Hidden confidential case','Other campus','Outside date range','Other year');
+    expect($data['studentCaseRows']->total())->toBe(3)
+        ->and($data['studentCaseRows']->first()->id)->toBe($newest->id)
+        ->and($data['studentCaseRows']->pluck('id')->all())->toBe([$newest->id,$latest->id,$latest->id-1]);
+    expect($view->render())->toContain('Latest discipline','Earlier discipline','Outside date range')->not->toContain('Hidden confidential case','Other campus','Other year');
     $discipline=$this->supportController->index(supportRequest($this->admin,array_replace($filters,['report_tab'=>'discipline'])));
     expect((int)$discipline->getData()['studentReportRows']->first()->case_count)->toBe(2);
     expect($discipline->render())->toContain('Latest discipline')->not->toContain('Hidden confidential case');
@@ -1709,4 +1713,54 @@ it('omits Unknown from campus summary outputs while preserving students with uns
         expect($sheet)->not->toContain('Unknown')->toContain('SUM(C9:D9)+2','ref="C7:E7"','ref="F7:L7"');
         $xml=simplexml_load_string($sheet);$xml->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');expect((string)$xml->xpath('//s:c[@r="E9"]/s:v')[0])->toBe('3');$zip->close();
     }finally{unlink($path);}
+});
+it('filters Case by Student by year campus grade student and bilingual search and renders the enrollment card',function(){
+    DB::table('tb_student')->where('id',1)->update(['student_id'=>'CASE-001','full_name_kh'=>'សុខ ដារ៉ា','full_name_en'=>'SOK DARA','photo_path'=>'students/dara.png']);
+    DB::table('tb_session')->insert(['id'=>1,'session_short_name'=>'III']);DB::table('tb_student_enrollment')->where('id',1)->update(['session_id'=>1]);
+    $first=supportCase(['student_key'=>1,'enrollment_id'=>1,'kind'=>'discipline','title'=>'Selected student case']);
+    supportCase(['student_key'=>3,'enrollment_id'=>3,'kind'=>'discipline','title'=>'Other grade case']);
+    $base=['section'=>'reports','report_tab'=>'student','academic_year_id'=>1,'campus_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
+    $view=$this->supportController->index(supportRequest($this->admin,$base+['report_grade'=>'1:1','report_student_id'=>1]));$data=$view->getData();
+    expect($data['studentReportFilters']['grades']->pluck('label')->all())->toBe(['8A','9A']);
+    expect($data['studentReportFilters']['students']->pluck('id')->all())->toBe([1]);
+    expect($data['studentReportFilters']['selected'])->toMatchArray(['student_id'=>'CASE-001','name_kh'=>'សុខ ដារ៉ា','name_en'=>'SOK DARA','academic_year'=>'2026-2027','placement'=>'BCH - 9A - III']);
+    expect($data['studentCaseRows']->total())->toBe(1)->and((int)$data['studentCaseRows']->first()->id)->toBe($first->id);
+    expect($view->render())->toContain('Selected student information','students/dara.png','សុខ ដារ៉ា','SOK DARA','BCH - 9A - III','support-report-student-wave','name="report_grade"','name="report_search"')->not->toContain('Other grade case');
+    file_put_contents(storage_path('app/private/student-support-check/case-by-student.html'),$view->render());
+    foreach(['CASE-001','សុខ','DARA'] as $search){$filtered=$this->supportController->index(supportRequest($this->admin,$base+['report_search'=>$search]))->getData();expect($filtered['studentCaseRows']->total())->toBe(1)->and($filtered['studentReportFilters']['students']->pluck('id')->all())->toBe([1]);}
+    $otherYear=$this->supportController->index(supportRequest($this->admin,array_replace($base,['academic_year_id'=>2])))->getData();expect($otherYear['studentReportFilters']['students']->pluck('id')->all())->toBe([4]);
+    $otherCampus=$this->supportController->index(supportRequest($this->admin,array_replace($base,['campus_id'=>2])))->getData();expect($otherCampus['studentReportFilters']['students']->pluck('id')->all())->toBe([2]);
+});
+
+it('scopes Case by Student lookups and rejects student selections outside the chosen enrollment filters',function(){
+    $scope=['academic_year_id'=>1,'campus_id'=>1];$service=app(App\Services\StudentSupportStudentReport::class);
+    expect(fn()=>$service->filters(supportRequest($this->admin,$scope+['report_student_id'=>2]),'wis',[1]))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect(fn()=>$service->filters(supportRequest($this->admin,$scope+['report_grade'=>'1:1','report_student_id'=>3]),'wis',[1]))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    $user=supportUser(['view','reports','discipline']);$controller=$this->supportController;
+    $response=$controller->reportStudents(supportRequest($user,['academic_year_id'=>1,'campus_id'=>'all','student_q'=>'S2']));expect($response->getData(true)['students'])->toBeEmpty();
+    expect(fn()=>$controller->reportStudents(supportRequest($user,['academic_year_id'=>1,'campus_id'=>2])))->toThrow(ValidationException::class);
+    expect(fn()=>$controller->reportStudents(supportRequest($user,['academic_year_id'=>999,'campus_id'=>'all'])))->toThrow(HttpException::class);
+    DB::table('tb_student')->where('id',1)->update(['full_name_kh'=>'ដារ៉ា']);
+    expect($controller->reportStudents(supportRequest($user,['academic_year_id'=>1,'campus_id'=>1,'report_grade'=>'1:1','student_q'=>'ដារ៉ា']))->getData(true)['students'][0]['id'])->toBe(1);
+});
+
+it('bounds Case by Student options and finds students beyond the first batch',function(){
+    for($id=10;$id<70;$id++){
+        DB::table('tb_student')->insert(['id'=>$id,'student_id'=>'LOOKUP-'.$id,'full_name_en'=>'Student '.$id]);
+        DB::table('tb_student_enrollment')->insert(['id'=>$id,'student_id'=>$id,'campus_id'=>1,'academic_year_id'=>1,'grade_id'=>1,'class_id'=>1]);
+    }
+    $scope=['academic_year_id'=>1,'campus_id'=>1];$controller=$this->supportController;
+    expect($controller->reportStudents(supportRequest($this->admin,$scope))->getData(true)['students'])->toHaveCount(50);
+    $rows=$controller->reportStudents(supportRequest($this->admin,$scope+['student_q'=>'LOOKUP-69']))->getData(true)['students'];expect($rows)->toHaveCount(1)->and($rows[0]['id'])->toBe(69);
+});
+
+it('paginates every selected student case by descending case number within the selected academic year',function(){
+    $ids=[];for($i=0;$i<23;$i++)$ids[]=supportCase(['student_key'=>1,'enrollment_id'=>1,'kind'=>'discipline','occurred_on'=>$i%2?'2026-11-01':'2026-12-18'])->id;
+    supportCase(['student_key'=>3,'enrollment_id'=>3,'kind'=>'discipline','title'=>'Different student']);
+    supportCase(['student_key'=>1,'enrollment_id'=>4,'kind'=>'discipline','title'=>'Different academic year']);
+    $filters=['section'=>'reports','report_tab'=>'student','academic_year_id'=>1,'campus_id'=>1,'report_student_id'=>1];
+    $first=$this->supportController->index(supportRequest($this->admin,$filters))->getData();
+    expect($first['studentCaseRows']->total())->toBe(23)->and($first['studentCaseRows']->pluck('id')->all())->toBe(array_slice(array_reverse($ids),0,20));
+    $this->app['request']->query->set('page',2);
+    try{$second=$this->supportController->index(supportRequest($this->admin,$filters+['page'=>2]))->getData();expect($second['studentCaseRows']->pluck('id')->all())->toBe(array_slice(array_reverse($ids),20));}finally{$this->app['request']->query->remove('page');}
 });

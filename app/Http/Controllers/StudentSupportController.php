@@ -122,7 +122,12 @@ class StudentSupportController
             $reportCases=StudentSupportCase::where('program',$program)->whereIn('campus_id',$caseCampuses)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
             $reportCases->whereIn('campus_id',$operatingIds);
             $this->support->filterAcademicYear($reportCases,$r,$program);
-            if($reportTab!=='statistics'){
+            if($reportTab==='student'){
+                $studentReportFilters=app(\App\Services\StudentSupportStudentReport::class)->filters($r,$program,$caseCampuses);
+                $studentCaseRows=(clone $cases)->whereIn('student_key',(clone $studentReportFilters['scope'])->select($studentReportFilters['student_key_column']))
+                    ->with('assignee')->reorder()->orderByDesc('id')->paginate(20)->withQueryString();
+            }
+            if($reportTab==='discipline'){
                 $studentReportQuery=(clone $cases)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
                 if($reportTab==='discipline')$studentReportQuery->where('kind','discipline');
                 $studentReportRows=$studentReportQuery->reorder()->select('student_key')
@@ -202,6 +207,19 @@ class StudentSupportController
             return ['id'=>$e->id,'photo_url'=>$info['photo_url'],'student'=>$info,'label'=>implode(' | ',array_filter([$info['student_code'],$info['student_name'],$info['student_name_kh'],$info['academic_label'],$info['class_label']]))];
         });
         return response()->json($rows)->header('Cache-Control','private, no-store');
+    }
+    public function reportStudents(Request $r)
+    {
+        $program=$this->support->program($r);$r->validate(['academic_year_id'=>'nullable|integer|min:1','campus_id'=>['nullable',Rule::in(['all',...Access::campuses($r->user(),'reports')])]]);
+        $ids=Access::campuses($r->user(),'reports');abort_unless($ids,403);
+        if($r->filled('academic_year_id'))abort_unless($this->support->academicYears($program)->contains('id',$r->integer('academic_year_id')),422,'Select an academic year.');
+        $query=SchoolInfo::whereIn('id',$ids);
+        if($r->filled('campus_id')&&$r->input('campus_id')!=='all')$query->whereKey($r->integer('campus_id'));
+        $year=$r->integer('academic_year_id');
+        if($year&&$program==='gep'){$label=\App\Models\GepAcademicYear::whereKey($year)->value('academic_year');$year=$label?\App\Models\AcademicYear::regular()->where('academic_year',$label)->value('id'):null;}
+        $ids=$query->operatingInYear($year?(int)$year:null)->pluck('id')->map(fn($id)=>(int)$id)->all();
+        $data=app(\App\Services\StudentSupportStudentReport::class)->filters($r,$program,$ids);
+        return response()->json(['students'=>$data['students']])->header('Cache-Control','private, no-store');
     }
     public function referralFilters(Request $r)
     {

@@ -4,6 +4,7 @@ import {Modal} from 'bootstrap';
 import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {setupSupportMonthRange} from './helpers/support-month-range.js';
 import {setupCaseDocumentUpload} from './helpers/case-document-upload.js';
+import {setupSupportReportStudentSearch,createSupportReportStudentOption} from './helpers/support-report-student-search.js';
 
 const root=document.querySelector('[data-student-support]');
 if(root){
@@ -45,12 +46,42 @@ if(root){
         const wrapper=element('div','staff-form-field support-searchable-select'),label=element('label','form-label',select.getAttribute('aria-label')||'Select option');
         const parentLabel=select.closest('label');if(parentLabel){label.textContent=parentLabel.firstChild?.textContent?.trim()||label.textContent;parentLabel.after(wrapper);wrapper.append(label,select);parentLabel.remove();}else{select.before(wrapper);wrapper.append(label,select);}
         select.id||=`support-select-${index}`;
-        setupStaffLocationSelect(form,select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:label.textContent});
+        const ui=setupStaffLocationSelect(form,select,{labelId:select.id+'-label',optionsId:select.id+'-options',locationLabel:label.textContent});
+        if(select.dataset.reportStudentOptions){
+            wrapper.classList.add('support-report-student-select');
+            const combo=wrapper.querySelector('.location-combobox'),search=combo.querySelector('input[type="search"]'),results=combo.querySelector('.location-combobox-results');
+            let timer,controller,sequence=0;
+            search.addEventListener('input',()=>{
+                clearTimeout(timer);controller?.abort();const current=++sequence;
+                timer=setTimeout(async()=>{
+                    controller=new AbortController();
+                    const url=new URL(select.dataset.reportStudentOptions,location.origin);
+                    for(const name of ['program','academic_year_id','campus_id','report_grade','report_search'])if(form.elements[name]?.value)url.searchParams.set(name,form.elements[name].value);
+                    url.searchParams.set('student_q',search.value.trim());
+                    results.setAttribute('aria-busy','true');
+                    try{
+                        const response=await fetch(url,{headers:{Accept:'application/json'},signal:controller.signal});
+                        if(!response.ok)throw Error('Unable to load students');
+                        const data=await response.json();if(current!==sequence)return;
+                        const value=select.value,selected=select.selectedOptions[0]?.cloneNode(true);
+                        select.replaceChildren(new Option('All students',''),...data.students.map(createSupportReportStudentOption));
+                        if(value&&![...select.options].some(option=>option.value===value)&&selected)select.append(selected);
+                        select.value=value;ui.sync();
+                    }catch(error){if(error.name!=='AbortError'&&current===sequence){const message=document.createElement('div');message.className='text-danger p-2';message.setAttribute('role','status');message.textContent='Unable to load students. Please try again.';results.replaceChildren(message);}}
+                    finally{if(current===sequence)results.removeAttribute('aria-busy');}
+                },250);
+            });
+        }
     });
     root.querySelectorAll('[data-support-auto-filter]').forEach(form=>{
         let searchTimer;
         const apply=()=>{window.clearTimeout(searchTimer);form.requestSubmit();};
         form.addEventListener('change',event=>{
+            if(form.elements.report_tab?.value==='student'){
+                if(['academic_year_id','campus_id','report_grade','report_student_id'].includes(event.target.name))form.elements.report_search.value='';
+                if(['academic_year_id','campus_id'].includes(event.target.name)){form.elements.report_grade.value='';form.elements.report_student_id.value='';}
+                else if(event.target.name==='report_grade')form.elements.report_student_id.value='';
+            }
             if(['dashboard','discipline','reports'].includes(form.elements.section?.value)&&event.target.name==='academic_year_id'){
                 const campus=form.elements.campus_id;
                 campus.value=[...campus.options].some(option=>option.value==='all')?'all':'';
@@ -63,12 +94,15 @@ if(root){
             if(event.target.matches('select[name],input[type="date"][name]')&&!event.target.closest('[data-report-date-range]'))apply();
         });
         form.addEventListener('input',event=>{
-            if(event.target.name!=='q')return;
+            if(!['q','report_search'].includes(event.target.name))return;
+            if(event.target.closest('[data-report-student-search]'))return;
+            if(event.target.name==='report_search')form.elements.report_student_id.value='';
             window.clearTimeout(searchTimer);
             searchTimer=window.setTimeout(apply,500);
         });
         form.addEventListener('submit',()=>window.clearTimeout(searchTimer));
     });
+    setupSupportReportStudentSearch(root);
     root.querySelectorAll('[data-support-open]').forEach(button=>button.addEventListener('click',()=>Modal.getOrCreateInstance(document.getElementById(button.dataset.supportOpen)).show()));
     const caseTabs=[...root.querySelectorAll('[data-case-tab]')];
     const activateCaseTab=button=>{

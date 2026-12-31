@@ -10,10 +10,19 @@
     <div class="support-report-content">
         <section class="support-panel support-report-filters" aria-labelledby="report-filter-heading">
             <div class="support-panel-heading"><h2 id="report-filter-heading"><i class="ti ti-filter" aria-hidden="true"></i> Report Filters</h2></div>
-            <form method="get" class="support-report-filter-grid" data-support-auto-filter>
+            <form method="get" class="support-report-filter-grid {{ $reportTab==='student'?'support-student-report-filters':'' }}" data-support-auto-filter>
                 <input type="hidden" name="section" value="reports"><input type="hidden" name="report_tab" value="{{ $reportTab }}"><input type="hidden" name="program" value="{{ $program }}">
                 <label>Academic Year<select name="academic_year_id" class="form-select" data-support-select><option value="">All academic years</option>@foreach($academicYears as $year)<option value="{{ $year->id }}" @selected((string)request('academic_year_id')===(string)$year->id)>{{ $year->academic_year }}</option>@endforeach</select></label>
                 <label>Campus<select name="campus_id" class="form-select" data-support-select><option value="all" @selected($allCampuses)>All Campuses</option>@foreach($campuses->filter(fn($c)=>\App\Support\StudentSupportPermissions::allows($r->user(),'reports',$c->id)) as $c)<option value="{{ $c->id }}" @selected(!$allCampuses&&$campus===$c->id)>{{ $c->campus_name_en }}</option>@endforeach</select></label>
+                @if($reportTab==='student')
+                    <label>Grade<select name="report_grade" class="form-select" data-support-select><option value="">All grades</option>@foreach($studentReportFilters['grades'] as $grade)<option value="{{ $grade['id'] }}" @selected((string)request('report_grade')===$grade['id'])>{{ $grade['label'] }}</option>@endforeach</select></label>
+                    <label>Student Name<select name="report_student_id" class="form-select" data-support-select data-report-student-options="{{ route('student-discipline.report-students') }}"><option value="">All students</option>@foreach($studentReportFilters['students'] as $student)<option value="{{ $student['id'] }}" data-student="true" data-student-code="{{ $student['student_id'] }}" data-student-kh="{{ $student['name_kh'] }}" data-student-en="{{ $student['name_en'] }}" data-student-photo="{{ $student['photo_url'] }}" @selected((int)request('report_student_id')===$student['id'])>{{ $student['label'] }}</option>@endforeach</select></label>
+                    <div class="support-report-student-search" data-report-student-search data-students-url="{{ route('student-discipline.report-students') }}">
+                        <label for="support-report-student-search">Search Student</label>
+                        <div class="support-report-student-search-control"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="support-report-student-search" name="report_search" class="form-control" value="{{ request('report_search') }}" placeholder="Student ID, Khmer or English name" autocomplete="off" maxlength="100" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="support-report-student-search-results"></div>
+                        <div class="support-report-student-search-menu" hidden><div id="support-report-student-search-results" role="listbox" aria-label="Matching students"></div><p class="support-report-student-search-status" role="status" aria-live="polite"></p></div>
+                    </div>
+                @else
                 <div class="support-report-range" data-report-date-range>
                     <span class="form-label" id="report-range-label">From – To</span>
                     <details>
@@ -26,10 +35,16 @@
                         </div>
                     </details>
                 </div>
+                @endif
             </form>
         </section>
+        @if($reportTab==='student'&&$studentReportFilters['selected'])
+            @include('student-support.report-student-card',['student'=>$studentReportFilters['selected']])
+        @endif
         @if($reportTab==='statistics')
             @include('student-support.report-statistics')
+        @elseif($reportTab==='student')
+            @include('student-support.report-student-cases')
         @else
             <section class="support-panel">
                 <div class="support-panel-heading"><div><h2>{{ $reportTab==='student'?'Case by Student':'Stu. Discipline List' }}</h2><p>{{ $from }} to {{ $to }} &middot; {{ number_format($studentReportRows->total()) }} students</p></div></div>

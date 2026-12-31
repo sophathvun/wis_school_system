@@ -152,14 +152,58 @@
 @media(max-width:650px){[data-support-reports-layout] .support-report-filter-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Campus summary workbook layout. */
-[data-support-reports-layout] .sd-summary-template{table-layout:fixed;width:100%;min-width:820px;border-collapse:collapse}
+[data-support-reports-layout] .sd-summary{container-type:inline-size}
+[data-support-reports-layout] .sd-summary>.table-responsive{width:100%;max-width:100%;margin-left:0;margin-right:0}
+[data-support-reports-layout] .sd-summary-template{table-layout:fixed;width:100%;min-width:0;margin:0;border-collapse:collapse}
+[data-support-reports-layout] .sd-summary-template :is(th,td){padding:clamp(.2rem,.75cqi,.65rem) clamp(.1rem,.45cqi,.5rem);font-size:clamp(.6rem,1.05cqi,.8rem)}
 [data-support-reports-layout] .sd-summary-template :is(th,td){border:1px solid var(--tblr-border-color);text-align:center;white-space:normal;overflow-wrap:anywhere}
 [data-support-reports-layout] .sd-summary-template thead tr:first-child th{height:60px}
 [data-support-reports-layout] .sd-summary-template tbody td{height:31px}
-[data-support-reports-layout] .sd-summary-template tfoot th{height:49px;font-size:.9rem;font-weight:700}
+[data-support-reports-layout] .sd-summary-template tfoot th{height:49px;font-size:clamp(.65rem,1.2cqi,.9rem);font-weight:700}
 [data-support-reports-layout] .sd-summary-template tfoot th{background:#fcfcfc;color:var(--tblr-body-color)}
 [data-support-reports-layout] .sd-summary-template tfoot th:nth-child(3),[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(4){background:#cfecf7;color:#0e2841}
 [data-support-reports-layout] .sd-summary-template tfoot th:nth-child(5){background:#a1bfcd;color:#0e2841}
 [data-support-reports-layout] .sd-summary-template tfoot th:nth-child(6){background:#fbe3d6;color:#0e2841}
 [data-support-reports-layout] .sd-summary-template tfoot th:nth-child(n+7):not(:last-child){background:#d9aad4;color:#0e2841}
 [data-support-reports-layout] .sd-summary-template tfoot th:nth-child(n+6):not(:last-child){background:#d9aad4;color:#0e2841}
+[data-support-reports-layout] .sd-summary-no-remarks tfoot th:nth-child(n+6){background:#d9aad4;color:#0e2841}
+[data-support-reports-layout] .sd-summary-template tr>:first-child{text-align:center}
+
+[data-support-reports-layout] .support-student-report-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-support-reports-layout] .support-student-report-filters .support-report-student-search{grid-column:span 2}
+[data-support-reports-layout] .support-student-report-filters .support-report-student-search input{min-height:58px;border-radius:12px;padding:.8rem 1rem;font-size:.8rem}
+.support-report-student-card{position:relative;isolation:isolate;display:grid;grid-template-columns:92px minmax(0,1.2fr) minmax(0,1fr);gap:1.5rem;align-items:center;overflow:hidden;padding:1.5rem 1.75rem 2rem;margin-bottom:.75rem;border:1px solid #dcebe7;border-radius:20px;background:var(--tblr-bg-surface);box-shadow:0 8px 25px #476a5e08}
+.support-report-student-wave{position:absolute;inset:auto 0 0;width:100%;height:100%;z-index:-1;pointer-events:none}.support-report-student-wave .wave-back{fill:#f5faf8}.support-report-student-wave .wave-front{fill:#e7f2ee;fill-opacity:.85}
+.support-report-student-photo{display:grid;place-items:center;width:92px;height:116px;border-radius:12px;background:#e5f2ed;border:1px solid #d5e7df;color:#4e9a88;overflow:hidden;font-size:2rem}.support-report-student-photo img{width:100%;height:100%;object-fit:cover}
+.support-report-student-card h3{font-size:.74rem;color:var(--tblr-secondary-color);margin:0 0 .5rem;font-weight:500}
+.support-report-student-info,.support-report-student-enrollment{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;min-width:0;overflow-wrap:anywhere;font-size:.85rem}
+.support-report-student-info strong[lang=km]{font-size:1.05rem;line-height:1.6}.support-report-student-enrollment{border-left:1px solid #dcebe7;padding-left:1.5rem;align-self:stretch;justify-content:center}
+[data-bs-theme=dark] .support-report-student-wave .wave-back{fill:#20382f}[data-bs-theme=dark] .support-report-student-wave .wave-front{fill:#2b4b40;fill-opacity:.55}
+@media(max-width:1100px){[data-support-reports-layout] .support-student-report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}[data-support-reports-layout] .support-student-report-filters .support-report-student-search{grid-column:1/-1}}
+@media(max-width:650px){[data-support-reports-layout] .support-student-report-filters{grid-template-columns:minmax(0,1fr)}.support-report-student-card{grid-template-columns:70px minmax(0,1fr);gap:1rem;padding:1.25rem}.support-report-student-photo{width:70px;height:90px}.support-report-student-enrollment{grid-column:1/-1;border-left:0;border-top:1px solid #dcebe7;padding:1rem 0 0}}
+[data-support-reports-layout] .support-student-report-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-support-reports-layout] .support-student-report-filters .support-report-student-search{position:relative;grid-column:1/-1;min-width:0}
+.support-report-student-search>label{display:block;font-size:.78rem;font-weight:500;color:var(--tblr-secondary-color);margin-bottom:.45rem}
+.support-report-student-search-control{position:relative}
+.support-report-student-search-control>i{position:absolute;left:1rem;top:50%;transform:translateY(-50%);font-size:1.2rem;color:var(--tblr-primary);pointer-events:none}
+[data-support-reports-layout] .support-student-report-filters .support-report-student-search input{padding-left:3rem;background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);box-shadow:0 2px 5px #24395705;transition:border-color .15s,box-shadow .15s}
+[data-support-reports-layout] .support-report-student-search input:focus{border-color:var(--tblr-primary);box-shadow:0 0 0 3px rgba(var(--tblr-primary-rgb),.1)}
+.support-report-student-search-menu{position:absolute;top:100%;left:0;right:0;z-index:60;max-height:390px;overflow-y:auto;padding:.5rem;margin-top:.4rem;background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);border-radius:14px;box-shadow:0 14px 40px #182d4924}
+.support-report-student-search-menu[hidden]{display:none}
+.support-report-student-result{display:flex;align-items:center;gap:1rem;width:100%;padding:.7rem;border:0;border-radius:10px;background:transparent;color:var(--tblr-body-color);text-align:left}
+.support-report-student-result:hover,.support-report-student-result.is-active{background:rgba(var(--tblr-primary-rgb),.07)}
+.support-report-student-result-photo{display:grid;place-items:center;flex:none;width:50px;height:64px;overflow:hidden;border:1px solid var(--tblr-border-color);border-radius:10px;background:rgba(var(--tblr-primary-rgb),.06);color:var(--tblr-primary);font-size:1.5rem}
+.support-report-student-result-photo img{width:100%;height:100%;object-fit:cover}
+.support-report-student-result-info{display:flex;flex-direction:column;gap:.2rem;min-width:0;overflow-wrap:anywhere;font-size:.8rem}
+.support-report-student-result-info strong[lang=km]{font-family:var(--font-khmer,inherit);font-size:.9rem;line-height:1.6}
+.support-report-student-result-info small{font-size:.7rem;color:var(--tblr-secondary-color)}
+.support-report-student-search-status{font-size:.75rem;color:var(--tblr-secondary-color);padding:.6rem .7rem;margin:0}
+@media(max-width:991.98px){[data-support-reports-layout] .support-student-report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){[data-support-reports-layout] .support-student-report-filters{grid-template-columns:minmax(0,1fr)}}
+.support-report-student-option{display:flex;align-items:center;gap:.8rem;min-width:0;width:100%}
+.support-report-student-select .location-combobox-option{white-space:normal}
+.support-report-student-select .location-combobox{position:relative;min-width:0}
+[data-support-reports-layout] .support-report-student-select .location-combobox-menu{position:absolute;left:auto;right:0;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.support-report-student-select .location-combobox-menu .form-control{width:100%;min-width:0;box-sizing:border-box}
+.support-report-student-select .support-report-student-option,.support-report-student-select .location-combobox-option{min-width:0;max-width:100%}
+.support-report-student-select .location-combobox-results{max-height:360px}
