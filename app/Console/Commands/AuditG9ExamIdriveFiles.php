@@ -84,7 +84,10 @@ class AuditG9ExamIdriveFiles extends Command
 
     private function verify(IdriveUploadSync $sync, string $scope, G9ExamCertificateFile $file, string $role, mixed $path): void
     {
-        $identity = $file->only(['path', 'thumbnail_path', 'size', 'sha256', 'kind', 'candidate_id', 'updated_at']);
+        // Compare stored scalar values: Eloquent creates separate Carbon objects
+        // for the same timestamp, which fail a strict object identity comparison.
+        $identityKeys = array_flip(['path', 'thumbnail_path', 'size', 'sha256', 'kind', 'candidate_id', 'updated_at']);
+        $identity = array_intersect_key($file->getRawOriginal(), $identityKeys);
         if (!is_string($path) || !str_starts_with($path, 'g9_national_exam_documents/')
             || preg_match('/[\\\\:\x00-\x1f]/', $path)) throw new RuntimeException('Unsupported document path; retain');
         $root = rtrim(Storage::disk('local')->path(''), '/\\');
@@ -120,7 +123,7 @@ class AuditG9ExamIdriveFiles extends Command
             }
         } finally { fclose($stream); }
         if ($sync->scope() !== $scope || $sync->describe($source) !== $digest
-            || $file->fresh()?->only(array_keys($identity)) !== $identity
+            || array_intersect_key($file->fresh()?->getRawOriginal() ?? [], $identityKeys) !== $identity
             || !$sync->matches($sync->receipt($scope, $source), $source, $digest)) {
             throw new RuntimeException('Source, record or receipt changed during audit; retry');
         }

@@ -47,7 +47,7 @@ function g9AuditFixture(int $id, string $bytes = 'optimized'): string
     $path='g9_national_exam_documents/example/'.$id.'.webp';
     Storage::disk('local')->put($path,$bytes);
     Storage::disk('idrive_documents')->put('private/'.$path,$bytes);
-    DB::table('tb_g9_exam_certificate_file')->insert(['id'=>$id,'path'=>$path,'size'=>strlen($bytes),'sha256'=>hash('sha256','original upload')]);
+    DB::table('tb_g9_exam_certificate_file')->insert(['id'=>$id,'path'=>$path,'size'=>strlen($bytes),'sha256'=>hash('sha256','original upload'),'created_at'=>now(),'updated_at'=>now()]);
     $key='private/'.$path;
     DB::table('idrive_upload_receipts')->insert(['scope'=>app(IdriveUploadSync::class)->scope(),
         'path_hash'=>hash('sha256',$key),'object_key'=>$key,'size'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),'verified_at'=>now()]);
@@ -86,6 +86,19 @@ it('rejects missing receipts and unsafe paths in a G9 fresh audit',function(){
 it('rejects invalid G9 audit cursors and batch limits',function(){
     $this->artisan('g9-exams:audit-idrive-files --limit=101')->assertFailed();
     $this->artisan('g9-exams:audit-idrive-files --after-id=3 --through-id=2')->assertFailed();
+});
+
+it('still rejects actual record edits during a G9 audit',function(){
+    g9AuditFixture(1);
+    $real=new IdriveUploadSync();$calls=0;
+    $sync=Mockery::mock(IdriveUploadSync::class)->makePartial();
+    $sync->shouldReceive('describe')->twice()->andReturnUsing(function($source)use($real,&$calls){
+        if (++$calls===2) DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['updated_at'=>'2040-01-01 00:00:00']);
+        return $real->describe($source);
+    });
+    app()->instance(IdriveUploadSync::class,$sync);
+    $this->artisan('g9-exams:audit-idrive-files')
+        ->expectsOutputToContain('Source, record or receipt changed during audit; retry')->assertFailed();
 });
 
 it('verifies G9 thumbnails without a thumbnail size column and detects changed master sizes',function(){
