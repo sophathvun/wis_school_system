@@ -60,7 +60,7 @@
                     $birthRows = $birthPlaceRows($student);
                     $addr = $addressRows($student);
                     $startDate = $row->enrolled_on ?: $row->created_at;
-                    $photoUrl = $student?->photo_path ? asset('storage/' . ltrim($student->photo_path, '/')) : null;
+                    $photoUrl = (($pdfMode??false) && config('student_photos.cloud_serve') ? app(\App\Services\StudentPhotoCloud::class)->reportDataUri($student?->photo_path) : $student?->photo_url);
                     $gradeName = trim((string) ($row->grade?->grade_short_name ?: $row->grade?->grade ?? ''));
                     $className = trim((string) ($row->schoolClass?->class_name ?? ''));
                     $gradeClass = $className && $gradeName && !str_starts_with($className, $gradeName)

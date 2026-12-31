@@ -86,6 +86,22 @@ it('does not treat missing local files as verified cleanup candidates', function
     Storage::disk('idrive_documents')->assertExists('private/'.$this->path);
 });
 
+it('audits actual cloud bytes with absent local copies without restoring files or accepting corruption', function () {
+    config(['g12_exam_storage.cloud_serve'=>true]);
+    Storage::disk('local')->delete([$this->path,$this->thumb]);
+    $before=DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('g12-exams:audit-idrive-files',['--id'=>[$this->file->id],'--cloud-only'=>true])
+        ->expectsOutputToContain('copies checked: 2; failures: 0')->assertSuccessful();
+    Storage::disk('local')->assertMissing($this->path);Storage::disk('local')->assertMissing($this->thumb);
+    expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before);
+    Storage::disk('idrive_documents')->put('private/'.$this->thumb,'wrong');
+    $this->artisan('g12-exams:audit-idrive-files',['--id'=>[$this->file->id],'--cloud-only'=>true])
+        ->expectsOutputToContain('Cloud verification failed')->expectsOutputToContain('failures: 1')->assertFailed();
+    config(['g12_exam_storage.cloud_serve'=>false]);
+    $this->artisan('g12-exams:audit-idrive-files',['--id'=>[$this->file->id],'--cloud-only'=>true])
+        ->expectsOutputToContain('Cloud delivery is disabled')->assertFailed();
+});
+
 it('serves verified cloud masters and thumbnails with local files absent', function () {
     config(['g12_exam_storage.cloud_serve' => true]);
     Storage::disk('local')->delete([$this->path, $this->thumb]);

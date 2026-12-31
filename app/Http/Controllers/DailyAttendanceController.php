@@ -70,7 +70,7 @@ class DailyAttendanceController
             $record=$enrollment->student;
             $student['study_group']=AttendanceStudyGroup::code($enrollment);
             $student['allowed_period_ids']=$periods->filter(fn($period)=>AttendanceStudyGroup::allowsForEnrollment($period,$enrollment))->pluck('id')->values();
-            $student['photo_url']=$record?->photo_path?asset('storage/'.ltrim($record->photo_path,'/')):null;
+            $student['photo_url']=$record?->photo_url;
             foreach(['mother','father'] as $relationship){
                 $parent=$record?ExamLanguageFamilyMembers::parent($record,$relationship):null;
                 $student[$relationship]=['name'=>$parent?->full_name_kh?:$parent?->full_name_en,'phone'=>$parent?->phone];

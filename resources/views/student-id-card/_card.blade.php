@@ -2,7 +2,7 @@
     $cardValues = \App\Support\StudentIdCardLayout::values($cardStudent, $cardStudent?->enrollments?->first());
     $cardAssets = [
         'logo' => $logoPath ? asset('storage/' . $logoPath) : '',
-        'photo' => $cardStudent?->photo_path ? asset('storage/' . $cardStudent->photo_path) : '',
+        'photo' => $cardStudent?->photo_url ?? '',
         'qr' => $cardStudent && (!($hasStoredQrCode ?? false) || filled($cardStudent->id_card_qr_code)) ? route('student-id-card-qr.qr', $cardStudent) . '?v=public-' . urlencode($cardStudent->id_card_qr_code ?? 'compact-qr') : '',
     ];
     $cardShowQr = collect($cardLayout['fields'])->contains(fn($field) => $field['type'] === 'qr' && $field['visible']);

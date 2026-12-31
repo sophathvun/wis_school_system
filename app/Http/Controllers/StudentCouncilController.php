@@ -80,7 +80,7 @@ class StudentCouncilController
             $grade=trim(preg_replace('/^(?:Grade\s*|G(?=\d))/i','',$enrollment->grade?->grade_short_name?:$enrollment->grade?->grade??''));
             $class=trim($enrollment->schoolClass?->class_name??'');$gradeClass=preg_match('/^\d/',$class)?$class:$grade.$class;
             return ['id'=>$enrollment->id,'label'=>implode(' | ',array_filter([$student?->student_id,$student?->full_name_kh,$student?->full_name_en,$gradeClass])),
-                'student_id'=>$student?->student_id,'name_kh'=>$student?->full_name_kh,'name_en'=>$student?->full_name_en,'photo_url'=>$student?->photo_path?asset('storage/'.$student->photo_path):null,
+                'student_id'=>$student?->student_id,'name_kh'=>$student?->full_name_kh,'name_en'=>$student?->full_name_en,'photo_url'=>$student?->photo_url,
                 'academic_year'=>$enrollment->academicYear?->academic_year,'campus_name'=>$enrollment->campus?->campus_name_en,'campus_name_kh'=>$enrollment->campus?->campus_name_kh,'placement'=>implode(' - ',array_filter([$enrollment->campus?->campus_name_en,$gradeClass,$enrollment->session?->session_short_name?:$enrollment->schoolGroup?->group_name]))];
         }))->header('Cache-Control','private, no-store');
     }

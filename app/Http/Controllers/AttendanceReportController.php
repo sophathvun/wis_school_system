@@ -129,7 +129,7 @@ class AttendanceReportController
             $enrollment = $records[$mark->enrollment_id];
             $student = $enrollment->student;
             return ['id' => $mark->id, 'student_code' => $student?->student_id, 'name_kh' => $student?->full_name_kh,
-                'name_en' => $student?->full_name_en, 'photo_url' => $student?->photo_path ? asset('storage/'.ltrim($student->photo_path, '/')) : null,
+                'name_en' => $student?->full_name_en, 'photo_url' => $student?->photo_url,
                 'academic_year' => $enrollment->academicYear?->academic_year,
                 'grade' => implode('-', array_filter([$enrollment->campus?->campus_name_en, $this->gradeClass($enrollment), AttendanceStudyGroup::code($enrollment)])),
                 'date' => $mark->attendance_date, 'status' => $mark->status, 'reason' => $mark->remarks];
@@ -142,7 +142,7 @@ class AttendanceReportController
             'class' => $this->gradeClass($profile),
             'group' => AttendanceStudyGroup::code($profile),
             'campus' => $profile->campus?->campus_name_en,
-            'photo_url' => $profile->student?->photo_path ? asset('storage/'.ltrim($profile->student->photo_path, '/')) : null,
+            'photo_url' => $profile->student?->photo_url,
             'academic_year' => $profile->academicYear?->academic_year,
             'grade' => implode('-', array_filter([$profile->campus?->campus_name_en, $this->gradeClass($profile), AttendanceStudyGroup::code($profile)])),
         ]]));
@@ -176,7 +176,7 @@ class AttendanceReportController
                 'gender' => $enrollment->student?->gender ?: $enrollment->student?->gender_kh,
                 'group' => AttendanceStudyGroup::code($enrollment),
                 'class' => $this->gradeClass($enrollment),
-                'photo_url' => $enrollment->student?->photo_path ? asset('storage/'.ltrim($enrollment->student->photo_path, '/')) : null,
+                'photo_url' => $enrollment->student?->photo_url,
                 'grade' => implode('-', array_filter([$enrollment->campus?->campus_name_en, $this->gradeClass($enrollment), AttendanceStudyGroup::code($enrollment)])),
                 'total_absent' => $ex + $ux, 'EX' => $ex, 'UX' => $ux, 'T' => (int) ($totals['T'] ?? 0),
                 'academic_year_id' => $enrollment->academic_year_id, 'campus_id' => $enrollment->campus_id,

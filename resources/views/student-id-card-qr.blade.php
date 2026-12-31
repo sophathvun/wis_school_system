@@ -135,7 +135,7 @@
                             <a href="{{ $studentUrl }}" class="student-id-list-item {{ $selectedStudent?->id === $student->id ? 'active' : '' }}">
                                 <div class="student-id-list-avatar">
                                     @if ($student->photo_path)
-                                        <img src="{{ asset('storage/' . $student->photo_path) }}" alt="{{ $studentDisplayName }}">
+                                        <img src="{{ $student->photo_url }}" alt="{{ $studentDisplayName }}">
                                     @else
                                         <i class="ti ti-user"></i>
                                     @endif

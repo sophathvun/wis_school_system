@@ -59,7 +59,7 @@
                     <tr data-result-candidate="{{ $candidate->id }}">
                         <td class="text-center" data-result-number>{{ 1+$results->search(fn($result)=>$result['candidate']->id===$candidate->id) }}</td>
                         <td class="text-center">
-                            @if($photo)<button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ asset('storage/'.$photo) }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}"><img src="{{ asset('storage/'.$photo) }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy"></button>
+                            @if($photo)<button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ $candidate->student->photo_url }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}"><img src="{{ $candidate->student->photo_url }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy"></button>
                             @else<div class="scholarship-rank-photo mx-auto"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No student photo</span></div>@endif
                         </td>
                         <td class="scholarship-result-student"><strong>{{ $candidate->snapshot['student_code'] }}</strong><div class="scholarship-khmer">{{ $candidate->snapshot['name_kh'] }}</div><div>{{ $candidate->snapshot['name_en'] }}</div><div class="small text-secondary mt-1">{{ $placement }}</div></td>

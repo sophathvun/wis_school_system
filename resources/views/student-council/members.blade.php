@@ -26,7 +26,7 @@
         @endphp
         <tr>
             <td data-label="No."><span class="council-number">{{ $members->firstItem()+$loop->index }}</span></td>
-            <td data-label="Student Photo"><span class="council-member-photo">@if($student?->photo_path)<img src="{{ asset('storage/'.$student->photo_path) }}" alt="{{ $student->full_name_en }}" loading="lazy" data-council-photo>@endif<i class="ti ti-user" aria-hidden="true" @if($student?->photo_path) hidden @endif></i></span></td>
+            <td data-label="Student Photo"><span class="council-member-photo">@if($student?->photo_path)<img src="{{ $student->photo_url }}" alt="{{ $student->full_name_en }}" loading="lazy" data-council-photo>@endif<i class="ti ti-user" aria-hidden="true" @if($student?->photo_path) hidden @endif></i></span></td>
             <td data-label="Student Information" class="council-member-info"><span class="badge bg-blue-lt">{{ $student?->student_id??'Not recorded' }}</span><strong lang="km">{{ $student?->full_name_kh?:'Khmer name not recorded' }}</strong><strong lang="en">{{ $student?->full_name_en?:'Student unavailable' }}</strong><small>{{ $placement }}</small></td>
             @php
                 $positionKh=$positionList->firstWhere('name_en',$member->leadership_position)?->name_kh;

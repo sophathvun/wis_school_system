@@ -791,7 +791,7 @@ class ReportsController
                 $entries['xl/drawings/_rels/drawing' . $sheetNumber . '.xml.rels'] = $this->xlsxStudentIdBookPhotoDrawingRels($sheetNumber, $sheet['photos']);
 
                 foreach ($sheet['photos'] as $photoIndex => $photo) {
-                    $entries['xl/media/' . $this->studentIdBookPhotoMediaName($sheetNumber, $photoIndex, $photo['extension'] ?? 'png')] = file_get_contents($photo['path']);
+                    $entries['xl/media/' . $this->studentIdBookPhotoMediaName($sheetNumber, $photoIndex, $photo['extension'] ?? 'png')] = $photo['bytes'] ?? file_get_contents($photo['path']);
                 }
             }
         }
@@ -1523,7 +1523,7 @@ class ReportsController
         foreach ($withdrawals as $index => $row) {
             $rows[] = $this->xlsxRow($index + 6, [
                 ['A', (string) ($index + 1), 5],
-                ['B', $row->student?->photo_path ? asset('storage/' . ltrim($row->student->photo_path, '/')) : '', 5],
+                ['B', $row->student?->photo_url ?? '', 5],
                 ['C', trim('ID: ' . ($row->student?->student_id ?: $row->student?->student_no ?: '-') . "\n" . ($row->student?->full_name_kh ?: '-') . "\n" . ($row->student?->full_name_en ?: '-') . "\nGender: " . $this->shortGender($row->student?->gender)), 4],
                 ['D', $this->withdrawalGradeGroupLabel($row), 5],
                 ['E', $this->displayDate($row->effective_on), 5],
@@ -1665,6 +1665,13 @@ class ReportsController
     private function studentIdBookExcelPhotos($enrollments): Collection
     {
         return collect($enrollments)->values()->map(function ($row, int $index) {
+            if (config('student_photos.cloud_serve')) {
+                $photo = app(\App\Services\StudentPhotoCloud::class)->reportPhoto($row->student?->photo_path);
+                if (!$photo) return null;
+                return ['bytes' => $photo['bytes'], 'extension' => match ($photo['mime']) {
+                    'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', default => 'png',
+                }, 'row' => ($index * 6) + 2];
+            }
             $path = $this->studentPhotoLocalPath($row->student?->photo_path);
 
             if (!$path) {

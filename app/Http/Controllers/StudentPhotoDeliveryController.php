@@ -8,6 +8,13 @@ use Illuminate\Http\Request;
 
 class StudentPhotoDeliveryController
 {
+    public function path(Request $request, StudentPhotoCloud $cloud)
+    {
+        $input = $request->validate(['photo_path' => ['required', 'string', 'max:500']]);
+        abort_unless($cloud->cloudPath($input['photo_path']), 404);
+        return $cloud->image(new Student(['photo_path' => $input['photo_path']]));
+    }
+
     public function __invoke(Request $request, Student $student, StudentPhotoCloud $cloud)
     {
         // Signed links are supplied by existing authorized student screens, and

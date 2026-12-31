@@ -15,7 +15,7 @@ class StudentCouncilMembersWorkbook
         $sheet.='</row>';$images=[];
         if($logo=$this->image($logoPath))$images[]=['bytes'=>$logo['bytes'],'width'=>$logo['width'],'height'=>$logo['height'],'col'=>0,'row'=>0,'maxWidth'=>210,'maxHeight'=>64,'name'=>'School Logo 1'];
         foreach($rows as $index=>$row){
-            $number=$index+8;$photo=$this->image($row['photo_path'],true);
+            $number=$index+8;$photo=app(StudentCouncilReportImage::class)->read($row['photo_path'],true,$row['photo_student']??null);
             if($photo)$images[]=['bytes'=>$photo['bytes'],'width'=>$photo['width'],'height'=>$photo['height'],'col'=>1,'row'=>$number-1,'maxWidth'=>64,'maxHeight'=>85,'name'=>'Student photo '.($index+1)];
             $values=[$index+1,$photo?'':'No photo',implode("\n",array_filter([$row['student_id'],$row['name_kh'],$row['name_en']])),implode("\n",array_filter([$row['campus'],$row['grade_group'],$year?null:$row['academic_year']])),implode("\n",array_filter([$row['position_kh'],$row['position_en'],'From: '.$row['from'],'To: '.$row['to']]))];
             $sheet.='<row r="'.$number.'" ht="100" customHeight="1">';foreach($values as $i=>$value)$sheet.=$cell(chr(65+$i).$number,$value,in_array($i,[0,1,3],true)?3:0);$sheet.='</row>';

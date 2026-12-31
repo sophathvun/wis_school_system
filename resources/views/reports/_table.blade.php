@@ -76,7 +76,7 @@
     <tbody>
         @forelse($withdrawalRows as $index => $row)
             @php
-                $photoUrl = $row->student?->photo_path ? asset('storage/' . ltrim($row->student->photo_path, '/')) : null;
+                $photoUrl = (($pdfMode??false) && config('student_photos.cloud_serve') ? app(\App\Services\StudentPhotoCloud::class)->reportDataUri($row->student?->photo_path) : $row->student?->photo_url);
             @endphp
             <tr>
                 <td>{{ $index + 1 }}</td>

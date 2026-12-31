@@ -56,6 +56,59 @@ it('audits current mappings stale bytes shared paths and unreferenced local file
     Storage::disk('public')->assertExists('student_photos/old.png');
 });
 
+it('freshly verifies photo bytes in bounded batches without changing mappings or files', function () {
+    config(['filesystems.disks.idrive_documents.region' => 'test', 'filesystems.disks.idrive_documents.bucket' => 'test', 'filesystems.disks.idrive_documents.endpoint' => 'https://example.test']);
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $second = Student::create(['student_id' => 'SECOND', 'photo_path' => $this->student->photo_path]);
+    $before = DB::table('student_photo_cloud_copies')->get()->toJson();
+    $key = DB::table('student_photo_cloud_copies')->value('object_key');
+    $this->artisan('student-photos:verify-idrive', ['--limit' => 1])
+        ->expectsOutputToContain('Checked: 1; verified: 1; issues: 0.')
+        ->expectsOutputToContain('--after-id='.$this->student->id.' --through-id='.$second->id)->assertSuccessful();
+    $this->artisan('student-photos:verify-idrive', ['--limit' => 1, '--after-id' => $this->student->id, '--through-id' => $second->id])
+        ->expectsOutputToContain('Checked: 1; verified: 1; issues: 0.')
+        ->expectsOutputToContain('End of selected record range')->assertSuccessful();
+    expect(DB::table('student_photo_cloud_copies')->get()->toJson())->toBe($before);
+    expect(Storage::disk('idrive_documents')->get($key))->toBe($this->bytes);
+    expect(Storage::disk('public')->get($this->student->photo_path))->toBe($this->bytes);
+});
+
+it('detects corrupted and missing cloud photos despite valid mappings without repairing them', function () {
+    config(['filesystems.disks.idrive_documents.region' => 'test', 'filesystems.disks.idrive_documents.bucket' => 'test', 'filesystems.disks.idrive_documents.endpoint' => 'https://example.test']);
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $before = DB::table('student_photo_cloud_copies')->get()->toJson();
+    $key = DB::table('student_photo_cloud_copies')->value('object_key');
+    Storage::disk('idrive_documents')->put($key, str_repeat('x', strlen($this->bytes)));
+    $this->artisan('student-photos:verify-idrive')->expectsOutputToContain('IDrive contents differ')->expectsOutputToContain('Checked: 1; verified: 0; issues: 1.')->assertFailed();
+    Storage::disk('idrive_documents')->delete($key);
+    $this->artisan('student-photos:verify-idrive')->expectsOutputToContain('IDrive object missing or unreadable')->assertFailed();
+    Storage::disk('idrive_documents')->assertMissing($key);
+    expect(DB::table('student_photo_cloud_copies')->get()->toJson())->toBe($before);
+    Storage::disk('public')->assertExists($this->student->photo_path);
+});
+
+it('rejects invalid fresh audit batch sizes before cloud verification', function () {
+    $this->artisan('student-photos:verify-idrive', ['--limit' => 101])->expectsOutputToContain('--limit=1..100')->assertFailed();
+    $this->artisan('student-photos:verify-idrive', ['--after-id' => '-1'])->assertFailed();
+    $this->artisan('student-photos:verify-idrive', ['--pause' => 31])->assertFailed();
+});
+
+it('automatically verifies sequential batches and stops at the first failing batch', function () {
+    config(['filesystems.disks.idrive_documents.region' => 'test', 'filesystems.disks.idrive_documents.bucket' => 'test', 'filesystems.disks.idrive_documents.endpoint' => 'https://example.test']);
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $second = Student::create(['student_id' => 'SECOND', 'photo_path' => $this->student->photo_path]);
+    $this->artisan('student-photos:verify-idrive', ['--remaining' => true, '--limit' => 1, '--pause' => 0])
+        ->expectsOutputToContain('Automatic run: checked 2; verified 2; issues 0; started after ID 0; last checked ID '.$second->id)->assertSuccessful();
+    $key = DB::table('student_photo_cloud_copies')->value('object_key');
+    Storage::disk('idrive_documents')->delete($key);
+    $this->artisan('student-photos:verify-idrive', ['--remaining' => true, '--limit' => 1, '--pause' => 0])
+        ->expectsOutputToContain('Automatic verification stopped.')
+        ->expectsOutputToContain('Retry this batch:')
+        ->expectsOutputToContain('Automatic run: checked 1; verified 0; issues 1;')->assertFailed();
+    Storage::disk('idrive_documents')->assertMissing($key);
+    Storage::disk('public')->assertExists($this->student->photo_path);
+});
+
 it('bulk copies in bounded invocations and resumes without repeating completed records', function () {
     Storage::fake('local');
     config(['student_photos.cloud_layout' => 'folders']);
@@ -351,6 +404,59 @@ it('does not issue lookup queries when serializing signed photo URLs and support
     expect($this->cloud->image($this->student)->getStatusCode())->toBe(200);
 });
 
+it('delivers historical case photos by their saved path after the student photo changes', function () {
+    $this->withoutMiddleware([\App\Http\Middleware\IsolateVerificationHost::class, \App\Http\Middleware\TrackUserPresence::class, \App\Http\Middleware\ResolveProgramWorkspace::class]);
+    $user=Mockery::mock(\App\Models\User::class)->makePartial();
+    $user->forceFill(['id'=>10,'name'=>'Case Viewer']);$this->actingAs($user);
+    config(['student_photos.cloud_serve'=>true]);
+    $oldPath=$this->student->photo_path;
+    $this->cloud->copy($this->student,$this->cloud->review($this->student));
+    $url=$this->cloud->pathUrl($oldPath);
+    Storage::disk('public')->delete($oldPath);
+    DB::table('tb_student')->where('id',$this->student->id)->update(['photo_path'=>'student_photos/new.png']);
+    $response=$this->get($url)->assertOk()->assertHeader('X-Student-Photo-Source','idrive');
+    expect($response->getContent())->toBe($this->bytes)
+        ->and($this->cloud->reportDataUri($oldPath))->toBe('data:image/png;base64,'.base64_encode($this->bytes));
+    $this->get('/student-photo-image?photo_path='.urlencode($oldPath))->assertForbidden();
+    $this->get($url.'&tampered=1')->assertForbidden();
+    $unsafe=\Illuminate\Support\Facades\URL::temporarySignedRoute('student-photos.path-image',now()->addHour(),['photo_path'=>'../.env']);
+    $this->get($unsafe)->assertNotFound();
+    $this->travel(9)->hours();$this->get($url)->assertForbidden();$this->travelBack();
+    auth()->logout();$this->get($url)->assertRedirect('/login');
+    Storage::disk('public')->assertMissing($oldPath);
+});
+
+it('embeds ID Book Excel images from verified cloud photos without restoring local files', function () {
+    config(['student_photos.cloud_serve'=>true]);
+    $this->cloud->copy($this->student,$this->cloud->review($this->student));
+    Storage::disk('public')->delete($this->student->photo_path);
+    $method=new \ReflectionMethod(\App\Http\Controllers\ReportsController::class,'studentIdBookExcelPhotos');
+    $photos=$method->invoke(app(\App\Http\Controllers\ReportsController::class),collect([(object)['student'=>$this->student]]));
+    expect($photos)->toHaveCount(1)->and($photos[0]['bytes'])->toBe($this->bytes)
+        ->and($photos[0]['extension'])->toBe('png')->and($photos[0]['row'])->toBe(2);
+    Storage::disk('public')->assertMissing($this->student->photo_path);
+});
+
+it('smoke checks deployed cloud readers without writing photos or accepting local fallback as cloud delivery', function () {
+    config(['student_photos.cloud_serve'=>true,'student_photos.cloud_copy'=>true]);
+    $copy=$this->cloud->copy($this->student,$this->cloud->review($this->student));
+    $before=DB::table('student_photo_cloud_copies')->get()->toJson();
+    $this->artisan('student-photos:check-cloud-readers',['--limit'=>1])
+        ->expectsOutputToContain('Sampled: 1; passed: 1; issues: 0.')->assertSuccessful();
+    Storage::disk('public')->delete($this->student->photo_path);
+    $this->artisan('student-photos:check-cloud-readers',['--limit'=>1])
+        ->expectsOutputToContain('Sampled: 1; passed: 1; issues: 0.')->assertSuccessful();
+    Storage::disk('public')->assertMissing($this->student->photo_path);
+    expect(DB::table('student_photo_cloud_copies')->get()->toJson())->toBe($before);
+    Storage::disk('public')->put($this->student->photo_path,$this->bytes);
+    Storage::disk('idrive_documents')->delete($copy['object_key']);
+    $this->artisan('student-photos:check-cloud-readers',['--limit'=>1])
+        ->expectsOutputToContain('FAIL: Current photo delivery')->assertFailed();
+    config(['student_photos.cloud_serve'=>false]);
+    $this->artisan('student-photos:check-cloud-readers')->expectsOutputToContain('Deployment checks failed')->assertFailed();
+    $this->artisan('student-photos:check-cloud-readers',['--limit'=>6])->assertFailed();
+});
+
 it('avoids stale archive delivery after an in-place photo edit and can deliver verified cloud copies without local files', function () {
     config(['student_photos.cloud_serve' => true]);
     $this->cloud->copy($this->student, $this->cloud->review($this->student));
@@ -362,6 +468,33 @@ it('avoids stale archive delivery after an in-place photo edit and can deliver v
     Storage::disk('public')->put($this->student->photo_path, $newBytes);
     $response = $this->cloud->image($this->student);
     expect($response->headers->get('X-Student-Photo-Source'))->toBe('local')->and($response->getContent())->toBe($newBytes);
+});
+
+it('renders council PDF and workbook portraits from verified IDrive bytes without local photos', function () {
+    config(['student_photos.cloud_serve' => true]);
+    $this->cloud->copy($this->student, $this->cloud->review($this->student));
+    $mapping = DB::table('student_photo_cloud_copies')->first();
+    Storage::disk('public')->delete($this->student->photo_path);
+    $images = app(\App\Services\StudentCouncilReportImage::class);
+    $portrait = $images->read($this->student->photo_path, true, $this->student);
+    expect($portrait)->not->toBeNull()
+        ->and($portrait['width'])->toBe(64)->and($portrait['height'])->toBe(85)
+        ->and($images->photoUri($this->student->photo_path, $this->student))->toStartWith('data:image/png;base64,');
+    $rows = collect([['student_id' => $this->student->student_id, 'name_kh' => 'Test', 'name_en' => 'Test Student',
+        'photo_path' => $this->student->photo_path, 'photo_student' => $this->student, 'academic_year' => '2026-2027', 'campus' => 'BCH', 'grade_group' => '11A-III',
+        'position_kh' => 'Leader', 'position_en' => 'Leader', 'from' => '01-Dec-2026', 'to' => '31-Dec-2026']]);
+    $bytes = app(\App\Services\StudentCouncilMembersWorkbook::class)->create($rows);
+    $file = tempnam(sys_get_temp_dir(), 'cloud-photo-test-');
+    try {
+        file_put_contents($file, $bytes); $zip = new \ZipArchive;
+        expect($zip->open($file))->toBeTrue();
+        expect($zip->getFromName('xl/drawings/drawing1.xml'))->toContain('Student photo');
+        $zip->close();
+    } finally { @unlink($file); }
+    Storage::disk('public')->assertMissing($this->student->photo_path);
+    expect(DB::table('student_photo_cloud_copies')->first()->object_key)->toBe($mapping->object_key);
+    Storage::disk('idrive_documents')->put($mapping->object_key, 'corrupted');
+    expect($images->read($this->student->photo_path, true, $this->student))->toBeNull();
 });
 
 it('aligns photos to original public names while retaining old cloud objects and signed delivery behavior', function () {

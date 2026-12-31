@@ -394,6 +394,9 @@ it('displays family contacts and preserves the original attendance author and da
         ->and($student['added_by']['name'])->toBe('National Exam Admin')
         ->and($student['added_by']['position'])->toBe('Campus Administrator')
         ->and($student['added_by']['date'])->toBe('02-Nov-2026 08:00');
+    config(['student_photos.cloud_serve'=>true]);
+    $cloudStudent=$controller->show(g12Request(User::find(1),$scope))->getData(true)['students'][0];
+    expect($cloudStudent['photo_url'])->toContain('/student-photos/1/image','signature=')->not->toContain('/storage/');
 });
 
 it('reads current enrollment family contacts instead of stale direct parent links',function($linkType){

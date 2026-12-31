@@ -131,6 +131,32 @@ it('expires previews and prunes only staged files while preserving saved photos 
     expect(DB::table('student_photo_rows')->where('batch_id',$id)->value('after_path'))->toBe($path);
 });
 
+it('previews only expired tracked imports and leaves active previews and saved photos intact',function(){
+    $expired=(string)\Illuminate\Support\Str::uuid();$active=(string)\Illuminate\Support\Str::uuid();
+    foreach([$expired,$active] as $batch){
+        DB::table('student_photo_batches')->insert(['id'=>$batch,'user_id'=>1,'expires_at'=>$batch===$expired?now()->subMinute():now()->addDay(),'created_at'=>now(),'updated_at'=>now()]);
+        $sourcePath='student-photo-imports/'.$batch.'/source.jpg';
+        Storage::disk('local')->put($sourcePath,'temporary source');
+        DB::table('student_photo_rows')->insert(['batch_id'=>$batch,'filename'=>'source.jpg','source_path'=>$sourcePath,'status'=>'ready','created_at'=>now(),'updated_at'=>now()]);
+    }
+    $source='student-photo-imports/'.$expired.'/source.jpg';
+    $activeSource='student-photo-imports/'.$active.'/source.jpg';
+    $bytes=Storage::disk('local')->size($source);
+    Storage::disk('public')->put('student_photos/keep.webp','saved portrait');
+    Storage::disk('local')->put('student-photo-imports/untracked.jpg','untracked');
+    $before=DB::table('student_photo_rows')->get()->toJson();
+    $this->artisan('student-photos:prune-imports',['--preview'=>true])->expectsTable(['Review','Count'],[
+        ['Expired batches',1],['Rows retaining temporary source paths',1],['Distinct source paths',1],['Existing candidate files',1],
+        ['Already missing files',0],['Paths needing review',0],['Candidate bytes',$bytes],['Candidate MiB',number_format($bytes/1048576,2)],
+    ])->assertSuccessful();
+    expect(DB::table('student_photo_rows')->get()->toJson())->toBe($before);
+    Storage::disk('local')->assertExists($source);Storage::disk('local')->assertExists($activeSource);
+    Storage::disk('local')->assertExists('student-photo-imports/untracked.jpg');
+    Storage::disk('public')->assertExists('student_photos/keep.webp');
+    DB::table('student_photo_rows')->where('batch_id',$expired)->update(['source_path'=>'student-photo-imports/'.$expired.'/../unsafe.jpg']);
+    $this->artisan('student-photos:prune-imports',['--preview'=>true])->assertFailed();
+});
+
 it('retains only selected matches and can resume processing after a lost response',function(){
     DB::table('tb_student')->insert(['id'=>3,'student_id'=>'00789','full_name_en'=>'SECOND STUDENT']);
     DB::table('tb_student_enrollment')->insert(['student_id'=>3,'academic_year_id'=>1,'campus_id'=>1]);

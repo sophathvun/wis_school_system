@@ -71,7 +71,7 @@
                             $infoStudent = $infoRow->student;
                             $infoMother = $familyMember($infoStudent, 'mother');
                             $infoFather = $familyMember($infoStudent, 'father');
-                            $infoPhotoUrl = $infoStudent?->photo_path ? asset('storage/' . ltrim($infoStudent->photo_path, '/')) : null;
+                            $infoPhotoUrl = (($pdfMode??false) && config('student_photos.cloud_serve') ? app(\App\Services\StudentPhotoCloud::class)->reportDataUri($infoStudent?->photo_path) : $infoStudent?->photo_url);
                         @endphp
                         <tr>
                             <td class="sikkhakarik-student-info-number">{{ $infoIndex + 1 }}</td>
@@ -106,7 +106,7 @@
                 $student = $row->student;
                 $mother = $familyMember($student, 'mother');
                 $father = $familyMember($student, 'father');
-                $photoUrl = $student?->photo_path ? asset('storage/' . ltrim($student->photo_path, '/')) : null;
+                $photoUrl = (($pdfMode??false) && config('student_photos.cloud_serve') ? app(\App\Services\StudentPhotoCloud::class)->reportDataUri($student?->photo_path) : $student?->photo_url);
                 $campusName = $row->campus?->campus_name_kh ?: $row->campus?->campus_name_en;
                 $schoolName = $row->campus?->school_name_kh ?: 'សាលាវេស្ទើនអន្តរជាតិ';
             @endphp

@@ -34,8 +34,8 @@
                         <td class="scholarship-rank-sequence text-center justify-content-center" data-label="No.">{{ $records->firstItem() + $loop->index }}</td>
                         <td class="scholarship-rank-photo-cell" data-label="Photo">
                             @if($student?->photo_path)
-                                <button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ asset('storage/'.$student->photo_path) }}" data-photo-name="{{ $student->full_name_en ?: $student->full_name_kh }}" aria-label="View photo of {{ $student->full_name_en ?: $student->full_name_kh }}">
-                                    <img src="{{ asset('storage/'.$student->photo_path) }}" alt="Photo of {{ $student->full_name_en ?: $student->full_name_kh }}" width="600" height="800" loading="lazy">
+                                <button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ $student->photo_url }}" data-photo-name="{{ $student->full_name_en ?: $student->full_name_kh }}" aria-label="View photo of {{ $student->full_name_en ?: $student->full_name_kh }}">
+                                    <img src="{{ $student->photo_url }}" alt="Photo of {{ $student->full_name_en ?: $student->full_name_kh }}" width="600" height="800" loading="lazy">
                                 </button>
                             @else
                                 <div class="scholarship-rank-photo mx-auto">

@@ -24,8 +24,8 @@
                 <td class="text-center scholarship-seat-sequence" data-label="No.">{{ $seatRows->firstItem()+$loop->index }}</td>
                 <td class="scholarship-seat-photo" data-label="Photo">
                     @if($photo)
-                        <button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ asset('storage/'.$photo) }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}">
-                            <img src="{{ asset('storage/'.$photo) }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy">
+                        <button type="button" class="scholarship-rank-photo scholarship-photo-trigger mx-auto" data-scholarship-photo="{{ $candidate->student->photo_url }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}">
+                            <img src="{{ $candidate->student->photo_url }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy">
                         </button>
                     @else
                         <div class="scholarship-rank-photo mx-auto"><i class="ti ti-user" aria-hidden="true"></i><span class="visually-hidden">No student photo</span></div>

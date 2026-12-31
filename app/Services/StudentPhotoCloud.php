@@ -14,6 +14,36 @@ class StudentPhotoCloud
     public const MAX_BYTES = 5 * 1024 * 1024;
     public const PREFIX = 'idrive-photos/';
 
+    /** Historical case paths must resolve their own mapping, never a newer student's path. */
+    public function pathUrl(?string $path): ?string
+    {
+        if (!$path) return null;
+        if (!config('student_photos.cloud_serve') || !$this->cloudPath($path)) return asset('storage/'.ltrim($path, '/'));
+        return \Illuminate\Support\Facades\URL::temporarySignedRoute('student-photos.path-image', now()->addHours(8), ['photo_path' => $path]);
+    }
+
+    public function cloudPath(string $path): bool
+    {
+        try { StudentPhotoPaths::folderKey($path); return true; }
+        catch (\Throwable) { return false; }
+    }
+
+    /** Embedded exports cannot use a browser's authenticated image URL. */
+    public function reportPhoto(?string $path): ?array
+    {
+        if (!$path) return null;
+        try {
+            $response = $this->image(new Student(['photo_path' => $path]));
+            return ['bytes' => $response->getContent(), 'mime' => $response->headers->get('Content-Type')];
+        } catch (\Throwable) { return null; }
+    }
+
+    public function reportDataUri(?string $path): ?string
+    {
+        $photo = $this->reportPhoto($path);
+        return $photo ? 'data:'.$photo['mime'].';base64,'.base64_encode($photo['bytes']) : null;
+    }
+
     public function review(Student $student): array
     {
         $bytes = $this->localBytes($student->photo_path);

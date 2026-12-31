@@ -1,14 +1,25 @@
 <?php
 namespace App\Services;
 
+use App\Models\Student;
 use Illuminate\Support\Facades\Storage;
 
 class StudentCouncilReportImage
 {
-    public function read(?string $path,bool $rounded=false): ?array
+    public function read(?string $path,bool $rounded=false,?Student $student=null): ?array
     {
-        if(!$path||!Storage::disk('public')->exists($path))return null;
-        $image=@imagecreatefromstring(Storage::disk('public')->get($path));if(!$image)return null;
+        if(!$path)return null;
+        try {
+            if ($student && $student->photo_path === $path && config('student_photos.cloud_serve')) {
+                // PDFs and workbooks cannot authenticate a browser's signed image
+                // request. Read through the same verified cloud/local delivery.
+                $bytes=app(StudentPhotoCloud::class)->image($student)->getContent();
+            } else {
+                if(!Storage::disk('public')->exists($path))return null;
+                $bytes=Storage::disk('public')->get($path);
+            }
+        } catch (\Throwable) { return null; }
+        $image=@imagecreatefromstring($bytes);if(!$image)return null;
         if($rounded){
             $width=64;$height=85;$radius=10;
             $canvas=imagecreatetruecolor($width,$height);imagealphablending($canvas,false);imagesavealpha($canvas,true);
@@ -24,8 +35,8 @@ class StudentCouncilReportImage
         $width=imagesx($image);$height=imagesy($image);ob_start();imagepng($image);$bytes=ob_get_clean();imagedestroy($image);
         return compact('width','height','bytes');
     }
-    public function photoUri(?string $path): ?string
+    public function photoUri(?string $path,?Student $student=null): ?string
     {
-        $image=$this->read($path,true);return $image?'data:image/png;base64,'.base64_encode($image['bytes']):null;
+        $image=$this->read($path,true,$student);return $image?'data:image/png;base64,'.base64_encode($image['bytes']):null;
     }
 }

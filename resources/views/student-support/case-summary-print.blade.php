@@ -19,7 +19,7 @@
     <header class="school-header" style="justify-content:space-between;gap:12px;">@if($branding?->report_logo_1_path)<img class="school-logo" src="{{ asset('storage/'.$branding->report_logo_1_path) }}" alt="School Logo 1">@endif<span class="case-confidential-stamp" style="margin-left:auto;flex-shrink:0;align-self:flex-start;border:2px solid #c62828;border-radius:15px;color:#c62828;padding:7px 12px;font-size:10pt;font-weight:bold;white-space:nowrap;">Confidential document</span></header>
     <h1 class="report-title">Case Summary <span>(Case #: {{ $record->id }})</span></h1>
     <section class="student-card" aria-label="Student information and enrollment">
-        @if($photo)<img class="photo" src="{{ asset('storage/'.$photo) }}" alt="{{ $record->student_name }}">@else<div class="photo photo-empty">No photo</div>@endif
+        @if($photo)<img class="photo" src="{{ $program==='wis'?app(\App\Services\StudentPhotoCloud::class)->pathUrl($photo):asset('storage/'.$photo) }}" alt="{{ $record->student_name }}">@else<div class="photo photo-empty">No photo</div>@endif
         <div><h2>Student Information</h2><p><span class="field-label">Student ID</span><strong>{{ $record->student_code }}</strong></p><strong lang="km">{{ $record->student_name_kh?:'Khmer name not recorded' }}</strong><strong lang="en">{{ $record->student_name }}</strong></div>
         <div class="enrollment"><h2>Enrollment</h2><p><span class="field-label">Academic Year</span><strong>{{ $record->academic_label?:'Not recorded' }}</strong></p><p><span class="field-label">Campus - Grade - Group</span><strong>{{ $placement?:'Not recorded' }}</strong></p></div>
     </section>

@@ -1116,6 +1116,7 @@ Route::patch('/students/council/positions/{position}/status', [\App\Http\Control
 Route::delete('/students/council/positions/{position}', [\App\Http\Controllers\StudentCouncilController::class, 'destroyPosition'])->middleware(['auth','campus.context','permission:student-council.view'])->name('student-council.positions.destroy');
 
 Route::get('/student-photos/{student}/image', \App\Http\Controllers\StudentPhotoDeliveryController::class)->middleware(['auth', 'signed'])->whereNumber('student')->name('student-photos.image');
+Route::get('/student-photo-image', [\App\Http\Controllers\StudentPhotoDeliveryController::class, 'path'])->middleware(['auth', 'signed'])->name('student-photos.path-image');
 Route::get('/student-documents/options', [StudentDocumentController::class, 'options'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.options');
 Route::get('/student-documents/fetch/{student}', [StudentDocumentController::class, 'fetch'])->middleware(['auth', 'campus.context', 'permission:student-documents.view'])->name('student-documents.fetch');
 Route::post('/student-documents', [StudentDocumentController::class, 'save'])->middleware(['auth', 'campus.context', 'permission:student-documents.create'])->name('student-documents.save');

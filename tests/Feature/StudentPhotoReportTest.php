@@ -71,6 +71,21 @@ it('prints each student once and omits inactive, withdrawn and missing photos', 
         ->and($printed->firstWhere('student_id',1)->grade_label)->toBe('5B');
 });
 
+it('keeps mapped cloud photos in previews and print sheets after local removal', function () {
+    (require database_path('migrations/2026_12_28_000003_create_student_photo_cloud_copies.php'))->up();
+    config(['student_photos.cloud_serve'=>true]);
+    $path='students/photo.png';$bytes=Storage::disk('public')->get($path);
+    DB::table('student_photo_cloud_copies')->insert(['source_path_hash'=>hash('sha256',$path),'source_path'=>$path,
+        'object_key'=>'public/'.$path,'sha256'=>hash('sha256',$bytes),'size'=>strlen($bytes),'mime_type'=>'image/png','created_at'=>now(),'updated_at'=>now()]);
+    Storage::disk('public')->delete($path);
+    $payload=$this->service->payload($this->request,['academic_year_id'=>1,'campus_id'=>1,'photo_student_id'=>1]);
+    expect($payload['photoPages']->flatten(1))->toHaveCount(1)
+        ->and($payload['photoStudents']->first()->photo_url)->toContain('/student-photo-image?','signature=');
+    $preview=$this->service->payload($this->request,['academic_year_id'=>1,'campus_id'=>1,'photo_student_id'=>1],true);
+    expect($preview['photoStudents']->first()->photo_url)->toContain('/student-photo-image?');
+    Storage::disk('public')->assertMissing($path);
+});
+
 it('splits large campus reports into sheets without mixing grades or campuses for both sizes', function () {
     foreach (['4x6'=>12,'3x4'=>25] as $size=>$capacity) {
         $payload=$this->service->payload($this->request,['academic_year_id'=>1,'photo_size'=>$size]);

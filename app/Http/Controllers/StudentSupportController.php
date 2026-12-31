@@ -206,7 +206,7 @@ class StudentSupportController
                 'academic_label'=>$wis?$e->academicYear?->academic_year:trim(($e->termAssignment?->academicYear?->academic_year??'').' / '.($e->termAssignment?->term?->term_name??'')),
                 'campus'=>$e->campus?->campus_name_en,'class_label'=>trim(($wis?$e->grade?->grade_short_name:$e->level?->level_name).' '.($e->schoolClass?->class_name??'')),
                 'group'=>$wis?($e->session?->session_short_name?:$e->schoolGroup?->group_name):($e->group?->group_code?:$e->group?->session_name),
-                'photo_url'=>$photo?asset('storage/'.$photo):null];
+                'photo_url'=>$wis?$student?->photo_url:($photo?asset('storage/'.$photo):null)];
             return ['id'=>$e->id,'photo_url'=>$info['photo_url'],'student'=>$info,'label'=>implode(' | ',array_filter([$info['student_code'],$info['student_name'],$info['student_name_kh'],$info['academic_label'],$info['class_label']]))];
         });
         return response()->json($rows)->header('Cache-Control','private, no-store');

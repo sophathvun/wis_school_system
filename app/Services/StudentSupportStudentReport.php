@@ -67,7 +67,7 @@ class StudentSupportStudentReport
         $group=$wis?($enrollment->session?->session_short_name?:$enrollment->schoolGroup?->group_name):($enrollment->group?->group_code?:$enrollment->group?->session_name);
         $photo=$student?->photo_path?:$linked?->photo_path;
         $placement=implode(' - ',array_filter([$enrollment->campus?->campus_name_en,$this->grade($enrollment,$wis),$group]));
-        return ['id'=>$enrollment->id,'student_key'=>$wis?$enrollment->student_id:$enrollment->gep_student_id,'student_id'=>$code,'name_kh'=>$kh,'name_en'=>$en,'academic_year'=>$year,'placement'=>$placement,'photo_url'=>$photo?asset('storage/'.$photo):null,
+        return ['id'=>$enrollment->id,'student_key'=>$wis?$enrollment->student_id:$enrollment->gep_student_id,'student_id'=>$code,'name_kh'=>$kh,'name_en'=>$en,'academic_year'=>$year,'placement'=>$placement,'photo_url'=>$wis?$student?->photo_url:($photo?asset('storage/'.$photo):null),
             'label'=>implode(' | ',array_filter([$code,$kh,$en,$year,$placement]))];
     }
 }

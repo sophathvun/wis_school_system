@@ -40,10 +40,19 @@ class StudentPhotoReport
         $students = $campusRows->filter(fn ($row) => empty($filters['grade_class']) || $row->grade_id.':'.$row->class_id === $filters['grade_class'])->values();
         $options = $students->sortBy(fn ($row) => [strtolower($row->full_name_en ?? ''), $row->student_id])->values();
         if (!empty($filters['photo_student_id'])) $students = $students->where('student_id', (int) $filters['photo_student_id'])->values();
+        $mapped = collect();
+        if (config('student_photos.cloud_serve')) {
+            // One bounded metadata lookup per chunk, no per-thumbnail cloud requests.
+            foreach ($students->pluck('photo_path')->filter()->unique()->chunk(500) as $paths) {
+                $rows=DB::table('student_photo_cloud_copies')->whereIn('source_path_hash',$paths->map(fn($path)=>hash('sha256',$path))->all())->get();
+                foreach($rows as $row)if(StudentPhotoPaths::validKey($row))$mapped->put($row->source_path,true);
+            }
+        }
         foreach ($students as $student) {
             $path = str_replace('\\', '/', trim($student->photo_path ?? '', '/\\ '));
             $student->photo_url = $path !== '' && !in_array('..', explode('/', $path), true) && Storage::disk('public')->exists($path)
-                ? asset('storage/'.$path) : null;
+                ? app(StudentPhotoCloud::class)->pathUrl($path) : null;
+            if (!$student->photo_url && $mapped->has($path))$student->photo_url=app(StudentPhotoCloud::class)->pathUrl($path);
             $student->grade_label = $this->classLabel($student);
         }
         $size = $filters['photo_size'] ?? '4x6';

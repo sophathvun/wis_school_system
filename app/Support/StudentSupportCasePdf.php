@@ -21,6 +21,8 @@ class StudentSupportCasePdf
         $footerAlignment=($data['consequences']??false)||in_array($view,['student-support.specific-issues-print','student-support.levels-print'],true)?'center':'right';
         $pdf->SetHTMLFooter('<div style="text-align:'.$footerAlignment.';font-size:8pt;color:#687b73">Page {PAGENO} of {nbpg}</div>');
         $data['pdfImage']=static function(?string $path): ?string {
+            $photos=app(\App\Services\StudentPhotoCloud::class);
+            if($path && config('student_photos.cloud_serve') && $photos->cloudPath($path))return $photos->reportDataUri($path);
             if(!$path||!Storage::disk('public')->exists($path))return null;
             $mime=Storage::disk('public')->mimeType($path);
             if(!in_array($mime,['image/png','image/jpeg','image/webp','image/svg+xml'],true))return null;
