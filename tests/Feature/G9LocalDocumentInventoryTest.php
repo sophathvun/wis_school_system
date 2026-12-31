@@ -78,9 +78,19 @@ it('stops automatic G9 auditing at the failed batch and prints the retry cursor'
 it('rejects missing receipts and unsafe paths in a G9 fresh audit',function(){
     g9AuditFixture(1);
     DB::table('idrive_upload_receipts')->delete();
-    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Receipt missing or differs from local bytes; retain')->assertFailed();
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Cloud matches local; receipt missing or stale; retain')->assertFailed();
     DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['path'=>'g9_national_exam_documents/../outside']);
     $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Unsafe document path; retain')->assertFailed();
+});
+
+it('distinguishes absent and mismatched cloud bytes when G9 receipts are missing',function(){
+    $path=g9AuditFixture(1);DB::table('idrive_upload_receipts')->delete();
+    Storage::disk('idrive_documents')->put('private/'.$path,'different');
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Cloud bytes differ; retain')->assertFailed();
+    Storage::disk('idrive_documents')->delete('private/'.$path);
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Cloud copy unreadable; retain')->assertFailed();
+    expect(DB::table('idrive_upload_receipts')->count())->toBe(0)
+        ->and(Storage::disk('local')->get($path))->toBe('optimized');
 });
 
 it('rejects invalid G9 audit cursors and batch limits',function(){

@@ -108,7 +108,9 @@ class AuditG9ExamIdriveFiles extends Command
         // G9 stores the original upload hash before image optimization. Compare
         // the stored bytes with the transfer receipt and a fresh cloud read.
         $receipt = $sync->receipt($scope, $source);
-        if (!$sync->matches($receipt, $source, $digest)) throw new RuntimeException('Receipt missing or differs from local bytes; retain');
+        $receiptMatches = $sync->matches($receipt, $source, $digest);
+        // Even a missing/stale receipt needs a fresh read to distinguish an
+        // absent or different cloud object from matching bytes without a receipt.
         try {
             $stream = Storage::disk('idrive_documents')->readStream($source['key']);
         } catch (\Throwable) {
@@ -123,8 +125,11 @@ class AuditG9ExamIdriveFiles extends Command
             }
         } finally { fclose($stream); }
         if ($sync->scope() !== $scope || $sync->describe($source) !== $digest
-            || array_intersect_key($file->fresh()?->getRawOriginal() ?? [], $identityKeys) !== $identity
-            || !$sync->matches($sync->receipt($scope, $source), $source, $digest)) {
+            || array_intersect_key($file->fresh()?->getRawOriginal() ?? [], $identityKeys) !== $identity) {
+            throw new RuntimeException('Source, record or receipt changed during audit; retry');
+        }
+        if (!$receiptMatches) throw new RuntimeException('Cloud matches local; receipt missing or stale; retain');
+        if (!$sync->matches($sync->receipt($scope, $source), $source, $digest)) {
             throw new RuntimeException('Source, record or receipt changed during audit; retry');
         }
     }
