@@ -9,7 +9,7 @@ beforeEach(function(){
     config(['filesystems.disks.idrive_documents.key'=>'test','filesystems.disks.idrive_documents.secret'=>'test',
         'filesystems.disks.idrive_documents.region'=>'test','filesystems.disks.idrive_documents.bucket'=>'test','filesystems.disks.idrive_documents.endpoint'=>'https://example.test']);
     Schema::create('tb_g9_exam_certificate_file',function(Blueprint $t){
-        $t->id();$t->string('path');$t->string('thumbnail_path')->nullable();$t->string('kind')->default('provisional');$t->timestamps();
+        $t->id();$t->string('path');$t->string('thumbnail_path')->nullable();$t->string('kind')->default('provisional');$t->unsignedInteger('size')->nullable();$t->string('sha256')->nullable();$t->timestamps();
     });
     (require database_path('migrations/2026_12_29_000003_create_idrive_upload_receipts.php'))->up();
 });
@@ -40,4 +40,62 @@ it('inventories G9 missing shared and untracked files and reports receipts witho
 it('flags unsafe G9 paths and prevents an inventory from being reported as complete',function(){
     DB::table('tb_g9_exam_certificate_file')->insert(['path'=>'g9_national_exam_documents/../outside']);
     $this->artisan('g9-exams:inventory-local-documents')->assertFailed();
+});
+
+function g9AuditFixture(int $id, string $bytes = 'optimized'): string
+{
+    $path='g9_national_exam_documents/example/'.$id.'.webp';
+    Storage::disk('local')->put($path,$bytes);
+    Storage::disk('idrive_documents')->put('private/'.$path,$bytes);
+    DB::table('tb_g9_exam_certificate_file')->insert(['id'=>$id,'path'=>$path,'size'=>strlen($bytes),'sha256'=>hash('sha256','original upload')]);
+    $key='private/'.$path;
+    DB::table('idrive_upload_receipts')->insert(['scope'=>app(IdriveUploadSync::class)->scope(),
+        'path_hash'=>hash('sha256',$key),'object_key'=>$key,'size'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),'verified_at'=>now()]);
+    return $path;
+}
+
+it('audits optimized G9 bytes across automatic bounded batches without changing files or receipts',function(){
+    $one=g9AuditFixture(1);g9AuditFixture(2);g9AuditFixture(3);
+    $before=DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('g9-exams:audit-idrive-files --limit=1 --through-id=2 --remaining --pause=0')
+        ->expectsOutputToContain('This run: 2 records; 2 copies; 0 failures.')
+        ->expectsOutputToContain('Reached the end of this bounded ID range.')->assertSuccessful();
+    expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before)
+        ->and(Storage::disk('local')->get($one))->toBe('optimized')
+        ->and(Storage::disk('idrive_documents')->get('private/'.$one))->toBe('optimized');
+});
+
+it('stops automatic G9 auditing at the failed batch and prints the retry cursor',function(){
+    g9AuditFixture(1);$two=g9AuditFixture(2);g9AuditFixture(3);
+    Storage::disk('idrive_documents')->put('private/'.$two,'corrupted');
+    $this->artisan('g9-exams:audit-idrive-files --limit=1 --remaining --pause=0')
+        ->expectsOutputToContain('Cloud bytes differ; retain')
+        ->expectsOutputToContain('--after-id=1 --through-id=3 --remaining --pause=0')
+        ->doesntExpectOutputToContain('Checking file 3 master...')->assertFailed();
+    expect(Storage::disk('local')->get($two))->toBe('optimized');
+});
+
+it('rejects missing receipts and unsafe paths in a G9 fresh audit',function(){
+    g9AuditFixture(1);
+    DB::table('idrive_upload_receipts')->delete();
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Receipt missing or differs from local bytes; retain')->assertFailed();
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['path'=>'g9_national_exam_documents/../outside']);
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Unsafe document path; retain')->assertFailed();
+});
+
+it('rejects invalid G9 audit cursors and batch limits',function(){
+    $this->artisan('g9-exams:audit-idrive-files --limit=101')->assertFailed();
+    $this->artisan('g9-exams:audit-idrive-files --after-id=3 --through-id=2')->assertFailed();
+});
+
+it('verifies G9 thumbnails without a thumbnail size column and detects changed master sizes',function(){
+    g9AuditFixture(1);
+    $thumb='g9_national_exam_documents/example/thumb.webp';$key='private/'.$thumb;
+    Storage::disk('local')->put($thumb,'thumb');Storage::disk('idrive_documents')->put($key,'thumb');
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['thumbnail_path'=>$thumb]);
+    DB::table('idrive_upload_receipts')->insert(['scope'=>app(IdriveUploadSync::class)->scope(),
+        'path_hash'=>hash('sha256',$key),'object_key'=>$key,'size'=>5,'sha256'=>hash('sha256','thumb'),'verified_at'=>now()]);
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('This run: 1 records; 2 copies; 0 failures.')->assertSuccessful();
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['size'=>100]);
+    $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Local size differs from record; retain')->assertFailed();
 });
