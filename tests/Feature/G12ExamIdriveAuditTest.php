@@ -61,6 +61,25 @@ it('freshly verifies both copies without changing local files, cloud objects or 
         ->and(Storage::disk('idrive_documents')->get('private/'.$this->path))->toBe('master');
 });
 
+it('inventories missing tracked and untracked local files without reading cloud or changing files', function () {
+    Storage::disk('local')->delete($this->thumb);
+    Storage::disk('local')->put('g12_national_exam_documents/untracked.pdf','unknown');
+    Storage::disk('idrive_documents')->deleteDirectory('/');
+    $before=DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('g12-exams:inventory-local-documents')->expectsTable(['Measure','Count'],[
+        ['Document records',1],['Distinct tracked paths',2],['Existing tracked local files',1],
+        ['Already absent tracked paths',1],['Shared tracked references',0],['Unsafe/unreadable entries',0],
+        ['Existing tracked bytes',6],['Existing tracked MiB','0.00'],
+        ['Untracked physical files (may include portraits)',1],['Untracked MiB','0.00'],
+    ])->assertSuccessful();
+    expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before)
+        ->and(Storage::disk('local')->get($this->path))->toBe('master');
+    Storage::disk('local')->assertMissing($this->thumb);
+    Storage::disk('local')->assertExists('g12_national_exam_documents/untracked.pdf');
+    $this->file->update(['path'=>'g12_national_exam_documents/../outside']);
+    $this->artisan('g12-exams:inventory-local-documents')->assertFailed();
+});
+
 it('detects same-size cloud corruption despite a matching receipt', function () {
     Storage::disk('idrive_documents')->put('private/'.$this->thumb, 'wrong');
     $this->artisan('g12-exams:audit-idrive-files')->expectsOutputToContain('failures: 1')->assertFailed();
