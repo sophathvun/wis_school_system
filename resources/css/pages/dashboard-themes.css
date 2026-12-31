@@ -45,7 +45,14 @@
 [data-dashboard-theme="soft-wave"] .premium-stat-card{background-image:none}
 .dashboard-appearance[data-dashboard-theme="soft-wave"] .premium-dashboard-card--student-statistics{border-top:1px solid rgba(73,151,136,.16)}
 [data-dashboard-theme="soft-wave"] :is(.support-overview-card,.support-team-summary,.support-team-directory){padding-bottom:2rem}
-[data-dashboard-theme="soft-wave"] .dashboard-staff-hero{border-radius:26px;background:var(--dashboard-soft-wave-image) center bottom/100% 100px no-repeat,linear-gradient(115deg,#124f91,#087f70)}
+.dashboard-appearance[data-dashboard-theme="soft-wave"] .dashboard-staff-hero{min-height:180px;border:1px solid rgba(73,151,136,.16);border-radius:26px;color:var(--dash-ink);background:var(--dashboard-soft-wave-image) center bottom/100% 100px no-repeat,var(--dash-surface);box-shadow:0 8px 26px #345d5710}
+[data-dashboard-theme="soft-wave"] .dashboard-staff-hero h2,[data-dashboard-theme="soft-wave"] .dashboard-staff-hero-clock{color:var(--dash-ink)}
+[data-dashboard-theme="soft-wave"] :is(.dashboard-staff-hero-eyebrow,.dashboard-staff-hero-meta,.dashboard-staff-hero-date){color:var(--tblr-secondary-color,#667382)}
+[data-dashboard-theme="soft-wave"] .dashboard-staff-hero-photo{color:#327d6e;background:#e7f3ef;border:1px solid rgba(73,151,136,.16);box-shadow:0 0 0 6px rgba(72,151,136,.04)}
+[data-dashboard-theme="soft-wave"] .dashboard-staff-hero-status{color:#26745e}
+[data-dashboard-theme="soft-wave"] .dashboard-staff-hero-clock-panel{border:1px solid rgba(73,151,136,.18);background:rgba(72,151,136,.05);border-radius:18px}
+[data-bs-theme="dark"] [data-dashboard-theme="soft-wave"] .dashboard-staff-hero-status{color:#8fd5bf}
+[data-bs-theme="dark"] [data-dashboard-theme="soft-wave"] .dashboard-staff-hero-photo{color:#8fd5bf;background:#213e37}
 [data-dashboard-theme="soft-wave"] .premium-stat-card{position:relative;isolation:isolate;overflow:hidden;min-height:180px}
 [data-dashboard-theme="soft-wave"] .premium-stat-card::before,[data-dashboard-theme="soft-wave"] .premium-stat-card::after{content:"";position:absolute;z-index:-1;pointer-events:none;width:130%;height:40%;bottom:-18%;left:-15%;border-radius:50%;transform:rotate(12deg);background:color-mix(in srgb,var(--premium-stat-accent,#369986) 12%,transparent)}
 [data-dashboard-theme="soft-wave"] .premium-stat-card::before{bottom:-22%;left:10%;transform:rotate(-9deg);background:color-mix(in srgb,var(--premium-stat-accent,#369986) 7%,transparent)}
