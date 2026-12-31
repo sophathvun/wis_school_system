@@ -4,12 +4,34 @@ import {setupStaffLocationSelect} from './helpers/staffBirthplaceSelect.js';
 import {enhanceSubjectTemporal} from './scholarshipTemporalInputs.js';
 import {setupSettingsFeedback} from './studentSettingsFeedback.js';
 import {showError,showSuccess} from './helpers/sweet-alert2.js';
-import {Modal} from 'bootstrap';
+import {Modal,Tooltip} from 'bootstrap';
 import {setupReferralIntake} from './studentReferralIntake.js';
 import {setupDisciplineRelationships} from './helpers/discipline-relationships.js';
 
 function initializeDiscipline() {
     const root=document.querySelector('[data-student-support]');if(!root)return;
+    const reports=root.querySelector('[data-support-reports-layout]');
+    if(reports){
+        const toggle=reports.querySelector('[data-support-report-toggle]'),nav=reports.querySelector('.support-report-nav');
+        const mobile=matchMedia('(max-width:991.98px)'),storageKey='studentSupportReportsTabsCollapsed';
+        const tooltips=[...nav.querySelectorAll('.support-report-tab')].map(link=>Tooltip.getOrCreateInstance(link,{container:'body',placement:'right',title:link.getAttribute('aria-label')}));
+        const sync=()=>{
+            const collapsed=mobile.matches?!nav.classList.contains('is-open'):reports.classList.contains('is-collapsed');
+            toggle.setAttribute('aria-expanded',String(!collapsed));toggle.setAttribute('aria-label',collapsed?'Expand report types':'Collapse report types');
+            toggle.querySelector('i').className='ti '+(collapsed?'ti-layout-sidebar-left-expand':'ti-layout-sidebar-left-collapse');
+            tooltips.forEach(tooltip=>{tooltip.hide();if(collapsed&&!mobile.matches)tooltip.enable();else tooltip.disable();});
+        };
+        try{reports.classList.toggle('is-collapsed',localStorage.getItem(storageKey)==='1');}catch{/* Use the default layout when storage is unavailable. */}
+        toggle.addEventListener('click',()=>{
+            if(mobile.matches)nav.classList.toggle('is-open');
+            else{reports.classList.toggle('is-collapsed');try{localStorage.setItem(storageKey,reports.classList.contains('is-collapsed')?'1':'0');}catch{/* Keep the current layout usable. */}}
+            sync();
+        });
+        mobile.addEventListener('change',()=>{nav.classList.remove('is-open');sync();});
+        document.addEventListener('click',event=>{if(mobile.matches&&!nav.contains(event.target)){nav.classList.remove('is-open');sync();}});
+        document.addEventListener('keydown',event=>{if(event.key==='Escape'&&mobile.matches&&nav.classList.contains('is-open')){nav.classList.remove('is-open');sync();toggle.focus();}});
+        sync();
+    }
     root.querySelectorAll('[data-case-history-toggle]').forEach(button=>button.addEventListener('click',()=>{
         const expanded=button.getAttribute('aria-expanded')==='true';
         document.getElementById(button.getAttribute('aria-controls')).hidden=expanded;

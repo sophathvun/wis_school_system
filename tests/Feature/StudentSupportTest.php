@@ -1057,7 +1057,7 @@ it('keeps discipline reports campus and year scoped and exports numeric totals a
     $report=app(App\Services\StudentDisciplineReport::class)->build(supportRequest($this->admin,['campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18']));
     expect($report['totals'])->toMatchArray(['cases'=>1,'students'=>1,'female'=>1,'male'=>0]);
     $bytes=app(App\Services\StudentDisciplineWorkbook::class)->create($report);$file=tempnam(sys_get_temp_dir(),'discipline-check');file_put_contents($file,$bytes);
-    try{$zip=new ZipArchive;$zip->open($file);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('<f>SUM(C5:D5,F5)</f>','<f>SUM(B5:B5)</f>','DO-07')->not->toContain('Private support');$zip->close();}finally{unlink($file);}
+    try{$zip=new ZipArchive;$zip->open($file);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('<f>SUM(C9:D9)+0</f>','<f>SUM(B9:B9)</f>','DO-07')->not->toContain('Private support');$zip->close();}finally{unlink($file);}
     $user=supportUser(['view','reports']);
     expect(fn()=>app(App\Services\StudentDisciplineReport::class)->build(supportRequest($user,['campus_id'=>2])))->toThrow(HttpException::class);
 });
@@ -1286,7 +1286,10 @@ it('provides report categories with searchable filters and preserves the statist
     $document=new DOMDocument;@$document->loadHTML('<?xml encoding="UTF-8">'.$html);$xpath=new DOMXPath($document);
     expect($xpath->query('//form[@data-support-auto-filter]')->length)->toBe(1)
         ->and($xpath->query('//form[@data-support-auto-filter]//select[@data-support-select]')->length)->toBe(2);
-    foreach($xpath->query('//nav[@aria-label="Report categories"]/a') as $link){
+    expect($xpath->query('//button[@data-support-report-toggle and @aria-controls="support-report-type-list"]')->length)->toBe(1);
+    expect($xpath->query('//nav[@aria-label="Report categories"]//a')->length)->toBe(3);
+    if(getenv('DISCIPLINE_REPORT_LAYOUT_QA'))file_put_contents(storage_path('app/private/student-support-check/reports-layout.html'),$html);
+    foreach($xpath->query('//nav[@aria-label="Report categories"]//a') as $link){
         parse_str(parse_url($link->getAttribute('href'),PHP_URL_QUERY),$query);
         expect($query['from'])->toBe('2026-12-01')->and($query['to'])->toBe('2026-12-18')->and($query['campus_id'])->toBe('1');
     }
@@ -1612,4 +1615,98 @@ it('preserves the Specific Issue Excel template formatting and text numbering be
         }
     }finally{$source->close();unlink($path);}
     expect(hash_file('sha256',$template))->toBe($originalHash);
+});
+
+it('filters Case Statistics campuses by academic year and removes the Apply Filters button',function(){
+    (require database_path('migrations/2026_12_01_000003_create_campus_academic_year_availability.php'))->up();
+    DB::table('campus_academic_year_availability')->insert([
+        ['campus_id'=>1,'academic_year_id'=>2,'is_operating'=>false],
+        ['campus_id'=>2,'academic_year_id'=>2,'is_operating'=>true],
+    ]);
+    $view=$this->supportController->index(supportRequest($this->admin,['section'=>'reports','academic_year_id'=>2,'campus_id'=>'']));
+    $data=$view->getData();expect($data['campuses']->modelKeys())->toBe([2])->and($data['campus'])->toBe(2)->and($data['disciplineReport']['campus_ids'])->toBe([2]);
+    $html=$view->render();expect($html)->not->toContain('Apply Filters')->toContain('Apply date range','format=print','format=excel','format=pdf');
+    DB::table('campus_academic_year_availability')->where('campus_id',2)->where('academic_year_id',2)->update(['is_operating'=>false]);
+    $empty=$this->supportController->index(supportRequest($this->admin,['section'=>'reports','academic_year_id'=>2,'campus_id'=>'']))->getData();
+    expect($empty['campuses'])->toBeEmpty()->and($empty['disciplineReport']['rows'])->toBeEmpty()->and($empty['reportStudents'])->toBe(0);
+});
+
+it('includes School Logo 1 in Case Statistics print PDF and Excel and preserves Excel totals',function(){
+    Storage::fake('public');$logo=\Illuminate\Http\UploadedFile::fake()->image('logo.png',180,55);Storage::disk('public')->put('branding/statistics-logo.png',file_get_contents($logo->getRealPath()));
+    DB::table('tb_branding_setting')->insert(['report_logo_1_path'=>'branding/statistics-logo.png']);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);$service=app(App\Services\StudentDisciplineReport::class);
+    $scope=['campus_id'=>1,'academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
+    $html=$controller->report(supportRequest($this->admin,$scope+['format'=>'print']),$service)->getContent();
+    expect($html)->toContain('School Logo 1','branding/statistics-logo.png','Print A4','2026-2027');
+    $directory=storage_path('app/private/student-support-check');$path=$directory.'/statistics-logo.xlsx';
+    file_put_contents($path,$controller->report(supportRequest($this->admin,$scope+['format'=>'excel']),$service)->getContent());
+    $zip=new ZipArchive;$zip->open($path);expect($zip->locateName('xl/media/image1.png'))->not->toBeFalse();
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toContain('rId1','SUM(C9:D9)+0','SUM(B9:B9)','topLeftCell="A9"');
+    foreach(['xl/workbook.xml','xl/worksheets/sheet1.xml','xl/drawings/drawing1.xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();$zip->close();
+    $pdf=$controller->report(supportRequest($this->admin,$scope+['format'=>'pdf']),$service)->getContent();expect($pdf)->toStartWith('%PDF-');
+    file_put_contents($directory.'/statistics-logo.pdf',$pdf);
+});
+it('combines All Campuses report statistics and exports only permitted operating campuses',function(){
+    supportCase(['kind'=>'discipline','campus_id'=>1,'enrollment_id'=>1]);
+    supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2]);
+    $filters=['section'=>'reports','campus_id'=>'all','academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18'];
+    $view=$this->supportController->index(supportRequest($this->admin,$filters));$data=$view->getData();
+    expect($data['allCampuses'])->toBeTrue()->and($data['disciplineReport']['campus_ids'])->toBe([1,2])->and($data['breakdown']->sum('total'))->toBe(2);
+    expect($view->render())->toContain('All Campuses','campus_id=all');
+    $user=supportUser(['view','reports','discipline','export']);
+    $limited=$this->supportController->index(supportRequest($user,$filters))->getData();
+    expect($limited['disciplineReport']['campus_ids'])->toBe([1])->and($limited['breakdown']->sum('total'))->toBe(1);
+    (require database_path('migrations/2026_12_01_000003_create_campus_academic_year_availability.php'))->up();
+    DB::table('campus_academic_year_availability')->insert(['campus_id'=>2,'academic_year_id'=>1,'is_operating'=>false]);
+    $service=app(App\Services\StudentDisciplineReport::class);
+    expect($service->build(supportRequest($this->admin,$filters))['campus_ids'])->toBe([1]);
+    $updated=$this->supportController->index(supportRequest($this->admin,$filters))->getData();expect($updated['breakdown']->sum('total'))->toBe(1);
+    $controller=app(App\Http\Controllers\StudentDisciplineController::class);
+    foreach(['print','excel','pdf'] as $format){$response=$controller->report(supportRequest($this->admin,$filters+['format'=>$format]),$service);expect($response->getStatusCode())->toBe(200);}
+});
+it('opens reports in the active academic year and uses School Information campus closures when switching years',function(){
+    if(!Schema::hasColumn('tb_academic_year','lifecycle_status'))Schema::table('tb_academic_year',fn(Blueprint $table)=>$table->string('lifecycle_status')->nullable());
+    DB::table('tb_academic_year')->update(['lifecycle_status'=>'pending']);DB::table('tb_academic_year')->where('id',1)->update(['lifecycle_status'=>'started']);
+    (require database_path('migrations/2026_12_01_000003_create_campus_academic_year_availability.php'))->up();
+    App\Support\CampusAcademicYear::save(2,[1],$this->admin->id);
+    App\Support\CampusAcademicYear::save(1,[2],$this->admin->id);
+    $request=supportRequest($this->admin,['section'=>'reports','campus_id'=>'all']);
+    $view=$this->supportController->index($request);$data=$view->getData();
+    expect($request->integer('academic_year_id'))->toBe(1)->and($data['campuses']->modelKeys())->toBe([1])->and($data['disciplineReport']['campus_ids'])->toBe([1]);
+    $switched=$this->supportController->index(supportRequest($this->admin,['section'=>'reports','academic_year_id'=>2,'campus_id'=>'all']))->getData();
+    expect($switched['campuses']->modelKeys())->toBe([2])->and($switched['disciplineReport']['campus_ids'])->toBe([2]);
+    $allYears=$this->supportController->index(supportRequest($this->admin,['section'=>'reports','academic_year_id'=>'','campus_id'=>'all']))->getData();
+    expect($allYears['campuses']->modelKeys())->toBe([1,2]);
+});
+it('uses the supplied campus summary workbook styles and adjusts totals and print area to filtered rows',function(){
+    $template=resource_path('templates/student-support/discipline-campus-summary.xlsx');$hash=hash_file('sha256',$template);
+    $source=new ZipArchive;$source->open($template);
+    $report=app(App\Services\StudentDisciplineReport::class)->build(supportRequest($this->admin,['campus_id'=>'all','academic_year_id'=>1,'from'=>'2026-12-01','to'=>'2026-12-18']));
+    $path=tempnam(sys_get_temp_dir(),'summary-template-test-');
+    try{
+        foreach([false,true] as $empty){
+            $data=$report;if($empty){$data['rows']=collect();$data['totals']=array_fill_keys(['cases','male','female','students','unknown'],0);}
+            file_put_contents($path,app(App\Services\StudentDisciplineWorkbook::class)->create($data));$zip=new ZipArchive;$zip->open($path);
+            expect($zip->getFromName('xl/styles.xml'))->toBe($source->getFromName('xl/styles.xml'))->and($zip->getFromName('xl/theme/theme1.xml'))->toBe($source->getFromName('xl/theme/theme1.xml'));
+            $sheet=$zip->getFromName('xl/worksheets/sheet1.xml');expect($sheet)->toContain('Discipline Cases - Campus Summary','ref="A7:A8"','ref="M7:M8"','orientation="landscape"','Page &amp;P of &amp;N','s="23"','s="20"','s="18"');
+            expect($zip->getFromName('xl/workbook.xml'))->toContain('_xlnm.Print_Area','_xlnm.Print_Titles','fullCalcOnLoad="1"');
+            if($empty)expect($sheet)->toContain('<f>0</f>')->not->toContain('SUM(B9:B9)');
+            else expect($sheet)->toContain('SUM(B9:B10)','SUM(C9:D9)+0')->not->toContain('BTB7','SUM(B9:B27)');
+            expect($zip->locateName('xl/calcChain.xml'))->toBeFalse();
+            foreach(['xl/worksheets/sheet1.xml','xl/workbook.xml','xl/_rels/workbook.xml.rels','[Content_Types].xml'] as $part)expect(simplexml_load_string($zip->getFromName($part)))->not->toBeFalse();
+            $zip->close();
+        }
+    }finally{$source->close();unlink($path);}
+    expect(hash_file('sha256',$template))->toBe($hash);
+});
+it('omits Unknown from campus summary outputs while preserving students with unspecified gender in totals',function(){
+    $report=app(App\Services\StudentDisciplineReport::class)->build(supportRequest($this->admin,['campus_id'=>1,'academic_year_id'=>1]));
+    $report['rows'][0]=array_replace($report['rows'][0],['male'=>1,'female'=>0,'unknown'=>2,'students'=>3]);$report['totals']=array_replace($report['totals'],['male'=>1,'female'=>0,'unknown'=>2,'students'=>3]);
+    expect(view('student-support.discipline-summary-table',['report'=>$report])->render())->not->toContain('Unknown')->toContain('colspan="3"');
+    $path=tempnam(sys_get_temp_dir(),'summary-gender-');
+    try{
+        file_put_contents($path,app(App\Services\StudentDisciplineWorkbook::class)->create($report));$zip=new ZipArchive;$zip->open($path);$sheet=$zip->getFromName('xl/worksheets/sheet1.xml');
+        expect($sheet)->not->toContain('Unknown')->toContain('SUM(C9:D9)+2','ref="C7:E7"','ref="F7:L7"');
+        $xml=simplexml_load_string($sheet);$xml->registerXPathNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main');expect((string)$xml->xpath('//s:c[@r="E9"]/s:v')[0])->toBe('3');$zip->close();
+    }finally{unlink($path);}
 });

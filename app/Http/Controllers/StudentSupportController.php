@@ -22,20 +22,23 @@ class StudentSupportController
     public function index(Request $r)
     {
         $section=$r->input('section','dashboard');abort_unless(isset(Access::SECTIONS[$section]),404);
-        $canFilterAllCampuses=in_array($section,['dashboard','discipline'],true)&&app(\App\Services\StudentDiscipline::class)->central($r->user());
+        $canFilterAllCampuses=$section==='reports'||(in_array($section,['dashboard','discipline'],true)&&app(\App\Services\StudentDiscipline::class)->central($r->user()));
         if($section==='dashboard'&&$r->missing('campus_id')&&$canFilterAllCampuses){$r->merge(['campus_id'=>'all']);$r->query->set('campus_id','all');}
         $allCampuses=$r->input('campus_id')==='all';abort_if($allCampuses&&!$canFilterAllCampuses,403);
         [$program,$campus,$ids]=$this->context($r,$allCampuses);
         $academicYears=$this->support->academicYears($program);
-        if(in_array($section,['dashboard','discipline'],true)&&$r->missing('academic_year_id')){
+        if(in_array($section,['dashboard','discipline','reports'],true)&&$r->missing('academic_year_id')){
             $yearModel=$program==='wis'?new \App\Models\AcademicYear:new \App\Models\GepAcademicYear;
             if(\Illuminate\Support\Facades\Schema::hasColumn($yearModel->getTable(),'lifecycle_status')){
                 $activeYear=$yearModel->newQuery()->when($program==='wis',fn($q)=>$q->regular())->where('lifecycle_status','started')->orderByDesc('academic_year')->value('id');
                 if($activeYear){$r->merge(['academic_year_id'=>$activeYear]);$r->query->set('academic_year_id',$activeYear);}
             }
+            if($section==='reports'&&$r->missing('academic_year_id')&&$academicYears->isNotEmpty()){
+                $r->merge(['academic_year_id'=>$academicYears->first()->id]);$r->query->set('academic_year_id',$academicYears->first()->id);
+            }
         }
         $campusQuery=SchoolInfo::whereIn('id',$ids);
-        if(in_array($section,['dashboard','discipline'],true)&&$r->filled('academic_year_id')){
+        if(in_array($section,['dashboard','discipline','reports'],true)&&$r->filled('academic_year_id')){
             $availabilityYear=$r->integer('academic_year_id');
             // School Information uses the WIS calendar; map GEP years by label, never by ID.
             if($program==='gep'){
@@ -45,6 +48,10 @@ class StudentSupportController
             $campusQuery->operatingInYear($availabilityYear?(int)$availabilityYear:null);
         }
         $campuses=$campusQuery->orderBy('campus_name_en')->get();
+        if($section==='reports'){
+            $campuses=$campuses->filter(fn($item)=>Access::allows($r->user(),'reports',$item->id))->values();
+            if($campuses->isNotEmpty()&&!$campuses->contains('id',$campus))$campus=(int)$campuses->first()->id;
+        }
         $operatingIds=$campuses->modelKeys();
         if(in_array($section,['dashboard','discipline'],true)){
             if(!$allCampuses&&$r->filled('campus_id')&&!in_array($campus,$operatingIds,true)){
@@ -52,10 +59,10 @@ class StudentSupportController
             }
             if(!$allCampuses&&!in_array($campus,$operatingIds,true)&&$operatingIds)$campus=(int)$operatingIds[0];
         }
-        $caseCampuses=$allCampuses?array_values(array_intersect($operatingIds,$section==='dashboard'?$ids:Access::campuses($r->user(),'discipline'))):(in_array($campus,$operatingIds,true)?[$campus]:[]);
+        $caseCampuses=$allCampuses?array_values(array_intersect($operatingIds,$section==='dashboard'?$ids:Access::campuses($r->user(),$section==='reports'?'reports':'discipline'))):(in_array($campus,$operatingIds,true)?[$campus]:[]);
 
         $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$action)=>[$action=>Access::allows($r->user(),$action,$campus)])->all();
-        if($permission=Access::SECTIONS[$section][2])abort_unless($allCampuses?count($caseCampuses)>0:$permissions[$permission],403);
+        if($permission=Access::SECTIONS[$section][2])abort_unless($allCampuses&&$section!=='reports'?count($caseCampuses)>0:$permissions[$permission],403);
         $settings=$this->support->settings($program,$campus);
         $cases=$this->support->cases($r->user(),$program)->whereIn('campus_id',$caseCampuses);
         $referrals=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->where('status','referred');
@@ -112,7 +119,8 @@ class StudentSupportController
             $reportTab=$r->input('report_tab')?:'statistics';
             $from=$r->input('from')?:substr($date,0,7).'-01';$to=$r->input('to')?:$date;
             if($from>$to)throw \Illuminate\Validation\ValidationException::withMessages(['to'=>'The end date must be on or after the start date.']);
-            $reportCases=StudentSupportCase::where('program',$program)->where('campus_id',$campus)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
+            $reportCases=StudentSupportCase::where('program',$program)->whereIn('campus_id',$caseCampuses)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
+            $reportCases->whereIn('campus_id',$operatingIds);
             $this->support->filterAcademicYear($reportCases,$r,$program);
             if($reportTab!=='statistics'){
                 $studentReportQuery=(clone $cases)->whereDate('occurred_on','>=',$from)->whereDate('occurred_on','<=',$to);
@@ -125,6 +133,8 @@ class StudentSupportController
             $breakdown=(clone $reportCases)->select('kind','status',DB::raw('COUNT(*) as total'))->groupBy('kind','status')->get();
             $reportStudents=(clone $reportCases)->distinct()->count('student_key');
             $reportMeetings=$this->support->filterAcademicYear(StudentSupportAppointment::query(),$r,$program)->where('program',$program)->where('campus_id',$campus)->whereBetween('starts_at',[Carbon::parse($from,StudentSupport::TIMEZONE)->utc(),Carbon::parse($to,StudentSupport::TIMEZONE)->endOfDay()->utc()])->select('status',DB::raw('COUNT(*) as total'))->groupBy('status')->get();
+            if($allCampuses)$reportMeetings=$this->support->filterAcademicYear(StudentSupportAppointment::query(),$r,$program)->where('program',$program)->whereIn('campus_id',$caseCampuses)->whereBetween('starts_at',[Carbon::parse($from,StudentSupport::TIMEZONE)->utc(),Carbon::parse($to,StudentSupport::TIMEZONE)->endOfDay()->utc()])->select('status',DB::raw('COUNT(*) as total'))->groupBy('status')->get();
+            elseif(!in_array($campus,$operatingIds,true))$reportMeetings=collect();
         }
         if($r->filled('q')){ $r->validate(['q'=>'string|max:100']);$term='%'.$r->input('q').'%';$cases->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term)->orWhere('title','like',$term));$referrals->where(fn($q)=>$q->where('student_code','like',$term)->orWhere('student_name','like',$term));}
         if(in_array($section,['discipline','counselling']))$cases->where('kind',$section);
@@ -168,7 +178,7 @@ class StudentSupportController
         $support=$this->support;
         $discipline=app(\App\Services\StudentDiscipline::class);$disciplineOptions=$discipline->options($program);
         $canConfigurePolicy=$discipline->central($r->user())&&$permissions['policy'];
-        if($section==='reports'&&$reportTab==='statistics')$disciplineReport=app(\App\Services\StudentDisciplineReport::class)->build($r,[$campus]);
+        if($section==='reports'&&$reportTab==='statistics')$disciplineReport=app(\App\Services\StudentDisciplineReport::class)->build($r,$caseCampuses);
         return view('student-support.index',get_defined_vars());
     }
     public function students(Request $r)
@@ -441,9 +451,11 @@ class StudentSupportController
     }
     public function export(Request $r)
     {
-        [$program,$campus]=$this->context($r);abort_unless(Access::allows($r->user(),'reports',$campus)&&Access::allows($r->user(),'export',$campus),403);
+        [$program,$campus]=$this->context($r,$r->input('campus_id')==='all');
+        $campusIds=app(\App\Services\StudentDisciplineReport::class)->build($r)['campus_ids'];
+        foreach($campusIds as $id)abort_unless(Access::allows($r->user(),'reports',$id)&&Access::allows($r->user(),'export',$id),403);
         $d=$r->validate(['from'=>'required|date_format:Y-m-d','to'=>'required|date_format:Y-m-d|after_or_equal:from','format'=>'required|in:excel,pdf']);
-        $rows=$this->support->filterAcademicYear($this->support->cases($r->user(),$program),$r,$program)->where('campus_id',$campus)->whereBetween('occurred_on',[$d['from'],$d['to']])->with('assignee')->orderBy('occurred_on')->get();
+        $rows=$this->support->filterAcademicYear($this->support->cases($r->user(),$program),$r,$program)->whereIn('campus_id',$campusIds)->whereBetween('occurred_on',[$d['from'],$d['to']])->with('assignee')->orderBy('occurred_on')->get();
         if($d['format']==='pdf')return \Barryvdh\DomPDF\Facade\Pdf::loadView('student-support.report-print',get_defined_vars())->setPaper('a4','landscape')->download('Student-Support-Report.pdf');
         return response(app(\App\Services\StudentSupportWorkbook::class)->create($rows),200,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition'=>'attachment; filename="Student-Support-Report.xlsx"','Cache-Control'=>'private, no-store']);
     }

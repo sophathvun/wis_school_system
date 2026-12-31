@@ -107,3 +107,59 @@
 @media(min-width:1400px){.support-report-filter-grid{grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) minmax(260px,1.4fr) auto}}
 @media(max-width:900px){.support-reports-layout{grid-template-columns:180px minmax(0,1fr)}.support-report-tab{padding:.7rem .5rem;font-size:.8rem}}
 @media(max-width:650px){.support-reports-layout{grid-template-columns:minmax(0,1fr)}.support-report-nav{flex-direction:row;flex-wrap:wrap}.support-report-nav>.sd-kicker{flex-basis:100%;padding:.2rem}.support-report-tab{flex:1;justify-content:center;text-align:center}.support-report-filter-grid{grid-template-columns:minmax(0,1fr)}.support-report-range-menu{width:100%}}
+
+/* Reports follow the WIS Academic Reports navigation and card layout. */
+[data-support-reports-layout] :is(.sd-summary-table,.support-grid .table) thead th{background:var(--tblr-primary);color:var(--tblr-primary-fg,#fff);border-color:rgba(var(--tblr-primary-rgb),.3);--tblr-table-bg:var(--tblr-primary);--tblr-table-color:var(--tblr-primary-fg,#fff)}
+[data-support-reports-layout]{grid-template-columns:250px minmax(0,1fr);gap:.75rem}
+[data-support-reports-layout] .support-report-nav{display:block;padding:0;overflow:hidden;border-radius:var(--tblr-border-radius,8px);box-shadow:0 1px 3px #24395708}
+.support-report-nav-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 1rem;background:#243957;color:white;min-height:65px}
+.support-report-nav-header h3{margin:0;font-size:1rem;font-weight:600;white-space:nowrap}
+.support-report-nav-header .btn{flex:none;width:36px;height:36px;border-radius:8px;color:white;border-color:#ffffff80}
+.support-report-type-list{padding:.4rem}
+[data-support-reports-layout] .support-report-tab{padding:.65rem .75rem;border-radius:8px;font-weight:500;font-size:.875rem;justify-content:flex-start;text-align:left}
+[data-support-reports-layout] .support-report-tab i{flex:none}
+[data-support-reports-layout] .support-report-tab.active{background:rgba(var(--tblr-primary-rgb),.1);color:var(--tblr-primary);box-shadow:inset 3px 0 var(--tblr-primary)}
+[data-support-reports-layout] .support-report-content>.support-panel{border-radius:var(--tblr-border-radius,8px);padding:0;overflow:visible;margin-bottom:.75rem}
+[data-support-reports-layout] .support-panel-heading{background:#243957;color:white;padding:1rem 1.25rem;margin:0 0 1rem;border-radius:8px 8px 0 0;min-height:65px}
+[data-support-reports-layout] .support-panel-heading :is(h2,p,.sd-kicker){color:white}
+[data-support-reports-layout] .support-panel-heading h2{font-size:1rem;font-weight:600}
+[data-support-reports-layout] .support-panel-heading p{opacity:.8}
+[data-support-reports-layout] .support-panel-heading .btn{border-radius:8px}
+[data-support-reports-layout] .support-panel>:not(.support-panel-heading){margin-left:1.25rem;margin-right:1.25rem}
+[data-support-reports-layout] .support-panel>:last-child{margin-bottom:1.25rem}
+[data-support-reports-layout] .support-report-filter-grid{padding-bottom:.25rem;gap:1rem}
+[data-support-reports-layout] .support-report-filter-grid>label{font-size:.78rem;font-weight:500}
+[data-support-reports-layout] .support-report-range summary{min-height:58px;border-radius:12px;font-size:.8rem}
+[data-support-reports-layout] .support-report-apply{min-height:58px;border-radius:10px}
+@media(min-width:992px){
+ [data-support-reports-layout].is-collapsed{grid-template-columns:80px minmax(0,1fr)}
+ [data-support-reports-layout].is-collapsed .support-report-nav-header{justify-content:center;padding:.75rem .25rem}
+ [data-support-reports-layout].is-collapsed .support-report-nav-header h3,[data-support-reports-layout].is-collapsed .support-report-tab span{display:none}
+ [data-support-reports-layout].is-collapsed .support-report-tab{justify-content:center;padding:.75rem .5rem}
+ [data-support-reports-layout].is-collapsed .support-report-tab i{font-size:1.2rem}
+}
+@media(max-width:991.98px){
+ [data-support-reports-layout]{grid-template-columns:minmax(0,1fr)}
+ [data-support-reports-layout] .support-report-type-list{display:none}
+ [data-support-reports-layout] .support-report-nav.is-open .support-report-type-list{display:block}
+}
+@media(max-width:650px){
+ [data-support-reports-layout] .support-panel-heading{padding:1rem}
+ [data-support-reports-layout] .support-panel>:not(.support-panel-heading){margin-left:1rem;margin-right:1rem}
+}
+[data-support-reports-layout] .support-report-filter-grid{grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) minmax(240px,1.4fr)}
+@media(max-width:1100px){[data-support-reports-layout] .support-report-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}[data-support-reports-layout] .support-report-range{grid-column:1/-1}}
+@media(max-width:650px){[data-support-reports-layout] .support-report-filter-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Campus summary workbook layout. */
+[data-support-reports-layout] .sd-summary-template{table-layout:fixed;width:100%;min-width:820px;border-collapse:collapse}
+[data-support-reports-layout] .sd-summary-template :is(th,td){border:1px solid var(--tblr-border-color);text-align:center;white-space:normal;overflow-wrap:anywhere}
+[data-support-reports-layout] .sd-summary-template thead tr:first-child th{height:60px}
+[data-support-reports-layout] .sd-summary-template tbody td{height:31px}
+[data-support-reports-layout] .sd-summary-template tfoot th{height:49px;font-size:.9rem;font-weight:700}
+[data-support-reports-layout] .sd-summary-template tfoot th{background:#fcfcfc;color:var(--tblr-body-color)}
+[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(3),[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(4){background:#cfecf7;color:#0e2841}
+[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(5){background:#a1bfcd;color:#0e2841}
+[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(6){background:#fbe3d6;color:#0e2841}
+[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(n+7):not(:last-child){background:#d9aad4;color:#0e2841}
+[data-support-reports-layout] .sd-summary-template tfoot th:nth-child(n+6):not(:last-child){background:#d9aad4;color:#0e2841}

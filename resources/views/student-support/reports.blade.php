@@ -1,9 +1,11 @@
-<div class="support-reports-layout">
+<div class="support-reports-layout" data-support-reports-layout>
     <nav class="support-report-nav" aria-label="Report categories">
-        <span class="sd-kicker">Reports &amp; Documents</span>
+        <div class="support-report-nav-header"><h3>Report Types</h3><button type="button" class="btn btn-icon btn-outline-light" data-support-report-toggle aria-expanded="true" aria-controls="support-report-type-list" aria-label="Collapse report types"><i class="ti ti-layout-sidebar-left-collapse" aria-hidden="true"></i></button></div>
+        <div class="support-report-type-list" id="support-report-type-list">
         @foreach(['statistics'=>['ti-chart-bar','Case Statistics'],'student'=>['ti-user-search','Case by Student'],'discipline'=>['ti-list-details','Stu. Discipline List']] as $tab=>[$icon,$label])
-            <a class="support-report-tab {{ $reportTab===$tab?'active':'' }}" href="{{ route('student-discipline.index',['section'=>'reports','report_tab'=>$tab,'program'=>$program,'academic_year_id'=>request('academic_year_id'),'campus_id'=>$campus,'from'=>$from,'to'=>$to]) }}" @if($reportTab===$tab) aria-current="page" @endif><i class="ti {{ $icon }}" aria-hidden="true"></i>{{ $label }}</a>
+            <a class="support-report-tab {{ $reportTab===$tab?'active':'' }}" href="{{ route('student-discipline.index',['section'=>'reports','report_tab'=>$tab,'program'=>$program,'academic_year_id'=>request('academic_year_id'),'campus_id'=>$allCampuses?'all':$campus,'from'=>$from,'to'=>$to]) }}" aria-label="{{ $label }}" @if($reportTab===$tab) aria-current="page" @endif><i class="ti {{ $icon }}" aria-hidden="true"></i><span>{{ $label }}</span></a>
         @endforeach
+        </div>
     </nav>
     <div class="support-report-content">
         <section class="support-panel support-report-filters" aria-labelledby="report-filter-heading">
@@ -11,7 +13,7 @@
             <form method="get" class="support-report-filter-grid" data-support-auto-filter>
                 <input type="hidden" name="section" value="reports"><input type="hidden" name="report_tab" value="{{ $reportTab }}"><input type="hidden" name="program" value="{{ $program }}">
                 <label>Academic Year<select name="academic_year_id" class="form-select" data-support-select><option value="">All academic years</option>@foreach($academicYears as $year)<option value="{{ $year->id }}" @selected((string)request('academic_year_id')===(string)$year->id)>{{ $year->academic_year }}</option>@endforeach</select></label>
-                <label>Campus<select name="campus_id" class="form-select" data-support-select>@foreach($campuses->filter(fn($c)=>\App\Support\StudentSupportPermissions::allows($r->user(),'reports',$c->id)) as $c)<option value="{{ $c->id }}" @selected($campus===$c->id)>{{ $c->campus_name_en }}</option>@endforeach</select></label>
+                <label>Campus<select name="campus_id" class="form-select" data-support-select><option value="all" @selected($allCampuses)>All Campuses</option>@foreach($campuses->filter(fn($c)=>\App\Support\StudentSupportPermissions::allows($r->user(),'reports',$c->id)) as $c)<option value="{{ $c->id }}" @selected(!$allCampuses&&$campus===$c->id)>{{ $c->campus_name_en }}</option>@endforeach</select></label>
                 <div class="support-report-range" data-report-date-range>
                     <span class="form-label" id="report-range-label">From – To</span>
                     <details>
@@ -24,7 +26,6 @@
                         </div>
                     </details>
                 </div>
-                <button type="submit" class="btn btn-primary support-report-apply"><i class="ti ti-search me-1" aria-hidden="true"></i>Apply Filters</button>
             </form>
         </section>
         @if($reportTab==='statistics')

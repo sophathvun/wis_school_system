@@ -51,7 +51,7 @@ if(root){
         let searchTimer;
         const apply=()=>{window.clearTimeout(searchTimer);form.requestSubmit();};
         form.addEventListener('change',event=>{
-            if(['dashboard','discipline'].includes(form.elements.section?.value)&&event.target.name==='academic_year_id'){
+            if(['dashboard','discipline','reports'].includes(form.elements.section?.value)&&event.target.name==='academic_year_id'){
                 const campus=form.elements.campus_id;
                 campus.value=[...campus.options].some(option=>option.value==='all')?'all':'';
             }

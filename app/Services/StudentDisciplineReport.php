@@ -9,10 +9,15 @@ class StudentDisciplineReport
 {
     public function build(Request $r,?array $campusIds=null): array
     {
-        $program=app(StudentSupport::class)->program($r);$d=$r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from','case_type'=>'nullable|in:discipline,counselling,all','campus_id'=>'nullable|integer']);
+        $program=app(StudentSupport::class)->program($r);$d=$r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from','case_type'=>'nullable|in:discipline,counselling,all','campus_id'=>['nullable',fn($attribute,$value,$fail)=>$value!=='all'&&(!ctype_digit((string)$value)||(int)$value<1)?$fail('Select a valid campus.'):null]]);
         $permitted=Access::campuses($r->user(),'reports');abort_unless($permitted,403);
-        $campusIds??=$r->filled('campus_id')?[$r->integer('campus_id')]:$permitted;
+        $campusIds??=$r->filled('campus_id')&&$r->input('campus_id')!=='all'?[$r->integer('campus_id')]:$permitted;
         abort_if(array_diff($campusIds,$permitted),403);
+        if($r->filled('academic_year_id')){
+            $year=$r->integer('academic_year_id');
+            if($program==='gep'){$label=\App\Models\GepAcademicYear::whereKey($year)->value('academic_year');$year=$label?\App\Models\AcademicYear::regular()->where('academic_year',$label)->value('id'):null;}
+            $campusIds=SchoolInfo::whereIn('id',$campusIds)->operatingInYear($year?(int)$year:null)->pluck('id')->map(fn($id)=>(int)$id)->all();
+        }
         $from=$d['from']??now(StudentSupport::TIMEZONE)->startOfMonth()->toDateString();$to=$d['to']??now(StudentSupport::TIMEZONE)->toDateString();
         abort_if($from>$to,422,'The end date must be on or after the start date.');$type=$d['case_type']??'discipline';
         $caseQuery=StudentSupportCase::where('program',$program)->whereIn('campus_id',$campusIds)->when($type!=='all',fn($q)=>$q->where('kind',$type));

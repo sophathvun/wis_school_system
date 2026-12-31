@@ -7,5 +7,9 @@
     },
     "khmermuollight": {
         "normal": "khmermuollight_normal_c30d90565899fae89d50e0ec9dcd6de2"
+    },
+    "statisticspoppins": {
+        "normal": "C:\\laragon\\www\\school_system\\storage\\fonts\/statisticspoppins_normal_bc62314eda1e8c4f35d2ae79cde0932d",
+        "bold": "statisticspoppins_bold_a0ff7962a43fdbb6982e005665eab81e"
     }
 }

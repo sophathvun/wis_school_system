@@ -45,10 +45,24 @@ class StudentDisciplineController
     public function report(Request $r,StudentDisciplineReport $report)
     {
         $data=$report->build($r);$format=$r->input('format','print');abort_unless(in_array($format,['print','pdf','excel'],true),422);
+        $branding=\App\Models\BrandingSetting::query()->first();$data['logo_path']=$branding?->report_logo_1_path;
+        $data['logo_url']=null;
+        if($data['logo_path']&&\Illuminate\Support\Facades\Storage::disk('public')->exists($data['logo_path'])){
+            $disk=\Illuminate\Support\Facades\Storage::disk('public');
+            $data['logo_url']=$format==='pdf'?'data:'.$disk->mimeType($data['logo_path']).';base64,'.base64_encode($disk->get($data['logo_path'])):asset('storage/'.$data['logo_path']);
+        }
         if($format!=='print')foreach($data['campus_ids'] as $id)abort_unless(Access::allows($r->user(),'export',$id),403);
         else foreach($data['campus_ids'] as $id)abort_unless(Access::allows($r->user(),'print',$id),403);
         if($format==='excel')return response(app(\App\Services\StudentDisciplineWorkbook::class)->create($data),200,['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition'=>'attachment; filename="Discipline-Campus-Summary.xlsx"','Cache-Control'=>'private, no-store']);
-        if($format==='pdf')return \Barryvdh\DomPDF\Facade\Pdf::loadView('student-support.discipline-report-print',['report'=>$data,'pdf'=>true])->setPaper('a4','landscape')->download('Discipline-Campus-Summary.pdf');
+        if($format==='pdf'){
+            $document=\Barryvdh\DomPDF\Facade\Pdf::loadView('student-support.discipline-report-print',['report'=>$data,'pdf'=>true])->setPaper('a4','landscape');
+            $document->render();
+            $document->getDomPDF()->getCanvas()->page_script(function($number,$total,$canvas,$fonts){
+                $text='Page '.$number.' of '.$total;$font=$fonts->getFont('Helvetica');$size=8;
+                $canvas->text(($canvas->get_width()-$fonts->getTextWidth($text,$font,$size))/2,$canvas->get_height()-20,$text,$font,$size,[.3,.3,.3]);
+            });
+            return $document->download('Discipline-Campus-Summary.pdf');
+        }
         return response()->view('student-support.discipline-report-print',['report'=>$data])->header('Cache-Control','private, no-store');
     }
 

@@ -164,6 +164,17 @@
 .sd-policy-table th:last-child{width:74px}
 .sd-policy-table td .badge{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 .sd-policy-table td .btn{max-width:100%}
+.sd-policy-issue>.table-responsive{width:100%;min-width:0}
+.sd-policy-issue .sd-policy-table td{max-width:none}
+@container(min-width:641px){
+ .sd-policy-issue .sd-policy-table th[data-policy-issue-column]:nth-child(3){width:16%}
+ .sd-policy-issue .sd-policy-table th[data-policy-issue-column]:nth-child(4){width:23%}
+ .sd-policy-issue .sd-policy-table th[data-policy-code-heading]{width:54px;text-align:center}
+ .sd-policy-issue .sd-policy-table th:nth-last-child(3){width:auto}
+ .sd-policy-issue .sd-policy-table th:nth-last-child(2){width:94px}
+ .sd-policy-issue .sd-policy-table th:last-child{width:62px}
+ .sd-policy-issue .sd-policy-table tr[data-policy-row="issue"] td:nth-child(4){text-align:center}
+}
 @container(max-width:640px){
  .sd-policy-table,.sd-policy-table tbody{display:block;width:100%}
  .sd-policy-table thead{position:absolute!important;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
