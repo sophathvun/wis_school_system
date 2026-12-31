@@ -114,7 +114,7 @@ export function initDailyAttendance(root,meta){
         const day=date?new Date(`${date}T12:00:00`).getDay():-1;
         const calendar=(meta.daily_calendars||[]).find(calendar=>String(calendar.academic_year_id)===String(academic_year_id)&&String(calendar.campus_id)===String(campus_id));
         const dateReason=dailyAttendanceDateReason(date,calendar);
-        root.dispatchEvent(new CustomEvent('attendance-date-availability',{detail:{holidays:calendar?.holidays||[],weekdays:calendar?.weekdays||[1,2,3,4,5]}}));
+        root.dispatchEvent(new CustomEvent('attendance-date-availability',{detail:{holidays:calendar?.holidays||[],holiday_descriptions:calendar?.holiday_descriptions||{},weekdays:calendar?.weekdays||[1,2,3,4,5]}}));
         if(dateReason){blockedDate=true;get('[data-att-daily]').classList.add('att-non-school-day');showDateNotice(dateReason,date);}else lastDateNotice='';
         const [class_id,grade_id]=String(lastFilters.class_id||'').split(':');
         get('[data-daily-save]').disabled=true;get('[data-daily-save]').hidden=true;get('[data-daily-present]').disabled=true;
@@ -129,7 +129,7 @@ export function initDailyAttendance(root,meta){
             scope={academic_year_id,campus_id,class_id,...(Number(grade_id)?{grade_id}:{}),date};register=data.register;students=data.students;dirty=false;
             blockedDate=blockedDate||data.date_availability?.allowed===false;
             get('[data-att-daily]').classList.toggle('att-non-school-day',blockedDate);
-            root.dispatchEvent(new CustomEvent('attendance-date-availability',{detail:{holidays:data.date_availability?.holidays||[],weekdays:data.date_availability?.weekdays||[1,2,3,4,5]}}));
+            root.dispatchEvent(new CustomEvent('attendance-date-availability',{detail:{holidays:data.date_availability?.holidays||[],holiday_descriptions:calendar?.holiday_descriptions||{},weekdays:data.date_availability?.weekdays||[1,2,3,4,5]}}));
             if(blockedDate)showDateNotice(data.date_availability?.reason||(day===0?'Sunday':'Saturday'),date);else lastDateNotice='';
             permissions=data.permissions||{};meta.current_attendance_permissions=permissions;
             get('[data-leave-open]').hidden=!permissions['leave-create'];

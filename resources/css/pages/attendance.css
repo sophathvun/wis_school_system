@@ -55,6 +55,39 @@
 .att-date-day.is-selected{background:var(--tblr-primary);border-color:var(--tblr-primary);color:#fff;box-shadow:0 3px 10px rgba(var(--tblr-primary-rgb),.2)}
 .att-date-day.is-selected small{color:#fff}
 .att-date-day.is-non-school-day small { color:#9b263b; }
+.att-date-day.is-public-holiday,
+.att-date-day.is-public-holiday.is-selected,
+#attDateCalendar .date-picker-day.is-public-holiday,
+#attDateCalendar .date-picker-day.is-public-holiday.is-selected {
+    background:#d63939!important;border-color:#d63939;color:#fff!important;
+}
+.att-date-day.is-public-holiday small { color:#fff; }
+.att-date-premium-tooltip {
+    --bs-tooltip-bg:#293b59;
+    --bs-tooltip-color:#fff;
+    --bs-tooltip-opacity:1;
+    --bs-tooltip-max-width:300px;
+    z-index:1090;
+}
+.att-date-premium-tooltip .tooltip-inner {
+    padding:.7rem .9rem;border:1px solid rgba(255,255,255,.14);border-radius:12px;
+    box-shadow:0 10px 28px rgba(15,23,42,.22);font-size:.78rem;line-height:1.65;
+    white-space:normal;overflow-wrap:anywhere;text-align:left;
+}
+[data-bs-theme="dark"] .att-date-premium-tooltip { --bs-tooltip-bg:#3b2940; }
+[data-attendance] .premium-form-field>[data-att-date-picker].is-public-holiday>.form-control {
+    background:#d63939!important;color:#fff!important;border-color:#d63939;
+}
+[data-att-date-picker].is-public-holiday>.date-picker-calendar-button { color:#fff!important; }
+[data-attendance] .premium-form-field:has(>[data-att-date-picker].is-public-holiday)>.form-label {
+    background:#d63939!important;color:#fff!important;
+}
+[data-bs-theme="dark"] .att-date-day.is-public-holiday,
+[data-bs-theme="dark"] #attDateCalendar .date-picker-day.is-public-holiday,
+[data-bs-theme="dark"] [data-attendance] .premium-form-field>[data-att-date-picker].is-public-holiday>.form-control,
+[data-bs-theme="dark"] [data-attendance] .premium-form-field:has(>[data-att-date-picker].is-public-holiday)>.form-label {
+    background:#a92335!important;border-color:#f0808e;color:#fff!important;
+}
 .att-date-day:focus-visible{outline:2px solid var(--tblr-primary);outline-offset:2px}
 @media(max-width:575.98px){.att-date-navigation{padding:.7rem}.att-date-navigation-controls{flex-wrap:wrap}.att-date-days{order:-1;flex-basis:100%}.att-date-navigation-controls>[data-att-date-today]{margin-left:auto}}
 .att-student-photo,.att-photo-placeholder{display:block;width:54px;aspect-ratio:3/4;object-fit:cover;border-radius:8px}
