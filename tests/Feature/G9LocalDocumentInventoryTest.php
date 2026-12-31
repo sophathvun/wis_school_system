@@ -122,3 +122,47 @@ it('verifies G9 thumbnails without a thumbnail size column and detects changed m
     DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['size'=>100]);
     $this->artisan('g9-exams:audit-idrive-files')->expectsOutputToContain('Local size differs from record; retain')->assertFailed();
 });
+
+it('previews and then uploads only the selected G9 record copies with verified receipts',function(){
+    $one=g9AuditFixture(1);$two=g9AuditFixture(2);
+    $thumb='g9_national_exam_documents/example/thumb.webp';
+    Storage::disk('local')->put($thumb,'thumb');
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['thumbnail_path'=>$thumb]);
+    Storage::disk('idrive_documents')->delete('private/'.$one);
+    Storage::disk('idrive_documents')->delete('private/'.$two);
+    DB::table('idrive_upload_receipts')->delete();
+    $this->artisan('g9-exams:sync-idrive-files --id=1')->expectsOutputToContain('PREVIEW ONLY.')->assertSuccessful();
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+    expect(DB::table('idrive_upload_receipts')->count())->toBe(0);
+    $this->artisan('g9-exams:sync-idrive-files --id=1 --copy')
+        ->expectsOutputToContain('Selected records: 1; copies: 2; failures: 0.')->assertSuccessful();
+    expect(Storage::disk('idrive_documents')->get('private/'.$one))->toBe('optimized')
+        ->and(Storage::disk('idrive_documents')->get('private/'.$thumb))->toBe('thumb')
+        ->and(DB::table('idrive_upload_receipts')->count())->toBe(2)
+        ->and(Storage::disk('local')->get($one))->toBe('optimized');
+    Storage::disk('idrive_documents')->assertMissing('private/'.$two);
+    $this->artisan('g9-exams:audit-idrive-files --through-id=1')->assertSuccessful();
+});
+
+it('preserves conflicting unowned G9 cloud bytes and stops before the next selected record',function(){
+    $one=g9AuditFixture(1);$two=g9AuditFixture(2);
+    DB::table('idrive_upload_receipts')->delete();
+    Storage::disk('idrive_documents')->put('private/'.$one,'older unowned');
+    Storage::disk('idrive_documents')->delete('private/'.$two);
+    $this->artisan('g9-exams:sync-idrive-files --id=1 --id=2 --copy')
+        ->expectsOutputToContain('Unowned or modified cloud destination conflicts with upload.')->assertFailed();
+    expect(Storage::disk('idrive_documents')->get('private/'.$one))->toBe('older unowned')
+        ->and(Storage::disk('local')->get($one))->toBe('optimized')
+        ->and(DB::table('idrive_upload_receipts')->count())->toBe(0);
+    Storage::disk('idrive_documents')->assertMissing('private/'.$two);
+});
+
+it('preflights all selected G9 sources and rejects unsafe paths before uploading',function(){
+    $one=g9AuditFixture(1);g9AuditFixture(2);
+    DB::table('tb_g9_exam_certificate_file')->where('id',2)->update(['path'=>'g9_national_exam_documents/../outside']);
+    Storage::disk('idrive_documents')->delete('private/'.$one);
+    $this->artisan('g9-exams:sync-idrive-files --id=1 --id=2 --copy')->assertFailed();
+    Storage::disk('idrive_documents')->assertMissing('private/'.$one);
+    $this->artisan('g9-exams:sync-idrive-files --copy')->assertFailed();
+    $this->artisan('g9-exams:sync-idrive-files --id=999 --copy')->assertFailed();
+});
