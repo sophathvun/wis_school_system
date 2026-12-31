@@ -10,7 +10,7 @@ use RuntimeException;
 
 class AuditG12ExamIdriveFiles extends Command
 {
-    protected $signature = 'g12-exams:audit-idrive-files {--id=* : G12 file record IDs, maximum 10} {--limit=10 : Records per run; 1..10, or 1..100 with --batch} {--batch : Audit a bounded sequential batch} {--after-id=0 : With --batch, resume after this file ID} {--through-id= : With --batch, preserve the upper file ID printed by the first run}';
+    protected $signature = 'g12-exams:audit-idrive-files {--id=* : G12 file record IDs, maximum 10} {--limit=10 : Records per run; 1..10, or 1..100 with --batch} {--batch : Audit a bounded sequential batch} {--after-id=0 : With --batch, resume after this file ID} {--through-id= : With --batch, preserve the upper file ID printed by the first run} {--cloud-only : Verify actual cloud bytes without requiring local copies}';
     protected $description = 'Read-only fresh local/cloud verification of G12 documents and thumbnails; never deletes files';
 
     public function handle(IdriveUploadSync $sync): int
@@ -48,8 +48,18 @@ class AuditG12ExamIdriveFiles extends Command
                     if ($role === 'thumbnail' && !$path) continue;
                     $this->line('Checking file '.$file->id.' '.$role.'...');
                     try {
-                        $this->verify($sync, $scope, $file, $role, $path);
-                        $status = 'fresh bytes verified';
+                        if ($this->option('cloud-only')) {
+                            if (!config('g12_exam_storage.cloud_serve')) throw new RuntimeException('Cloud delivery is disabled; review required');
+                            $identity=$file->only(['path','thumbnail_path','size','thumbnail_size','sha256','kind']);
+                            $bytes=app(\App\Services\G12ExamDocumentReader::class)->verifiedCloudBytes($file,$role==='thumbnail');
+                            if ($bytes===null) throw new RuntimeException('Cloud verification failed: check object, receipt, record hash and access');
+                            unset($bytes);
+                            if ($file->fresh()?->only(array_keys($identity))!==$identity || $sync->scope()!==$scope) throw new RuntimeException('Record or storage changed during audit; retry');
+                            $status='cloud bytes verified; local copy not required';
+                        } else {
+                            $this->verify($sync, $scope, $file, $role, $path);
+                            $status = 'fresh bytes verified';
+                        }
                     } catch (RuntimeException $e) {
                         $status = $e->getMessage(); ++$failed;
                     } catch (\Throwable) {
@@ -66,7 +76,7 @@ class AuditG12ExamIdriveFiles extends Command
                 } else {
                     $last = (int) ($files->last()?->id ?? $after);
                     $more = G12ExamFile::where('kind', '!=', 'portrait')->where('id', '>', $last)->where('id', '<=', $upper)->exists();
-                    if ($more) $this->line('Continue: sudo -u www-data /usr/bin/php artisan g12-exams:audit-idrive-files --batch --limit='.$limit.' --after-id='.$last.' --through-id='.$upper);
+                    if ($more) $this->line('Continue: sudo -u www-data /usr/bin/php artisan g12-exams:audit-idrive-files --batch --limit='.$limit.' --after-id='.$last.' --through-id='.$upper.($this->option('cloud-only')?' --cloud-only':''));
                     else $this->info('Reached the end of this bounded ID range. Keep earlier batch results; this run alone does not certify the entire collection.');
                 }
                 $this->line('This is not a frozen snapshot: additions above the upper ID and edits during or after the audit require fresh checks.');
