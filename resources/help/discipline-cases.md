@@ -1,5 +1,7 @@
 ## Find a case
-Open **Discipline Cases**. The academic year defaults to the active year. Use the searchable Academic Year, Campus, Case, Student Name, and Status filters; changes apply automatically. Central staff can choose **All campuses** within permitted access. Changing year or campus resets dependent case/student choices.
+Open **Discipline Cases**. The academic year defaults to the active year. Use the searchable Academic Year, Campus, Case, Student Name, and Status filters; changes apply automatically. Central staff can choose **All campuses** within permitted access. Campus staff additionally need **View and Filter Discipline Cases Across All Campuses**, together with the module and Discipline Case view permissions, to filter and open cases from other campuses. Campus availability follows the selected academic year in School Information. Changing year or campus resets dependent case/student choices.
+
+Cross-campus viewing does not grant case-management or counselling access. **Add New Referral** is separate: campus staff can submit referrals only for their assigned campuses, while Central staff can submit for campuses where they have referral permission. When viewing another campus, the New referral form starts with a campus where the user can submit.
 
 The list shows a number badge, photo, student information, Case, Concern, Assigned To, Review, and Action. Student information includes ID, Khmer and English names, and academic year, campus, grade/class, and group when available. The Case column contains the case number and current status. Select **Open case** to continue.
 

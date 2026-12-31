@@ -160,7 +160,7 @@
                                 @include('student-support.dashboard-widget', array_merge($disciplineDashboard, ['disciplineCode' => $widget->code]))
                             @elseif ($widget->type === 'hero')
                                 @php
-                                    $heroProfile = collect($metric['profiles'] ?? [])->first();
+                                    $heroProfile = $dashboardProfile ?? collect($metric['profiles'] ?? [])->first();
                                 @endphp
                                 @if ($heroProfile)
                                     <a class="dashboard-staff-hero dashboard-staff-hero--accent" href="{{ $metric['url'] ?? route('profile') }}">

@@ -4,6 +4,8 @@
 3. Open the searchable **Student** dropdown. Search by Student ID, English name, or Khmer name, then select the correct enrollment.
 4. Verify the student photo, ID, names, academic placement, and mother/father information before entering the concern.
 
+The **Add New Referral** permission controls creation separately from viewing cases. Campus users can select students only from their assigned campuses; Central users can select from campuses where they have referral permission. Cross-campus case-view permission does not expand referral creation. These restrictions also apply when submitting the form or loading student details.
+
 ## Record the concern
 Choose Support type and Issue category, then select one or more **Specific issues** belonging to that category. Select everyone you are **Meeting with**. Selecting Guardian requires the guardian's name, relationship, and phone number.
 

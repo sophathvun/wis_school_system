@@ -17,7 +17,7 @@ The **Discipline & Counselling** widget group includes the Overview case summari
 
 ## Choose a visual theme
 
-On the dashboard, expand **Dashboard Theme**, choose **Classic**, **Soft Wave**, **Aurora**, or **Executive** to preview the appearance, then select **Save Theme**. The choice is saved for the signed-in user. Themes change card and panel styling while keeping the same assigned widgets, chart values, filters, and permissions. Saving or resetting a widget layout keeps the selected visual theme.
+On the dashboard, expand **Dashboard Theme**, choose **Classic**, **Soft Wave**, **Aurora**, **Executive**, or **International Premium** to preview the appearance, then select **Save Theme**. The choice is saved for the signed-in user. Themes change card and panel styling while keeping the same assigned widgets, chart values, filters, and permissions. Saving or resetting a widget layout keeps the selected visual theme.
 
 ## Assign the dashboard
 

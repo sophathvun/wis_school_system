@@ -1825,3 +1825,47 @@ it('scopes Discipline dashboard staff cards to the selected campus',function(){
     $html=view('student-support.dashboard-widget',$data+['disciplineCode'=>'discipline_directory'])->render();
     expect($html)->toContain('Campus One Staff','Selected campuses')->not->toContain('Campus Two Staff');
 });
+
+
+it('allows campus staff to view and filter all discipline campuses only with the cross campus permission',function(){
+    supportCase(['kind'=>'discipline','title'=>'Own campus discipline']);
+    $foreign=supportCase(['kind'=>'discipline','campus_id'=>2,'enrollment_id'=>2,'student_key'=>2,'title'=>'Other campus discipline']);
+    supportCase(['kind'=>'counselling','campus_id'=>2,'enrollment_id'=>2,'student_key'=>2,'title'=>'Confidential other campus']);
+    $user=supportUser(['view','discipline','referrals','refer']);
+    expect(fn()=>$this->supportController->index(supportRequest($user,['section'=>'discipline','campus_id'=>2])))->toThrow(HttpException::class);
+    $user=supportUser(['view','discipline','discipline-all','referrals','refer','discipline-manage','counselling']);
+    $view=$this->supportController->index(supportRequest($user,['section'=>'discipline','campus_id'=>'all','academic_year_id'=>1]));
+    $data=$view->getData();
+    expect($data['canFilterAllCampuses'])->toBeTrue()->and($data['campuses']->modelKeys())->toBe([1,2])->and($data['records']->total())->toBe(2);
+    expect($this->service->canRead($user,$foreign))->toBeTrue();
+    expect($this->service->cases($user,'wis')->pluck('title')->all())->not->toContain('Confidential other campus');
+    $selected=$this->supportController->index(supportRequest($user,['section'=>'discipline','campus_id'=>2,'academic_year_id'=>1]));
+    expect($selected->getData()['records']->pluck('id')->all())->toBe([$foreign->id]);
+    expect($selected->getData()['referralCampus'])->toBe(1)->and($selected->getData()['permissions']['refer'])->toBeTrue();
+    expect($selected->render())->toContain('data-referral-campus="1"','supportReferralModal');
+    expect(SupportAccess::allows($user,'discipline-manage',2))->toBeFalse()->and(SupportAccess::allows($user,'counselling',2))->toBeFalse();
+});
+
+it('keeps campus referral creation and student lookups in assigned campuses despite cross campus viewing',function(){
+    $user=supportUser(['view','discipline','discipline-all','referrals','refer']);
+    $lookup=app(App\Services\StudentReferralLookup::class);
+    expect($lookup->load(supportRequest($user,['academic_year_id'=>1]))['campuses']->pluck('id')->all())->toBe([1]);
+    expect(fn()=>$lookup->load(supportRequest($user,['academic_year_id'=>1,'campus_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>$lookup->detail(supportRequest($user,['campus_id'=>2,'enrollment_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>$this->supportController->createCase(supportRequest($user,['campus_id'=>2])))->toThrow(HttpException::class);
+    expect(fn()=>app(App\Services\StudentReferralIntake::class)->create(supportRequest($user,['campus_id'=>2]),'wis',2))->toThrow(HttpException::class);
+    $own=app(App\Services\StudentReferralIntake::class)->create(supportRequest($user,referralIntakeData(['campus_id'=>1])),'wis',1);
+    expect((int)$own->campus_id)->toBe(1)->and((int)$own->created_by)->toBe($user->id);
+});
+
+it('allows Central staff to add referrals across permitted campuses and still requires referral permission',function(){
+    $user=supportUser(['view','discipline','referrals','refer']);
+    DB::table('users')->where('id',$user->id)->update(['is_global'=>true]);$user=User::find($user->id);
+    $lookup=app(App\Services\StudentReferralLookup::class);
+    expect($lookup->load(supportRequest($user,['academic_year_id'=>1]))['campuses']->pluck('id')->all())->toBe([1,2]);
+    $case=app(App\Services\StudentReferralIntake::class)->create(supportRequest($user,referralIntakeData(['campus_id'=>2,'enrollment_id'=>2])),'wis',2);
+    expect((int)$case->campus_id)->toBe(2)->and((int)$case->created_by)->toBe($user->id);
+    $id=DB::table('access_permissions')->where('code','student-discipline.refer')->value('id');
+    DB::table('access_user_permission_overrides')->where('user_id',$user->id)->where('permission_id',$id)->delete();
+    expect(fn()=>$lookup->load(supportRequest(User::find($user->id),['academic_year_id'=>1])))->toThrow(HttpException::class);
+});

@@ -64,10 +64,15 @@ class DashboardController
         $disciplineDashboard = $disciplineCodes
             ? app(\App\Services\DisciplineDashboard::class)->build($user, $selectedAcademicYearId, $selectedCampusId, $disciplineCodes)
             : [];
+        // Account details stay current independently of cached statistical totals.
+        $dashboardProfile = $widgets->contains(fn ($widget) => $widget->type === 'hero')
+            ? $this->staffProfiles($user->id)->first()
+            : null;
 
         return view('dashboard', [
             'template' => $template,
             'disciplineDashboard' => $disciplineDashboard,
+            'dashboardProfile' => $dashboardProfile,
             'dashboardThemes' => \App\Support\DashboardThemes::catalog(),
             'dashboardTheme' => \App\Support\DashboardThemes::normalize($preference?->settings['theme'] ?? null),
             'widgets' => $widgets,

@@ -22,7 +22,7 @@ class StudentSupportController
     public function index(Request $r)
     {
         $section=$r->input('section','dashboard');abort_unless(isset(Access::SECTIONS[$section]),404);
-        $canFilterAllCampuses=$section==='reports'||(in_array($section,['dashboard','discipline'],true)&&app(\App\Services\StudentDiscipline::class)->central($r->user()));
+        $canFilterAllCampuses=$section==='reports'||(in_array($section,['dashboard','discipline'],true)&&(app(\App\Services\StudentDiscipline::class)->central($r->user())||Access::canViewAllDiscipline($r->user())));
         if($section==='dashboard'&&$r->missing('campus_id')&&$canFilterAllCampuses){$r->merge(['campus_id'=>'all']);$r->query->set('campus_id','all');}
         $allCampuses=$r->input('campus_id')==='all';abort_if($allCampuses&&!$canFilterAllCampuses,403);
         [$program,$campus,$ids]=$this->context($r,$allCampuses);
@@ -62,6 +62,9 @@ class StudentSupportController
         $caseCampuses=$allCampuses?array_values(array_intersect($operatingIds,$section==='dashboard'?$ids:Access::campuses($r->user(),$section==='reports'?'reports':'discipline'))):(in_array($campus,$operatingIds,true)?[$campus]:[]);
 
         $permissions=collect(Access::ACTIONS)->mapWithKeys(fn($label,$action)=>[$action=>Access::allows($r->user(),$action,$campus)])->all();
+        $referralCampuses=Access::campuses($r->user(),'refer');
+        $referralCampus=in_array($campus,$referralCampuses,true)?$campus:($referralCampuses[0]??null);
+        $permissions['refer']=count($referralCampuses)>0;
         if($permission=Access::SECTIONS[$section][2])abort_unless($allCampuses&&$section!=='reports'?count($caseCampuses)>0:$permissions[$permission],403);
         $settings=$this->support->settings($program,$campus);
         $cases=$this->support->cases($r->user(),$program)->whereIn('campus_id',$caseCampuses);

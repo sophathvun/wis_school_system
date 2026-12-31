@@ -13,6 +13,7 @@ class DashboardThemes
             'soft-wave' => ['name' => 'Soft Wave', 'description' => 'Pastel waves, rounded cards and circular icons inspired by Discipline Overview.', 'icon' => 'ti-ripple'],
             'aurora' => ['name' => 'Aurora', 'description' => 'Violet and teal gradients with softly tinted panels.', 'icon' => 'ti-sparkles'],
             'executive' => ['name' => 'Executive', 'description' => 'Navy headings, gold accents and a structured report style.', 'icon' => 'ti-briefcase'],
+            'international' => ['name' => 'International Premium', 'description' => 'Refined navy and teal, spacious cards and a polished international school identity.', 'icon' => 'ti-world'],
         ];
     }
 

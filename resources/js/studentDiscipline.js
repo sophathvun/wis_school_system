@@ -120,7 +120,7 @@ function initializeDiscipline() {
             const url=new URL(modal.dataset.referralFiltersUrl,location.origin);url.searchParams.set('program',root.dataset.program);
             names.forEach((name,index)=>{if(changed&&index>names.indexOf(changed))return;const value=form.elements[name].value;if(value)url.searchParams.set(name,value);});
             const initial=preset||JSON.parse(modal.dataset.referralInitial||'{}');
-            if((!loaded||preset)&&!changed){if(root.dataset.campus)url.searchParams.set('campus_id',root.dataset.campus);names.forEach(name=>{if(initial[name])url.searchParams.set(name,initial[name]);else if(preset)url.searchParams.delete(name);});}
+            if((!loaded||preset)&&!changed){if(root.dataset.referralCampus||root.dataset.campus)url.searchParams.set('campus_id',root.dataset.referralCampus||root.dataset.campus);names.forEach(name=>{if(initial[name])url.searchParams.set(name,initial[name]);else if(preset)url.searchParams.delete(name);});}
             try{
                 const response=await fetch(url,{headers:{Accept:'application/json'},signal}),data=await response.json();
                 if(!response.ok)throw Error(data.message||'Unable to load student filters.');
