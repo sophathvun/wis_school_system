@@ -1,6 +1,8 @@
 ## Start here
 Open **Discipline & Counselling** from the sidebar. Select the correct WIS or GEP workspace before working with students. The same module has separate records for each program.
 
+In permission management, this module is organized as **Main Menu → Submenu → Tabs & Actions** for role, department, and individual-user grants. Expand the relevant submenu to find referral creation, cross-campus viewing, case management, appointment, report, and setting permissions. Report tabs and school-wide policy tabs that share an existing permission are labelled together; headings do not create additional grants. Existing inheritance and campus restrictions continue to apply.
+
 | Your task | Open |
 | --- | --- |
 | Submit a concern for review | Referrals & Requests |

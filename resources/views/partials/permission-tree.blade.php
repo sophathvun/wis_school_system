@@ -129,6 +129,9 @@
                     @if($group['modules_label'] ?? null)
                         <div class="fw-bold mt-3 mb-1">{{ $group['modules_label'] }}</div>
                     @endif
+                    @if($groupKey==='student-discipline' && isset($group['menu_groups']))
+                        @include('partials.discipline-permission-menus')
+                    @else
                     @foreach ($group['modules'] as $moduleKey => $module)
                         @php($submenuId = $permissionPrefix . '-submenu-' . str_replace(['.', '-'], '_', $moduleKey))
                         @php($submenuOn = $assignedPermissions->contains('id', $module['permission']->id))
@@ -203,7 +206,8 @@
                                 data-permission-input="{{ $submenuId }}" @disabled($inheritedPermissionIds->contains($module['permission']->id))>
                         </div>
                     @endforeach
-                    @foreach ($group['actions'] as $action)
+                    @endif
+                    @foreach (($groupKey==='student-discipline' && isset($group['menu_groups']))?collect():$group['actions'] as $action)
                         @php($actionOn = $assignedPermissions->contains('id', $action->id))
                         <div class="d-flex justify-content-between align-items-center border-top py-2 permission-action"
                             data-action-parent="{{ $mainId }}">

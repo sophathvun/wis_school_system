@@ -2,6 +2,10 @@
 
 Open **Students → Withdraw Student** and verify the student's active enrollment. Withdrawal starts as a request; creating the request does not immediately make the student officially withdrawn.
 
+The history list defaults to the active academic year. Choose All Academic Years to view earlier records. Campus users see records and Campus choices only for their assigned campuses. Creating or editing a request requires **Manage student withdrawals**; recording Principal approval, approving, or rejecting requires **Approve student withdrawals** for that campus. Central users can work across campuses with the same permissions.
+
+The **Grade** column combines academic year and Campus - Grade/Class - Group. Grade 12 also shows the academic stream when recorded. Requester phone numbers include the full country code and number.
+
 ## Create the request
 
 1. Choose the relevant academic year and campus/class scope.

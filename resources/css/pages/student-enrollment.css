@@ -2294,9 +2294,11 @@
 
 .enrollment-list-filter-group .enrollment-premium-filter .location-combobox-toggle {
     position: relative;
-    height: 54px;
-    min-height: 54px;
-    padding: 22px 12px 8px;
+    height: 44px;
+    min-height: 44px;
+    padding: 18px 10px 5px;
+    font-size: .75rem;
+    line-height: 1.2;
     border: 1px solid var(--tblr-border-color, #dbe3ef);
     border-radius: 12px;
     box-shadow: 0 3px 10px rgb(15 23 42 / 4%);
@@ -2306,9 +2308,9 @@
 
 .enrollment-premium-filter .enrollment-filter-label {
     position: absolute;
-    top: 7px;
-    left: 12px;
-    font-size: .65rem;
+    top: 5px;
+    left: 10px;
+    font-size: .6rem;
     font-weight: 700;
     letter-spacing: .025em;
     color: var(--tblr-primary);
@@ -2336,6 +2338,19 @@
     min-height: 38px;
     margin-bottom: 8px;
     background: var(--tblr-bg-surface-secondary, #f6f8fb);
+    font-size: .75rem;
+}
+
+.enrollment-premium-filter .location-combobox-search::placeholder,
+.enrollment-premium-filter .location-combobox-selected {
+    font-size: .75rem;
+    line-height: 1.2;
+}
+
+.enrollment-data-filters .enrollment-list-filter {
+    min-height: 44px;
+    height: 44px;
+    font-size: .75rem;
 }
 
 .enrollment-premium-filter .location-combobox-results {
@@ -2383,3 +2398,66 @@
     color: #fff;
     border-bottom-color: #23395d;
 }
+.enrollment-data-filter-header{background:var(--tblr-primary,#206bc4);color:#fff;border-radius:var(--tblr-card-border-radius) var(--tblr-card-border-radius) 0 0}
+.enrollment-data-filter-header .card-title{color:inherit}
+.enrollment-data-filters{overflow:visible}
+.enrollment-data-filters .enrollment-list-filter-group{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;gap:.65rem!important}
+.enrollment-data-filters .enrollment-list-filter-group>:is(.enrollment-list-filter,.location-combobox,.enrollment-search-combobox,.form-select){width:100%!important;min-width:0!important;max-width:100%}
+.enrollment-data-filters #enrollments-filter-student-combobox{width:100%;min-width:0}
+.enrollment-list-card>.enrollment-list-header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.enrollment-list-card>.enrollment-list-header .card-title{margin:0}
+.enrollment-list-header-actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;min-width:0}
+.enrollment-list-search{min-width:0}
+.enrollment-data-filter-header,
+.enrollment-list-card>.enrollment-list-header{background:var(--enrollment-header-bg,#293b59);color:#fff}
+.enrollment-list-card>.enrollment-list-header .card-title{color:inherit}
+.enrollment-totals .enrollment-summary-card{
+    --summary-color:#4784bd;
+    position:relative;isolation:isolate;overflow:hidden;
+    display:flex;flex-direction:column;align-items:flex-end;justify-content:center;
+    min-height:115px;padding:12px 14px 16px;border:1px solid color-mix(in srgb,var(--summary-color) 15%,transparent);
+    border-radius:22px;background:var(--tblr-bg-surface,#fff);box-shadow:0 8px 24px rgba(30,50,70,.035);
+}
+.enrollment-totals [data-enrollment-stat-card="active"]{--summary-color:#4b9f8d}
+.enrollment-totals [data-enrollment-stat-card="withdrawn"]{--summary-color:#d36186}
+.enrollment-totals [data-enrollment-stat-card="new"]{--summary-color:#8761cf}
+.enrollment-totals [data-enrollment-stat-card="repeating"]{--summary-color:#cc8a44}
+.enrollment-totals [data-enrollment-stat-card="possible"]{--summary-color:#469cab}
+.enrollment-summary-card::before,.enrollment-summary-card::after{
+    content:"";position:absolute;z-index:-1;pointer-events:none;width:150%;height:65px;bottom:-25px;left:-25%;
+    border-radius:50%;background:color-mix(in srgb,var(--summary-color) 11%,transparent);transform:rotate(13deg);
+}
+.enrollment-summary-card::after{bottom:-35px;left:0;transform:rotate(-10deg);opacity:.5}
+.enrollment-summary-icon{position:absolute;left:14px;top:14px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--summary-color);background:color-mix(in srgb,var(--summary-color) 12%,transparent);box-shadow:0 0 0 6px color-mix(in srgb,var(--summary-color) 4%,transparent);font-size:21px}
+.enrollment-totals .enrollment-summary-value{order:0;font-size:1.65rem;color:var(--tblr-body-color,#19324c)!important;margin:0 0 8px;line-height:1.2}
+.enrollment-totals .enrollment-summary-label{order:1;font-size:.76rem;color:var(--tblr-body-color,#19324c);font-weight:500;line-height:1.4;text-align:right}
+.enrollment-totals .enrollment-summary-gender{order:2;gap:.6rem;margin-top:6px;font-size:.7rem}
+.enrollment-list-search{position:relative;width:310px;max-width:100%;color:var(--tblr-body-color,#19324c)}
+.enrollment-list-card .enrollment-list-search #enrollments-search{width:100%!important;min-width:0;min-height:46px;padding-left:40px;border-radius:12px;background:var(--enrollment-header-bg,#293b59)!important;color:#fff!important;caret-color:#fff;border:1px solid rgba(255,255,255,.35);box-shadow:none!important;font-size:.85rem}
+.enrollment-list-card .enrollment-list-search #enrollments-search:focus{border-color:#b4caff;box-shadow:0 0 0 3px rgba(180,202,255,.18)!important}
+.enrollment-list-search #enrollments-search::placeholder{color:#d5dfef;opacity:1}
+.enrollment-search-icon{position:absolute;top:23px;left:14px;transform:translateY(-50%);color:#d5dfef;font-size:19px;pointer-events:none}
+.enrollment-search-results{position:absolute;top:calc(100% + 8px);right:0;width:100%;max-height:360px;overflow:auto;z-index:1050;padding:8px;background:var(--tblr-bg-surface,#fff);color:var(--tblr-body-color,#19324c);border:1px solid var(--tblr-border-color,#e0e6ef);border-radius:15px;box-shadow:0 15px 40px rgba(20,35,60,.18)}
+.enrollment-search-results[hidden]{display:none}
+.enrollment-search-option{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:10px;padding:10px;text-align:left;background:transparent;color:inherit}
+.enrollment-search-option:hover,.enrollment-search-option[aria-selected="true"]{background:color-mix(in srgb,var(--tblr-primary,#3d70c6) 8%,transparent)}
+.enrollment-search-photo{display:grid;place-items:center;flex:0 0 48px;width:48px;height:60px;border-radius:10px;overflow:hidden;background:#edf2f8;color:#6581a1;font-size:22px}
+.enrollment-search-photo img{width:100%;height:100%;object-fit:cover}
+.enrollment-search-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;line-height:1.4}
+.enrollment-search-info>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.enrollment-search-id{font-size:.75rem;color:#6785af}
+.enrollment-search-kh{font-family:var(--font-khmer,'Khmer OS Siemreap'),sans-serif;font-size:clamp(.8rem,1vw,.95rem)}
+.enrollment-search-en{font-size:clamp(.7rem,.9vw,.8rem)}
+.enrollment-student-name-kh{font-size:clamp(.85rem,1.1vw,1rem);font-weight:400;white-space:nowrap}
+.enrollment-student-name-en{font-size:clamp(.75rem,1vw,.875rem);white-space:nowrap;max-width:100%}
+.enrollment-student-name-en>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.enrollment-student-name-en .enrollment-expand-toggle{flex-shrink:0}
+.enrollment-mobile-name .enrollment-student-name-kh{overflow:hidden;text-overflow:ellipsis}
+.enrollment-search-empty{padding:15px;font-size:.85rem;color:var(--tblr-secondary)}
+@media(min-width:1200px) and (max-width:1450px){.enrollment-summary-icon{width:34px;height:34px;left:12px;font-size:20px}.enrollment-totals .enrollment-summary-card{padding-inline:12px}}
+@media(max-width:1199.98px){.enrollment-data-filters .enrollment-list-filter-group{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:767.98px){.enrollment-data-filters .enrollment-list-filter-group{grid-template-columns:repeat(2,minmax(0,1fr))}.enrollment-list-header-actions{width:100%}.enrollment-list-search{flex:1 1 180px}.enrollment-list-card .enrollment-list-search #enrollments-search{width:100%!important;min-width:0}.enrollment-totals .enrollment-summary-cards{margin-top:0}}
+
+[data-bs-theme="dark"] .enrollment-data-filters,[data-bs-theme="dark"] .enrollment-list-card{--enrollment-header-bg:#202f48}
+[data-bs-theme="dark"] .enrollment-search-id{color:#a9c3e9}
+[data-bs-theme="dark"] .enrollment-search-photo{background:#2b3b52;color:#b8cce6}

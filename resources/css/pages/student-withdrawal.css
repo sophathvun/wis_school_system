@@ -10,21 +10,19 @@
 .withdrawal-history-card > .table-responsive > table { width: 100%; table-layout: fixed; }
 .withdrawal-history-card > .table-responsive > table :is(th, td) { padding: 12px 8px; overflow-wrap: anywhere; white-space: normal !important; font-size: 12px; }
 .withdrawal-history-card > .table-responsive > table th { font-size: 10px; overflow-wrap: normal; letter-spacing: 0; }
-.withdrawal-history-card .withdrawal-history-name { min-width: 0; }
-.withdrawal-history-card .withdrawal-history-photo,
-.withdrawal-history-card .withdrawal-history-photo-placeholder { max-width: 100%; height: auto; aspect-ratio: 52 / 69; }
 .withdrawal-history-card table th:nth-child(1) { width: 3%; }
 .withdrawal-history-card table th:nth-child(2) { width: 5%; }
 .withdrawal-history-card table th:nth-child(3) { width: 7%; }
 .withdrawal-history-card table th:nth-child(4) { width: 15%; }
-.withdrawal-history-card table th:nth-child(5) { width: 9%; }
-.withdrawal-history-card table th:nth-child(6) { width: 4.5%; }
-.withdrawal-history-card table th:nth-child(7) { width: 4%; }
-.withdrawal-history-card table th:nth-child(8) { width: 9%; }
-.withdrawal-history-card table th:nth-child(9) { width: 12%; }
+.withdrawal-history-card table th:nth-child(5) { width: 15%; }
+.withdrawal-history-card table th:nth-child(6) { width: 10%; }
+.withdrawal-history-card table th:nth-child(7) { width: 14%; }
+.withdrawal-history-card table th:nth-child(8) { width: 10%; }
+.withdrawal-history-card table th:nth-child(9) { width: 11%; }
 .withdrawal-history-card table th:nth-child(10) { width: 10%; }
-.withdrawal-history-card table th:nth-child(11) { width: 11%; }
-.withdrawal-history-card table th:nth-child(12) { width: 10.5%; }
+.withdrawal-history-card .withdrawal-history-name { min-width: 0; }
+.withdrawal-history-card .withdrawal-history-photo,
+.withdrawal-history-card .withdrawal-history-photo-placeholder { max-width: 100%; height: auto; aspect-ratio: 52 / 69; }
 .withdrawal-history-card .workflow-status-button { display: inline-grid !important; white-space: normal; max-width: 100%; font-size: 12px; }
 .withdrawal-history-card td:last-child .btn { padding: 5px 7px; }
 @container (max-width: 1250px) {
@@ -270,7 +268,7 @@
     }
 }
 
-#withdrawal-table td:nth-child(11) .bg-secondary-lt {
+#withdrawal-table td:nth-child(9) .bg-secondary-lt {
     background-color: #fff3cd !important;
     color: #b86b00 !important;
 }
@@ -709,3 +707,6 @@
     line-height: 1.25;
     margin-top: 8px;
 }
+
+.withdrawal-history-grade>div{line-height:1.65}
+.withdrawal-history-card table td:nth-child(7)>div:last-child{white-space:nowrap;font-size:clamp(10px,.8vw,12px)}

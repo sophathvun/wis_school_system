@@ -22,6 +22,15 @@ const formatCambodiaPhoneDisplay = (value = "") => {
     if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
     return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
 };
+const fullCambodiaPhoneDisplay = value => {
+    const digits=String(value||'').replace(/\D/g,'');
+    if(!digits)return '';
+    // Preserve non-Cambodian international numbers and unusual values without truncation.
+    if(String(value).trim().startsWith('+')&&!digits.startsWith('855'))return String(value).trim();
+    const national=digits.replace(/^855/,'').replace(/^0/,'');
+    if(![8,9].includes(national.length))return String(value).trim();
+    return '+855 '+national.slice(0,2)+' '+national.slice(2,5)+' '+national.slice(5);
+};
 const normalizeCambodiaPhoneValue = (value = "") => {
     let digits = String(value).replace(/\D/g, "");
     if (digits.startsWith("855")) digits = digits.slice(3);
@@ -66,9 +75,9 @@ const initWorkflowStatusButtons = () => {
     };
     const normalizePending = () =>
         table
-            .querySelectorAll("td:nth-child(11) .badge:not(.workflow-status-button)")
+            .querySelectorAll("td:nth-child(9) .badge:not(.workflow-status-button)")
             .forEach((badge) => {
-                if (!badge.textContent.includes("Pending")) return;
+                if (badge.closest("tr")?.dataset.canApprove!=="true" || !badge.textContent.includes("Pending")) return;
                 badge.textContent = "Pending";
                 const row = badge.closest("tr");
                 const editButton = row?.querySelector(".edit-withdrawal");
@@ -83,9 +92,9 @@ const initWorkflowStatusButtons = () => {
             });
     const convertPrincipalApproved = () =>
         table
-            .querySelectorAll("td:nth-child(11) .badge:not(.workflow-status-button)")
+            .querySelectorAll("td:nth-child(9) .badge:not(.workflow-status-button)")
             .forEach((badge) => {
-                if (!badge.textContent.includes("Principal Approved")) return;
+                if (badge.closest("tr")?.dataset.canApprove!=="true" || !badge.textContent.includes("Principal Approved")) return;
                 const editButton = badge.closest("tr")?.querySelector(".edit-withdrawal");
                 const button = document.createElement("button");
                 button.type = "button";
@@ -98,9 +107,9 @@ const initWorkflowStatusButtons = () => {
             });
     const syncWorkflowLabels = () =>
         table.querySelectorAll("tr").forEach(async (row) => {
-            if (row.dataset.statusLoaded) return;
+            if (row.dataset.statusLoaded || row.dataset.canApprove!=="true") return;
             const editButton = row.querySelector(".edit-withdrawal");
-            const badge = row.querySelector("td:nth-child(11) .badge");
+            const badge = row.querySelector("td:nth-child(9) .badge");
             if (!editButton || !badge) return;
             row.dataset.statusLoaded = "true";
             const response = await fetch(editButton.dataset.editUrl, {
@@ -890,7 +899,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (historySelects[key]) historySelects[key].value = '';
                     currentValues[key] = '';
                 });
-                const params = new URLSearchParams();
+                const params = new URLSearchParams({academic_year_id:currentValues.academic_year_id||''});
                 if (currentValues.academic_year_id) params.set('academic_year_id', currentValues
                     .academic_year_id);
                 if (currentValues.campus_id) params.set('campus_id', currentValues.campus_id);
@@ -928,6 +937,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     sortBy: historySort,
                     sortDir: historyDirection
                 });
+                params.set('academic_year_id',historySelects.academic_year_id?.value||'');
                 Object.entries(historySelects).forEach(([key, select]) => {
                     if (!select?.value) return;
                     if (key === 'grade_class') {
@@ -988,11 +998,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         const student = item.student || {};
                         const nameKh = historyStudentKh(student);
                         const nameEn = historyStudentEn(student);
-                        const gradeClass = gradeCode(item.grade?.grade) + (item.school_class
-                            ?.class_name || '');
+                        const gradeClass = /^\d/.test(item.school_class?.class_name||'')?item.school_class.class_name:gradeCode(item.grade?.grade)+(item.school_class?.class_name||'');
                         const track = item.academic_track?.name_en || item.academic_track?.code || '';
                         const requestedName = item.requested_by_name || '-';
-                        const requestedPhone = formatCambodiaPhoneDisplay(item.requested_by_phone || '');
+                        const requestedPhone = fullCambodiaPhoneDisplay(item.requested_by_phone || '');
                         const withdrawalStatus = item.withdrawal_status || (item.enrollment_status ===
                             'withdrawn' ? 'approved' : 'pending');
                         const statusLabel = withdrawalStatus === 'principal_approved' ?
@@ -1001,45 +1010,40 @@ document.addEventListener('DOMContentLoaded', function() {
                         const statusClass = withdrawalStatus === 'approved' ?
                             'bg-success-lt text-success' : withdrawalStatus === 'principal_approved' ?
                             'bg-warning-lt text-warning' : 'bg-secondary-lt text-secondary';
-                        return '<tr><td>' + esc((result.from || 1) + index) + '</td><td>' +
+                        return '<tr data-can-approve="' + (item.can_approve?'true':'false') + '"><td>' + esc((result.from || 1) + index) + '</td><td>' +
                             historyPhoto(student) + '</td><td class="text-nowrap">' + esc(
                                 historyStudentId(student)) +
                             '</td><td class="withdrawal-history-name"><div class="school-profile-khmer text-secondary small">' +
                             esc(nameKh || '-') + '</div><div>' + esc(nameEn || '-') +
                             '</div><div class="withdrawal-history-phone text-secondary">' + esc(student
-                                .home_phone || '-') + '</div></td><td>' + esc(item.academic_year
-                                ?.academic_year || '-') + '</td><td><div class="fw-semibold">' + esc(
-                                gradeClass || '-') +
-                            '</div><div class="withdrawal-history-track text-secondary">' + esc(track ||
-                                '-') + '</div></td><td>' + esc(item.session?.session_short_name || item
-                                .session?.session_name || '-') +
+                                .home_phone || '-') + '</div></td><td class="withdrawal-history-grade"><div>' + esc(item.academic_year?.academic_year || '-') + '</div><div class="fw-semibold">' + esc([item.campus?.campus_name_en,gradeClass,item.session?.session_short_name||item.session?.session_name].filter(Boolean).join(' - ')||'-') + '</div>' + (gradeCode(item.grade?.grade)==='12' && track ? '<div class="withdrawal-history-track text-secondary">'+esc(track)+'</div>' : '') +
                             '</td><td class="withdrawal-history-date">' + esc(historyDate(item
                                 .effective_on)) + '</td><td><div class="fw-semibold">' + esc(
                                 requestedName) + '</div><div class="text-secondary small">' + esc(
                                 requestedPhone || '-') + '</div></td><td>' + esc(item.changed_by
                                 ?.name || 'System') + '</td><td><span class="badge ' + statusClass +
                             '">' + esc(statusLabel) +
-                            '</span></td><td class="text-nowrap"><div class="d-inline-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary edit-withdrawal" data-edit-url="' +
+                            '</span></td><td class="text-nowrap"><div class="d-inline-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary edit-withdrawal" ' + (item.can_manage?'':'hidden disabled') + ' data-edit-url="' +
                             esc(item.edit_url || '#') + '" data-update-url="' + esc(item.update_url ||
                                 '#') +
                             '" title="Edit"><i class="ti ti-edit"></i></button><a class="btn btn-sm btn-outline-primary" href="' +
                             esc(item.form_url || '#') +
                             '" target="_blank" rel="noopener" title="Print"><i class="ti ti-printer"></i></a></div></td></tr>';
                     }).join('') :
-                    '<tr><td colspan="12" class="text-center">No withdrawal history found.</td></tr>';
+                    '<tr><td colspan="10" class="text-center">No withdrawal history found.</td></tr>';
                 if (mobileCards) {
                     mobileCards.innerHTML = rows.length ? rows.map((item, index) => {
                         const student = item.student || {};
                         const nameKh = historyStudentKh(student);
                         const nameEn = historyStudentEn(student);
-                        const gradeClass = gradeCode(item.grade?.grade) + (item.school_class?.class_name || '');
+                        const gradeClass = /^\d/.test(item.school_class?.class_name||'')?item.school_class.class_name:gradeCode(item.grade?.grade)+(item.school_class?.class_name||'');
                         const group = item.session?.session_short_name || item.session?.session_name || '';
                         const track = item.academic_track?.name_en || item.academic_track?.code || '';
-                        const requestedPhone = formatCambodiaPhoneDisplay(item.requested_by_phone || '');
+                        const requestedPhone = fullCambodiaPhoneDisplay(item.requested_by_phone || '');
                         const withdrawalStatus = item.withdrawal_status || (item.enrollment_status === 'withdrawn' ? 'approved' : 'pending');
                         const statusLabel = ({pending:'Pending',principal_approved:'Principal Approved',approved:'Withdrawn',rejected:'Rejected',cancelled:'Cancelled'})[withdrawalStatus] || withdrawalStatus;
                         const statusClass = withdrawalStatus === 'approved' ? 'bg-success-lt text-success' : withdrawalStatus === 'principal_approved' ? 'bg-warning-lt text-warning' : withdrawalStatus === 'cancelled' ? 'bg-secondary-lt text-secondary' : 'bg-warning-lt text-warning';
-                        const statusMarkup = ['pending','principal_approved'].includes(withdrawalStatus)
+                        const statusMarkup = item.can_approve && ['pending','principal_approved'].includes(withdrawalStatus)
                             ? '<button type="button" class="badge workflow-status-button bg-warning-lt text-warning" data-status="' + esc(withdrawalStatus) + '" data-update-url="' + esc(item.update_url || '') + '">' + esc(statusLabel) + '</button>'
                             : '<span class="badge ' + (withdrawalStatus === 'rejected' ? 'bg-danger-lt text-danger' : statusClass) + '">' + esc(statusLabel) + '</span>';
                         return '<article class="withdrawal-mobile-card"><div class="withdrawal-card-number">' +
@@ -1049,13 +1053,12 @@ document.addEventListener('DOMContentLoaded', function() {
                             '</div><div class="school-profile-khmer withdrawal-card-name-kh">' + esc(nameKh || '-') +
                             '</div><div class="withdrawal-card-name-en">' + esc(nameEn || '-') +
                             '</div></div></div><div class="withdrawal-card-grid">' +
-                            '<div><span>ACADEMIC YEAR</span><strong>' + esc(item.academic_year?.academic_year || '-') + '</strong></div>' +
-                            '<div><span>GRADE</span><strong>' + esc([gradeClass, group].filter(Boolean).join('-') || '-') + '</strong>' + (track ? '<small>' + esc(track) + '</small>' : '') + '</div>' +
+                            '<div><span>GRADE</span><strong>' + esc(item.academic_year?.academic_year || '-') + '</strong><small>'+esc([item.campus?.campus_name_en,gradeClass,group].filter(Boolean).join(' - ')||'-')+'</small>' + (gradeCode(item.grade?.grade)==='12' && track ? '<small>'+esc(track)+'</small>' : '')+'</div>' +
                             '<div><span>WITHDRAWAL DATE</span><strong>' + esc(historyDate(item.effective_on)) + '</strong></div>' +
                             '<div><span>REQUESTED BY</span><strong>' + esc(item.requested_by_name || '-') + '</strong>' + (requestedPhone ? '<small>' + esc(requestedPhone) + '</small>' : '') + '</div>' +
                             '<div><span>WITHDRAWN BY</span><strong>' + esc(item.changed_by?.name || 'System') + '</strong></div>' +
                             '<div><span>STATUS</span><strong>' + statusMarkup + '</strong></div>' +
-                            '</div><div class="withdrawal-card-actions"><button type="button" class="btn btn-outline-secondary edit-withdrawal" data-edit-url="' + esc(item.edit_url || '#') + '" data-update-url="' + esc(item.update_url || '#') + '"><i class="ti ti-edit"></i> Edit</button><a class="btn btn-outline-primary" href="' + esc(item.form_url || '#') + '" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Print</a></div></article>';
+                            '</div><div class="withdrawal-card-actions"><button type="button" class="btn btn-outline-secondary edit-withdrawal" ' + (item.can_manage?'':'hidden disabled') + ' data-edit-url="' + esc(item.edit_url || '#') + '" data-update-url="' + esc(item.update_url || '#') + '"><i class="ti ti-edit"></i> Edit</button><a class="btn btn-outline-primary" href="' + esc(item.form_url || '#') + '" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Print</a></div></article>';
                     }).join('') : '<div class="withdrawal-mobile-empty">No withdrawal history found.</div>';
                 }
                 renderHistoryPagination(result);
@@ -1077,6 +1080,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         'academic_year_id' ? 'academicYears' : config.key === 'campus_id' ?
                         'campuses' : config.key === 'grade_class' ? 'gradeClasses' : config.key ===
                         'session_id' ? 'groups' : 'students'] || []));
+                    const year=historySelects.academic_year_id;
+                    if(data.selectedAcademicYearId&&year){year.value=String(data.selectedAcademicYearId);const display=field('withdrawal-history-year-filter').querySelector('.location-combobox-selected');if(display)display.textContent=year.selectedOptions[0]?.textContent||'All Academic Years';}
                     loadHistory();
                 }).catch(() => loadHistory());
         });

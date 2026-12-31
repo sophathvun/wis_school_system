@@ -7,9 +7,6 @@
                 <div class="page-pretitle">Students</div>
                 <h2 class="page-title">Student Enrollment</h2>
             </div>
-            <div class="col-auto {{ ($enrollmentPermissions['create'] ?? false) ? '' : 'd-none' }}"><div class="btn-list">
-                <button class="btn btn-primary {{ ($enrollmentPermissions['create'] ?? false) ? '' : 'd-none' }}" id="newEnrollment"><i class="ti ti-plus icon"></i> New Enrollment</button>
-            </div></div>
         </div>
     </div>
 @endsection
@@ -32,43 +29,9 @@
     <div id="student-enrollment-permissions" class="d-none" data-permissions='@json($enrollmentPermissions ?? [])'></div>
 
     <div class="col-12">
-        <div class="card enrollment-list-card">
-            <div class="card-header enrollment-list-header">
-                <h3 class="card-title">Student Enrollment Lists</h3>
-                <div class="enrollment-summary-cards" aria-live="polite">
-                    <div class="enrollment-summary-card enrollment-summary-total" data-enrollment-stat-card="total">
-                        <div class="enrollment-summary-label">Total Students</div>
-                        <div class="enrollment-summary-value" data-enrollment-stat="total.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="total.male">0</strong></span><span>F: <strong data-enrollment-stat="total.female">0</strong></span></div>
-                    </div>
-                    <div class="enrollment-summary-card enrollment-summary-active" data-enrollment-stat-card="active">
-                        <div class="enrollment-summary-label" data-enrollment-active-label>Active Students</div>
-                        <div class="enrollment-summary-value" data-enrollment-stat="active.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="active.male">0</strong></span><span>F: <strong data-enrollment-stat="active.female">0</strong></span></div>
-                    </div>
-                    <div class="enrollment-summary-card enrollment-summary-withdrawn" data-enrollment-stat-card="withdrawn">
-                        <div class="enrollment-summary-label">Withdrawn Students</div>
-                        <div class="enrollment-summary-value" data-enrollment-stat="withdrawn.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="withdrawn.male">0</strong></span><span>F: <strong data-enrollment-stat="withdrawn.female">0</strong></span></div>
-                    </div>
-                    <div class="enrollment-summary-card enrollment-summary-new" data-enrollment-stat-card="new">
-                        <div class="enrollment-summary-label">New Students</div>
-                        <div class="enrollment-summary-value" data-enrollment-stat="new.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="new.male">0</strong></span><span>F: <strong data-enrollment-stat="new.female">0</strong></span></div>
-                    </div>
-                    <div class="enrollment-summary-card" data-enrollment-stat-card="repeating">
-                        <div class="enrollment-summary-label">Repeating Students</div>
-                        <div class="enrollment-summary-value text-red" data-enrollment-stat="repeating.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="repeating.male">0</strong></span><span>F: <strong data-enrollment-stat="repeating.female">0</strong></span></div>
-                    </div>
-                    <div class="enrollment-summary-card" data-enrollment-stat-card="possible">
-                        <div class="enrollment-summary-label">Possible Repeaters</div>
-                        <div class="enrollment-summary-value text-yellow" data-enrollment-stat="possible.count">0</div>
-                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="possible.male">0</strong></span><span>F: <strong data-enrollment-stat="possible.female">0</strong></span></div>
-                    </div>
-                </div>
-            </div>
-            <div class="card-body border-bottom py-3 {{ ($enrollmentPermissions['filter'] ?? false) ? '' : 'd-none' }}">
+        <section class="card enrollment-data-filters mb-3 {{ ($enrollmentPermissions['filter'] ?? false) ? '' : 'd-none' }}" aria-labelledby="enrollment-filter-title">
+            <div class="card-header enrollment-data-filter-header"><h3 class="card-title mb-0" id="enrollment-filter-title"><i class="ti ti-filter me-2" aria-hidden="true"></i>Data Filter</h3></div>
+            <div class="card-body py-3 {{ ($enrollmentPermissions['filter'] ?? false) ? '' : 'd-none' }}">
                 <div class="d-flex align-items-center gap-3 flex-wrap">
                     <select id="enrollments-per-page" class="d-none" aria-hidden="true">
                         <option selected>10</option>
@@ -108,10 +71,60 @@
                             <option value="">Status</option>
                         </select>
                     </div>
-                    <div class="ms-auto flex-shrink-0">
-                        <input id="enrollments-search" class="form-control form-control-sm"
-                            style="width:260px; max-width:100%;" placeholder="Search student">
+
+                </div>
+            </div>
+        </section>
+        <section class="enrollment-totals mb-3" aria-label="Enrollment totals">
+            <div class="enrollment-summary-cards" aria-live="polite">
+                    <div class="enrollment-summary-card enrollment-summary-total" data-enrollment-stat-card="total">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-users"></i></span>
+                        <div class="enrollment-summary-label">Total Students</div>
+                        <div class="enrollment-summary-value" data-enrollment-stat="total.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="total.male">0</strong></span><span>F: <strong data-enrollment-stat="total.female">0</strong></span></div>
                     </div>
+                    <div class="enrollment-summary-card enrollment-summary-active" data-enrollment-stat-card="active">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-user-check"></i></span>
+                        <div class="enrollment-summary-label" data-enrollment-active-label>Active Students</div>
+                        <div class="enrollment-summary-value" data-enrollment-stat="active.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="active.male">0</strong></span><span>F: <strong data-enrollment-stat="active.female">0</strong></span></div>
+                    </div>
+                    <div class="enrollment-summary-card enrollment-summary-withdrawn" data-enrollment-stat-card="withdrawn">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-user-minus"></i></span>
+                        <div class="enrollment-summary-label">Withdrawn Students</div>
+                        <div class="enrollment-summary-value" data-enrollment-stat="withdrawn.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="withdrawn.male">0</strong></span><span>F: <strong data-enrollment-stat="withdrawn.female">0</strong></span></div>
+                    </div>
+                    <div class="enrollment-summary-card enrollment-summary-new" data-enrollment-stat-card="new">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-user-plus"></i></span>
+                        <div class="enrollment-summary-label">New Students</div>
+                        <div class="enrollment-summary-value" data-enrollment-stat="new.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="new.male">0</strong></span><span>F: <strong data-enrollment-stat="new.female">0</strong></span></div>
+                    </div>
+                    <div class="enrollment-summary-card" data-enrollment-stat-card="repeating">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-repeat"></i></span>
+                        <div class="enrollment-summary-label">Repeating Students</div>
+                        <div class="enrollment-summary-value text-red" data-enrollment-stat="repeating.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="repeating.male">0</strong></span><span>F: <strong data-enrollment-stat="repeating.female">0</strong></span></div>
+                    </div>
+                    <div class="enrollment-summary-card" data-enrollment-stat-card="possible">
+                        <span class="enrollment-summary-icon" aria-hidden="true"><i class="ti ti-alert-circle"></i></span>
+                        <div class="enrollment-summary-label">Possible Repeaters</div>
+                        <div class="enrollment-summary-value text-yellow" data-enrollment-stat="possible.count">0</div>
+                        <div class="enrollment-summary-gender"><span>M: <strong data-enrollment-stat="possible.male">0</strong></span><span>F: <strong data-enrollment-stat="possible.female">0</strong></span></div>
+                    </div>
+                </div>
+        </section>
+        <div class="card enrollment-list-card">
+            <div class="card-header enrollment-list-header">
+                <h3 class="card-title">Enrollment List</h3>
+                <div class="enrollment-list-header-actions">
+                    <div class="enrollment-list-search {{ ($enrollmentPermissions['filter'] ?? false) ? '' : 'd-none' }}">
+                        <i class="ti ti-search enrollment-search-icon" aria-hidden="true"></i>
+                        <input id="enrollments-search" class="form-control" data-search-normalized="true" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="enrollments-search-results" aria-label="Search student by ID, Khmer or English name" autocomplete="off" placeholder="Search student ID or name">
+                        <div id="enrollments-search-results" class="enrollment-search-results" role="listbox" aria-label="Matching students" hidden></div>
+                    </div>
+                    <button class="btn btn-primary {{ ($enrollmentPermissions['create'] ?? false) ? '' : 'd-none' }}" id="newEnrollment"><i class="ti ti-plus icon"></i> New Enrollment</button>
                 </div>
             </div>
             <div class="table-responsive">

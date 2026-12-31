@@ -8,7 +8,7 @@
                 <div class="page-pretitle">Students</div>
                 <h2 class="page-title">Student Withdrawal</h2>
             </div>
-            <div class="col-auto"><button type="button" class="btn btn-primary" id="newWithdrawal" data-bs-toggle="modal"
+            <div class="col-auto"><button type="button" class="btn btn-primary" id="newWithdrawal" @if(!$canApply) hidden disabled @endif data-bs-toggle="modal"
                     data-bs-target="#withdrawalModal"><i class="ti ti-user-minus me-1"></i> New Withdrawal</button></div>
         </div>
     </div>
@@ -61,11 +61,8 @@
                                 ID</button></th>
                         <th><button type="button" class="table-sort-btn" data-withdrawal-sort="student_name">Student
                                 Name</button></th>
-                        <th><button type="button" class="table-sort-btn" data-withdrawal-sort="academic_year">Academic
-                                Year</button></th>
-                        <th><button type="button" class="table-sort-btn" data-withdrawal-sort="grade">Grade</button></th>
-                        <th><button type="button" class="table-sort-btn" data-withdrawal-sort="group">Group</button></th>
-                        <th><button type="button" class="table-sort-btn" data-withdrawal-sort="date">Withdrawal
+<th><button type="button" class="table-sort-btn" data-withdrawal-sort="grade">Grade</button></th>
+<th><button type="button" class="table-sort-btn" data-withdrawal-sort="date">Withdrawal
                                 Date</button></th>
                         <th><button type="button" class="table-sort-btn" data-withdrawal-sort="requested_by">Requested
                                 By</button></th>
@@ -77,7 +74,7 @@
                 </thead>
                 <tbody id="withdrawal-table">
                     <tr>
-                        <td colspan="12" class="text-center">Loading...</td>
+                        <td colspan="10" class="text-center">Loading...</td>
                     </tr>
                 </tbody>
             </table>

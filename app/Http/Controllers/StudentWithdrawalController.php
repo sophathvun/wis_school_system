@@ -14,6 +14,8 @@ use App\Services\StudentWithdrawalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
+use App\Support\StudentWithdrawalPermissions as Access;
+
 class StudentWithdrawalController
 {
     public const REASONS = [
@@ -34,18 +36,29 @@ class StudentWithdrawalController
     ];
     public function __construct(private readonly StudentWithdrawalService $service) {}
 
-    public function index() { return view('student-withdrawal', ['reasons' => WithdrawalReason::where('status', true)->orderBy('sort_order')->orderBy('name_en')->get(['reason_key as key', 'name_en as en', 'name_kh as kh'])]); }
+    private function scope(Request $request,string $action='view'): array
+    {
+        $ids=Access::campuses($request->user(),$action);abort_unless($ids,403);
+        if($request->filled('campus_id'))Access::authorize($request->user(),$request->integer('campus_id'),$action);
+        return $ids;
+    }
+    private function defaultYear(Request $request): void
+    {
+        if($request->missing('academic_year_id'))$request->merge(['academic_year_id'=>AcademicYear::regular()->where('lifecycle_status','started')->orderByDesc('academic_year')->value('id')]);
+    }
+    public function index(Request $request) { $this->scope($request);return view('student-withdrawal', ['canApply'=>count(Access::campuses($request->user(),'manage'))>0,'reasons' => WithdrawalReason::where('status', true)->orderBy('sort_order')->orderBy('name_en')->get(['reason_key as key', 'name_en as en', 'name_kh as kh'])]); }
 
     public function options(Request $request)
     {
+        $ids=$this->scope($request,'manage');
         $yearId = $request->integer('academic_year_id') ?: null;
         $campusId = $request->integer('campus_id') ?: null;
-        $campusQuery = SchoolInfo::where('status', 1)->orderBy('campus_name_en');
+        $campusQuery = SchoolInfo::whereIn('id',$ids)->where('status', 1)->orderBy('campus_name_en');
         if ($yearId) $campusQuery->whereIn('id', StudentEnrollment::where('academic_year_id', $yearId)->where('status', 1)->where('enrollment_status', 'active')->select('campus_id'));
         $gradeClassQuery = StudentEnrollment::query()
             ->join('tb_grade', 'tb_grade.id', '=', 'tb_student_enrollment.grade_id')
             ->join('tb_class', 'tb_class.id', '=', 'tb_student_enrollment.class_id')
-            ->where('tb_student_enrollment.status', 1)->where('tb_student_enrollment.enrollment_status', 'active')
+            ->whereIn('tb_student_enrollment.campus_id',$ids)->where('tb_student_enrollment.status', 1)->where('tb_student_enrollment.enrollment_status', 'active')
             ->when($yearId, fn ($query) => $query->where('tb_student_enrollment.academic_year_id', $yearId))
             ->when($campusId, fn ($query) => $query->where('tb_student_enrollment.campus_id', $campusId));
         return response()->json([
@@ -63,7 +76,8 @@ class StudentWithdrawalController
 
     public function students(Request $request)
     {
-        $students = StudentEnrollment::with([
+        $ids=$this->scope($request,'manage');
+        $students = StudentEnrollment::whereIn('campus_id',$ids)->with([
                 'student:id,student_no,student_id,full_name_en,full_name_kh,family_number',
                 'student.families.members' => fn ($query) => $query->whereIn('relationship_type', ['mother', 'father', 'guardian']),
             ])
@@ -96,14 +110,15 @@ class StudentWithdrawalController
 
     public function historyOptions(Request $request)
     {
+        $ids=$this->scope($request);$this->defaultYear($request);
         $yearId = $request->integer('academic_year_id') ?: null;
         $campusId = $request->integer('campus_id') ?: null;
         $gradeId = $request->integer('grade_id') ?: null;
         $classId = $request->integer('class_id') ?: null;
         $sessionId = $request->integer('session_id') ?: null;
 
-        $filtered = function (bool $includeYear = true, bool $includeCampus = true, bool $includeGrade = true, bool $includeClass = true, bool $includeSession = true) use ($yearId, $campusId, $gradeId, $classId, $sessionId) {
-            return StudentEnrollmentHistory::where('action_type', 'withdrawal')
+        $filtered = function (bool $includeYear = true, bool $includeCampus = true, bool $includeGrade = true, bool $includeClass = true, bool $includeSession = true) use ($yearId, $campusId, $gradeId, $classId, $sessionId,$ids) {
+            return StudentEnrollmentHistory::whereIn('campus_id',$ids)->where('action_type', 'withdrawal')
                 ->when($includeYear && $yearId, fn ($query) => $query->where('academic_year_id', $yearId))
                 ->when($includeCampus && $campusId, fn ($query) => $query->where('campus_id', $campusId))
                 ->when($includeGrade && $gradeId, fn ($query) => $query->where('grade_id', $gradeId))
@@ -119,12 +134,13 @@ class StudentWithdrawalController
         $studentIds = (clone $filtered(true, true, true, true, true))->whereNotNull('student_id')->distinct()->pluck('student_id');
 
         return response()->json([
-            'academicYears' => AcademicYear::whereIn('id', $yearIds)->orderByDesc('academic_year')->orderByDesc('id')->get(['id', 'academic_year']),
-            'campuses' => SchoolInfo::whereIn('id', $campusIds)->orderBy('campus_name_en')->get(['id', 'campus_name_en']),
+            'selectedAcademicYearId'=>$yearId,
+            'academicYears' => AcademicYear::where(fn($q)=>$q->whereIn('id',$yearIds)->orWhere('lifecycle_status','started'))->orderByDesc('academic_year')->orderByDesc('id')->get(['id', 'academic_year']),
+            'campuses' => SchoolInfo::whereIn('id', $ids)->orderBy('campus_name_en')->get(['id', 'campus_name_en']),
             'gradeClasses' => StudentEnrollmentHistory::query()
                 ->join('tb_grade', 'tb_grade.id', '=', 'tb_student_enrollment_history.grade_id')
                 ->join('tb_class', 'tb_class.id', '=', 'tb_student_enrollment_history.class_id')
-                ->where('tb_student_enrollment_history.action_type', 'withdrawal')
+                ->whereIn('tb_student_enrollment_history.campus_id',$ids)->where('tb_student_enrollment_history.action_type', 'withdrawal')
                 ->when($yearId, fn ($query) => $query->where('tb_student_enrollment_history.academic_year_id', $yearId))
                 ->when($campusId, fn ($query) => $query->where('tb_student_enrollment_history.campus_id', $campusId))
                 ->select('tb_student_enrollment_history.grade_id', 'tb_student_enrollment_history.class_id', 'tb_grade.grade', 'tb_grade.grade_order', 'tb_class.class_name', 'tb_class.class_order')
@@ -136,8 +152,9 @@ class StudentWithdrawalController
 
     public function fetch(Request $request)
     {
+        $ids=$this->scope($request);$this->defaultYear($request);
         $request->validate(['withdrawal_status' => ['nullable', \Illuminate\Validation\Rule::in(['pending', 'principal_approved', 'approved', 'rejected', 'cancelled'])]]);
-        $history = StudentEnrollmentHistory::with(['student:id,student_no,student_id,photo_path,full_name_en,full_name_kh,home_phone', 'campus:id,campus_name_en', 'academicYear:id,academic_year', 'grade:id,grade', 'schoolClass:id,class_name', 'academicTrack:id,name_en,name_kh,code', 'session:id,session_name,session_short_name', 'changedBy:id,name'])
+        $history = StudentEnrollmentHistory::whereIn('campus_id',$ids)->with(['student:id,student_no,student_id,photo_path,full_name_en,full_name_kh,home_phone', 'campus:id,campus_name_en', 'academicYear:id,academic_year', 'grade:id,grade', 'schoolClass:id,class_name', 'academicTrack:id,name_en,name_kh,code', 'session:id,session_name,session_short_name', 'changedBy:id,name','enrollment.academicTrack:id,name_en,name_kh,code'])
             ->where('action_type', 'withdrawal');
         if ($request->filled('withdrawal_status')) {
             // Match the displayed status for legacy rows without a workflow status, too.
@@ -182,6 +199,9 @@ class StudentWithdrawalController
 
         $result = $history->paginate($request->integer('perPage', 10));
         $result->getCollection()->transform(fn ($item) => $item
+            ->setRelation('academicTrack',$item->academicTrack??$item->enrollment?->academicTrack)
+            ->setAttribute('can_manage',in_array((int)$item->campus_id,Access::campuses($request->user(),'manage'),true))
+            ->setAttribute('can_approve',in_array((int)$item->campus_id,Access::campuses($request->user(),'approve'),true))
             ->setAttribute('form_url', route('student-withdrawals.form', $item))
             ->setAttribute('edit_url', route('student-withdrawals.show', $item))
             ->setAttribute('update_url', route('student-withdrawals.update', $item)));
@@ -190,6 +210,7 @@ class StudentWithdrawalController
 
     public function enrollmentFamily(StudentEnrollment $enrollment)
     {
+        Access::authorize(auth()->user(),(int)$enrollment->campus_id,'manage');
         $enrollment->load('student.families.members');
         $members = $enrollment->student?->families?->flatMap->members ?? collect();
 
@@ -212,6 +233,7 @@ class StudentWithdrawalController
 
     public function show(StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'view');
         abort_unless($history->action_type === 'withdrawal', 404);
         $history->load([
             'student.families.members',
@@ -259,6 +281,7 @@ class StudentWithdrawalController
 
     public function update(Request $request, StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'manage');
         abort_unless($history->action_type === 'withdrawal', 404);
 
         $data = $request->validate([
@@ -317,6 +340,7 @@ class StudentWithdrawalController
 
     public function markPrincipalApproved(Request $request, StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'approve');
         abort_unless($history->action_type === 'withdrawal', 404);
         abort_if($history->withdrawal_status === 'approved', 422, 'This withdrawal has already been approved.');
         $request->validate(['paper_signed' => ['required', 'accepted']]);
@@ -335,6 +359,7 @@ class StudentWithdrawalController
 
     public function approve(StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'approve');
         abort_unless($history->action_type === 'withdrawal', 404);
         abort_if($history->withdrawal_status !== 'principal_approved', 422, 'The signed Principal approval must be recorded before final approval.');
 
@@ -363,6 +388,7 @@ class StudentWithdrawalController
 
     public function reject(Request $request, StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'approve');
         abort_unless($history->action_type === 'withdrawal', 404);
         abort_if(!in_array($history->withdrawal_status, ['pending', 'principal_approved'], true), 422, 'Only pending withdrawal requests can be rejected.');
         $data = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']]);
@@ -378,6 +404,7 @@ class StudentWithdrawalController
 
     public function cancel(Request $request, StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'manage');
         abort_unless($history->action_type === 'withdrawal', 404);
         abort_if(!in_array($history->withdrawal_status, ['pending', 'principal_approved', 'rejected'], true), 422, 'This withdrawal request cannot be cancelled.');
         $data = $request->validate(['cancellation_reason' => ['required', 'string', 'max:2000']]);
@@ -393,6 +420,7 @@ class StudentWithdrawalController
 
     public function form(StudentEnrollmentHistory $history)
     {
+        Access::authorize(auth()->user(),(int)$history->campus_id,'view');
         abort_unless($history->action_type === 'withdrawal', 404);
         $history->load(['student', 'campus', 'academicYear', 'grade', 'schoolClass', 'session', 'changedBy']);
         $familyMembers = $history->student?->family_number
@@ -411,7 +439,9 @@ class StudentWithdrawalController
             'reasons' => ['nullable', 'array'], 'reasons.*' => ['string'], 'reason_kh' => ['nullable', 'string', 'max:5000'],
             'other_reason_en' => ['nullable', 'string', 'max:500'], 'other_reason_kh' => ['nullable', 'string', 'max:500'], 'new_school' => ['nullable', 'string', 'max:200'], 'new_school_address' => ['nullable', 'string', 'max:500'], 'dropout_type' => ['required', 'in:official_leave,dropped_out'], 'requested_by_type' => ['required', 'in:mother,father,guardian'], 'requested_by_name' => ['required', 'string', 'max:180'], 'requested_by_phone' => ['required', 'string', 'max:50'], 'additional_comments' => ['nullable', 'string', 'max:5000'],
         ]);
-        $enrollment = $this->service->withdraw(StudentEnrollment::findOrFail($data['enrollment_id']), $data);
+        $selected=StudentEnrollment::findOrFail($data['enrollment_id']);
+        Access::authorize($request->user(),(int)$selected->campus_id,'manage');
+        $enrollment = $this->service->withdraw($selected, $data);
         $history = StudentEnrollmentHistory::where('enrollment_id', $enrollment->id)->where('action_type', 'withdrawal')->latest('id')->first();
         return response()->json(['status' => 'success', 'message' => 'Withdrawal request created and is pending approval.', 'data' => $enrollment, 'form_url' => $history ? route('student-withdrawals.form', $history) : null]);
     }
@@ -430,6 +460,8 @@ class StudentWithdrawalController
             'notes' => ['nullable', 'string', 'max:5000'],
             'reasons' => ['nullable', 'array'], 'reasons.*' => ['string'], 'reason_kh' => ['nullable', 'string', 'max:5000'], 'other_reason_en' => ['nullable', 'string', 'max:500'], 'other_reason_kh' => ['nullable', 'string', 'max:500'], 'new_school' => ['nullable', 'string', 'max:200'], 'new_school_address' => ['nullable', 'string', 'max:500'], 'dropout_type' => ['required', 'in:official_leave,dropped_out'], 'requested_by_type' => ['required', 'in:mother,father,guardian'], 'requested_by_name' => ['required', 'string', 'max:180'], 'requested_by_phone' => ['required', 'string', 'max:50'], 'additional_comments' => ['nullable', 'string', 'max:5000'],
         ]);
+        Access::authorize($request->user(),(int)$data['from_campus_id'],'manage');
+        abort_if(StudentEnrollment::whereIn('id',$data['enrollment_ids'])->where('campus_id','!=',$data['from_campus_id'])->exists(),403);
         $count = $this->service->withdrawMany($data['enrollment_ids'], $data, ['campus_id' => $data['from_campus_id'], 'academic_year_id' => $data['from_academic_year_id'], 'grade_id' => $data['from_grade_id'], 'class_id' => $data['from_class_id']]);
         return response()->json(['status' => 'success', 'message' => "{$count} withdrawal requests created and are pending approval.", 'count' => $count]);
     }
@@ -446,6 +478,7 @@ class StudentWithdrawalController
             'notes' => ['nullable', 'string', 'max:5000'],
             'reasons' => ['nullable', 'array'], 'reasons.*' => ['string'], 'reason_kh' => ['nullable', 'string', 'max:5000'], 'other_reason_en' => ['nullable', 'string', 'max:500'], 'other_reason_kh' => ['nullable', 'string', 'max:500'], 'new_school' => ['nullable', 'string', 'max:200'], 'new_school_address' => ['nullable', 'string', 'max:500'], 'dropout_type' => ['required', 'in:official_leave,dropped_out'], 'requested_by_type' => ['required', 'in:mother,father,guardian'], 'requested_by_name' => ['required', 'string', 'max:180'], 'requested_by_phone' => ['required', 'string', 'max:50'], 'additional_comments' => ['nullable', 'string', 'max:5000'],
         ]);
+        Access::authorize($request->user(),(int)$data['from_campus_id'],'manage');
         $ids = StudentEnrollment::where('campus_id', $data['from_campus_id'])->where('academic_year_id', $data['from_academic_year_id'])->where('grade_id', $data['from_grade_id'])->where('class_id', $data['from_class_id'])->where('status', 1)->where('enrollment_status', 'active')->pluck('id')->all();
         if (!$ids) return response()->json(['message' => 'No active students were found in the selected class.'], 422);
         $count = $this->service->withdrawMany($ids, $data);

@@ -14,6 +14,7 @@ import { createEnrollmentFamilyOptionsLoader } from "./helpers/enrollment-family
 import { enrollmentBirthDate } from "./helpers/enrollment-birth-date.js";
 import { selectEnrollmentAcademicYear } from "./helpers/enrollment-academic-year.js";
 import { fetchEnrollmentFormOptions, fetchEnrollmentDocumentOptions } from './helpers/enrollment-form-options.js';
+import { setupEnrollmentStudentSuggestions } from './helpers/enrollment-student-suggestions.js';
 import { setupEnrollmentSearch } from "./helpers/enrollment-search.js";
 import { bindDropdownSearch, dropdownOptionMatches } from "./helpers/dropdownSearch.js";
 import "../css/components/student-profile-birthplace.css";
@@ -83,6 +84,7 @@ let currentStudentProfile = null;
 let studentProfileRequestId = 0;
 const table = document.getElementById("enrollmentsTable");
 const search = document.getElementById("enrollments-search");
+const studentSearchSuggestions = setupEnrollmentStudentSuggestions(search, document.getElementById("enrollments-search-results"));
 const perPage = document.getElementById("enrollments-per-page");
 const enrollmentFilterAcademicYear = document.getElementById(
     "enrollments-filter-academic-year",
@@ -584,7 +586,7 @@ const enrollmentListStudentName = (student = {}, enrollmentId = null) => {
             ? ""
             : `<button type="button" class="enrollment-expand-toggle ${expanded ? "is-expanded" : ""}" onclick="enrollmentsPage.toggleDetails(${enrollmentId})" aria-expanded="${expanded ? "true" : "false"}" title="${expanded ? "Hide enrollment history" : "Show all academic year enrollments"}"><i class="ti ti-chevron-down"></i><span class="visually-hidden">${expanded ? "Hide enrollment history" : "Show all academic year enrollments"}</span></button>`;
     const birth = enrollmentBirthDate(student.date_of_birth);
-    return `<div class="school-profile-khmer text-secondary" style="font-size:1rem;font-weight:400;">${escapeHtml(khmer || "-")}</div><div class="enrollment-student-name-en">${escapeHtml(english || "-")}${toggle}</div><div class="enrollment-student-birth-date text-secondary small mt-1">Date of Birth: ${escapeHtml(birth?.date || '-')}</div>${birth?.age ? `<div class="enrollment-student-age text-secondary small">(Age: ${escapeHtml(birth.age)})</div>` : ''}`;
+    return `<div class="school-profile-khmer text-secondary enrollment-student-name-kh" title="${escapeHtml(khmer)}">${escapeHtml(khmer || "-")}</div><div class="enrollment-student-name-en"><span title="${escapeHtml(english)}">${escapeHtml(english || "-")}</span>${toggle}</div><div class="enrollment-student-birth-date text-secondary small mt-1">Date of Birth: ${escapeHtml(birth?.date || '-')}</div>${birth?.age ? `<div class="enrollment-student-age text-secondary small">(Age: ${escapeHtml(birth.age)})</div>` : ''}`;
 };
 const enrollmentListGradeClass = (item = {}) => {
     const label = plainGradeClassLabel(item.grade, item.school_class);
@@ -4478,6 +4480,7 @@ async function fetchRows(page = 1) {
     }
     if (requestId !== enrollmentRowsRequest) return false;
     rows = result.data || [];
+    studentSearchSuggestions.update(rows);
     renderEnrollmentMobileCards(rows);
     table.innerHTML = rows.length
         ? rows

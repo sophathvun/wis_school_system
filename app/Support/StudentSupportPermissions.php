@@ -32,6 +32,45 @@ class StudentSupportPermissions
         'plans'=>['Support & Follow-up','ti-list-check','plans'], 'reports'=>['Reports & Documents','ti-chart-bar','reports'],
         'settings'=>['Settings & Availability','ti-settings',null],
     ];
+    /** Display existing grants under their menu and tab; no extra access is implied. */
+    public static function permissionMenus(): array
+    {
+        return [
+            'dashboard'=>['label'=>'Overview','tabs'=>[
+                'summary'=>['label'=>'Summary Cards, Case Reviews & Staff Directory','actions'=>[],'note'=>'Available with main module access; records remain permission and campus scoped.'],
+            ]],
+            'referrals'=>['label'=>'Referrals & Requests','permission'=>'referrals','tabs'=>[
+                'new'=>['label'=>'New Referral','actions'=>['refer']],
+                'assignment'=>['label'=>'Case Assignment','actions'=>['assign']],
+            ]],
+            'discipline'=>['label'=>'Discipline Cases','permission'=>'discipline','tabs'=>[
+                'list'=>['label'=>'Case List & Filters','actions'=>['discipline-all']],
+                'overview'=>['label'=>'Open Case > Case Overview & Review','actions'=>['discipline-manage','approve']],
+            ]],
+            'counselling'=>['label'=>'Counselling Cases','permission'=>'counselling','tabs'=>[
+                'list'=>['label'=>'Case List & Scope','actions'=>['counselling-all']],
+                'notes'=>['label'=>'Open Case > Sessions & Notes','actions'=>['counselling-manage','notes']],
+            ]],
+            'appointments'=>['label'=>'Appointments & Meetings','permission'=>'appointments','tabs'=>[
+                'meetings'=>['label'=>'Appointment List & Booking','actions'=>['appointments-manage','appointments-campus']],
+            ]],
+            'calendar'=>['label'=>'Calendar','permission'=>'calendar','tabs'=>[]],
+            'plans'=>['label'=>'Support & Follow-up','permission'=>'plans','tabs'=>[]],
+            'reports'=>['label'=>'Reports & Documents','permission'=>'reports','tabs'=>[
+                'reports'=>['label'=>'Case Statistics / Case by Student / Stu. Discipline List','actions'=>['export'],'note'=>'All three report tabs share Reports access. Export remains a separate grant.'],
+            ]],
+            'settings'=>['label'=>'Settings & Availability','tabs'=>[
+                'availability'=>['label'=>'My Availability','actions'=>[],'note'=>'Available with main module access.'],
+                'campus'=>['label'=>'Campus Settings','actions'=>['settings']],
+                'policy'=>['label'=>'Issue Categories / Specific Issues / Disciplinary Levels / Consequences / Involved Roles / Assign Relationship','actions'=>['policy'],'note'=>'Shared school-wide configuration requires Central access and the matching permission.'],
+            ]],
+            'case-tabs'=>['label'=>'Open Case — Shared Tabs & Reports','tabs'=>[
+                'documents'=>['label'=>'Documents','actions'=>['documents']],
+                'history'=>['label'=>'History','actions'=>['audit']],
+                'print'=>['label'=>'A4 Print & Case Documents','actions'=>['print']],
+            ]],
+        ];
+    }
     public static function allows(?User $user,string $action,int $campus): bool
     {
         if (!isset(self::ACTIONS[$action]) || !$user || !$user->status) return false;

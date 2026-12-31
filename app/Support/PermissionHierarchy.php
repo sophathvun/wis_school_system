@@ -199,6 +199,16 @@ class PermissionHierarchy
             }
             $actions = collect($group['actions'])->map(fn ($code) => $byCode->get($code))->filter()->values();
             $tree[$key] = ['label' => $group['label'], 'description' => $group['description'] ?? null, 'permission' => $byCode->get($group['permission']), 'modules' => $modules, 'modules_label' => $group['modules_label'] ?? null, 'actions' => $actions];
+            if ($key==='student-discipline') {
+                $tree[$key]['menu_groups']=collect(StudentSupportPermissions::permissionMenus())->map(function($menu)use($byCode){
+                    $menu['permission']=isset($menu['permission'])?$byCode->get('student-discipline.'.$menu['permission']):null;
+                    $menu['tabs']=collect($menu['tabs'])->map(function($tab)use($byCode){
+                        $tab['actions']=collect($tab['actions'])->map(fn($action)=>$byCode->get('student-discipline.'.$action))->filter()->values();
+                        return $tab;
+                    })->all();
+                    return $menu;
+                })->all();
+            }
         }
 
         return $tree;

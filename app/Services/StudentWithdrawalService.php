@@ -28,6 +28,7 @@ class StudentWithdrawalService
                 'academic_year_id' => $enrollment->academic_year_id,
                 'grade_id' => $enrollment->grade_id,
                 'class_id' => $enrollment->class_id,
+                'academic_track_id' => $enrollment->academic_track_id,
                 'session_id' => $enrollment->session_id,
                 'withdrawal_status' => 'pending',
                 'enrollment_status' => 'active',
