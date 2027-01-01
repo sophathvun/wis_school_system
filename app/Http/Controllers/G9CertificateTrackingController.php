@@ -7,7 +7,6 @@ use App\Services\G9CertificateTracking;
 use App\Support\G9NationalExamPermissions as Access;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class G9CertificateTrackingController
@@ -119,16 +118,17 @@ class G9CertificateTrackingController
     {
         $candidate=$file->candidate;abort_unless($candidate,404);
         abort_unless($tracking->canViewDocuments($request->user(),(int)$candidate->campus_id),403);
-        $path=$request->boolean('thumbnail')&&!$request->boolean('jpg')&&$file->thumbnail_path?$file->thumbnail_path:$file->path;
-        abort_unless(Storage::disk('local')->exists($path),404);
+        $thumbnail=$request->boolean('thumbnail')&&!$request->boolean('jpg');
+        if($request->boolean('jpg'))abort_unless(str_starts_with($file->mime,'image/'),422);
+        $document=app(\App\Services\G9ExamDocumentReader::class)->read($file,$thumbnail);
         if($request->boolean('jpg')){
-            abort_unless(str_starts_with($file->mime,'image/'),422);
-            $jpeg=app(\App\Services\G12CertificateImage::class)->jpeg(Storage::disk('local')->get($file->path),100);
+            $jpeg=app(\App\Services\G12CertificateImage::class)->jpeg($document['bytes'],100);
             $name=\App\Support\G9CertificateFilename::make($candidate,$file->kind,'jpg');
             $disposition=\Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition($request->boolean('inline')?'inline':'attachment',$name,\Illuminate\Support\Str::ascii($name));
-            return response($jpeg)->header('Content-Type','image/jpeg')->header('Content-Disposition',$disposition)->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff');
+            return response($jpeg)->header('Content-Type','image/jpeg')->header('Content-Disposition',$disposition)->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff')->header('X-G9-Document-Source',$document['source']);
         }
         $name=\App\Support\G9CertificateFilename::make($candidate,$file->kind,$file->mime==='application/pdf'?'pdf':'webp');
-        return Storage::disk('local')->response($path,$name,['Content-Type'=>$file->mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'],$request->boolean('download')?'attachment':'inline');
+        $disposition=\Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition($request->boolean('download')?'attachment':'inline',$name,\Illuminate\Support\Str::ascii($name));
+        return response($document['bytes'],200,['Content-Type'=>$file->mime,'Content-Disposition'=>$disposition,'Content-Length'=>(string)strlen($document['bytes']),'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','X-G9-Document-Source'=>$document['source']]);
     }
 }

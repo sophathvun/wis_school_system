@@ -13,6 +13,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 require_once __DIR__.'/../Fixtures/G12NationalExam.php';
 
 beforeEach(function(){
+    config(['g9_exam_storage.cloud_serve'=>false]);
     createG12NationalSchema();
     Schema::create('tb_academic_year',function(Blueprint $t){$t->id();$t->string('academic_year');$t->softDeletes();});
     DB::table('tb_academic_year')->insert([['id'=>1,'academic_year'=>'2025-2026'],['id'=>2,'academic_year'=>'2024-2025']]);
@@ -447,4 +448,29 @@ it('lets campus document viewers open uploaded images and PDFs at own and other 
         expect($record['documents'])->toBe([])->and($record['can_view_documents'])->toBeFalse();
         expect(fn()=>$this->controller->file(g12Request($user),$candidate->certificateFiles->first(),$this->tracking))->toThrow(HttpException::class);
     }
+});
+
+it('delivers G9 images thumbnails JPG and PDF downloads from cloud after local copies are absent',function(){
+    Storage::fake('idrive_documents');
+    config(['g9_exam_storage.cloud_serve'=>true,'filesystems.disks.idrive_documents.key'=>'test','filesystems.disks.idrive_documents.secret'=>'test',
+        'filesystems.disks.idrive_documents.region'=>'test','filesystems.disks.idrive_documents.bucket'=>'test','filesystems.disks.idrive_documents.endpoint'=>'https://example.test']);
+    (require database_path('migrations/2026_12_29_000003_create_idrive_upload_receipts.php'))->up();
+    $candidate=g9TrackedCandidate('cloud-reader');$stored=[];
+    $this->tracking->store($candidate,$this->admin,'provisional',UploadedFile::fake()->createWithContent('scan.jpg',g12PhotoBytes()),$stored);
+    $this->tracking->store($candidate,$this->admin,'receipt',g9TrackingUpload(),$stored);
+    $sync=app(\App\Services\IdriveUploadSync::class);
+    foreach($stored as $path){
+        $source=['key'=>'private/'.$path,'absolute'=>Storage::disk('local')->path($path)];
+        $sync->copy($sync->scope(),$source,$sync->describe($source));Storage::disk('local')->delete($path);
+    }
+    foreach($candidate->certificateFiles as $file){
+        foreach([[],['download'=>1],...($file->mime==='image/webp'?[['thumbnail'=>1],['jpg'=>1,'inline'=>1]]:[])] as $parameters){
+            $response=$this->controller->file(g12Request($this->admin,$parameters),$file,$this->tracking);
+            expect($response->getStatusCode())->toBe(200)->and($response->headers->get('X-G9-Document-Source'))->toBe('idrive')
+                ->and($response->headers->get('Cache-Control'))->toContain('private','no-store');
+            if(!empty($parameters['jpg']))expect(substr($response->getContent(),0,2))->toBe("\xff\xd8");
+        }
+    }
+    $denied=g9TrackingUser(['view','certificates']);
+    expect(fn()=>$this->controller->file(g12Request($denied),$candidate->certificateFiles->first(),$this->tracking))->toThrow(HttpException::class);
 });

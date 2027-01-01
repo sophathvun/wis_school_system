@@ -166,3 +166,29 @@ it('preflights all selected G9 sources and rejects unsafe paths before uploading
     $this->artisan('g9-exams:sync-idrive-files --copy')->assertFailed();
     $this->artisan('g9-exams:sync-idrive-files --id=999 --copy')->assertFailed();
 });
+
+it('serves verified G9 cloud bytes with and without a local copy and falls back on corruption',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    $reader=app(\App\Services\G9ExamDocumentReader::class);$file=\App\Models\G9ExamCertificateFile::find(1);
+    expect($reader->read($file))->toBe(['bytes'=>'optimized','source'=>'idrive']);
+    Storage::disk('local')->delete($path);
+    expect($reader->read($file))->toBe(['bytes'=>'optimized','source'=>'idrive']);
+    Storage::disk('idrive_documents')->put('private/'.$path,'corrupted');
+    expect(fn()=>$reader->read($file))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Storage::disk('local')->put($path,'optimized');
+    expect($reader->read($file))->toBe(['bytes'=>'optimized','source'=>'local']);
+});
+
+it('rejects unreceipted and stale G9 cloud copies and respects the disabled flag',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    $reader=app(\App\Services\G9ExamDocumentReader::class);$file=\App\Models\G9ExamCertificateFile::find(1);
+    Storage::disk('local')->put($path,'different');
+    expect($reader->read($file)['source'])->toBe('local');
+    Storage::disk('local')->put($path,'optimized');
+    config(['g9_exam_storage.cloud_serve'=>false]);
+    expect($reader->read($file)['source'])->toBe('local');
+    config(['g9_exam_storage.cloud_serve'=>true]);DB::table('idrive_upload_receipts')->delete();
+    expect($reader->verifiedCloudBytes($file))->toBeNull();
+    $file->path='g9_national_exam_documents/../outside';
+    expect(fn()=>$reader->read($file))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+});
