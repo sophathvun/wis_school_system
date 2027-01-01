@@ -11,12 +11,13 @@ use ZipArchive;
 
 class ReviewStudentPhotoCleanup extends Command
 {
-    protected $signature = 'student-photos:review-local-cleanup {--backup= : Absolute path to the verified server ZIP} {--backup-sha256= : SHA-256 verified on the downloaded independent copy} {--limit=25 : Maximum current photos to review, 1..100} {--after-id=0 : Review current records after this ID}';
+    protected $signature = 'student-photos:review-local-cleanup {--backup= : Absolute path to the verified server ZIP} {--backup-sha256= : SHA-256 verified on the downloaded independent copy} {--limit=25 : Maximum current photos to review, 1..100} {--after-id=0 : Review current records after this ID} {--all : Review every remaining eligible current photo through the backup upper ID, maximum 20000} {--pause=3 : Seconds between groups of 25 during full review, 0..30}';
     protected $description = 'Read-only comparison of a small current-photo batch against recovery ZIP and fresh IDrive delivery; retains history';
 
     public function backupDirectory(): string { return storage_path('student-photo-backups'); }
 
     public ?array $reviewedPlan = null;
+    public ?\Closure $progress = null;
 
     public function handle(StudentPhotoCloud $cloud, IdriveUploadSync $sync): int
     {
@@ -26,6 +27,8 @@ class ReviewStudentPhotoCleanup extends Command
         try {
             $limit = (string) $this->option('limit'); $after = (string) $this->option('after-id');
             if (!ctype_digit($limit) || (int) $limit < 1 || (int) $limit > 100 || !ctype_digit($after) || strlen($after) > 15) throw new RuntimeException('Use --limit=1..100 and a nonnegative --after-id.');
+            $all = (bool) $this->option('all'); $pause = (string) $this->option('pause');
+            if (!ctype_digit($pause) || strlen($pause) > 2 || (int) $pause > 30) throw new RuntimeException('Use --pause=0..30.');
             $backup = (string) $this->option('backup'); $sha = strtolower((string) $this->option('backup-sha256'));
             if (!preg_match('/^[a-f0-9]{64}$/D', $sha) || !str_ends_with($backup, '.zip') || is_link($backup) || !is_file($backup)
                 || is_link($this->backupDirectory()) || realpath(dirname($backup)) !== realpath($this->backupDirectory())) throw new RuntimeException('Use the verified ZIP in storage/student-photo-backups and its independent SHA-256.');
@@ -72,7 +75,14 @@ class ReviewStudentPhotoCleanup extends Command
                 if ($cloud->review($student->fresh()) !== $review) throw new RuntimeException('Photo changed during review.');
                 $plan[] = $identity + ['size' => $review['size'], 'sha256' => $review['sha256']];
                 $rows[] = [$student->id, $review['path'], $review['size'], 'Local / ZIP / IDrive match'];
-                if (count($plan) >= (int) $limit) break;
+                if ($all && count($plan) > 20000) throw new RuntimeException('Full review exceeds 20000 photos; split the range.');
+                if ($all && count($plan) % 25 === 0) {
+                    $message = 'Freshly reviewed '.count($plan).' photos; scanned through record '.$last.'.';
+                    $this->line($message);
+                    if ($this->progress) ($this->progress)($message);
+                    if ((int) $pause > 0) sleep((int) $pause);
+                }
+                if (!$all && count($plan) >= (int) $limit) break;
             }
             if ($history !== $this->historyPaths() || $sha !== hash_file('sha256', $backup) || $manifest['scope'] !== $sync->scope()) throw new RuntimeException('History, backup or storage changed during review.');
             $this->table(['Student Record ID', 'Exact path', 'Bytes', 'Review'], $rows);
@@ -81,6 +91,7 @@ class ReviewStudentPhotoCleanup extends Command
             $approved = ['backup_sha256' => $sha, 'scope' => $manifest['scope'], 'database' => hash('sha256', DB::connection()->getDatabaseName()), 'photos' => $plan];
             $fingerprint = hash('sha256', json_encode($approved, JSON_THROW_ON_ERROR));
             $this->line('Review fingerprint: '.$fingerprint);
+            if ($all) $this->info('Complete remaining-range review passed through backup upper ID '.$manifest['through_id'].'.');
             $this->line('No files changed. Retain history, shared photos, GEP files, backup ZIPs and quarantine copies. This review alone does not authorize deletion.');
             $this->reviewedPlan = $approved + ['backup' => $backup, 'fingerprint' => $fingerprint];
             return self::SUCCESS;

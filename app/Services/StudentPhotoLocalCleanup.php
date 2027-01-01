@@ -18,7 +18,11 @@ class StudentPhotoLocalCleanup
 
     public function remove(array $options, string $fingerprint, int $count, int $bytes, callable $progress): string
     {
-        return $this->locked(function () use ($options, $fingerprint, $count, $bytes, $progress) {
+        return $this->locked(fn () => $this->removeBatch($options, $fingerprint, $count, $bytes, $progress));
+    }
+
+    private function removeBatch(array $options, string $fingerprint, int $count, int $bytes, callable $progress): string
+    {
             $review = app(ReviewStudentPhotoCleanup::class);
             $review->setLaravel(app());
             $output = new BufferedOutput();
@@ -57,6 +61,50 @@ class StudentPhotoLocalCleanup
                 return $run;
             } catch (\Throwable) {
                 throw new RuntimeException('Cleanup stopped. Keep the ZIP and journal. Restore this run before continuing: '.$run);
+            }
+    }
+
+    public function removeRemaining(array $options, string $fingerprint, int $count, int $bytes, int $pause, callable $progress): string
+    {
+        return $this->locked(function () use ($options, $fingerprint, $count, $bytes, $pause, $progress) {
+            if ($pause < 0 || $pause > 30 || $count < 1 || $count > 20000 || (int) ($options['--limit'] ?? 25) !== 25) throw new RuntimeException('Use 25-photo batches, --pause=0..30 and a complete remaining-range review.');
+            $review = app(ReviewStudentPhotoCleanup::class); $review->setLaravel(app());
+            $review->progress = \Closure::fromCallable($progress);
+            $progress('Rechecking the complete approved remaining range. No photos removed during this full review.');
+            try {
+                $result = $review->run(new ArrayInput($options + ['--all' => true, '--pause' => $pause]), new BufferedOutput());
+            } finally { $review->progress = null; }
+            $plan = $review->reviewedPlan;
+            if ($result !== 0 || !$plan) throw new RuntimeException('Full remaining-range recheck failed. No bulk removal started.');
+            if (!hash_equals($fingerprint, $plan['fingerprint']) || count($plan['photos']) !== $count
+                || array_sum(array_column($plan['photos'], 'size')) !== $bytes) throw new RuntimeException('Complete remaining-range fingerprint, count or bytes differ. Review again.');
+            $run = 'bulk-'.Str::uuid(); $directory = $this->root().'/'.$run;
+            if (!mkdir($directory, 0700)) throw new RuntimeException('Cannot create bulk journal.');
+            $state = ['version' => 1, 'type' => 'student-photo-bulk-cleanup', 'plan' => $plan, 'batches' => [], 'status' => 'planned'];
+            $this->save($directory, $state); $progress('Bulk journal: '.$directory);
+            $cursor = (int) $options['--after-id']; $removed = 0;
+            try {
+                foreach (array_chunk($plan['photos'], 25) as $entries) {
+                    $approved = ['backup_sha256' => $plan['backup_sha256'], 'scope' => $plan['scope'], 'database' => $plan['database'], 'photos' => $entries];
+                    $batchFingerprint = hash('sha256', json_encode($approved, JSON_THROW_ON_ERROR));
+                    $batchOptions = array_replace($options, ['--after-id' => $cursor, '--limit' => count($entries)]);
+                    // The ordinary batch path rechecks this exact subset against
+                    // the ZIP, live history and fresh IDrive before any unlink.
+                    $batchRun = $this->removeBatch($batchOptions, $batchFingerprint, count($entries), array_sum(array_column($entries, 'size')), $progress);
+                    $cursor = (int) end($entries)['id']; $removed += count($entries);
+                    $state['batches'][] = ['run' => $batchRun, 'through_id' => $cursor, 'count' => count($entries)];
+                    $this->save($directory, $state);
+                    $progress('Batch complete through ID '.$cursor.'; total removed this run: '.$removed.'. Restore this batch: sudo -u www-data /usr/bin/php artisan student-photos:cleanup-reviewed-local --restore='.$batchRun);
+                    if ($removed < $count && $pause > 0) sleep($pause);
+                }
+                $state['status'] = 'completed'; $this->save($directory, $state);
+                $progress('Removed '.$removed.' approved current local photos; '.$bytes.' bytes. History and shared photos retained.');
+                return $run;
+            } catch (\Throwable $e) {
+                $state['status'] = 'stopped'; $state['last_completed_id'] = $cursor;
+                try { $this->save($directory, $state); } catch (\Throwable) { /* Preserve earlier durable journals. */ }
+                $detail = $e instanceof RuntimeException && $e->getFile() === __FILE__ ? $e->getMessage() : 'Check the most recent batch recovery journal.';
+                throw new RuntimeException('Automatic cleanup stopped; bulk journal '.$run.'. '.$detail);
             }
         });
     }
