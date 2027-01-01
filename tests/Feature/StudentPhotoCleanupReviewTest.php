@@ -112,3 +112,13 @@ it('finds exact historical dependencies through filtered raw nested and Unicode 
     DB::table('student_photo_rows')->insert(['before_path' => 'student_photos/another.png']);
     expect($review->historyPaths($path))->toBe([]);
 });
+
+it('reports the failure stage and internal record ID without printing provider exception messages', function () {
+    $mock = Mockery::mock(\App\Services\StudentPhotoCloud::class)->makePartial();
+    $mock->shouldReceive('review')->andThrow(new RuntimeException('private-provider-detail'));
+    app()->instance(\App\Services\StudentPhotoCloud::class, $mock);
+    $this->artisan('student-photos:review-local-cleanup', $this->arguments)
+        ->expectsOutputToContain('Diagnostic stage: current local photo; student record ID: '.$this->student->id.'.')
+        ->doesntExpectOutputToContain('private-provider-detail')->assertFailed();
+    Storage::disk('public')->assertExists($this->student->photo_path);
+});
