@@ -11,6 +11,7 @@ beforeEach(function(){
     Schema::create('tb_g9_exam_certificate_file',function(Blueprint $t){
         $t->id();$t->string('path');$t->string('thumbnail_path')->nullable();$t->string('kind')->default('provisional');$t->unsignedInteger('size')->nullable();$t->string('sha256')->nullable();$t->timestamps();
     });
+    Schema::create('tb_g9_exam_candidate',function(Blueprint $t){$t->id();$t->string('photo_path')->nullable();});
     (require database_path('migrations/2026_12_29_000003_create_idrive_upload_receipts.php'))->up();
 });
 
@@ -200,4 +201,42 @@ it('fails the G9 deployment check for local fallback or disabled cloud serving',
     config(['g9_exam_storage.cloud_serve'=>false]);
     $this->artisan('g9-exams:check-cloud-readers')->expectsOutputToContain('Cloud serving is disabled.')->assertFailed();
     $this->artisan('g9-exams:check-cloud-readers --limit=6')->assertFailed();
+});
+
+it('previews a verified G9 pilot without changing local cloud or database contents',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    $before=DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')
+        ->expectsOutputToContain('Pilot review passed: 1 records; 1 copies; 9 bytes (0.00 MiB).')->assertSuccessful();
+    expect(Storage::disk('local')->get($path))->toBe('optimized')
+        ->and(Storage::disk('idrive_documents')->get('private/'.$path))->toBe('optimized')
+        ->and(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before);
+});
+
+it('blocks a G9 cleanup preview for cloud corruption missing local files and disabled serving',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    Storage::disk('idrive_documents')->put('private/'.$path,'corrupted');
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Fresh local/receipt/cloud verification failed')->assertFailed();
+    Storage::disk('local')->delete($path);
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Local copy missing or oversized')->assertFailed();
+    config(['g9_exam_storage.cloud_serve'=>false]);
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Cloud serving must be enabled')->assertFailed();
+});
+
+it('blocks shared G9 document paths and candidate portraits from a cleanup preview',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    DB::table('tb_g9_exam_certificate_file')->insert(['path'=>'g9_national_exam_documents/other.webp','thumbnail_path'=>$path]);
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Path is shared')->assertFailed();
+    DB::table('tb_g9_exam_certificate_file')->where('id',2)->delete();
+    DB::table('tb_g9_exam_candidate')->insert(['photo_path'=>$path]);
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Path is shared')->assertFailed();
+    expect(Storage::disk('local')->get($path))->toBe('optimized');
+});
+
+it('requires explicit bounded G9 cleanup preview IDs and rejects unsafe paths',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);g9AuditFixture(1);
+    $this->artisan('g9-exams:preview-local-cleanup')->assertFailed();
+    $this->artisan('g9-exams:preview-local-cleanup --id=999')->assertFailed();
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['path'=>'g9_national_exam_documents/../outside']);
+    $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Unsafe document path')->assertFailed();
 });
