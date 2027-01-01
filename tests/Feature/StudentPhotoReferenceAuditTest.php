@@ -48,3 +48,18 @@ it('validates student photo reference cursors and handles read failures without 
     $this->artisan('student-photos:audit-references --reference-table=tb_history --reference-cursor=200')
         ->expectsOutputToContain('Reference scan incomplete.')->doesntExpectOutputToContain('PRIVATE-ERROR')->assertFailed();
 });
+
+it('reconciles raw and model counts and distinguishes separate GEP folders from shared WIS paths',function(){
+    Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('photo_path')->nullable();});
+    Schema::create('tb_gep_student',function(Blueprint $t){$t->id();$t->string('photo_path')->nullable();});
+    DB::table('tb_student')->insert([['photo_path'=>'student_photos/one.webp'],['photo_path'=>'students/two.png'],['photo_path'=>null]]);
+    DB::table('tb_gep_student')->insert([['photo_path'=>'gep_student_photos/separate.webp'],['photo_path'=>'student_photos/shared.webp'],['photo_path'=>'legacy/path.jpg']]);
+    $this->artisan('student-photos:audit-references --summary')->expectsTable(['Measure','Count'],[
+        ['WIS model records with a photo path',2],['WIS raw records with a photo path',2],['WIS distinct photo paths',2],
+        ['WIS exact student_photos/ or students/ paths',2],['WIS exact gep_student_photos/ paths',0],['WIS other path formats',0],
+        ['WIS broad substring matches (includes GEP folder)',1],
+        ['GEP raw records with a photo path',3],['GEP distinct photo paths',3],['GEP exact student_photos/ or students/ paths',1],
+        ['GEP exact gep_student_photos/ paths',1],['GEP other path formats',1],['GEP broad substring matches (includes GEP folder)',2],
+    ])->expectsOutputToContain('No deletion approved.')->assertSuccessful();
+    $this->artisan('student-photos:audit-references --summary --reference-table=tb_student')->assertFailed();
+});
