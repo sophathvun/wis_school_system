@@ -12,10 +12,19 @@ class G9BackedCleanupPlan
 {
     public function backupDirectory(): string { return storage_path('g9-document-backups'); }
 
+    public function fullPlan(string $backup, string $sha256, int $after, int $upper, ?callable $progress = null): array
+    {
+        $plan = $this->plan($backup, $sha256, $after, $upper, 2000, $progress);
+        if (G9ExamCertificateFile::where('id', '>', $plan['last_id'])->where('id', '<=', $upper)->exists()) {
+            throw new RuntimeException('More than 2000 records remain; use smaller explicitly bounded ranges.');
+        }
+        return $plan;
+    }
+
     public function plan(string $backup, string $sha256, int $after, int $upper, int $limit, ?callable $progress = null): array
     {
         if (!preg_match('/^g9-through-[0-9]+-[a-f0-9-]+\.zip$/D', $backup) || !preg_match('/^[a-f0-9]{64}$/D', $sha256)
-            || $after < 0 || $upper <= $after || $limit < 1 || $limit > 100) throw new RuntimeException('Invalid backup or batch selection.');
+            || $after < 0 || $upper <= $after || $limit < 1 || ($limit > 100 && $limit !== 2000)) throw new RuntimeException('Invalid backup or batch selection.');
         $directory = $this->backupDirectory(); $archivePath = $directory.'/'.$backup;
         if (is_link(dirname($directory)) || is_link($directory) || is_link($archivePath) || !is_file($archivePath)) throw new RuntimeException('Backup missing, linked or inaccessible.');
         if ($progress) $progress('Checking archive SHA-256 against the verified off-server copy...');

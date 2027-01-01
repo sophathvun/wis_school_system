@@ -14,7 +14,7 @@ class G9BackedLocalCleanup
 
     public function deleteReviewed(string $backup, string $backupSha256, int $after, int $upper, int $limit, string $fingerprint, int $expectedFiles, int $expectedBytes, bool $backupConfirmed, ?callable $progress = null): array
     {
-        if (!$backupConfirmed || !preg_match('/^[a-f0-9]{64}$/D', $fingerprint) || $upper < 1 || $expectedFiles < 1 || $expectedBytes < 1) {
+        if (!$backupConfirmed || !preg_match('/^[a-f0-9]{64}$/D', $fingerprint) || $upper <= $after || $after < 0 || $limit < 1 || $limit > 100 || $expectedFiles < 1 || $expectedBytes < 1) {
             throw new RuntimeException('An exact review, positive expected totals and independent backup confirmation are required.');
         }
         $this->directory($this->root(), true);
@@ -91,6 +91,65 @@ class G9BackedLocalCleanup
         } finally {
             if (is_resource($events)) fclose($events);
             if (is_resource($recoveryLock)) { flock($recoveryLock, LOCK_UN); fclose($recoveryLock); }
+            flock($lock, LOCK_UN); fclose($lock);
+        }
+    }
+
+    /** One full reviewed set, executed as independently journaled small batches. */
+    public function deleteRemainingReviewed(string $backup, string $backupSha256, int $after, int $upper, int $batchSize, string $fingerprint, int $expectedFiles, int $expectedBytes, bool $backupConfirmed, int $pause = 5, ?callable $progress = null): array
+    {
+        if (!$backupConfirmed || !preg_match('/^[a-f0-9]{64}$/D', $fingerprint) || $expectedFiles < 1 || $expectedBytes < 1
+            || $batchSize < 1 || $batchSize > 100 || $pause < 0 || $pause > 30) throw new RuntimeException('Exact full review, backup confirmation, batch size 1..100 and pause 0..30 required.');
+        $this->directory($this->root(), true);
+        $lockPath = $this->root().'/remaining.lock';
+        if (is_link($lockPath)) throw new RuntimeException('Linked remaining-run lock.');
+        $lock = fopen($lockPath, 'c+b');
+        if (!$lock) throw new RuntimeException('Cannot open remaining-run lock.');
+        $run = null; $events = null; $cursor = $after; $removed = 0; $bytes = 0; $journals = [];
+        try {
+            if (!flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('Another remaining-range cleanup is running.');
+            $review = app(G9BackedCleanupPlan::class);
+            $full = $review->fullPlan($backup, $backupSha256, $after, $upper, $progress);
+            if (!hash_equals($fingerprint, $full['fingerprint']) || $full['file_count'] !== $expectedFiles || $full['bytes'] !== $expectedBytes) {
+                throw new RuntimeException('Full range no longer matches the exact review and totals.');
+            }
+            $run = $this->root().'/bulk-'.Str::uuid();
+            $this->directory($run, true);
+            File::replace($run.'/review.json', json_encode($full + ['backup_confirmed' => true, 'batch_size' => $batchSize], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), 0600);
+            $saved = fopen($run.'/review.json', 'r+b');
+            if (!$saved) throw new RuntimeException('Cannot open full-range recovery review.');
+            try { if (!fflush($saved) || !fsync($saved)) throw new RuntimeException('Cannot flush full-range recovery review.'); }
+            finally { fclose($saved); }
+            $events = fopen($run.'/events.jsonl', 'x+b');
+            if (!$events) throw new RuntimeException('Cannot open remaining-run events.');
+            if (!chmod($run.'/events.jsonl', 0600)) throw new RuntimeException('Cannot protect remaining-run events.');
+            $this->event($events, ['event' => 'started', 'fingerprint' => $fingerprint]);
+            if ($progress) $progress('Remaining-run journal: '.$run);
+            $offset = 0;
+            while ($offset < count($full['entries'])) {
+                $expected = array_slice($full['entries'], $offset, $batchSize);
+                $batch = $review->plan($backup, $backupSha256, $cursor, $upper, $batchSize, $progress);
+                if ($batch['entries'] !== $expected) throw new RuntimeException('Current batch differs from the approved full-range entries.');
+                $this->event($events, ['event' => 'starting_batch', 'after_id' => $cursor, 'last_id' => $batch['last_id'], 'fingerprint' => $batch['fingerprint']]);
+                $result = $this->deleteReviewed($backup, $backupSha256, $cursor, $upper, $batchSize, $batch['fingerprint'], $batch['file_count'], $batch['bytes'], true, $progress);
+                $removed += $result['files']; $bytes += $result['bytes']; $journals[] = $result['journal'];
+                $cursor = $batch['last_id']; $offset += count($expected);
+                $this->event($events, ['event' => 'batch_complete', 'last_id' => $cursor, 'files' => $result['files'], 'bytes' => $result['bytes'], 'journal' => $result['journal']]);
+                if ($progress) $progress('Batch complete through ID '.$cursor.'; total removed this run: '.$removed.' copies. Recovery journal: '.$result['journal']);
+                if ($offset < count($full['entries']) && $pause > 0) sleep($pause);
+            }
+            if ($removed !== $expectedFiles || $bytes !== $expectedBytes) throw new RuntimeException('Completed totals differ; inspect batch journals.');
+            $this->event($events, ['event' => 'complete', 'files' => $removed, 'bytes' => $bytes, 'last_id' => $cursor]);
+            return ['files' => $removed, 'bytes' => $bytes, 'journal' => $run, 'batches' => $journals];
+        } catch (\Throwable $e) {
+            if (is_resource($events)) {
+                try { $this->event($events, ['event' => 'stopped', 'last_completed_id' => $cursor, 'completed_files' => $removed, 'completed_bytes' => $bytes]); } catch (\Throwable) {}
+            }
+            $detail = $e instanceof RuntimeException && $e->getFile() === __FILE__ ? ' '.$e->getMessage() : '';
+            throw new RuntimeException($run === null ? 'Remaining-range cleanup stopped before deletion. Recheck full preview, backup and totals.'.$detail
+                : 'Remaining-range cleanup stopped. Last completed ID: '.$cursor.'. Current batch may be partially removed; do not rerun blindly. Run journal: '.$run.'. Inspect per-batch recovery journals.'.$detail);
+        } finally {
+            if (is_resource($events)) fclose($events);
             flock($lock, LOCK_UN); fclose($lock);
         }
     }

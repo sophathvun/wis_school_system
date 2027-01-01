@@ -495,3 +495,76 @@ it('requires explicit exact G9 cleanup confirmations and supports journal recove
     $this->artisan('g9-exams:cleanup-backed-local-documents --restore='.basename($journal))->expectsOutputToContain('Restored 2 missing local copies')->assertSuccessful();
     $this->artisan('g9-exams:cleanup-backed-local-documents --restore='.basename($journal).' --delete')->assertFailed();
 });
+
+function g9RemainingFixture(int $count=3): array
+{
+    [$quarantine,$path,$thumb]=g9QuarantineFixture();
+    for($id=2;$id<=$count;$id++)g9AuditFixture($id);
+    $directory=g9BackupDirectory();test()->artisan('g9-exams:export-local-backup --create')->assertSuccessful();
+    $archive=glob($directory.'/*.zip')[0];
+    $review=Mockery::mock(\App\Services\G9BackedCleanupPlan::class)->makePartial();
+    $review->shouldReceive('backupDirectory')->andReturn($directory);
+    app()->instance(\App\Services\G9BackedCleanupPlan::class,$review);
+    $cleanup=Mockery::mock(\App\Services\G9BackedLocalCleanup::class)->makePartial();
+    $cleanup->shouldReceive('root')->andReturn(Storage::disk('local')->path('test-remaining-journals'));
+    app()->instance(\App\Services\G9BackedLocalCleanup::class,$cleanup);
+    return [$cleanup,$review,$archive,$path,$thumb];
+}
+
+it('reviews the full bounded G9 remainder without including earlier or newer records',function(){
+    [$cleanup,$review,$archive,$path]=g9RemainingFixture(4);$hash=hash_file('sha256',$archive);
+    $plan=$review->fullPlan(basename($archive),$hash,1,3);
+    expect($plan['record_count'])->toBe(2)->and($plan['file_count'])->toBe(2)->and($plan['last_id'])->toBe(3)
+        ->and(array_column(array_column($plan['entries'],'mapping'),'id'))->toBe([2,3]);
+    $this->artisan('g9-exams:review-backed-local-cleanup --all --backup='.basename($archive).' --backup-sha256='.$hash.' --after-id=1 --through-id=3')
+        ->expectsOutputToContain('Complete remaining-range review passed.')->assertSuccessful();
+    Storage::disk('local')->assertExists($path);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/4.webp');
+});
+
+it('automatically cleans a complete reviewed G9 remainder in 100 record batches and restores each journal',function(){
+    [$cleanup,$review,$archive,$path,$thumb]=g9RemainingFixture(103);$hash=hash_file('sha256',$archive);
+    $plan=$review->fullPlan(basename($archive),$hash,1,102);
+    $result=$cleanup->deleteRemainingReviewed(basename($archive),$hash,1,102,100,$plan['fingerprint'],101,909,true,0);
+    expect($result['files'])->toBe(101)->and($result['bytes'])->toBe(909)->and($result['batches'])->toHaveCount(2)
+        ->and(file_get_contents($result['journal'].'/events.jsonl'))->toContain('complete');
+    Storage::disk('local')->assertExists($path);Storage::disk('local')->assertExists($thumb);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/103.webp');
+    Storage::disk('local')->assertMissing('g9_national_exam_documents/example/102.webp');
+    $restored=0;foreach($result['batches'] as $journal)$restored+=$cleanup->restore(basename($journal));
+    expect($restored)->toBe(101)->and(hash_file('sha256',$archive))->toBe($hash);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/102.webp');
+});
+
+it('rejects partial review tokens and incorrect totals before removing a G9 remainder',function(){
+    [$cleanup,$review,$archive,$path]=g9RemainingFixture();$hash=hash_file('sha256',$archive);
+    $full=$review->fullPlan(basename($archive),$hash,0,3);$partial=$review->plan(basename($archive),$hash,0,3,1);
+    expect(fn()=>$cleanup->deleteRemainingReviewed(basename($archive),$hash,0,3,1,$partial['fingerprint'],$full['file_count'],$full['bytes'],true,0))->toThrow(RuntimeException::class,'before deletion')
+        ->and(fn()=>$cleanup->deleteRemainingReviewed(basename($archive),$hash,0,3,1,$full['fingerprint'],999,$full['bytes'],true,0))->toThrow(RuntimeException::class,'before deletion');
+    Storage::disk('local')->assertExists($path);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/3.webp');
+});
+
+it('stops automatic G9 cleanup on a changed later batch and retains all subsequent copies',function(){
+    [$cleanup,$review,$archive,$path]=g9RemainingFixture();$hash=hash_file('sha256',$archive);
+    $full=$review->fullPlan(basename($archive),$hash,0,3);
+    $progress=function($message){
+        if(str_starts_with($message,'Batch complete through ID 1;'))Storage::disk('idrive_documents')->put('private/g9_national_exam_documents/example/2.webp','corrupted');
+    };
+    expect(fn()=>$cleanup->deleteRemainingReviewed(basename($archive),$hash,0,3,1,$full['fingerprint'],$full['file_count'],$full['bytes'],true,0,$progress))
+        ->toThrow(RuntimeException::class,'Last completed ID: 1.');
+    Storage::disk('local')->assertMissing($path);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/2.webp');
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/3.webp');
+    $bulk=glob($cleanup->root().'/bulk-*/events.jsonl');expect($bulk)->toHaveCount(1)
+        ->and(file_get_contents($bulk[0]))->toContain('stopped','last_completed_id');
+});
+
+it('supports one confirmed automatic G9 cleanup command and rejects invalid pacing',function(){
+    [$cleanup,$review,$archive]=g9RemainingFixture();$hash=hash_file('sha256',$archive);
+    $full=$review->fullPlan(basename($archive),$hash,0,3);
+    $args=' --backup='.basename($archive).' --backup-sha256='.$hash.' --after-id=0 --through-id=3 --limit=1 --remaining --pause=0 --confirm='.$full['fingerprint'].' --expect-files='.$full['file_count'].' --expect-bytes='.$full['bytes'].' --backup-confirmed --delete';
+    $this->artisan('g9-exams:cleanup-backed-local-documents --remaining --delete --pause=31')->assertFailed();
+    $this->artisan('g9-exams:cleanup-backed-local-documents'.$args)->expectsOutputToContain('Removed 4 reviewed local files; 32 bytes.')->assertSuccessful();
+    Storage::disk('local')->assertMissing('g9_national_exam_documents/example/3.webp');
+});
