@@ -463,6 +463,7 @@ it('delivers G9 images thumbnails JPG and PDF downloads from cloud after local c
         $source=['key'=>'private/'.$path,'absolute'=>Storage::disk('local')->path($path)];
         $sync->copy($sync->scope(),$source,$sync->describe($source));Storage::disk('local')->delete($path);
     }
+    $this->artisan('g9-exams:check-cloud-readers --limit=2')->expectsOutputToContain('Records sampled: 2; passed: 2; failures: 0.')->assertSuccessful();
     foreach($candidate->certificateFiles as $file){
         foreach([[],['download'=>1],...($file->mime==='image/webp'?[['thumbnail'=>1],['jpg'=>1,'inline'=>1]]:[])] as $parameters){
             $response=$this->controller->file(g12Request($this->admin,$parameters),$file,$this->tracking);

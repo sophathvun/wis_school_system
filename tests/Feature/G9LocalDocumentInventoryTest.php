@@ -192,3 +192,12 @@ it('rejects unreceipted and stale G9 cloud copies and respects the disabled flag
     $file->path='g9_national_exam_documents/../outside';
     expect(fn()=>$reader->read($file))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
+
+it('fails the G9 deployment check for local fallback or disabled cloud serving',function(){
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    Storage::disk('idrive_documents')->delete('private/'.$path);
+    $this->artisan('g9-exams:check-cloud-readers --limit=1')->expectsOutputToContain('Records sampled: 1; passed: 0; failures: 1.')->assertFailed();
+    config(['g9_exam_storage.cloud_serve'=>false]);
+    $this->artisan('g9-exams:check-cloud-readers')->expectsOutputToContain('Cloud serving is disabled.')->assertFailed();
+    $this->artisan('g9-exams:check-cloud-readers --limit=6')->assertFailed();
+});
