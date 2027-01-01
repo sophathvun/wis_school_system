@@ -1,0 +1,50 @@
+<?php
+
+use App\Services\StudentDocumentReferenceAudit;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\{DB, Schema, Storage};
+
+it('reports current photo metadata and embedded historical references without changing files or rows', function () {
+    Storage::fake('public');Storage::fake('idrive_documents');
+    Storage::disk('public')->put('student_photos/current.webp','keep current');
+    Storage::disk('public')->put('student_photos/history.webp','keep history');
+    Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('photo_path');});
+    Schema::create('student_photo_cloud_copies',function(Blueprint $t){$t->id();$t->string('source_path');$t->string('object_key');});
+    Schema::create('test_photo_history',function(Blueprint $t){$t->id();$t->text('snapshot');});
+    DB::table('tb_student')->insert(['photo_path'=>'student_photos/current.webp']);
+    DB::table('student_photo_cloud_copies')->insert(['source_path'=>'student_photos/current.webp','object_key'=>'public/student_photos/current.webp']);
+    DB::table('test_photo_history')->insert(['snapshot'=>json_encode(['photo'=>'student_photos/history.webp','private_note'=>'PRIVATE-CONTENT'])]);
+    $before=DB::table('test_photo_history')->get()->toJson();
+    $this->artisan('student-photos:audit-references')
+        ->expectsTable(['Table','Column','Matching rows in this segment','Review'],[
+            ['student_photo_cloud_copies','source_path',1,'current photo/cloud metadata; not a deletion approval'],
+            ['student_photo_cloud_copies','object_key',1,'current photo/cloud metadata; not a deletion approval'],
+            ['tb_student','photo_path',1,'current photo/cloud metadata; not a deletion approval'],
+            ['test_photo_history','snapshot',1,'possible dependency; review its reader and retain photos'],
+        ])->expectsOutputToContain('possible dependency groups: 1.')
+        ->doesntExpectOutputToContain('PRIVATE-CONTENT')->expectsOutputToContain('Reached the end')->assertSuccessful();
+    expect(DB::table('test_photo_history')->get()->toJson())->toBe($before)
+        ->and(Storage::disk('public')->get('student_photos/current.webp'))->toBe('keep current')
+        ->and(Storage::disk('public')->get('student_photos/history.webp'))->toBe('keep history');
+    Storage::disk('idrive_documents')->assertDirectoryEmpty('/');
+});
+
+it('prints a precise continuation cursor for an incomplete student photo reference segment', function () {
+    $audit=Mockery::mock(StudentDocumentReferenceAudit::class);
+    $audit->shouldReceive('search')->once()->with(['student_photos'],Mockery::type('callable'),30,null,0)->andReturn([
+        'matches'=>[],'columns_scanned'=>2,'complete'=>false,'stopped_table'=>'tb_history','resume_cursor'=>200,'resumed'=>false,
+    ]);
+    app()->instance(StudentDocumentReferenceAudit::class,$audit);
+    $this->artisan('student-photos:audit-references')->expectsOutputToContain('Reference scan INCOMPLETE:')
+        ->expectsOutputToContain('--reference-table=tb_history --reference-cursor=200')->assertSuccessful();
+});
+
+it('validates student photo reference cursors and handles read failures without approving deletion', function () {
+    $this->artisan('student-photos:audit-references --reference-cursor=10')->assertFailed();
+    $this->artisan('student-photos:audit-references --reference-table=../outside')->assertFailed();
+    $audit=Mockery::mock(StudentDocumentReferenceAudit::class);
+    $audit->shouldReceive('search')->once()->andThrow(new RuntimeException('PRIVATE-ERROR'));
+    app()->instance(StudentDocumentReferenceAudit::class,$audit);
+    $this->artisan('student-photos:audit-references --reference-table=tb_history --reference-cursor=200')
+        ->expectsOutputToContain('Reference scan incomplete.')->doesntExpectOutputToContain('PRIVATE-ERROR')->assertFailed();
+});
