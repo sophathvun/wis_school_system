@@ -9,16 +9,19 @@ use Illuminate\Support\Facades\{DB, Schema};
 
 class AuditStudentPhotoReferences extends Command
 {
-    protected $signature = 'student-photos:audit-references {--reference-table= : Resume from the table printed by an incomplete segment} {--reference-cursor=0 : Resume row cursor printed with that table} {--summary : Reconcile exact current WIS/GEP folder prefixes without scanning history tables}';
+    protected $signature = 'student-photos:audit-references {--reference-table= : Resume from the table printed by an incomplete segment} {--reference-cursor=0 : Resume row cursor printed with that table} {--summary : Reconcile exact current WIS/GEP folder prefixes without scanning history tables} {--history : Inspect known historical reference fields and current/mapped WIS path overlap}';
     protected $description = 'Read-only bounded database search for student_photos folder references; retain all photos';
 
     public function handle(StudentDocumentReferenceAudit $audit): int
     {
-        if ($this->option('summary')) {
+        if ($this->option('summary') || $this->option('history')) {
             if ($this->option('reference-table') !== null || $this->option('reference-cursor') !== '0') {
-                $this->error('Use --summary without resume options.'); return self::FAILURE;
+                $this->error('Use --summary or --history without resume options.'); return self::FAILURE;
             }
-            return $this->summary();
+            if ($this->option('summary') && $this->option('history')) {
+                $this->error('Use --summary or --history separately.'); return self::FAILURE;
+            }
+            return $this->option('history') ? $this->history() : $this->summary();
         }
         $table = $this->option('reference-table'); $cursor = (string) $this->option('reference-cursor');
         if (!ctype_digit($cursor) || strlen($cursor) > 15 || ($table !== null && !preg_match('/^[a-zA-Z0-9_]+$/D', $table))
@@ -79,6 +82,63 @@ class AuditStudentPhotoReferences extends Command
             return self::SUCCESS;
         } catch (\Throwable) {
             $this->error('Reconciliation incomplete. Check database schema/read access. No changes made.');
+            return self::FAILURE;
+        }
+    }
+
+    private function history(): int
+    {
+        $this->line('READ-ONLY known-history review. No cloud/file reads, writes or personal record contents displayed.');
+        try {
+            $current = array_fill_keys(DB::table('tb_student')->whereNotNull('photo_path')->where('photo_path', '!=', '')->pluck('photo_path')->all(), true);
+            $mapped = [];
+            foreach (DB::table('student_photo_cloud_copies')->select(['id', 'source_path', 'source_path_hash', 'object_key', 'sha256', 'size'])->lazyById(500, 'id') as $row) {
+                if ($row->source_path_hash === hash('sha256', $row->source_path) && preg_match('/^[a-f0-9]{64}$/D', $row->sha256)
+                    && (int) $row->size > 0 && \App\Services\StudentPhotoPaths::validKey($row)) $mapped[$row->source_path] = true;
+            }
+            $extract = function (mixed $value, array &$wis, array &$gep, int &$unresolved, int $depth = 0) use (&$extract): void {
+                if ($depth > 20) { ++$unresolved; return; }
+                if (is_array($value)) { foreach ($value as $item) $extract($item, $wis, $gep, $unresolved, $depth + 1); return; }
+                if (!is_string($value) || $value === '') return;
+                $decoded = json_decode($value, true);
+                if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || (is_string($decoded) && $decoded !== $value))) {
+                    $extract($decoded, $wis, $gep, $unresolved, $depth + 1); return;
+                }
+                if (str_starts_with($value, 'student_photos/') || str_starts_with($value, 'students/')) {
+                    try { \App\Services\StudentPhotoPaths::folderKey($value); $wis[$value] = true; }
+                    catch (\Throwable) { ++$unresolved; }
+                } elseif (str_starts_with($value, 'gep_student_photos/')) $gep[$value] = true;
+                elseif (stripos($value, 'student_photos') !== false) ++$unresolved;
+            };
+            $groups = ['student_photo_rows' => ['before_path', 'after_path'], 'student_support_cases' => ['student_photo'],
+                'tb_gep_enrollment_history' => ['before_values', 'after_values']];
+            $rows = []; $all = []; $unresolvedTotal = 0;
+            foreach ($groups as $table => $columns) {
+                if (!Schema::hasTable($table)) { $this->line('Not present: '.$table); continue; }
+                foreach ($columns as $column) {
+                    if (!Schema::hasColumn($table, $column)) throw new \RuntimeException('Expected history column missing.');
+                    $wis = []; $gep = []; $unresolved = 0; $matchedRows = 0;
+                    foreach (DB::table($table)->select(['id', $column])->whereNotNull($column)->lazyById(500, 'id') as $row) {
+                        $rowWis = []; $rowGep = []; $before = $unresolved;
+                        $extract($row->{$column}, $rowWis, $rowGep, $unresolved);
+                        if ($rowWis || $rowGep || $unresolved > $before) ++$matchedRows;
+                        $wis += $rowWis; $gep += $rowGep;
+                    }
+                    $all += $wis; $unresolvedTotal += $unresolved;
+                    $rows[] = [$table, $column, $matchedRows, count($wis), count(array_intersect_key($wis, $current)),
+                        count(array_diff_key($wis, $current)), count(array_diff_key($wis, $mapped)), count($gep), $unresolved];
+                }
+            }
+            $this->table(['Table', 'Column', 'Photo rows', 'WIS paths', 'Current WIS', 'Historical WIS', 'Without mapping', 'GEP paths', 'Unresolved'], $rows);
+            $this->table(['Distinct WIS paths across reviewed history fields', 'Count'], [
+                ['All referenced WIS paths', count($all)], ['Also current WIS paths', count(array_intersect_key($all, $current))],
+                ['Outside current WIS paths', count(array_diff_key($all, $current))], ['Without valid mapping metadata', count(array_diff_key($all, $mapped))],
+                ['Unresolved values needing review', $unresolvedTotal],
+            ]);
+            $this->line('Known fields only. Mapping metadata is not a fresh cloud-byte check or proof of reader compatibility. No deletion approved; retain all photos.');
+            return $unresolvedTotal ? self::FAILURE : self::SUCCESS;
+        } catch (\Throwable) {
+            $this->error('History review incomplete. Check expected tables, columns and mapping migration. No changes made.');
             return self::FAILURE;
         }
     }

@@ -63,3 +63,42 @@ it('reconciles raw and model counts and distinguishes separate GEP folders from 
     ])->expectsOutputToContain('No deletion approved.')->assertSuccessful();
     $this->artisan('student-photos:audit-references --summary --reference-table=tb_student')->assertFailed();
 });
+
+it('reviews exact WIS history paths nested JSON separate GEP paths and missing mappings without revealing values',function(){
+    Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('photo_path')->nullable();});
+    Schema::create('student_photo_cloud_copies',function(Blueprint $t){$t->id();$t->string('source_path');$t->string('source_path_hash');$t->string('object_key');$t->string('sha256');$t->integer('size');});
+    Schema::create('student_photo_rows',function(Blueprint $t){$t->id();$t->string('before_path')->nullable();$t->string('after_path')->nullable();});
+    Schema::create('student_support_cases',function(Blueprint $t){$t->id();$t->string('student_photo')->nullable();});
+    Schema::create('tb_gep_enrollment_history',function(Blueprint $t){$t->id();$t->text('before_values')->nullable();$t->text('after_values')->nullable();});
+    $path='student_photos/PRIVATE-CURRENT.webp';$old='student_photos/PRIVATE-HISTORY.webp';
+    DB::table('tb_student')->insert(['photo_path'=>$path]);
+    DB::table('student_photo_cloud_copies')->insert(['source_path'=>$path,'source_path_hash'=>hash('sha256',$path),'object_key'=>'public/'.$path,'sha256'=>str_repeat('a',64),'size'=>10]);
+    DB::table('student_photo_rows')->insert(['before_path'=>$old,'after_path'=>$path]);
+    DB::table('student_support_cases')->insert(['student_photo'=>$old]);
+    DB::table('tb_gep_enrollment_history')->insert(['before_values'=>json_encode(['profile'=>['photo_path'=>'gep_student_photos/PRIVATE-GEP.webp']]),
+        'after_values'=>json_encode(['profile'=>['photo_path'=>$path],'notes'=>'PRIVATE-NOTE'])]);
+    $before=DB::table('tb_gep_enrollment_history')->get()->toJson();
+    $this->artisan('student-photos:audit-references --history')->expectsTable(
+        ['Table','Column','Photo rows','WIS paths','Current WIS','Historical WIS','Without mapping','GEP paths','Unresolved'],[
+            ['student_photo_rows','before_path',1,1,0,1,1,0,0],['student_photo_rows','after_path',1,1,1,0,0,0,0],
+            ['student_support_cases','student_photo',1,1,0,1,1,0,0],['tb_gep_enrollment_history','before_values',1,0,0,0,0,1,0],
+            ['tb_gep_enrollment_history','after_values',1,1,1,0,0,0,0],
+        ])->expectsTable(['Distinct WIS paths across reviewed history fields','Count'],[
+            ['All referenced WIS paths',2],['Also current WIS paths',1],['Outside current WIS paths',1],
+            ['Without valid mapping metadata',1],['Unresolved values needing review',0],
+        ])->doesntExpectOutputToContain('PRIVATE-NOTE')->doesntExpectOutputToContain('PRIVATE-CURRENT')->assertSuccessful();
+    expect(DB::table('tb_gep_enrollment_history')->get()->toJson())->toBe($before);
+    $this->artisan('student-photos:audit-references --history --summary')->assertFailed();
+});
+
+it('handles more than one mapping batch and blocks unresolved historical photo formats',function(){
+    Schema::create('tb_student',function(Blueprint $t){$t->id();$t->string('photo_path')->nullable();});
+    Schema::create('student_photo_cloud_copies',function(Blueprint $t){$t->id();$t->string('source_path');$t->string('source_path_hash');$t->string('object_key');$t->string('sha256');$t->integer('size');});
+    Schema::create('student_support_cases',function(Blueprint $t){$t->id();$t->string('student_photo')->nullable();});
+    $mappings=[];for($i=1;$i<=501;$i++){
+        $path='student_photos/'.$i.'.webp';$mappings[]=['source_path'=>$path,'source_path_hash'=>hash('sha256',$path),'object_key'=>'public/'.$path,'sha256'=>str_repeat('b',64),'size'=>1];
+    }
+    DB::table('student_photo_cloud_copies')->insert($mappings);
+    DB::table('student_support_cases')->insert(['student_photo'=>'https://example.test/storage/student_photos/501.webp']);
+    $this->artisan('student-photos:audit-references --history')->expectsOutputToContain('Unresolved values needing review')->assertFailed();
+});
