@@ -102,7 +102,7 @@ class ReviewStudentPhotoCleanup extends Command
         } finally { if ($opened) $zip->close(); }
     }
 
-    public function historyPaths(): array
+    public function historyPaths(?string $candidate = null): array
     {
         $paths = [];
         $extract = function (mixed $value, int $depth = 0) use (&$extract, &$paths): void {
@@ -115,7 +115,21 @@ class ReviewStudentPhotoCleanup extends Command
             elseif (stripos($value, 'student_photos') !== false && !str_starts_with($value, 'gep_student_photos/')) throw new RuntimeException('Unresolved history path; retain all photos.');
         };
         foreach (['student_photo_rows' => ['before_path', 'after_path'], 'student_support_cases' => ['student_photo'], 'tb_gep_enrollment_history' => ['before_values', 'after_values']] as $table => $columns) {
-            foreach (DB::table($table)->select(['id', ...$columns])->orderBy('id')->lazyById(500) as $row) foreach ($columns as $column) $extract($row->{$column});
+            $query = DB::table($table)->select(['id', ...$columns]);
+            if ($candidate !== null) {
+                // A path's filename survives JSON slash escaping. Include all
+                // Unicode-escaped rows as well: even ASCII can be encoded as
+                // \uXXXX. Parse actual values below rather than trusting LIKE.
+                $grammar = DB::connection()->getQueryGrammar();
+                $query->where(function ($query) use ($columns, $candidate, $grammar) {
+                    foreach ($columns as $column) {
+                        $wrapped = $grammar->wrap($column);
+                        $query->orWhereRaw('INSTR('.$wrapped.', ?) > 0', [basename($candidate)])
+                            ->orWhereRaw('INSTR('.$wrapped.', ?) > 0', ['\\u']);
+                    }
+                });
+            }
+            foreach ($query->orderBy('id')->lazyById(500) as $row) foreach ($columns as $column) $extract($row->{$column});
         }
         ksort($paths, SORT_STRING);
         return $paths;

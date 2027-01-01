@@ -41,7 +41,7 @@ class StudentPhotoLocalCleanup
                         $student = Student::whereKey($entry['id'])->lockForUpdate()->firstOrFail();
                         if ($student->student_id !== $entry['student_id'] || $student->photo_path !== $entry['photo_path']
                             || DB::table('tb_student')->where('photo_path', $entry['photo_path'])->count() !== 1
-                            || isset($review->historyPaths()[$entry['photo_path']]) || app(IdriveUploadSync::class)->scope() !== $plan['scope']) throw new RuntimeException('Photo identity, history or scope changed.');
+                            || isset($review->historyPaths($entry['photo_path'])[$entry['photo_path']]) || app(IdriveUploadSync::class)->scope() !== $plan['scope']) throw new RuntimeException('Photo identity, history or scope changed.');
                         $cloud = app(StudentPhotoCloud::class);
                         $this->checkBytes($cloud->review($student), $entry);
                         $this->checkResponse($cloud->image($student), $entry);

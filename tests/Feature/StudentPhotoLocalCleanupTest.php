@@ -138,3 +138,14 @@ it('initializes the internal review command in a fresh cleanup process', functio
     $this->cleanup->restore($run);
     expect(Storage::disk('public')->get($this->student->photo_path))->toBe($this->bytes);
 });
+
+it('detects history added after batch review before removing its local photo', function () {
+    $progress = function ($message) {
+        if (str_starts_with($message, 'Recovery journal:')) {
+            DB::table('student_photo_rows')->insert(['before_path' => json_encode(['photo' => $this->student->photo_path])]);
+        }
+    };
+    expect(fn () => $this->cleanup->remove($this->arguments, $this->plan['fingerprint'], 1, strlen($this->bytes), $progress))
+        ->toThrow(RuntimeException::class, 'Cleanup stopped');
+    Storage::disk('public')->assertExists($this->student->photo_path);
+});

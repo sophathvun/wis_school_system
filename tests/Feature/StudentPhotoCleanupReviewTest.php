@@ -99,3 +99,16 @@ it('checks archived recovery bytes against the manifest rather than trusting ZIP
         ->expectsOutputToContain('Recovery bytes differ')->assertFailed();
     Storage::disk('public')->assertExists($this->student->photo_path);
 });
+
+it('finds exact historical dependencies through filtered raw nested and Unicode escaped values', function () {
+    $path = $this->student->photo_path;
+    $review = app(\App\Console\Commands\ReviewStudentPhotoCleanup::class);
+    foreach ([$path, json_encode(['photo' => $path]), '{"photo":"student_photos\\/\\u0073ample.png"}'] as $value) {
+        DB::table('student_photo_rows')->delete();
+        DB::table('student_photo_rows')->insert(['before_path' => $value]);
+        expect(isset($review->historyPaths($path)[$path]))->toBeTrue();
+    }
+    DB::table('student_photo_rows')->delete();
+    DB::table('student_photo_rows')->insert(['before_path' => 'student_photos/another.png']);
+    expect($review->historyPaths($path))->toBe([]);
+});
