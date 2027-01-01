@@ -413,3 +413,85 @@ it('checks archived recovery bytes as well as manifest digests in a G9 backed pl
     expect(fn()=>$review->plan(basename($archive),$hash,0,2,1))->toThrow(RuntimeException::class,'Archived recovery bytes differ')
         ->and(Storage::disk('local')->get($path))->toBe('optimized');
 });
+
+function g9BackedCleanupFixture(): array
+{
+    [$review,$archive,$path,$thumb]=g9BackedPlanFixture();
+    $cleanup=Mockery::mock(\App\Services\G9BackedLocalCleanup::class)->makePartial();
+    $cleanup->shouldReceive('root')->andReturn(Storage::disk('local')->path('test-cleanup-journals'));
+    app()->instance(\App\Services\G9BackedLocalCleanup::class,$cleanup);
+    return [$cleanup,$review,$archive,$path,$thumb];
+}
+
+it('removes exactly the reviewed backed G9 pilot and restores it from the retained ZIP',function(){
+    [$cleanup,$review,$archive,$path,$thumb]=g9BackedCleanupFixture();$hash=hash_file('sha256',$archive);
+    Storage::disk('local')->put('g9_national_exam_documents/untracked.webp','keep');
+    Storage::disk('public')->put('portrait.webp','portrait');
+    $before=DB::table('tb_g9_exam_certificate_file')->get()->toJson();$receipts=DB::table('idrive_upload_receipts')->get()->toJson();
+    $plan=$review->plan(basename($archive),$hash,0,2,1);
+    $result=$cleanup->deleteReviewed(basename($archive),$hash,0,2,1,$plan['fingerprint'],2,14,true);
+    expect($result['files'])->toBe(2)->and($result['bytes'])->toBe(14);
+    Storage::disk('local')->assertMissing($path);Storage::disk('local')->assertMissing($thumb);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/2.webp');
+    Storage::disk('local')->assertExists('g9_national_exam_documents/untracked.webp');
+    Storage::disk('public')->assertExists('portrait.webp');
+    expect(file_get_contents($result['journal'].'/events.jsonl'))->toContain('cloud_reader_passed','complete')
+        ->and(hash_file('sha256',$archive))->toBe($hash)
+        ->and(DB::table('tb_g9_exam_certificate_file')->get()->toJson())->toBe($before)
+        ->and(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($receipts)
+        ->and(Storage::disk('idrive_documents')->get('private/'.$path))->toBe('optimized');
+    config(['g9_exam_storage.cloud_serve'=>false]);
+    expect($cleanup->restore(basename($result['journal'])))->toBe(2)->and($cleanup->restore(basename($result['journal'])))->toBe(0)
+        ->and(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb');
+});
+
+it('refuses G9 cleanup with a wrong fingerprint totals or changed cloud copies',function(){
+    [$cleanup,$review,$archive,$path,$thumb]=g9BackedCleanupFixture();$hash=hash_file('sha256',$archive);
+    $plan=$review->plan(basename($archive),$hash,0,2,1);
+    expect(fn()=>$cleanup->deleteReviewed(basename($archive),$hash,0,2,1,str_repeat('0',64),2,14,true))->toThrow(RuntimeException::class,'before deletion')
+        ->and(fn()=>$cleanup->deleteReviewed(basename($archive),$hash,0,2,1,$plan['fingerprint'],3,14,true))->toThrow(RuntimeException::class,'before deletion');
+    Storage::disk('idrive_documents')->put('private/'.$path,'damaged');
+    expect(fn()=>$cleanup->deleteReviewed(basename($archive),$hash,0,2,1,$plan['fingerprint'],2,14,true))->toThrow(RuntimeException::class,'before deletion');
+    expect(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb')
+        ->and(glob($cleanup->root().'/*/plan.json'))->toBe([]);
+});
+
+it('stops after a failed post-removal G9 reader check and can restore the interrupted journal',function(){
+    [$cleanup,$review,$archive,$path,$thumb]=g9BackedCleanupFixture();$hash=hash_file('sha256',$archive);
+    $plan=$review->plan(basename($archive),$hash,0,2,2);
+    $reader=Mockery::mock(\App\Services\G9ExamDocumentReader::class)->makePartial();
+    $reader->shouldReceive('read')->andThrow(new RuntimeException('cloud unavailable'));
+    app()->instance(\App\Services\G9ExamDocumentReader::class,$reader);
+    expect(fn()=>$cleanup->deleteReviewed(basename($archive),$hash,0,2,2,$plan['fingerprint'],3,23,true))->toThrow(RuntimeException::class,'some local files may already be removed');
+    Storage::disk('local')->assertMissing($path);Storage::disk('local')->assertMissing($thumb);
+    Storage::disk('local')->assertExists('g9_national_exam_documents/example/2.webp');
+    $journal=dirname(glob($cleanup->root().'/*/plan.json')[0]);
+    expect(file_get_contents($journal.'/events.jsonl'))->toContain('stopped')
+        ->and($cleanup->restore(basename($journal)))->toBe(2)
+        ->and(Storage::disk('local')->get($path))->toBe('optimized');
+});
+
+it('prevents G9 cleanup recovery from overwriting conflicts or using a damaged backup',function(){
+    [$cleanup,$review,$archive,$path,$thumb]=g9BackedCleanupFixture();$hash=hash_file('sha256',$archive);
+    $plan=$review->plan(basename($archive),$hash,0,2,1);
+    $result=$cleanup->deleteReviewed(basename($archive),$hash,0,2,1,$plan['fingerprint'],2,14,true);
+    Storage::disk('local')->put($path,'newer');
+    expect(fn()=>$cleanup->restore(basename($result['journal'])))->toThrow(RuntimeException::class,'Restore destination differs');
+    Storage::disk('local')->assertMissing($thumb);
+    expect(Storage::disk('local')->get($path))->toBe('newer');
+    file_put_contents($archive,'corrupt');
+    expect(fn()=>$cleanup->restore(basename($result['journal'])))->toThrow(RuntimeException::class,'Recovery ZIP missing or checksum differs');
+});
+
+it('requires explicit exact G9 cleanup confirmations and supports journal recovery through the command',function(){
+    [$cleanup,$review,$archive,$path]=g9BackedCleanupFixture();$hash=hash_file('sha256',$archive);
+    $this->artisan('g9-exams:cleanup-backed-local-documents')->expectsOutputToContain('Nothing changed.')->assertSuccessful();
+    $this->artisan('g9-exams:cleanup-backed-local-documents --delete')->assertFailed();
+    Storage::disk('local')->assertExists($path);
+    $plan=$review->plan(basename($archive),$hash,0,2,1);
+    $args=' --backup='.basename($archive).' --backup-sha256='.$hash.' --through-id=2 --limit=1 --confirm='.$plan['fingerprint'].' --expect-files=2 --expect-bytes=14 --backup-confirmed --delete';
+    $this->artisan('g9-exams:cleanup-backed-local-documents'.$args)->expectsOutputToContain('Removed 2 reviewed local files; 14 bytes.')->assertSuccessful();
+    $journal=dirname(glob($cleanup->root().'/*/plan.json')[0]);
+    $this->artisan('g9-exams:cleanup-backed-local-documents --restore='.basename($journal))->expectsOutputToContain('Restored 2 missing local copies')->assertSuccessful();
+    $this->artisan('g9-exams:cleanup-backed-local-documents --restore='.basename($journal).' --delete')->assertFailed();
+});
