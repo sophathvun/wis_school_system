@@ -362,3 +362,54 @@ it('does not finalize a G9 backup if local bytes change during export',function(
     expect(glob($directory.'/*.zip'))->toBe([])->and(glob($directory.'/*.partial'))->toHaveCount(1)
         ->and(Storage::disk('local')->get($path))->toBe('different');
 });
+
+function g9BackedPlanFixture(): array
+{
+    [$quarantine,$path,$thumb]=g9QuarantineFixture();g9AuditFixture(2);
+    $directory=g9BackupDirectory();
+    test()->artisan('g9-exams:export-local-backup --create')->assertSuccessful();
+    $archive=glob($directory.'/*.zip')[0];
+    $review=Mockery::mock(\App\Services\G9BackedCleanupPlan::class)->makePartial();
+    $review->shouldReceive('backupDirectory')->andReturn($directory);
+    app()->instance(\App\Services\G9BackedCleanupPlan::class,$review);
+    return [$review,$archive,$path,$thumb];
+}
+
+it('creates a stable bounded G9 plan tied to the exact verified archive without modifying files',function(){
+    [$review,$archive,$path,$thumb]=g9BackedPlanFixture();$hash=hash_file('sha256',$archive);
+    $before=DB::table('idrive_upload_receipts')->get()->toJson();
+    $plan=$review->plan(basename($archive),$hash,0,2,1);
+    expect($plan['record_count'])->toBe(1)->and($plan['file_count'])->toBe(2)->and($plan['bytes'])->toBe(14)
+        ->and($plan['last_id'])->toBe(1)->and($plan['backup_sha256'])->toBe($hash)
+        ->and($review->plan(basename($archive),$hash,0,2,1)['fingerprint'])->toBe($plan['fingerprint']);
+    $this->artisan('g9-exams:review-backed-local-cleanup --backup='.basename($archive).' --backup-sha256='.strtoupper($hash).' --through-id=2 --limit=1')
+        ->expectsOutputToContain('Backed cleanup preview: 1 records; 2 local files; 14 bytes')->assertSuccessful();
+    expect(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb')
+        ->and(hash_file('sha256',$archive))->toBe($hash)->and(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before);
+});
+
+it('blocks a G9 backed plan with wrong checksum path escape or insufficient backup ID coverage',function(){
+    [$review,$archive]=g9BackedPlanFixture();$hash=hash_file('sha256',$archive);
+    expect(fn()=>$review->plan(basename($archive),str_repeat('0',64),0,2,1))->toThrow(RuntimeException::class,'Backup SHA-256 differs')
+        ->and(fn()=>$review->plan('../'.basename($archive),$hash,0,2,1))->toThrow(RuntimeException::class,'Invalid backup')
+        ->and(fn()=>$review->plan(basename($archive),$hash,0,3,1))->toThrow(RuntimeException::class,'ID coverage differs');
+    $this->artisan('g9-exams:review-backed-local-cleanup --through-id=2 --limit=101')->assertFailed();
+});
+
+it('blocks a G9 backed plan when current metadata or cloud bytes no longer match',function(){
+    [$review,$archive,$path]=g9BackedPlanFixture();$hash=hash_file('sha256',$archive);
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['kind'=>'receipt']);
+    expect(fn()=>$review->plan(basename($archive),$hash,0,2,1))->toThrow(RuntimeException::class,'metadata differs from backup');
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['kind'=>'provisional']);
+    Storage::disk('idrive_documents')->put('private/'.$path,'corrupted');
+    expect(fn()=>$review->plan(basename($archive),$hash,0,2,1))->toThrow(RuntimeException::class,'Fresh local/receipt/cloud verification failed');
+    expect(Storage::disk('local')->get($path))->toBe('optimized');
+});
+
+it('checks archived recovery bytes as well as manifest digests in a G9 backed plan',function(){
+    [$review,$archive,$path]=g9BackedPlanFixture();
+    $zip=new ZipArchive();$zip->open($archive);$zip->addFromString('files/1/master.bin','wrongdata');$zip->close();
+    $hash=hash_file('sha256',$archive);
+    expect(fn()=>$review->plan(basename($archive),$hash,0,2,1))->toThrow(RuntimeException::class,'Archived recovery bytes differ')
+        ->and(Storage::disk('local')->get($path))->toBe('optimized');
+});
