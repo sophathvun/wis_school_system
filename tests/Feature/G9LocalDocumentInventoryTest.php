@@ -309,3 +309,56 @@ it('supports the G9 staging command preview stage and printed recovery command',
     Storage::disk('local')->assertExists($path);Storage::disk('local')->assertExists($thumb);
     $this->artisan('g9-exams:stage-local-document --id=1 --restore='.$run)->assertFailed();
 });
+
+function g9BackupDirectory(): string
+{
+    $directory=Storage::disk('local')->path('test-backups');
+    $command=new class($directory) extends \App\Console\Commands\ExportG9DocumentBackup {
+        public function __construct(private string $directory){parent::__construct();}
+        public function backupDirectory(): string{return $this->directory;}
+    };
+    app()->instance(\App\Console\Commands\ExportG9DocumentBackup::class,$command);
+    return $directory;
+}
+
+it('exports a bounded private G9 backup with verified recovery hashes and unchanged source files',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();g9AuditFixture(2);$directory=g9BackupDirectory();
+    $records=DB::table('tb_g9_exam_certificate_file')->get()->toJson();$receipts=DB::table('idrive_upload_receipts')->get()->toJson();
+    $this->artisan('g9-exams:export-local-backup --through-id=1')->expectsOutputToContain('Preview only:')->assertSuccessful();
+    expect(is_dir($directory))->toBeFalse();
+    $this->artisan('g9-exams:export-local-backup --through-id=1 --create')->expectsOutputToContain('Verified backup:')->assertSuccessful();
+    $backups=glob($directory.'/*.zip');expect($backups)->toHaveCount(1);
+    $zip=new ZipArchive();expect($zip->open($backups[0]))->toBeTrue();
+    $manifest=json_decode($zip->getFromName('manifest.json'),true);
+    expect($manifest['through_id'])->toBe(1)->and($manifest['files'])->toHaveCount(2)
+        ->and($zip->getFromName('files/1/master.bin'))->toBe('optimized')->and($zip->getFromName('files/1/thumbnail.bin'))->toBe('thumb')
+        ->and($zip->getFromName('files/2/master.bin'))->toBeFalse()
+        ->and($manifest['files'][0]['sha256'])->toBe(hash('sha256','optimized'));
+    $zip->close();
+    expect(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb')
+        ->and(DB::table('tb_g9_exam_certificate_file')->get()->toJson())->toBe($records)
+        ->and(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($receipts);
+});
+
+it('blocks G9 backup exports with quarantined missing or unsafe sources',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();$directory=g9BackupDirectory();$run=$service->stage(1);
+    $this->artisan('g9-exams:export-local-backup --create')->expectsOutputToContain('Restore any quarantined pilot')->assertFailed();
+    expect(glob($directory.'/*.zip'))->toBe([]);
+    $service->restore($run);
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['path'=>'g9_national_exam_documents/../outside']);
+    $this->artisan('g9-exams:export-local-backup --create')->expectsOutputToContain('Unsafe source path.')->assertFailed();
+    $this->artisan('g9-exams:export-local-backup --through-id=-1')->assertFailed();
+});
+
+it('does not finalize a G9 backup if local bytes change during export',function(){
+    $path=g9AuditFixture(1);$directory=g9BackupDirectory();$calls=0;$real=new IdriveUploadSync();
+    $sync=Mockery::mock(IdriveUploadSync::class)->makePartial();
+    $sync->shouldReceive('describe')->twice()->andReturnUsing(function($source)use(&$calls,$real,$path){
+        if(++$calls===2)Storage::disk('local')->put($path,'different');
+        return $real->describe($source);
+    });
+    app()->instance(IdriveUploadSync::class,$sync);
+    $this->artisan('g9-exams:export-local-backup --create')->expectsOutputToContain('Local bytes changed during backup')->assertFailed();
+    expect(glob($directory.'/*.zip'))->toBe([])->and(glob($directory.'/*.partial'))->toHaveCount(1)
+        ->and(Storage::disk('local')->get($path))->toBe('different');
+});
