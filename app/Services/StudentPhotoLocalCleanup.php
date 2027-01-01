@@ -20,6 +20,7 @@ class StudentPhotoLocalCleanup
     {
         return $this->locked(function () use ($options, $fingerprint, $count, $bytes, $progress) {
             $review = app(ReviewStudentPhotoCleanup::class);
+            $review->setLaravel(app());
             $output = new BufferedOutput();
             if ($review->run(new ArrayInput($options), $output) !== 0 || !$review->reviewedPlan) throw new RuntimeException('Fresh batch review failed. Run the read-only review again.');
             $plan = $review->reviewedPlan;

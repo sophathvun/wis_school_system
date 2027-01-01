@@ -129,3 +129,12 @@ it('accepts the exact explicit command and retains its recovery ZIP', function (
     file_put_contents($this->archive, 'changed archive');
     expect(fn () => $this->cleanup->restore(basename(dirname($manifest))))->toThrow(RuntimeException::class, 'Verified recovery ZIP is missing or changed');
 });
+
+it('initializes the internal review command in a fresh cleanup process', function () {
+    // A separate Artisan process has not previously run the review instance.
+    app(\App\Console\Commands\ReviewStudentPhotoCleanup::class)->setLaravel(null);
+    $run = $this->cleanup->remove($this->arguments, $this->plan['fingerprint'], 1, strlen($this->bytes), fn () => null);
+    Storage::disk('public')->assertMissing($this->student->photo_path);
+    $this->cleanup->restore($run);
+    expect(Storage::disk('public')->get($this->student->photo_path))->toBe($this->bytes);
+});
