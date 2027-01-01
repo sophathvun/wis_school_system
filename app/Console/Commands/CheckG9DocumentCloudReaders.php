@@ -48,7 +48,7 @@ class CheckG9DocumentCloudReaders extends Command
             }
             $this->table(['File ID', 'Result'], $rows);
             $this->info('Records sampled: '.$files->count().'; passed: '.($files->count() - $failed).'; failures: '.$failed.'.');
-            $this->line('This sample does not approve cleanup. Keep all local files; new uploads still require verified syncing.');
+            $this->line('This sample does not approve cleanup. Keep all remaining local files; new uploads still require verified syncing.');
             return $failed ? self::FAILURE : self::SUCCESS;
         } catch (\Throwable) {
             $this->error('Check incomplete. Verify deployment, database and IDrive configuration. Keep local files.');

@@ -71,7 +71,10 @@ class InventoryG9LocalDocuments extends Command
                 ['Receipt and same size (existing tracked files)',$receiptMatches],['Missing receipt or size differs',$receiptPending],['Untracked physical files',$untracked],['Untracked MiB',number_format($untrackedBytes/1048576,2)],
             ]);
             if($rows)$this->table(['File ID','Copy','First 25 existing tracked paths','Bytes'],$rows);
-            $this->line('G9 document viewing and JPG downloads still require local files. Receipt/size matches are not fresh cloud verification. No local files are approved for deletion.');
+            $this->line(config('g9_exam_storage.cloud_serve')
+                ? 'Cloud serving is enabled: verified IDrive bytes are used when available, with local fallback.'
+                : 'Cloud serving is disabled: G9 document viewing and JPG downloads require local files.');
+            $this->line('Receipt/size matches are not fresh cloud verification. This inventory alone does not approve deletion. Keep remaining local and newly uploaded files until separately reviewed.');
             return $unsafe?self::FAILURE:self::SUCCESS;
         }catch(\Throwable){
             $this->error('Inventory incomplete. Check local paths, links, permissions and document tables. No files changed.');

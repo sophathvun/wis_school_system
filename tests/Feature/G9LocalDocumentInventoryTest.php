@@ -30,7 +30,7 @@ it('inventories G9 missing shared and untracked files and reports receipts witho
         ['Document records',2],['Distinct tracked paths',2],['Existing tracked local files',1],['Already absent tracked paths',1],
         ['Shared tracked references',1],['Unsafe/unreadable entries',0],['Existing tracked bytes',6],['Existing tracked MiB','0.00'],
         ['Receipt and same size (existing tracked files)',1],['Missing receipt or size differs',0],['Untracked physical files',1],['Untracked MiB','0.00'],
-    ])->expectsOutputToContain('G9 document viewing and JPG downloads still require local files.')->assertSuccessful();
+    ])->expectsOutputToContain('This inventory alone does not approve deletion.')->assertSuccessful();
     expect(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($before)
         ->and(Storage::disk('local')->get($path))->toBe('master');
     Storage::disk('local')->assertMissing($thumb);
