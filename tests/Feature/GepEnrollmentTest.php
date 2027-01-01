@@ -1558,6 +1558,24 @@ it('stores all WIS style fields in a separate editable GEP profile',function(){
     expect($list['summary']['total'])->toBe(1)->and($list['records']['data'][0]['gep_student'])->not->toHaveKey('student');
 });
 
+it('uses a protected cloud photo fallback for WIS enrollment profiles while keeping independent GEP photos',function(){
+    config(['student_photos.cloud_serve'=>true,'student_photos.cloud_copy'=>false]);
+    \Illuminate\Support\Facades\Storage::fake('public');
+    DB::table('tb_student')->where('id',1)->update(['photo_path'=>'student_photos/cloud-only.webp']);
+    $before=DB::table('tb_student')->get()->toJson();
+    $data=$this->controller->profile(($this->request)(['student_id'=>1],'GET'))->getData(true);
+    expect($data['photo_url'])->toContain('/student-photos/1/image?','signature=')->not->toContain('/storage/');
+    expect(\Illuminate\Support\Facades\URL::hasValidSignature(Request::create($data['photo_url'])))->toBeTrue();
+    $this->controller->save(($this->request)($this->payload));
+    $member=GepStudent::firstOrFail();$member->update(['photo_path'=>'gep_student_photos/independent.webp']);
+    $data=$this->controller->profile(($this->request)(['student_id'=>1],'GET'))->getData(true);
+    expect($data['photo_url'])->toContain('/storage/gep_student_photos/independent.webp')
+        ->and(DB::table('tb_student')->get()->toJson())->toBe($before);
+    ($this->campusUser)();
+    expect(fn()=>$this->controller->profile(($this->request)(['student_id'=>2],'GET')))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('student_photos/cloud-only.webp');
+});
+
 it('keeps copied WIS details as a snapshot when the WIS profile changes',function(){
     $preview=$this->controller->profile(($this->request)(['student_id'=>1],'GET'))->getData(true);
     expect($preview['profile']['date_of_birth'])->toBe('2010-01-01');

@@ -43,6 +43,18 @@ it('places the submenu before exam records and lists only Grade 12 enrollments',
     $this->get('/g12-national-exams/exam-language')->assertOk();
 });
 
+it('renders protected cloud photo links on the G12 language page without local photos',function(){
+    config(['student_photos.cloud_serve'=>true,'student_photos.cloud_copy'=>false]);
+    \Illuminate\Support\Facades\Storage::fake('public');
+    DB::table('tb_student')->where('id',1)->update(['photo_path'=>'student_photos/cloud-only.webp']);
+    $html=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect(preg_match('~src="([^"]*/student-photos/1/image[^\"]*)"~',$html,$matches))->toBe(1);
+    $url=html_entity_decode($matches[1],ENT_QUOTES|ENT_HTML5);
+    expect(\Illuminate\Support\Facades\URL::hasValidSignature(\Illuminate\Http\Request::create($url)))->toBeTrue()
+        ->and($html)->not->toContain('/storage/student_photos/cloud-only.webp');
+    \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('student_photos/cloud-only.webp');
+});
+
 it('requires a valid stream when examining and a reason when not examining',function(){
     $save=fn($data)=>$this->controller->save(g12Request($this->admin,$data),StudentEnrollment::find(1),$this->forms);
     expect(fn()=>$save(['exam_language'=>'english','version'=>0]))->toThrow(\Illuminate\Validation\ValidationException::class);

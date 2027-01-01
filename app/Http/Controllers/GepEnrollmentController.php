@@ -207,7 +207,7 @@ class GepEnrollmentController
         $member=GepStudent::where('student_id',$student->id)->whereHas('enrollments',fn($q)=>$q->whereIn('campus_id',$campuses))->first();
         $parents=$member?->familyInformation()?:\App\Support\GepWesternFamily::parents($student);
         return response()->json(['student_type_default'=>$member && $member->enrollments()->exists()?'old':'new','profile'=>$member?->profile ?? Profile::snapshot($student),'student_identifier'=>$member?->student_identifier,
-            'gep_code'=>$member?->gep_code,'photo_url'=>$member?->photo_url ?: ($student->photo_path?Storage::disk('public')->url($student->photo_path):null),
+            'gep_code'=>$member?->gep_code,'photo_url'=>$member?->photo_url ?: $student->photo_url,
             'parent_information'=>$parents]);
     }
 

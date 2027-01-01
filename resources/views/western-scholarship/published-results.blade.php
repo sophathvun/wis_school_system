@@ -39,7 +39,7 @@
                         @endphp
                         <tr data-published-winner="{{ $candidate->id }}">
                             <td>{{ $loop->iteration }}</td>
-                            <td>@if($photo)<button type="button" class="scholarship-rank-photo scholarship-photo-trigger" data-scholarship-photo="{{ asset('storage/'.$photo) }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}"><img src="{{ asset('storage/'.$photo) }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy"></button>@else<span class="text-secondary">No photo</span>@endif</td>
+                            <td>@if($photo)<button type="button" class="scholarship-rank-photo scholarship-photo-trigger" data-scholarship-photo="{{ $candidate->student->photo_url }}" data-photo-name="{{ $name }}" aria-label="View photo of {{ $name }}"><img src="{{ $candidate->student->photo_url }}" alt="Photo of {{ $name }}" width="600" height="800" loading="lazy"></button>@else<span class="text-secondary">No photo</span>@endif</td>
                             <td><strong>{{ $snapshot['student_code']??'' }}</strong><div class="scholarship-khmer">{{ $snapshot['name_kh']??'' }}</div><div>{{ $name }}</div><small class="text-secondary">{{ $placement }}</small></td>
                             <td><div>{{ $candidate->exam_center_name?:'Main Exam Center' }}</div><small>Room: {{ $candidate->room_number??'—' }} | Seat: {{ $candidate->room_seat??'—' }}</small><div class="small text-secondary">Code: {{ $candidate->candidate_code }}</div></td>
                             <td><span class="badge bg-green-lt">{{ $row['award_label'] }}</span></td><td><span class="badge bg-blue-lt">{{ rtrim(rtrim(number_format($row['award'],2,'.',''),'0'),'.') }}%</span></td>

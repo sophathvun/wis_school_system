@@ -14,6 +14,19 @@ require_once __DIR__.'/../Fixtures/G9ExamLanguage.php';
 
 beforeEach(function(){ createG9ExamLanguageSchema($this); });
 
+it('renders protected cloud photo links on the G9 language page without local photos',function(){
+    config(['student_photos.cloud_serve'=>true,'student_photos.cloud_copy'=>false]);
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $this->withoutVite();app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
+    DB::table('tb_student')->where('id',1)->update(['photo_path'=>'student_photos/cloud-only.webp']);
+    $html=$this->controller->index(g12Request($this->admin,['academic_year_id'=>1]),$this->forms)->render();
+    expect(preg_match('~src="([^"]*/student-photos/1/image[^\"]*)"~',$html,$matches))->toBe(1);
+    $url=html_entity_decode($matches[1],ENT_QUOTES|ENT_HTML5);
+    expect(\Illuminate\Support\Facades\URL::hasValidSignature(\Illuminate\Http\Request::create($url)))->toBeTrue()
+        ->and($html)->not->toContain('/storage/student_photos/cloud-only.webp');
+    \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('student_photos/cloud-only.webp');
+});
+
 it('reads updated enrollment family records even when direct parent links are missing or stale',function(){
     $this->withoutVite();app('view')->getFinder()->prependLocation(base_path('tests/Fixtures/help-views'));
     DB::table('tb_family')->insert([['id'=>1,'family_number'=>'FAMILY-1'],['id'=>2,'family_number'=>'FAMILY-2']]);

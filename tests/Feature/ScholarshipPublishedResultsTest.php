@@ -129,6 +129,24 @@ it('renders a separate score-free Scholarship Result view with awarded students 
     expect(substr_count($html,'data-published-winner='))->toBe(12);
 });
 
+it('uses protected cloud photo links for permitted published scholarship results without local photos',function(){
+    config(['student_photos.cloud_serve'=>true,'student_photos.cloud_copy'=>false]);
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $exam=scholarshipResultReportExam(10);$exam->update(['published_at'=>now()]);$user=publishedResultUser();
+    DB::table('tb_student')->insert(['id'=>999,'student_id'=>'PHOTO-999','full_name_en'=>'Cloud photo student','photo_path'=>'student_photos/cloud-only.webp']);
+    $candidateId=$exam->awards()->whereIn('candidate_id',$exam->candidates()->where('campus_id',1)->pluck('id'))->value('candidate_id');
+    $exam->candidates()->whereKey($candidateId)->update(['student_id'=>999]);
+    $view=app(ScholarshipController::class)->index(publishedResultRequest($user,['exam_id'=>$exam->id]));
+    $template=file_get_contents(resource_path('views/western-scholarship/published-results.blade.php'));
+    preg_match("/@section\('content'\)(.*)@endsection/s",$template,$matches);
+    $html=Blade::render(preg_replace('/^@vite.*$/m','',$matches[1]),$view->getData()+['errors'=>new \Illuminate\Support\ViewErrorBag()]);
+    expect(preg_match('~src="([^"]*/student-photos/[0-9]+/image[^\"]*)"~',$html,$urls))->toBe(1);
+    $url=html_entity_decode($urls[1],ENT_QUOTES|ENT_HTML5);
+    expect(\Illuminate\Support\Facades\URL::hasValidSignature(Request::create($url)))->toBeTrue()
+        ->and($html)->not->toContain('/storage/student_photos/cloud-only.webp');
+    \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('student_photos/cloud-only.webp');
+});
+
 it('requires a separate export grant and cannot expose unawarded students by changing report_students',function(){
     $exam=scholarshipResultReportExam(10);$exam->update(['published_at'=>now()]);$controller=app(ScholarshipController::class);
     $request=publishedResultRequest(publishedResultUser(),['report_scope'=>'all-grades']);
