@@ -16,8 +16,11 @@ class ReviewStudentPhotoCleanup extends Command
 
     public function backupDirectory(): string { return storage_path('student-photo-backups'); }
 
+    public ?array $reviewedPlan = null;
+
     public function handle(StudentPhotoCloud $cloud, IdriveUploadSync $sync): int
     {
+        $this->reviewedPlan = null;
         $zip = new ZipArchive(); $opened = false;
         $this->line('READ-ONLY review. No uploads, moves, deletions or database changes.');
         try {
@@ -75,8 +78,11 @@ class ReviewStudentPhotoCleanup extends Command
             $this->table(['Student Record ID', 'Exact path', 'Bytes', 'Review'], $rows);
             $this->info('Reviewed current photos: '.count($plan).'; bytes: '.array_sum(array_column($plan, 'size')).'; history/shared records skipped: '.$skipped.'.');
             $this->line('Last scanned ID: '.$last.'; bounded upper ID: '.$manifest['through_id'].'.');
-            $this->line('Review fingerprint: '.hash('sha256', json_encode(['backup_sha256' => $sha, 'scope' => $manifest['scope'], 'database' => hash('sha256', DB::connection()->getDatabaseName()), 'photos' => $plan], JSON_THROW_ON_ERROR)));
+            $approved = ['backup_sha256' => $sha, 'scope' => $manifest['scope'], 'database' => hash('sha256', DB::connection()->getDatabaseName()), 'photos' => $plan];
+            $fingerprint = hash('sha256', json_encode($approved, JSON_THROW_ON_ERROR));
+            $this->line('Review fingerprint: '.$fingerprint);
             $this->line('No files changed. Retain history, shared photos, GEP files, backup ZIPs and quarantine copies. This review alone does not authorize deletion.');
+            $this->reviewedPlan = $approved + ['backup' => $backup, 'fingerprint' => $fingerprint];
             return self::SUCCESS;
         } catch (\Throwable $e) {
             $this->error($e instanceof RuntimeException && $e->getFile() === __FILE__ ? $e->getMessage() : 'Review incomplete. Check backup, schema, local photos and IDrive access.');
@@ -85,7 +91,7 @@ class ReviewStudentPhotoCleanup extends Command
         } finally { if ($opened) $zip->close(); }
     }
 
-    private function historyPaths(): array
+    public function historyPaths(): array
     {
         $paths = [];
         $extract = function (mixed $value, int $depth = 0) use (&$extract, &$paths): void {
