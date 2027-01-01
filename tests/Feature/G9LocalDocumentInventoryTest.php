@@ -240,3 +240,72 @@ it('requires explicit bounded G9 cleanup preview IDs and rejects unsafe paths',f
     DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['path'=>'g9_national_exam_documents/../outside']);
     $this->artisan('g9-exams:preview-local-cleanup --id=1')->expectsOutputToContain('Unsafe document path')->assertFailed();
 });
+
+function g9QuarantineFixture(): array
+{
+    config(['g9_exam_storage.cloud_serve'=>true]);$path=g9AuditFixture(1);
+    $thumb='g9_national_exam_documents/example/thumb.webp';$key='private/'.$thumb;
+    Storage::disk('local')->put($thumb,'thumb');Storage::disk('idrive_documents')->put($key,'thumb');
+    DB::table('tb_g9_exam_certificate_file')->where('id',1)->update(['thumbnail_path'=>$thumb]);
+    DB::table('idrive_upload_receipts')->insert(['scope'=>app(IdriveUploadSync::class)->scope(),'path_hash'=>hash('sha256',$key),
+        'object_key'=>$key,'size'=>5,'sha256'=>hash('sha256','thumb'),'verified_at'=>now()]);
+    $service=Mockery::mock(\App\Services\G9ExamDocumentQuarantine::class)->makePartial();
+    $service->shouldReceive('root')->andReturn(Storage::disk('local')->path('test-quarantine'));
+    app()->instance(\App\Services\G9ExamDocumentQuarantine::class,$service);
+    return [$service,$path,$thumb];
+}
+
+it('quarantines both G9 copies and restores exact bytes without cloud access or mapping changes',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();
+    $before=DB::table('tb_g9_exam_certificate_file')->get()->toJson();
+    $receipts=DB::table('idrive_upload_receipts')->get()->toJson();
+    $run=$service->stage(1);
+    Storage::disk('local')->assertMissing($path);Storage::disk('local')->assertMissing($thumb);
+    expect(file_get_contents($service->root().'/'.$run.'/master.bin'))->toBe('optimized')
+        ->and(file_get_contents($service->root().'/'.$run.'/thumbnail.bin'))->toBe('thumb');
+    expect(app(\App\Services\G9ExamDocumentReader::class)->read(\App\Models\G9ExamCertificateFile::find(1))['source'])->toBe('idrive');
+    Storage::disk('idrive_documents')->deleteDirectory('/');config(['g9_exam_storage.cloud_serve'=>false]);
+    $service->restore($run);$service->restore($run);
+    expect(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb')
+        ->and(DB::table('tb_g9_exam_certificate_file')->get()->toJson())->toBe($before)
+        ->and(DB::table('idrive_upload_receipts')->get()->toJson())->toBe($receipts);
+});
+
+it('refuses to overwrite a conflicting G9 restore destination',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();$run=$service->stage(1);
+    Storage::disk('local')->put($path,'newer local document');
+    expect(fn()=>$service->restore($run))->toThrow(RuntimeException::class,'Destination differs');
+    Storage::disk('local')->assertMissing($thumb);
+    expect(Storage::disk('local')->get($path))->toBe('newer local document')
+        ->and(file_get_contents($service->root().'/'.$run.'/master.bin'))->toBe('optimized');
+});
+
+it('preflights all G9 recovery bytes before restoring either file',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();$run=$service->stage(1);
+    file_put_contents($service->root().'/'.$run.'/thumbnail.bin','damaged');
+    expect(fn()=>$service->restore($run))->toThrow(RuntimeException::class,'Recovery bytes differ');
+    Storage::disk('local')->assertMissing($path);Storage::disk('local')->assertMissing($thumb);
+    expect(fn()=>$service->restore('../outside'))->toThrow(RuntimeException::class);
+});
+
+it('keeps G9 recovery bytes and reports the run if cloud-only delivery fails after staging',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();
+    $reader=Mockery::mock(\App\Services\G9ExamDocumentReader::class)->makePartial();
+    $reader->shouldReceive('read')->andThrow(new RuntimeException('cloud unavailable'));
+    app()->instance(\App\Services\G9ExamDocumentReader::class,$reader);
+    expect(fn()=>$service->stage(1))->toThrow(RuntimeException::class,'Staging interrupted. Recovery run:');
+    $manifests=glob($service->root().'/*/manifest.json');expect($manifests)->toHaveCount(1);
+    $run=basename(dirname($manifests[0]));$service->restore($run);
+    expect(Storage::disk('local')->get($path))->toBe('optimized')->and(Storage::disk('local')->get($thumb))->toBe('thumb');
+});
+
+it('supports the G9 staging command preview stage and printed recovery command',function(){
+    [$service,$path,$thumb]=g9QuarantineFixture();
+    $this->artisan('g9-exams:stage-local-document --id=1')->expectsOutputToContain('Preview only.')->assertSuccessful();
+    Storage::disk('local')->assertExists($path);
+    $this->artisan('g9-exams:stage-local-document --id=1 --stage')->expectsOutputToContain('cloud-only reader passed')->assertSuccessful();
+    $run=basename(dirname(glob($service->root().'/*/manifest.json')[0]));
+    $this->artisan('g9-exams:stage-local-document --restore='.$run)->expectsOutputToContain('Local document copies restored.')->assertSuccessful();
+    Storage::disk('local')->assertExists($path);Storage::disk('local')->assertExists($thumb);
+    $this->artisan('g9-exams:stage-local-document --id=1 --restore='.$run)->assertFailed();
+});
